@@ -157,7 +157,9 @@ needed. The manual CLI/MCP operations remain available. See
 Rules that hold for everyone:
 
 - Never commit anything from `orig/` or `build/`; never commit compilers.
-- Never push. Commits are local; the user pushes.
+- Never push except through the approved `main` publisher or the coordinating
+  assistant's scoped local fork PR authorization in `AGENTS.md`. Matchers never
+  push. Local policy changes must stay out of upstream PRs.
 - Commit completed work before reporting it finished, including tooling, provenance,
   and dependent source changes required by generated matches. A working-tree hash
   check does not prove that an incomplete commit will build in CI.

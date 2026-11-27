@@ -10,10 +10,28 @@ functions with MWCC, retail object diffs, `fzgx lint`, and the 16-target hash ch
 Commit completed work locally before reporting it finished. Include the tooling,
 provenance, and dependent source changes needed to reproduce generated matches.
 Matchers and integration tooling must never push. The user-authorized
-`tools/fleet_integrator.py` publisher is the sole exception: it may publish a
+`tools/fleet_integrator.py` publisher is the sole exception for publishing `main`: it may publish a
 clean, hash/lint-verified pinned local `main` commit to the approved fork using
 a normal fast-forward push. It must never accept candidates, merge, rebase,
 force-push, or change worker ownership.
+
+## Local fork PR authorization (owner, 2026-11-27)
+
+For this fork, when the user requests an upstream pull request, the coordinating
+assistant may create an isolated PR branch, normally push that non-`main` branch
+only to `https://github.com/jacerle/fzero-gx-decomp.git`, and open a PR against
+`karamzov123/fzero-gx-decomp:main` without asking for additional push authorization.
+Before pushing, verify the exact committed branch contents with all sixteen USA
+target hashes and `fzgx lint`, then independently confirm the remote branch SHA.
+Include only the requested changes and their dependent source and provenance.
+Keep this local policy and other fork-specific changes out of upstream PRs.
+
+This is a scoped exception to the publisher-only push restriction for the
+coordinating assistant's PR branches, not for matchers or integration tooling.
+Publishing `main` still requires the approved publisher and its unchanged gates.
+No force pushes, direct upstream pushes, automatic PR merges, tool-approval
+configuration changes, or source-import policy exceptions are authorized.
+Preserve dirty user checkouts through isolated worktrees.
 
 ## Standing delivery authorization and target (owner, 2026-11-14)
 
@@ -21,7 +39,7 @@ The owner authorizes and expects every completed, verified progress batch to be
 committed and published without asking again. Consolidate work already merged
 into the approved GitHub main before continuing, preserving both upstream and
 local accepted work. The active completion target is the USA version, GFZE01.
-Publication must still use the approved publisher above, with its clean pinned
+Publication of `main` must still use the approved publisher above, with its clean pinned
 main, full 16-target hash/lint gates, fast-forward-only push and exact remote
 readback. Do not weaken guards, change tool approval configuration, merge open
 PRs without authorization, or treat nonmatching experiments as publishable source
