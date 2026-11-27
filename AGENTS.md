@@ -33,6 +33,22 @@ No force pushes, direct upstream pushes, automatic PR merges, tool-approval
 configuration changes, or source-import policy exceptions are authorized.
 Preserve dirty user checkouts through isolated worktrees.
 
+## Local build and publisher environment
+
+These machine-specific notes are local-only; exclude them from upstream PRs.
+
+Run MWCC/Wibo inside `org.gnome.Sdk//51` with per-run `--devel --allow=multiarch`
+permissions, home and `/tmp` filesystem access, and Ninja available on `PATH`.
+The multiarch permission is required here for Wibo's x86 thread setup. Do not
+change persistent Flatpak overrides. Retain the existing verifier/build locks
+when invoking configure, Ninja, or DTK.
+
+If the approved publisher passes its committed-snapshot gate inside the SDK but
+cannot authenticate its push, retry `python3 tools/fleet_integrator.py once` on
+the host, where Git credentials are available. The publisher reuses its receipt
+only for the exact verified SHA and gate version. Never edit the receipt, bypass
+verification, or substitute a direct `main` push.
+
 ## Standing delivery authorization and target (owner, 2026-11-14)
 
 The owner authorizes and expects every completed, verified progress batch to be
@@ -163,6 +179,10 @@ inside the runner. Do not use in-process subagents. See
 `docs/CODEX_APP_SERVER.md` for transport, diagnostics, and failure handling.
 
 ## Large near-match evidence
+
+Before investigating a documented TU blocker, compare the current `units.json`
+function ownership with the active TU maps. Historical notes can describe
+already-resolved boundaries; confirm the present blocker before experimenting.
 
 Refresh saved candidates against current retail objects before ranking them; raw
 objdiff percentages can hide hundreds of differing words in large functions.
