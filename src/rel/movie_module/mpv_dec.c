@@ -1,4 +1,5 @@
 #include "types.h"
+typedef struct MPVContext MPVContext;
 #include "sofdec/sj.h"
 
 typedef void (*fn1_t)(void *);
@@ -66,19 +67,62 @@ typedef struct MovieCode {
     s32 field_8;
     s32 field_c;
 } MovieCode;
+
+typedef struct fn_12_8F80_2_SJCK {
+    union {
+        unsigned char padding_extent[8];
+        struct {
+            unsigned char *data;
+        } fn_12_8F80_view_data;
+        struct {
+            unsigned char padding_len[4];
+            int len;
+        } fn_12_8F80_view_len;
+    } fn_12_8F80_fields;
+} fn_12_8F80_2_SJCK;
+
+typedef struct fn_12_8F80_2_SJ fn_12_8F80_2_SJ;
+
+typedef struct fn_12_8F80_2_SJInterface fn_12_8F80_2_SJInterface;
+
+struct fn_12_8F80_2_SJInterface {
+    union {
+        unsigned char padding_extent[48];
+        struct {
+            unsigned char padding_get_chunk[24];
+            void (*get_chunk)(fn_12_8F80_2_SJ *sj, int channel, int max_size, fn_12_8F80_2_SJCK *chunk);
+        } fn_12_8F80_view_get_chunk;
+        struct {
+            unsigned char padding_unget_chunk[28];
+            void (*unget_chunk)(fn_12_8F80_2_SJ *sj, int channel, fn_12_8F80_2_SJCK *chunk);
+        } fn_12_8F80_view_unget_chunk;
+        struct {
+            unsigned char padding_put_chunk[32];
+            void (*put_chunk)(fn_12_8F80_2_SJ *sj, int channel, fn_12_8F80_2_SJCK *chunk);
+        } fn_12_8F80_view_put_chunk;
+    } fn_12_8F80_fields;
+};
+
+struct fn_12_8F80_2_SJ {
+    union {
+        unsigned char padding_extent[4];
+        struct {
+            const fn_12_8F80_2_SJInterface *interface;
+        } fn_12_8F80_view_interface;
+    } fn_12_8F80_fields;
+};
 extern void fn_800589BC(const SJCK *, s32, SJCK *, SJCK *);
 extern s16 *lbl_12_bss_6934;
 extern s16 *lbl_12_bss_6930;
 extern s16 *lbl_12_bss_6928;
 extern s16 *lbl_12_bss_691C;
-extern int MPV_GoNextDelimSj(fn_12_8F80_SJ *stream);
+extern int MPV_GoNextDelimSj(SJ *stream);
 extern s32 fn_12_9594(MovieBits *state, MovieCode *code, s32 *out, s32 *base);
 extern s16 *lbl_12_bss_6944;
 extern s16 *lbl_12_bss_6940;
 extern u32 lbl_12_bss_6924;
 extern u32 lbl_12_bss_6920;
 
-/* fzgx:begin fn_12_8BD8 */
 typedef void (*fn1_t)(void *);
 typedef void (*fn0_t)(u32);
 
@@ -265,57 +309,11 @@ void fn_12_8BD8(struct fn_12_8BD8_ctx *arg0, SJ *arg1) {
     fn_800589BC(&arg0->chunk, ((u32)ptr - lab_t1), &arg0->chunk, &localB);
     arg1->interface->put_chunk(arg1, 0, &arg0->chunk);
     arg1->interface->unget_chunk(arg1, 1, &localB);
-    MPV_GoNextDelimSj( (fn_12_8F80_SJ *)(SJ *)(arg1));
+    MPV_GoNextDelimSj( (SJ *)((fn_12_8F80_SJ *)(SJ *)(arg1)));
 }
 #pragma opt_propagation reset
-/* fzgx:end fn_12_8BD8 */
 
-/* fzgx:begin fn_12_8F80 noprologue */
-#include "types.h"
 
-typedef struct SJCK {
-    union {
-        unsigned char padding_extent[8];
-        struct {
-            unsigned char *data;
-        } view_data;
-        struct {
-            unsigned char padding_len[4];
-            int len;
-        } view_len;
-    } fields;
-} SJCK;
-
-typedef struct SJ SJ;
-
-typedef struct SJInterface SJInterface;
-
-struct SJInterface {
-    union {
-        unsigned char padding_extent[48];
-        struct {
-            unsigned char padding_get_chunk[24];
-            void (*get_chunk)(SJ *sj, int channel, int max_size, SJCK *chunk);
-        } view_get_chunk;
-        struct {
-            unsigned char padding_unget_chunk[28];
-            void (*unget_chunk)(SJ *sj, int channel, SJCK *chunk);
-        } view_unget_chunk;
-        struct {
-            unsigned char padding_put_chunk[32];
-            void (*put_chunk)(SJ *sj, int channel, SJCK *chunk);
-        } view_put_chunk;
-    } fields;
-};
-
-struct SJ {
-    union {
-        unsigned char padding_extent[4];
-        struct {
-            const SJInterface *interface;
-        } view_interface;
-    } fields;
-};
 
 typedef struct MPVContext MPVContext;
 
@@ -338,7 +336,7 @@ typedef struct MPVMotionInfo {
             unsigned char padding_vertical[28];
             s32 vertical;
         } view_vertical;
-    } fields;
+    } fn_12_8F80_fields;
 } MPVMotionInfo;
 
 typedef struct MPVPictureAttributes {
@@ -348,7 +346,7 @@ typedef struct MPVPictureAttributes {
             unsigned char padding_macroblocks_per_row[8];
             int macroblocks_per_row;
         } view_macroblocks_per_row;
-    } fields;
+    } fn_12_8F80_fields;
 } MPVPictureAttributes;
 
 typedef struct MPVBitReader {
@@ -369,7 +367,7 @@ typedef struct MPVBitReader {
             unsigned char padding_words[12];
             const u32 *words;
         } view_words;
-    } fields;
+    } fn_12_8F80_fields;
 } MPVBitReader;
 
 typedef struct MPVDecoderFields {
@@ -391,7 +389,7 @@ typedef struct MPVDecoderFields {
             unsigned char padding_picture[64];
             MPVPictureAttributes picture;
         } view_picture;
-    } fields;
+    } fn_12_8F80_fields;
 } MPVDecoderFields;
 
 typedef union MPVConditionState {
@@ -400,7 +398,7 @@ typedef union MPVConditionState {
         struct {
             MPVDecoderFields decoder;
         } view_decoder;
-    } fields;
+    } fn_12_8F80_fields;
 } MPVConditionState;
 
 struct MPVContext {
@@ -483,7 +481,7 @@ struct MPVContext {
         } view_dc_predictor_cr;
         struct {
             unsigned char padding_header_chunk[4808];
-            SJCK header_chunk;
+            fn_12_8F80_2_SJCK header_chunk;
         } view_header_chunk;
         struct {
             unsigned char padding_field_12d0[4816];
@@ -497,26 +495,17 @@ struct MPVContext {
             unsigned char padding_field_1324[4852];
             s32 field_1324;
         } view_field_1324;
-    } fields;
+    } fn_12_8F80_fields;
 };
 
-void fn_800589BC(const SJCK *source, int nbyte, SJCK *first, SJCK *remainder);
 
-extern s16 *lbl_12_bss_6934;
 
-extern s16 *lbl_12_bss_6930;
 
-extern s16 *lbl_12_bss_6928;
 
-extern s16 *lbl_12_bss_691C;
 
-extern int MPV_GoNextDelimSj(SJ *stream);
 
-int fn_12_9594(MPVBitReader *reader, MPVMotionInfo *motion, s32 *output, s32 *predictor);
 
-static inline void mpvdec_InitMacroblockReader(const u8 *data, int extra_offset, const u32 **words,
-                                               u32 *bits, u32 *next_bits, int *bit_offset) {
-    *words = (const u32 *)((unsigned long)data & ~3UL);
+static inline void mpvdec_InitMacroblockReader(const u8 *data, int extra_offset, const u32 **words, u32 *bits, u32 *next_bits, int *bit_offset) { *words = (const u32 *)((unsigned long)data & ~3UL);
     *bit_offset = (int)(data - (const u8 *)*words) * 8;
     *bits = (*words)[0];
     *next_bits = (*words)[1];
@@ -533,9 +522,9 @@ static inline void mpvdec_InitMacroblockReader(const u8 *data, int extra_offset,
 }
 
 #pragma opt_common_subs off
-void fn_12_8F80(MPVContext *context, SJ *stream) {
-    SJCK refill_remainder;
-    SJCK final_remainder;
+void fn_12_8F80(MPVContext *context, fn_12_8F80_2_SJ *stream) {
+    fn_12_8F80_2_SJCK refill_remainder;
+    fn_12_8F80_2_SJCK final_remainder;
     int bit_offset;
     u32 bits;
     u32 next_bits;
@@ -546,11 +535,11 @@ void fn_12_8F80(MPVContext *context, SJ *stream) {
     int residual_offset;
     int consumed;
     int first_macroblock = 1;
-    stream->fields.view_interface.interface->fields.view_get_chunk.get_chunk(
-        stream, 1, 0x7FFFFFFF, &context->fields.view_header_chunk.header_chunk);
+    stream->fn_12_8F80_fields.fn_12_8F80_view_interface.interface->fn_12_8F80_fields.fn_12_8F80_view_get_chunk.get_chunk(
+        stream, 1, 0x7FFFFFFF, &context->fn_12_8F80_fields.view_header_chunk.header_chunk);
     mpvdec_InitMacroblockReader(
-        context->fields.view_header_chunk.header_chunk.fields.view_data.data,
-        context->fields.view_field_12d0.field_12d0, &words, &bits, &next_bits, &bit_offset);
+        context->fn_12_8F80_fields.view_header_chunk.header_chunk.fn_12_8F80_fields.fn_12_8F80_view_data.data,
+        context->fn_12_8F80_fields.view_field_12d0.field_12d0, &words, &bits, &next_bits, &bit_offset);
     for (;;) {
         int old_index;
         s16 descriptor;
@@ -562,7 +551,7 @@ void fn_12_8F80(MPVContext *context, SJ *stream) {
         if (((0) == (peek))) {
             break;
         }
-        old_index = context->fields.view_macroblock_index.macroblock_index;
+        old_index = context->fn_12_8F80_fields.view_macroblock_index.macroblock_index;
         for (;;) {
             int descriptor;
             u8 code_length;
@@ -592,19 +581,19 @@ void fn_12_8F80(MPVContext *context, SJ *stream) {
                 continue;
             }
             if (increment == 35) {
-                context->fields.view_macroblock_index.macroblock_index += 33;
+                context->fn_12_8F80_fields.view_macroblock_index.macroblock_index += 33;
                 continue;
             }
             if (increment == 36) {
                 delta = (u32)-2;
             } else {
-                context->fields.view_macroblock_index.macroblock_index += increment;
-                context->fields.view_field_344.field_344 = (u32)descriptor >> 10;
-                if (context->fields.view_macroblock_index.macroblock_index >
-                    context->fields.view_last_macroblock_index.last_macroblock_index) {
+                context->fn_12_8F80_fields.view_macroblock_index.macroblock_index += increment;
+                context->fn_12_8F80_fields.view_field_344.field_344 = (u32)descriptor >> 10;
+                if (context->fn_12_8F80_fields.view_macroblock_index.macroblock_index >
+                    context->fn_12_8F80_fields.view_last_macroblock_index.last_macroblock_index) {
                     delta = (u32)-2;
                 } else {
-                    delta = context->fields.view_macroblock_index.macroblock_index - old_index;
+                    delta = context->fn_12_8F80_fields.view_macroblock_index.macroblock_index - old_index;
                 }
             }
             break;
@@ -613,19 +602,19 @@ void fn_12_8F80(MPVContext *context, SJ *stream) {
             break;
         }
         if (!first_macroblock && delta > 1) {
-            context->fields.view_skip_macroblocks.skip_macroblocks(context, delta);
-            context->fields.view_dc_predictor_y.dc_predictor_y = 0x400;
-            context->fields.view_dc_predictor_cr.dc_predictor_cr = 0x400;
-            context->fields.view_dc_predictor_cb.dc_predictor_cb = 0x400;
+            context->fn_12_8F80_fields.view_skip_macroblocks.skip_macroblocks(context, delta);
+            context->fn_12_8F80_fields.view_dc_predictor_y.dc_predictor_y = 0x400;
+            context->fn_12_8F80_fields.view_dc_predictor_cr.dc_predictor_cr = 0x400;
+            context->fn_12_8F80_fields.view_dc_predictor_cb.dc_predictor_cb = 0x400;
         }
-        if ((context->fields.view_field_344.field_344 & 0x20) == 0) {
+        if ((context->fn_12_8F80_fields.view_field_344.field_344 & 0x20) == 0) {
             int descriptor;
             peek = bits >> 26;
             if (bit_offset > 26) {
                 peek |= next_bits >> (58 - bit_offset);
             }
             descriptor = lbl_12_bss_6928[peek];
-            context->fields.view_field_344.field_344 = (u32)descriptor >> 8;
+            context->fn_12_8F80_fields.view_field_344.field_344 = (u32)descriptor >> 8;
             bit_offset += ((0xff) & (descriptor));
             if (bit_offset >= 32) {
                 bit_offset -= 32;
@@ -635,7 +624,7 @@ void fn_12_8F80(MPVContext *context, SJ *stream) {
                 bits <<= descriptor & 0xff;
             }
         }
-        if ((context->fields.view_field_344.field_344 & 0x10) != 0) {
+        if ((context->fn_12_8F80_fields.view_field_344.field_344 & 0x10) != 0) {
             if (bit_offset >= 27) {
                 bit_offset -= 27;
                 if (bit_offset != 0) {
@@ -652,69 +641,63 @@ void fn_12_8F80(MPVContext *context, SJ *stream) {
                 bits <<= 5;
                 bit_offset += 5;
             }
-            context->fields.view_quantizer_scale.quantizer_scale = quantizer;
+            context->fn_12_8F80_fields.view_quantizer_scale.quantizer_scale = quantizer;
         }
-        if ((context->fields.view_field_344.field_344 & 8) != 0) {
+        if ((context->fn_12_8F80_fields.view_field_344.field_344 & 8) != 0) {
             int horizontal_result;
             int vertical_result;
-            context->fields.view_bit_reader.bit_reader.fields.view_bits.bits = bits;
-            context->fields.view_bit_reader.bit_reader.fields.view_next_bits.next_bits = next_bits;
-            context->fields.view_bit_reader.bit_reader.fields.view_bit_offset.bit_offset =
+            context->fn_12_8F80_fields.view_bit_reader.bit_reader.fn_12_8F80_fields.view_bits.bits = bits;
+            context->fn_12_8F80_fields.view_bit_reader.bit_reader.fn_12_8F80_fields.view_next_bits.next_bits = next_bits;
+            context->fn_12_8F80_fields.view_bit_reader.bit_reader.fn_12_8F80_fields.view_bit_offset.bit_offset =
                 bit_offset;
-            context->fields.view_bit_reader.bit_reader.fields.view_words.words = words;
+            context->fn_12_8F80_fields.view_bit_reader.bit_reader.fn_12_8F80_fields.view_words.words = words;
             horizontal_result =
-                fn_12_9594(&context->fields.view_bit_reader.bit_reader,
-                           &context->fields.view_forward_motion.forward_motion,
-                           &context->fields.view_forward_motion.forward_motion.fields
+                fn_12_9594( (MovieBits *)(MPVBitReader *)(&context->fn_12_8F80_fields.view_bit_reader.bit_reader), (MovieCode *)(MPVMotionInfo *)(&context->fn_12_8F80_fields.view_forward_motion.forward_motion),
+                           &context->fn_12_8F80_fields.view_forward_motion.forward_motion.fn_12_8F80_fields
                                 .view_horizontal.horizontal,
-                           &context->fields.view_forward_motion.forward_motion.fields
+                           &context->fn_12_8F80_fields.view_forward_motion.forward_motion.fn_12_8F80_fields
                                 .view_previous_horizontal.previous_horizontal);
-            vertical_result = fn_12_9594(
-                &context->fields.view_bit_reader.bit_reader,
-                &context->fields.view_forward_motion.forward_motion,
-                &context->fields.view_forward_motion.forward_motion.fields.view_vertical.vertical,
-                &context->fields.view_forward_motion.forward_motion.fields.view_previous_vertical
+            vertical_result = fn_12_9594( (MovieBits *)(MPVBitReader *)(&context->fn_12_8F80_fields.view_bit_reader.bit_reader), (MovieCode *)(MPVMotionInfo *)(&context->fn_12_8F80_fields.view_forward_motion.forward_motion),
+                &context->fn_12_8F80_fields.view_forward_motion.forward_motion.fn_12_8F80_fields.view_vertical.vertical,
+                &context->fn_12_8F80_fields.view_forward_motion.forward_motion.fn_12_8F80_fields.view_previous_vertical
                      .previous_vertical);
-            bits = context->fields.view_bit_reader.bit_reader.fields.view_bits.bits;
-            next_bits = context->fields.view_bit_reader.bit_reader.fields.view_next_bits.next_bits;
+            bits = context->fn_12_8F80_fields.view_bit_reader.bit_reader.fn_12_8F80_fields.view_bits.bits;
+            next_bits = context->fn_12_8F80_fields.view_bit_reader.bit_reader.fn_12_8F80_fields.view_next_bits.next_bits;
             bit_offset =
-                context->fields.view_bit_reader.bit_reader.fields.view_bit_offset.bit_offset;
-            words = context->fields.view_bit_reader.bit_reader.fields.view_words.words;
+                context->fn_12_8F80_fields.view_bit_reader.bit_reader.fn_12_8F80_fields.view_bit_offset.bit_offset;
+            words = context->fn_12_8F80_fields.view_bit_reader.bit_reader.fn_12_8F80_fields.view_words.words;
             if ((horizontal_result | vertical_result) != 0) {
                 break;
             }
         }
-        if ((context->fields.view_field_344.field_344 & 4) != 0) {
+        if ((context->fn_12_8F80_fields.view_field_344.field_344 & 4) != 0) {
             int horizontal_result;
             int vertical_result;
-            context->fields.view_bit_reader.bit_reader.fields.view_bits.bits = bits;
-            context->fields.view_bit_reader.bit_reader.fields.view_next_bits.next_bits = next_bits;
-            context->fields.view_bit_reader.bit_reader.fields.view_bit_offset.bit_offset =
+            context->fn_12_8F80_fields.view_bit_reader.bit_reader.fn_12_8F80_fields.view_bits.bits = bits;
+            context->fn_12_8F80_fields.view_bit_reader.bit_reader.fn_12_8F80_fields.view_next_bits.next_bits = next_bits;
+            context->fn_12_8F80_fields.view_bit_reader.bit_reader.fn_12_8F80_fields.view_bit_offset.bit_offset =
                 bit_offset;
-            context->fields.view_bit_reader.bit_reader.fields.view_words.words = words;
+            context->fn_12_8F80_fields.view_bit_reader.bit_reader.fn_12_8F80_fields.view_words.words = words;
             horizontal_result =
-                fn_12_9594(&context->fields.view_bit_reader.bit_reader,
-                           &context->fields.view_backward_motion.backward_motion,
-                           &context->fields.view_backward_motion.backward_motion.fields
+                fn_12_9594( (MovieBits *)(MPVBitReader *)(&context->fn_12_8F80_fields.view_bit_reader.bit_reader), (MovieCode *)(MPVMotionInfo *)(&context->fn_12_8F80_fields.view_backward_motion.backward_motion),
+                           &context->fn_12_8F80_fields.view_backward_motion.backward_motion.fn_12_8F80_fields
                                 .view_horizontal.horizontal,
-                           &context->fields.view_backward_motion.backward_motion.fields
+                           &context->fn_12_8F80_fields.view_backward_motion.backward_motion.fn_12_8F80_fields
                                 .view_previous_horizontal.previous_horizontal);
-            vertical_result = fn_12_9594(
-                &context->fields.view_bit_reader.bit_reader,
-                &context->fields.view_backward_motion.backward_motion,
-                &context->fields.view_backward_motion.backward_motion.fields.view_vertical.vertical,
-                &context->fields.view_backward_motion.backward_motion.fields.view_previous_vertical
+            vertical_result = fn_12_9594( (MovieBits *)(MPVBitReader *)(&context->fn_12_8F80_fields.view_bit_reader.bit_reader), (MovieCode *)(MPVMotionInfo *)(&context->fn_12_8F80_fields.view_backward_motion.backward_motion),
+                &context->fn_12_8F80_fields.view_backward_motion.backward_motion.fn_12_8F80_fields.view_vertical.vertical,
+                &context->fn_12_8F80_fields.view_backward_motion.backward_motion.fn_12_8F80_fields.view_previous_vertical
                      .previous_vertical);
-            bits = context->fields.view_bit_reader.bit_reader.fields.view_bits.bits;
-            next_bits = context->fields.view_bit_reader.bit_reader.fields.view_next_bits.next_bits;
+            bits = context->fn_12_8F80_fields.view_bit_reader.bit_reader.fn_12_8F80_fields.view_bits.bits;
+            next_bits = context->fn_12_8F80_fields.view_bit_reader.bit_reader.fn_12_8F80_fields.view_next_bits.next_bits;
             bit_offset =
-                context->fields.view_bit_reader.bit_reader.fields.view_bit_offset.bit_offset;
-            words = context->fields.view_bit_reader.bit_reader.fields.view_words.words;
+                context->fn_12_8F80_fields.view_bit_reader.bit_reader.fn_12_8F80_fields.view_bit_offset.bit_offset;
+            words = context->fn_12_8F80_fields.view_bit_reader.bit_reader.fn_12_8F80_fields.view_words.words;
             if ((horizontal_result | vertical_result) != 0) {
                 break;
             }
         }
-        if ((context->fields.view_field_344.field_344 & 2) != 0) {
+        if ((context->fn_12_8F80_fields.view_field_344.field_344 & 2) != 0) {
             s16 descriptor;
             u8 code_length;
             peek = bits >> 23;
@@ -722,7 +705,7 @@ void fn_12_8F80(MPVContext *context, SJ *stream) {
                 peek |= next_bits >> (55 - bit_offset);
             }
             descriptor = lbl_12_bss_691C[peek];
-            context->fields.view_cbp_mask.cbp_mask = ((u32)(u16)descriptor << 16) & 0xFFF00000;
+            context->fn_12_8F80_fields.view_cbp_mask.cbp_mask = ((u32)(u16)descriptor << 16) & 0xFFF00000;
             bit_offset += ((0xff) & (descriptor));
             if (bit_offset >= 32) {
                 bit_offset -= 32;
@@ -732,90 +715,86 @@ void fn_12_8F80(MPVContext *context, SJ *stream) {
                 bits <<= ((0xff) & (descriptor));
             }
         } else {
-            context->fields.view_cbp_mask.cbp_mask = 0;
+            context->fn_12_8F80_fields.view_cbp_mask.cbp_mask = 0;
         }
-        context->fields.view_bit_reader.bit_reader.fields.view_bits.bits = bits;
-        context->fields.view_bit_reader.bit_reader.fields.view_next_bits.next_bits = next_bits;
-        context->fields.view_bit_reader.bit_reader.fields.view_bit_offset.bit_offset = bit_offset;
-        context->fields.view_bit_reader.bit_reader.fields.view_words.words = words;
-        if ((context->fields.view_field_344.field_344 & 1) != 0) {
-            context->fields.view_decode_intra_blocks.decode_intra_blocks(context);
-            context->fields.view_motion_intra.motion_intra(context);
-            context->fields.view_forward_motion.forward_motion.fields.view_previous_horizontal
+        context->fn_12_8F80_fields.view_bit_reader.bit_reader.fn_12_8F80_fields.view_bits.bits = bits;
+        context->fn_12_8F80_fields.view_bit_reader.bit_reader.fn_12_8F80_fields.view_next_bits.next_bits = next_bits;
+        context->fn_12_8F80_fields.view_bit_reader.bit_reader.fn_12_8F80_fields.view_bit_offset.bit_offset = bit_offset;
+        context->fn_12_8F80_fields.view_bit_reader.bit_reader.fn_12_8F80_fields.view_words.words = words;
+        if ((context->fn_12_8F80_fields.view_field_344.field_344 & 1) != 0) {
+            context->fn_12_8F80_fields.view_decode_intra_blocks.decode_intra_blocks(context);
+            context->fn_12_8F80_fields.view_motion_intra.motion_intra(context);
+            context->fn_12_8F80_fields.view_forward_motion.forward_motion.fn_12_8F80_fields.view_previous_horizontal
                 .previous_horizontal = 0;
-            context->fields.view_forward_motion.forward_motion.fields.view_previous_vertical
+            context->fn_12_8F80_fields.view_forward_motion.forward_motion.fn_12_8F80_fields.view_previous_vertical
                 .previous_vertical = 0;
-            context->fields.view_forward_motion.forward_motion.fields.view_horizontal.horizontal =
+            context->fn_12_8F80_fields.view_forward_motion.forward_motion.fn_12_8F80_fields.view_horizontal.horizontal =
                 0;
-            context->fields.view_forward_motion.forward_motion.fields.view_vertical.vertical = 0;
-            context->fields.view_backward_motion.backward_motion.fields.view_previous_horizontal
+            context->fn_12_8F80_fields.view_forward_motion.forward_motion.fn_12_8F80_fields.view_vertical.vertical = 0;
+            context->fn_12_8F80_fields.view_backward_motion.backward_motion.fn_12_8F80_fields.view_previous_horizontal
                 .previous_horizontal = 0;
-            context->fields.view_backward_motion.backward_motion.fields.view_previous_vertical
+            context->fn_12_8F80_fields.view_backward_motion.backward_motion.fn_12_8F80_fields.view_previous_vertical
                 .previous_vertical = 0;
-            context->fields.view_backward_motion.backward_motion.fields.view_horizontal.horizontal =
+            context->fn_12_8F80_fields.view_backward_motion.backward_motion.fn_12_8F80_fields.view_horizontal.horizontal =
                 0;
-            context->fields.view_backward_motion.backward_motion.fields.view_vertical.vertical = 0;
+            context->fn_12_8F80_fields.view_backward_motion.backward_motion.fn_12_8F80_fields.view_vertical.vertical = 0;
         } else {
             void (**motion_modes)(MPVContext *) =
-                &context->fields.view_motion_skipped.motion_skipped;
-            context->fields.view_motion_skipped.motion_skipped =
-                motion_modes[(context->fields.view_field_344.field_344 & 0xC) >> 2];
-            if (context->fields.view_cbp_mask.cbp_mask != 0) {
-                context->fields.view_decode_nonintra_blocks.decode_nonintra_blocks(context);
+                &context->fn_12_8F80_fields.view_motion_skipped.motion_skipped;
+            context->fn_12_8F80_fields.view_motion_skipped.motion_skipped =
+                motion_modes[(context->fn_12_8F80_fields.view_field_344.field_344 & 0xC) >> 2];
+            if (context->fn_12_8F80_fields.view_cbp_mask.cbp_mask != 0) {
+                context->fn_12_8F80_fields.view_decode_nonintra_blocks.decode_nonintra_blocks(context);
             }
-            context->fields.view_motion_skipped.motion_skipped(context);
-            context->fields.view_dc_predictor_y.dc_predictor_y = 0x400;
-            context->fields.view_dc_predictor_cr.dc_predictor_cr = 0x400;
-            context->fields.view_dc_predictor_cb.dc_predictor_cb = 0x400;
+            context->fn_12_8F80_fields.view_motion_skipped.motion_skipped(context);
+            context->fn_12_8F80_fields.view_dc_predictor_y.dc_predictor_y = 0x400;
+            context->fn_12_8F80_fields.view_dc_predictor_cr.dc_predictor_cr = 0x400;
+            context->fn_12_8F80_fields.view_dc_predictor_cb.dc_predictor_cb = 0x400;
         }
-        if (--context->fields.view_field_1324.field_1324 <= 0) {
-            context->fields.view_field_1324.field_1324 =
-                context->fields.view_condition_state.condition_state.fields.view_decoder.decoder
-                    .fields.view_field_1AC.field_1AC;
-            context->fields.view_condition_state.condition_state.fields.view_decoder.decoder.fields
+        if (--context->fn_12_8F80_fields.view_field_1324.field_1324 <= 0) {
+            context->fn_12_8F80_fields.view_field_1324.field_1324 =
+                context->fn_12_8F80_fields.view_condition_state.condition_state.fn_12_8F80_fields.view_decoder.decoder
+                    .fn_12_8F80_fields.view_field_1AC.field_1AC;
+            context->fn_12_8F80_fields.view_condition_state.condition_state.fn_12_8F80_fields.view_decoder.decoder.fn_12_8F80_fields
                 .view_callback.callback(
-                    context->fields.view_condition_state.condition_state.fields.view_decoder.decoder
-                        .fields.view_callback_argument.callback_argument);
+                    context->fn_12_8F80_fields.view_condition_state.condition_state.fn_12_8F80_fields.view_decoder.decoder
+                        .fn_12_8F80_fields.view_callback_argument.callback_argument);
         }
-        bits = context->fields.view_bit_reader.bit_reader.fields.view_bits.bits;
-        next_bits = context->fields.view_bit_reader.bit_reader.fields.view_next_bits.next_bits;
-        bit_offset = context->fields.view_bit_reader.bit_reader.fields.view_bit_offset.bit_offset;
-        words = context->fields.view_bit_reader.bit_reader.fields.view_words.words;
+        bits = context->fn_12_8F80_fields.view_bit_reader.bit_reader.fn_12_8F80_fields.view_bits.bits;
+        next_bits = context->fn_12_8F80_fields.view_bit_reader.bit_reader.fn_12_8F80_fields.view_next_bits.next_bits;
+        bit_offset = context->fn_12_8F80_fields.view_bit_reader.bit_reader.fn_12_8F80_fields.view_bit_offset.bit_offset;
+        words = context->fn_12_8F80_fields.view_bit_reader.bit_reader.fn_12_8F80_fields.view_words.words;
         residual_offset = ((7) & (bit_offset));
         consumed = ((const u8 *)(words - 2) + ((bit_offset - residual_offset + 7) >> 3)) -
-                   (const u8 *)context->fields.view_header_chunk.header_chunk.fields.view_data.data;
-        if (context->fields.view_header_chunk.header_chunk.fields.view_len.len - consumed <=
+                   (const u8 *)context->fn_12_8F80_fields.view_header_chunk.header_chunk.fn_12_8F80_fields.fn_12_8F80_view_data.data;
+        if (context->fn_12_8F80_fields.view_header_chunk.header_chunk.fn_12_8F80_fields.fn_12_8F80_view_len.len - consumed <=
             0x800) {
-            fn_800589BC(&context->fields.view_header_chunk.header_chunk, consumed,
-                        &context->fields.view_header_chunk.header_chunk, &refill_remainder);
-            stream->fields.view_interface.interface->fields.view_put_chunk.put_chunk(
-                stream, 0, &context->fields.view_header_chunk.header_chunk);
-            stream->fields.view_interface.interface->fields.view_unget_chunk.unget_chunk(
+            fn_800589BC( (const SJCK *)(const fn_12_8F80_2_SJCK *)(&context->fn_12_8F80_fields.view_header_chunk.header_chunk), consumed, (SJCK *)(fn_12_8F80_2_SJCK *)(&context->fn_12_8F80_fields.view_header_chunk.header_chunk), (SJCK *)(fn_12_8F80_2_SJCK *)(&refill_remainder));
+            stream->fn_12_8F80_fields.fn_12_8F80_view_interface.interface->fn_12_8F80_fields.fn_12_8F80_view_put_chunk.put_chunk(
+                stream, 0, &context->fn_12_8F80_fields.view_header_chunk.header_chunk);
+            stream->fn_12_8F80_fields.fn_12_8F80_view_interface.interface->fn_12_8F80_fields.fn_12_8F80_view_unget_chunk.unget_chunk(
                 stream, 1, &refill_remainder);
-            stream->fields.view_interface.interface->fields.view_get_chunk.get_chunk(
-                stream, 1, 0x7FFFFFFF, &context->fields.view_header_chunk.header_chunk);
+            stream->fn_12_8F80_fields.fn_12_8F80_view_interface.interface->fn_12_8F80_fields.fn_12_8F80_view_get_chunk.get_chunk(
+                stream, 1, 0x7FFFFFFF, &context->fn_12_8F80_fields.view_header_chunk.header_chunk);
             mpvdec_InitMacroblockReader(
-                context->fields.view_header_chunk.header_chunk.fields.view_data.data,
+                context->fn_12_8F80_fields.view_header_chunk.header_chunk.fn_12_8F80_fields.fn_12_8F80_view_data.data,
                 residual_offset, &words, &bits, &next_bits, &bit_offset);
         }
         first_macroblock = 0;
     }
-    context->fields.view_field_12d0.field_12d0 = ((7) & (bit_offset));
+    context->fn_12_8F80_fields.view_field_12d0.field_12d0 = ((7) & (bit_offset));
     consumed = ((const u8 *)(words - 2) +
-                ((bit_offset - context->fields.view_field_12d0.field_12d0 + 7) >> 3)) -
-               (const u8 *)context->fields.view_header_chunk.header_chunk.fields.view_data.data;
-    fn_800589BC(&context->fields.view_header_chunk.header_chunk, consumed,
-                &context->fields.view_header_chunk.header_chunk, &final_remainder);
-    stream->fields.view_interface.interface->fields.view_put_chunk.put_chunk(
-        stream, 0, &context->fields.view_header_chunk.header_chunk);
-    stream->fields.view_interface.interface->fields.view_unget_chunk.unget_chunk(stream, 1,
+                ((bit_offset - context->fn_12_8F80_fields.view_field_12d0.field_12d0 + 7) >> 3)) -
+               (const u8 *)context->fn_12_8F80_fields.view_header_chunk.header_chunk.fn_12_8F80_fields.fn_12_8F80_view_data.data;
+    fn_800589BC( (const SJCK *)(const fn_12_8F80_2_SJCK *)(&context->fn_12_8F80_fields.view_header_chunk.header_chunk), consumed, (SJCK *)(fn_12_8F80_2_SJCK *)(&context->fn_12_8F80_fields.view_header_chunk.header_chunk), (SJCK *)(fn_12_8F80_2_SJCK *)(&final_remainder));
+    stream->fn_12_8F80_fields.fn_12_8F80_view_interface.interface->fn_12_8F80_fields.fn_12_8F80_view_put_chunk.put_chunk(
+        stream, 0, &context->fn_12_8F80_fields.view_header_chunk.header_chunk);
+    stream->fn_12_8F80_fields.fn_12_8F80_view_interface.interface->fn_12_8F80_fields.fn_12_8F80_view_unget_chunk.unget_chunk(stream, 1,
                                                                                  &final_remainder);
-    MPV_GoNextDelimSj(stream);
+    MPV_GoNextDelimSj( (SJ *)(fn_12_8F80_2_SJ *)(stream));
 }
 #pragma opt_common_subs reset
-/* fzgx:end fn_12_8F80 */
 
-/* fzgx:begin fn_12_9594 */
 /* --- rel/movie_module/fn_12_9594.c --- */
 
 
@@ -908,9 +887,7 @@ s32 fn_12_9594(MovieBits *state, MovieCode *code, s32 *out, s32 *base) {
     state->field_c = ptr;
     return ret;
 }
-/* fzgx:end fn_12_9594 */
 
-/* fzgx:begin fn_12_9730 */
 #pragma opt_lifetimes reset
 
 /* --- rel/movie_module/fn_12_9730.c --- */
@@ -927,9 +904,7 @@ void fn_12_9730(MovieModule *module) {
     module->field_320 = 0x400;
     module->field_31c = 0x400;
 }
-/* fzgx:end fn_12_9730 */
 
-/* fzgx:begin fn_12_9744 */
 /* --- rel/movie_module/fn_12_9744.c --- */
 typedef struct MovieState {
     u8 _pad10[0x10];
@@ -945,23 +920,9 @@ void fn_12_9744(MovieState *movie) {
     movie->field_18 = 0;
     movie->field_1c = 0;
 }
-/* fzgx:end fn_12_9744 */
 
-/* fzgx:begin fn_12_975C noprologue */
-#include "types.h"
-#include "sofdec/sj.h"
-typedef struct Sig_fn_12_9594_MPVBitReader {
- u32 bits; u32 next_bits; s32 bit_offset; const u32 *words;
-} Sig_fn_12_9594_MPVBitReader;
-typedef struct Sig_fn_12_9594_MPVMotionInfo {
- u8 padding[12]; s32 previous_horizontal, previous_vertical, horizontal, vertical; u32 extent;
-} Sig_fn_12_9594_MPVMotionInfo;
-struct Sig_fn_800589BC_fn_800589BC_Arg2 { u8 lab_pad[8]; u32 unk_0, unk_4; };
-struct Sig_fn_800589BC_fn_800589BC_Arg3 { u32 unk_0, unk_4; };
 struct fn_12_975C_Arg1 { u32 unk_0; };
-extern u32 lbl_12_bss_693C, lbl_12_bss_6938, lbl_12_bss_692C, lbl_12_bss_691C;
-extern int fn_12_9594(Sig_fn_12_9594_MPVBitReader *, Sig_fn_12_9594_MPVMotionInfo *, s32 *, s32 *);
-extern u32 fn_800589BC(u32, u32, struct Sig_fn_800589BC_fn_800589BC_Arg2 *, struct Sig_fn_800589BC_fn_800589BC_Arg3 *);
+extern u32 lbl_12_bss_693C, lbl_12_bss_6938, lbl_12_bss_692C;
 extern int MPV_GoNextDelimSj(SJ *);
 typedef u32 (*fn_12_975C_Fn0)(struct fn_12_975C_Arg1 *,u32,u32,u32);
 typedef u32 (*fn_12_975C_Fn1)(u32);
@@ -976,7 +937,7 @@ typedef u32 (*fn_12_975C_Fn8)(struct fn_12_975C_Arg1 *,u32,void *);
 #define ADV(n) { v11 += (n); if(v11>=32) { v11-=32; v12=v13<<v11; v13=*(u32 *)v14; v14+=4; } else v12<<=(n); }
 #pragma opt_propagation off
 #pragma opt_lifetimes off
-static inline u32 fn_12_975C_call_fn_800589BC(s32 a0, u32 a1, struct Sig_fn_800589BC_fn_800589BC_Arg2 *a2, struct Sig_fn_800589BC_fn_800589BC_Arg3 *a3) { return fn_800589BC(a0,a1,a2,a3); }
+static inline void fn_12_975C_call_fn_800589BC(s32 a0, u32 a1, struct Sig_fn_800589BC_fn_800589BC_Arg2 *a2, struct Sig_fn_800589BC_fn_800589BC_Arg3 *a3) { fn_800589BC((const SJCK *)a0, a1, (SJCK *)a2, (SJCK *)a3); }
 void fn_12_975C(u32 arg0, struct fn_12_975C_Arg1 *arg1) {
  s32 v11;
  u32 v12;
@@ -1044,14 +1005,14 @@ void fn_12_975C(u32 arg0, struct fn_12_975C_Arg1 *arg1) {
  }
  if(W(784)&8) {
  W(0)=v12; W(4)=v13; W(8)=v11; W(12)=v14;
- v15=fn_12_9594((Sig_fn_12_9594_MPVBitReader *)arg0,(Sig_fn_12_9594_MPVMotionInfo *)(arg0+704),(s32 *)(arg0+728),(s32 *)(arg0+720));
- t3=fn_12_9594((Sig_fn_12_9594_MPVBitReader *)arg0,(Sig_fn_12_9594_MPVMotionInfo *)(arg0+704),(s32 *)(arg0+732),(s32 *)(arg0+724));
+ v15=fn_12_9594((MovieBits *)arg0,(MovieCode *)(arg0+704),(s32 *)(arg0+728),(s32 *)(arg0+720));
+ t3=fn_12_9594((MovieBits *)arg0,(MovieCode *)(arg0+704),(s32 *)(arg0+732),(s32 *)(arg0+724));
  v12=W(0); v13=W(4); v11=W(8); v14=W(12);
  if(v15|t3) break;
  } else {W(720)=0;W(724)=0;W(728)=0;W(732)=0;}
  if(W(784)&2) {
  v32=v12>>23; if(v11>23) v32|=v13>>(55-v11);
- v33=*(s16 *)(lbl_12_bss_691C+(v32<<1));
+ v33=lbl_12_bss_691C[v32];
  v34=v33&255; v33=(u32)v33<<16; v33&=0xfff00000; v11+=v34; W(788)=v33;
  if(v11>=32) {v11-=32;v12=v13<<v11;v13=*(u32 *)v14;v14+=4;}
  else v12<<=v34;
@@ -1094,14 +1055,12 @@ void fn_12_975C(u32 arg0, struct fn_12_975C_Arg1 *arg1) {
  v0=v35-8;
  v35_2=v0-v21_2;
  }
- fn_800589BC(lab_t0,v35_2,(struct Sig_fn_800589BC_fn_800589BC_Arg2 *)v40,&loc_8);
+ fn_800589BC((const SJCK *)lab_t0,v35_2,(SJCK *)v40,(SJCK *)&loc_8);
  SJPUT();SJRET(&loc_8);MPV_GoNextDelimSj((SJ *)arg1);
 }
 #pragma opt_lifetimes reset
 #pragma opt_propagation reset
-/* fzgx:end fn_12_975C */
 
-/* fzgx:begin fn_12_9D08 */
 typedef void (*fn1_t)(void *);
 typedef void (*fn0_t)(u32);
 
@@ -1295,7 +1254,6 @@ void fn_12_9D08(struct fn_12_9D08_ctx *arg0, SJ *arg1) {
     fn_800589BC(&arg0->chunk, ((u32)ptr - lab_t1), &arg0->chunk, &localB);
     arg1->interface->put_chunk(arg1, 0, &arg0->chunk);
     arg1->interface->unget_chunk(arg1, 1, &localB);
-    MPV_GoNextDelimSj( (fn_12_8F80_SJ *)(SJ *)(arg1));
+    MPV_GoNextDelimSj( (SJ *)((fn_12_8F80_SJ *)(SJ *)(arg1)));
 }
 #pragma opt_propagation reset
-/* fzgx:end fn_12_9D08 */

@@ -47,8 +47,8 @@ extern const f32 lbl_8_rodata_8;
 extern s32 fn_1_A66FC(s32);
 extern s32 lbl_1_bss_7180C;
 extern u32 fn_1_426C(u32);
-extern u32 fn_8_69D8(u32, u32);
-extern u32 fn_8_6C50(u32, u32);
+extern u32 fn_8_69D8(u32, void *);
+extern u32 fn_8_6C50(u32, void *);
 extern u32 fn_8_D024(void);
 extern u32 fn_8_D5F4(void);
 extern char lbl_1_bss_198[];
@@ -271,7 +271,6 @@ void fn_8_954(void) {
 /* fzgx:end fn_8_954 */
 
 /* fzgx:begin fn_8_AA8 */
-
 struct fn_8_AA8_lbl_8_bss_234 {
     u32 unk_0;
 };
@@ -8531,7 +8530,6 @@ void fn_8_1F74(void) {
 /* fzgx:end fn_8_1F74 */
 
 /* fzgx:begin fn_8_1FB0 */
-
 extern u8 lbl_801A66B8;
 extern u8 lbl_801A66B9;
 
@@ -9674,7 +9672,6 @@ fn_8_68F4();
 /* fzgx:end fn_8_4F64 */
 
 /* fzgx:begin fn_8_516C */
-
 struct fn_8_516C_lbl_8_bss_0 {
     u8 pad_0[0x8];
     u32 unk_8;
@@ -9702,13 +9699,13 @@ void fn_8_516C(void) {
     p_lbl_8_bss_0->unk_288 = 0;
     }
     if (p_lbl_8_bss_0->unk_8 != 0) {
-    fn_1_46B4((*(struct fn_8_516C_lbl_801A6410 *)&lbl_801A6410).unk_0, p_lbl_8_bss_0->unk_8, (u32)&lbl_8_data_434, 3405);
+    fn_1_46B4((*(struct fn_8_516C_lbl_801A6410 *)&lbl_801A6410).unk_0, p_lbl_8_bss_0->unk_8, &lbl_8_data_434, 3405);
     p_lbl_8_bss_0->unk_8 = 0;
     }
     v0 = (*(struct fn_8_516C_lbl_1_bss_7C850 *)&lbl_1_bss_7C850).unk_0;
     (*(struct fn_8_516C_lbl_1_bss_7C850 *)&lbl_1_bss_7C850).unk_0 = (v0 + 1);
     if (p_lbl_8_bss_0->unk_23D == 0) {
-    fn_8_69D8(v0, (u32)&(*(struct fn_8_516C_lbl_1_bss_7C850 *)&lbl_1_bss_7C850));
+    fn_8_69D8(v0, &(*(struct fn_8_516C_lbl_1_bss_7C850 *)&lbl_1_bss_7C850));
     }
 }
 /* fzgx:end fn_8_516C */
@@ -9832,7 +9829,6 @@ void fn_8_530C(void) {
 /* fzgx:end fn_8_530C */
 
 /* fzgx:begin fn_8_5514 */
-
 struct fn_8_5514_lbl_8_bss_0 {
     u8 pad_0[0x8];
     u32 unk_8;
@@ -9865,13 +9861,13 @@ void fn_8_5514(void) {
     p_lbl_8_bss_0->unk_288 = 0;
     }
     if (p_lbl_8_bss_0->unk_8 != 0) {
-    fn_1_46B4((*(struct fn_8_5514_lbl_801A6410 *)&lbl_801A6410).unk_0, p_lbl_8_bss_0->unk_8, (u32)&lbl_8_data_434, 3560);
+    fn_1_46B4((*(struct fn_8_5514_lbl_801A6410 *)&lbl_801A6410).unk_0, p_lbl_8_bss_0->unk_8, &lbl_8_data_434, 3560);
     p_lbl_8_bss_0->unk_8 = 0;
     }
     v0 = (*(struct fn_8_5514_lbl_1_bss_7C850 *)&lbl_1_bss_7C850).unk_0;
     (*(struct fn_8_5514_lbl_1_bss_7C850 *)&lbl_1_bss_7C850).unk_0 = (v0 + 1);
     if (p_lbl_8_bss_0->unk_23D == 0) {
-    fn_8_6C50(v0, (u32)&(*(struct fn_8_5514_lbl_1_bss_7C850 *)&lbl_1_bss_7C850));
+    fn_8_6C50(v0, &(*(struct fn_8_5514_lbl_1_bss_7C850 *)&lbl_1_bss_7C850));
     }
 }
 /* fzgx:end fn_8_5514 */
@@ -10009,33 +10005,33 @@ void fn_8_5B44(void) {
     f32 one;
 
     data = (const char *)&lbl_8_data_0;
-    (*(TitleDisplayState *)&lbl_1_bss_58).unk_0 = lbl_801A66B4;
+    ((TitleDisplayState *)&lbl_1_bss_58)->unk_0 = lbl_801A66B4;
     one = lbl_8_rodata_8;
-    (*(TitleDisplayState *)&lbl_1_bss_58).unk_1 = 1;
-    (*(TitleDisplayState *)&lbl_1_bss_58).unk_2 = 0;
-    (*(TitleDisplayState *)&lbl_1_bss_58).unk_3 = 0;
-    (*(TitleDisplayState *)&lbl_1_bss_58).unk_4 = 0x280;
-    (*(TitleDisplayState *)&lbl_1_bss_58).unk_6 = 0x150;
-    (*(TitleDisplayState *)&lbl_1_bss_58).unk_8 = 0;
-    (*(TitleDisplayState *)&lbl_1_bss_58).unk_A = 0;
-    (*(TitleDisplayState *)&lbl_1_bss_58).unk_C = one;
-    (*(TitleDisplayState *)&lbl_1_bss_58).unk_10 = one;
-    (*(TitleDisplayState *)&lbl_1_bss_58).unk_14 = 7;
-    (*(TitleDisplayState *)&lbl_1_bss_58).unk_16 = 0;
-    (*(TitleDisplayState *)&lbl_1_bss_58).unk_17 = -1;
-    (*(TitleDisplayState *)&lbl_1_bss_58).unk_18 = -1;
-    (*(TitleDisplayState *)&lbl_1_bss_58).unk_1C = 0;
+    ((TitleDisplayState *)&lbl_1_bss_58)->unk_1 = 1;
+    ((TitleDisplayState *)&lbl_1_bss_58)->unk_2 = 0;
+    ((TitleDisplayState *)&lbl_1_bss_58)->unk_3 = 0;
+    ((TitleDisplayState *)&lbl_1_bss_58)->unk_4 = 0x280;
+    ((TitleDisplayState *)&lbl_1_bss_58)->unk_6 = 0x150;
+    ((TitleDisplayState *)&lbl_1_bss_58)->unk_8 = 0;
+    ((TitleDisplayState *)&lbl_1_bss_58)->unk_A = 0;
+    ((TitleDisplayState *)&lbl_1_bss_58)->unk_C = one;
+    ((TitleDisplayState *)&lbl_1_bss_58)->unk_10 = one;
+    ((TitleDisplayState *)&lbl_1_bss_58)->unk_14 = 7;
+    ((TitleDisplayState *)&lbl_1_bss_58)->unk_16 = 0;
+    ((TitleDisplayState *)&lbl_1_bss_58)->unk_17 = -1;
+    ((TitleDisplayState *)&lbl_1_bss_58)->unk_18 = -1;
+    ((TitleDisplayState *)&lbl_1_bss_58)->unk_1C = 0;
 
-    if ((*(TitleDisplayState *)&lbl_1_bss_58).unk_15 == 2) {
+    if (((TitleDisplayState *)&lbl_1_bss_58)->unk_15 == 2) {
         strcpy(lbl_1_bss_198, data + 0x7e2c);
     } else {
         strcpy(lbl_1_bss_198, data + 0x7e3c);
     }
     strcpy(lbl_1_bss_198 + 0x40, data + 0x7e4c);
 
-    (*(TitleDisplayState *)&lbl_1_bss_58).unk_14 = 4;
-    (*(TitleDisplayState *)&lbl_1_bss_58).unk_16 = 1;
-    (*(TitleDisplayState *)&lbl_1_bss_58).unk_17 = 0;
+    ((TitleDisplayState *)&lbl_1_bss_58)->unk_14 = 4;
+    ((TitleDisplayState *)&lbl_1_bss_58)->unk_16 = 1;
+    ((TitleDisplayState *)&lbl_1_bss_58)->unk_17 = 0;
     lbl_1_bss_968 = 8;
 }
 /* fzgx:end fn_8_5B44 */
@@ -10338,7 +10334,6 @@ void fn_8_6594(u32 arg0) {
 /* fzgx:end fn_8_6594 */
 
 /* fzgx:begin fn_8_663C */
-
 struct fn_8_663C_Arg0 {
     u32 unk_0;
     u8 pad_4[0xA4];
@@ -10418,4 +10413,19 @@ void fn_8_67B0(void) {
     t3 = fn_80008E84(t1);
     fn_8_8C80(t3);
 }
+
+extern u32 lbl_8_data_7E50;
+extern char lbl_8_data_7E54[12];
+
+
+
+#pragma explicit_zero_data on
+__declspec(section ".data") u32 lbl_8_data_7E50 __attribute__((aligned(8))) = 0x4E4F4E00U;
+#pragma explicit_zero_data reset
+
+
+
+#pragma explicit_zero_data on
+__declspec(section ".data") char lbl_8_data_7E54[12] __attribute__((aligned(4))) = "MASTER RECV";
+#pragma explicit_zero_data reset
 /* fzgx:end fn_8_67B0 */

@@ -1,4 +1,5 @@
 #include "types.h"
+#include "ppc_intrinsics.h"
 #include "game/vec3.h"
 #include "rel/main_rel/globals.h"
 #include "rel/main_rel/bg_san.h"
@@ -21,13 +22,10 @@ extern void fn_1_DC764();
 extern void fn_1_5489C(void *, void *);
 extern void fn_1_103264(void *, void *);
 
-/* fzgx:begin fn_1_DC204 */
 // fn_1_DC204: empty in retail (single blr).
 void fn_1_DC204(void) {
 }
-/* fzgx:end fn_1_DC204 */
 
-/* fzgx:begin fn_1_DC208 */
 #include "rel/main_rel/bg_san.h"
 
 extern void fn_1_DC3A4();
@@ -40,15 +38,11 @@ void fn_1_DC208(void) {
     fn_1_103D28((u8 *)obj + 0x1588, 0x14, 0.5f);
     fn_1_DC3A4(obj);
 }
-/* fzgx:end fn_1_DC208 */
 
-/* fzgx:begin fn_1_DC264 */
 // fn_1_DC264: empty in retail (single blr).
 void fn_1_DC264(void) {
 }
-/* fzgx:end fn_1_DC264 */
 
-/* fzgx:begin fn_1_DC268 */
 void fn_1_9AD54(void);
 
 void fn_1_DCB10(void);
@@ -77,9 +71,7 @@ void fn_1_DC268(void) {
         fn_1_627C(entry_index);
     }
 }
-/* fzgx:end fn_1_DC268 */
 
-/* fzgx:begin fn_1_DC2F8 */
 #include "rel/main_rel/bg_san.h"
 
 extern void fn_1_DC404();
@@ -92,9 +84,7 @@ void fn_1_DC2F8(void) {
     fn_1_DC404(obj);
     fn_1_103F10((u8 *)obj + 0x1588);
 }
-/* fzgx:end fn_1_DC2F8 */
 
-/* fzgx:begin fn_1_DC33C */
 // Builds the active background scene and publishes it to the renderer.
 void fn_1_DC33C(void) {
     Obj_1_data_2A7E0_At3C *background;
@@ -107,15 +97,11 @@ void fn_1_DC33C(void) {
     fn_1_DC5E8(background, scene_data);
     fn_1_9AD88();
 }
-/* fzgx:end fn_1_DC33C */
 
-/* fzgx:begin fn_1_DC3A0 */
 // fn_1_DC3A0: empty in retail (single blr).
 void fn_1_DC3A0(void) {
 }
-/* fzgx:end fn_1_DC3A0 */
 
-/* fzgx:begin fn_1_DC3A4 */
 typedef struct fn_1_DC3A4_Entry {
     u8 unk00[0x68];
     s32 initialized;
@@ -141,9 +127,7 @@ void fn_1_DC3A4(fn_1_DC3A4_Container *container) {
         entry++;
     }
 }
-/* fzgx:end fn_1_DC3A4 */
 
-/* fzgx:begin fn_1_DC404 */
 // Calls the cleanup routine for each entry in the container.
 typedef struct fn_1_DC404_Entry {
     u8 data[0xac];
@@ -166,9 +150,7 @@ void fn_1_DC404(fn_1_DC404_Container *container) {
         entry++;
     }
 }
-/* fzgx:end fn_1_DC404 */
 
-/* fzgx:begin fn_1_DC454 */
 extern u32 lbl_801A66A0;
 extern f32 lbl_8006D188(s32);
 extern void fn_1_1030D4(void *entry, void *arg);
@@ -206,11 +188,11 @@ void fn_1_DC454(SanContainer *container, void *arg) {
             entry->value30 = 0.0f;
             entry->value34 = 0.0f;
         } else {
-            entry->value2c = __fabs(lbl_8006D188(
+            entry->value2c = PPC_FABS(lbl_8006D188(
                 (182.04444885253906f * lbl_801A66A0)));
-            entry->value30 = __fabs(lbl_8006D188(
+            entry->value30 = PPC_FABS(lbl_8006D188(
                 ((((lbl_801A66A0) * (182.04444885253906f)) * (0.5)))));
-            entry->value34 = __fabs(lbl_8006D188(
+            entry->value34 = PPC_FABS(lbl_8006D188(
                 (2.0 * (182.04444885253906f * lbl_801A66A0))));
         }
         fn_1_1030D4(entry, saved_arg);
@@ -218,9 +200,7 @@ void fn_1_DC454(SanContainer *container, void *arg) {
         entry++;
     }
 }
-/* fzgx:end fn_1_DC454 */
 
-/* fzgx:begin fn_1_DC5E8 */
 typedef struct fn_1_DC5E8_Entry {
     u8 unk_00[0xac];
 } fn_1_DC5E8_Entry;
@@ -245,9 +225,7 @@ void fn_1_DC5E8(Obj_1_data_2A7E0_At3C *container, s32 arg) {
         entry++;
     }
 }
-/* fzgx:end fn_1_DC5E8 */
 
-/* fzgx:begin fn_1_DC648 */
 extern void fn_1_681C(u8, void *);
 extern s32 fn_1_1FB80(u8 *, s32);
 
@@ -272,9 +250,7 @@ void fn_1_DC648(void *object) {
         *(s16 *)((u8 *)object + offset) = (value < 0) ? 0 : ((value > 30) ? 30 : value);
     }
 }
-/* fzgx:end fn_1_DC648 */
 
-/* fzgx:begin fn_1_DC6FC */
 typedef struct Handler {
     u8 unk_00[4];
     void (*unk_04)(void);
@@ -294,9 +270,7 @@ void fn_1_DC6FC(void *context) {
         fn_1_5489C(value, handler);
     }
 }
-/* fzgx:end fn_1_DC6FC */
 
-/* fzgx:begin fn_1_DC764 */
 #include "dolphin/hw_regs.h"
 
 /* .rodata 0x66D0: the literals fn_1_DC208 and fn_1_DC454 pool before this function's own */
@@ -437,7 +411,7 @@ void fn_1_DC764(Handler *handler) {
     d2 = lbl_8006D6FC(&side, &dir);
     wave = 0.85f + (f32)(0.15f * lbl_8006D188(65536.0f * (lbl_801A66A0 % 60) / 60.0f));
     base = 0.0f;
-    size = base + (f64)(wave / 2.0f * __fabs(d));
+    size = base + (f64)(wave / 2.0f * PPC_FABS(d));
     scale = size * obj->unk_2264[port] / 30.0f;
     GXGetProjectionv(proj);
     C_MTXOrtho(ortho, 5.0f, -5.0f, -5.0f, 5.0f, 0.1f, 90000.0f);
@@ -447,7 +421,7 @@ void fn_1_DC764(Handler *handler) {
     fn_1_5621C(scale, scale, scale, 1.0f);
     fn_80074A60(1, 1);
     x = -(sign * (d2 + lateral / 60.0f));
-    lbl_8006D860(1.0 / (1.0 + (f64)(3.0 * __fabs(x))), 1.0f, 1.0f);
+    lbl_8006D860(1.0 / (1.0 + (f64)(3.0 * PPC_FABS(x))), 1.0f, 1.0f);
     t = (x > 0.0f) ? 0.0f : -(3.0f * x);
     lc_translate(t);
     fn_80072B7C(0);
@@ -462,9 +436,7 @@ void fn_1_DC764(Handler *handler) {
     fn_80072270(proj);
 }
 #pragma opt_lifetimes reset
-/* fzgx:end fn_1_DC764 */
 
-/* fzgx:begin fn_1_DCB10 */
 #include "rel/main_rel/bg_lig.h"
 #include "rel/main_rel/bg_san.h"
 
@@ -496,9 +468,7 @@ void fn_1_DCB10(void) {
         entry++;
     }
 }
-/* fzgx:end fn_1_DCB10 */
 
-/* fzgx:begin fn_1_DCB9C */
 #include "rel/main_rel/bg_san.h"
 
 s32 fn_1_DCB9C(s32 value, u32 *data) {
@@ -518,4 +488,3 @@ s32 fn_1_DCB9C(s32 value, u32 *data) {
     }
     return 1;
 }
-/* fzgx:end fn_1_DCB9C */

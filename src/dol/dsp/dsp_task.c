@@ -14,23 +14,20 @@ u32 DSPReadMailFromDSP(void);
 
 void DSPSendMailToDSP(u32 mail);
 
-extern DSPTaskInfo *lbl_801A6BBC;
-
-extern DSPTaskInfo *lbl_801A6BB4;
-
-extern DSPTaskInfo *lbl_801A6BB8;
-
 void __DSP_exec_task(DSPTaskInfo *, DSPTaskInfo *);
 
 void __DSP_remove_task(DSPTaskInfo *task);
 
 vu16 __DSPRegs[32] : FZGX_ADDR___DSPRegs;
 
-extern DSPTaskInfo *lbl_801A6BAC;
-
-extern BOOL lbl_801A6BA8;
-
 void __DSP_exec_task(DSPTaskInfo *curr, DSPTaskInfo *next);
+
+DSPTaskInfo *lbl_801A6BBC;
+DSPTaskInfo *lbl_801A6BB8;
+DSPTaskInfo *lbl_801A6BB4;
+u32 lbl_801A6BB0;
+DSPTaskInfo *lbl_801A6BAC;
+BOOL lbl_801A6BA8;
 
 void __DSPHandler(__OSInterrupt, OSContext *context) {
     DSPTaskInfo *tmp_task;
@@ -271,6 +268,26 @@ u32 DSPReadMailFromDSP(void);
 
 void DSPSendMailToDSP(u32 mail);
 
+struct DSPTaskMessages {
+    char booting[32];
+    char iramMemoryAddress[48];
+    char iramDspAddress[48];
+    char iramLength[48];
+    char dramMemoryAddress[48];
+    char startVector[48];
+    char addedTask[48];
+};
+
+struct DSPTaskMessages lbl_8012A8C8 __attribute__((aligned(8))) = {
+    "DSP is booting task: 0x%08X\n",
+    "__DSP_boot_task()  : IRAM MMEM ADDR: 0x%08X\n",
+    "__DSP_boot_task()  : IRAM DSP ADDR : 0x%08X\n",
+    "__DSP_boot_task()  : IRAM LENGTH   : 0x%08X\n",
+    "__DSP_boot_task()  : DRAM MMEM ADDR: 0x%08X\n",
+    "__DSP_boot_task()  : Start Vector  : 0x%08X\n",
+    "__DSP_add_task() : Added task    : 0x%08X\n",
+};
+
 void fn_80028F50(const char *fmt, ...);
 
 void __DSP_boot_task(DSPTaskInfo_u1 *task) {
@@ -309,12 +326,12 @@ void __DSP_boot_task(DSPTaskInfo_u1 *task) {
     DSPSendMailToDSP((u32)(0xffff & task->dsp_init_vector));
     while (DSPCheckMailToDSP()) {
     }
-    fn_80028F50("DSP is booting task: 0x%08X\n", task);
-    fn_80028F50("__DSP_boot_task()  : IRAM MMEM ADDR: 0x%08X\n", (u32)(task->iram_mmem_addr));
-    fn_80028F50("__DSP_boot_task()  : IRAM DSP ADDR : 0x%08X\n", (u32)(task->iram_addr));
-    fn_80028F50("__DSP_boot_task()  : IRAM LENGTH   : 0x%08X\n", (u32)(task->iram_length));
-    fn_80028F50("__DSP_boot_task()  : DRAM MMEM ADDR: 0x%08X\n", (u32)(task->dram_length));
-    fn_80028F50("__DSP_boot_task()  : Start Vector  : 0x%08X\n", (u32)(task->dsp_init_vector));
+    fn_80028F50(lbl_8012A8C8.booting, task);
+    fn_80028F50(lbl_8012A8C8.iramMemoryAddress, (u32)(task->iram_mmem_addr));
+    fn_80028F50(lbl_8012A8C8.iramDspAddress, (u32)(task->iram_addr));
+    fn_80028F50(lbl_8012A8C8.iramLength, (u32)(task->iram_length));
+    fn_80028F50(lbl_8012A8C8.dramMemoryAddress, (u32)(task->dram_length));
+    fn_80028F50(lbl_8012A8C8.startVector, (u32)(task->dsp_init_vector));
 }
 
 void __DSP_insert_task(DSPTaskInfo *task) {

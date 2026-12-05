@@ -1,4 +1,5 @@
 #include "types.h"
+#include "ppc_intrinsics.h"
 
 /* A light definition (0x34 bytes): position, direction, two colours and the spot/distance setup. */
 typedef struct {
@@ -138,14 +139,13 @@ static u16 lbl_1_bss_6D7D0[8];
 static s32 lbl_1_bss_6D7E0;
 
 static inline s32 light_highest_bit(u32 mask) {
-    s32 bit = 31 - __cntlzw(mask);
+    s32 bit = 31 - PPC_CNTLZW(mask);
     if (bit > 7 || bit < 0) {
         OSPanic("light.c", 48, "illegal light mask.");
     }
     return bit;
 }
 
-/* fzgx:begin fn_1_7BA08 */
 u32 fn_1_7BA08(u16 maxLights, u16 maxSpecs, u16 maxSets) {
     lbl_1_bss_6D7A8 = maxLights;
     lbl_1_bss_6D7AA = maxSpecs;
@@ -155,9 +155,7 @@ u32 fn_1_7BA08(u16 maxLights, u16 maxSpecs, u16 maxSets) {
     lbl_1_bss_6D7B8 = maxSets * 20;
     return lbl_1_bss_6D7B0 + lbl_1_bss_6D7B4 + lbl_1_bss_6D7B8;
 }
-/* fzgx:end fn_1_7BA08 */
 
-/* fzgx:begin fn_1_7BA48 */
 void fn_1_7BA48(u8 *buf) {
     int i;
 
@@ -171,9 +169,7 @@ void fn_1_7BA48(u8 *buf) {
     }
     lbl_1_bss_6D7E0 = 0;
 }
-/* fzgx:end fn_1_7BA48 */
 
-/* fzgx:begin fn_1_7BAF8 */
 void fn_1_7BAF8(u8 *buf) {
     int i;
 
@@ -184,9 +180,7 @@ void fn_1_7BAF8(u8 *buf) {
     }
     lbl_1_bss_6D7E0 = 0;
 }
-/* fzgx:end fn_1_7BAF8 */
 
-/* fzgx:begin fn_1_7BB80 */
 void fn_1_7BB80(LightObj *obj, u32 mask) {
     s32 bit;
 
@@ -199,9 +193,7 @@ void fn_1_7BB80(LightObj *obj, u32 mask) {
     fn_800356B8(obj, mask);
     lbl_1_bss_6D7BC++;
 }
-/* fzgx:end fn_1_7BB80 */
 
-/* fzgx:begin fn_1_7BCCC */
 void fn_1_7BCCC(LightSpec *spec) {
     if (lbl_1_bss_6D7BE >= lbl_1_bss_6D7AA) {
         OSPanic("light.c", 143, "spec light over.");
@@ -210,9 +202,7 @@ void fn_1_7BCCC(LightSpec *spec) {
     fn_80074D28(spec);
     lbl_1_bss_6D7BE++;
 }
-/* fzgx:end fn_1_7BCCC */
 
-/* fzgx:begin fn_1_7BD6C */
 u32 fn_1_7BD6C(s32 mask) {
     s32 bit;
     s32 i;
@@ -236,20 +226,16 @@ u32 fn_1_7BD6C(s32 mask) {
         }
         set->lights[i] = lbl_1_bss_6D7D0[i];
         mask &= ~(bit << i);
-        i = 31 - __cntlzw(mask);
+        i = 31 - PPC_CNTLZW(mask);
     }
     lbl_1_bss_6D7C0++;
     return result;
 }
-/* fzgx:end fn_1_7BD6C */
 
-/* fzgx:begin fn_1_7BE94 */
 u16 fn_1_7BE94(void) {
     return lbl_1_bss_6D7C0 - 1;
 }
-/* fzgx:end fn_1_7BE94 */
 
-/* fzgx:begin fn_1_7BEAC */
 void fn_1_7BEAC(u16 index) {
     u32 i;
     LightSet *set = &lbl_1_bss_6D7CC[index];
@@ -271,4 +257,3 @@ void fn_1_7BEAC(u16 index) {
         lbl_1_bss_6D7E0 = set->mask;
     }
 }
-/* fzgx:end fn_1_7BEAC */

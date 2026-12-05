@@ -1,4 +1,6 @@
 #include "types.h"
+#include "ppc_intrinsics.h"
+#include "game/pad.h"
 #include "font.h"
 
 typedef struct GXColor {
@@ -200,7 +202,6 @@ u32 lbl_7_bss_19F8[30];
 /* Unknown retail object: .bss 0x1A70, 1 bytes. No code or data in any REL refers to it. */
 u8 lbl_7_bss_1A70;
 
-/* fzgx:begin fn_7_4108 */
 void fn_7_4108(StoryContext *context, StoryTrigger *triggers, StoryCourse *course) {
     GXColor colors[2];
     u32 *p;
@@ -235,9 +236,7 @@ void fn_7_4108(StoryContext *context, StoryTrigger *triggers, StoryCourse *cours
     lbl_7_bss_198C = 0;
     lbl_7_bss_1990 = triggers;
 }
-/* fzgx:end fn_7_4108 */
 
-/* fzgx:begin fn_7_41FC */
 static inline f32 clamp01(f32 x) {
     if (x < 0.0f) {
         return 0.0f;
@@ -259,7 +258,7 @@ void fn_7_41FC(StoryContext *context) {
     t = lbl_7_bss_1990;
     timer = context->timers;
     for (i = 0; i < 8; i++, timer++) {
-        if (!__rlwnm(lbl_7_bss_196C, (i + 1) & 31, 31, 31) && *timer >= 0) {
+        if (!PPC_RLWNM(lbl_7_bss_196C, (i + 1) & 31, 31, 31) && *timer >= 0) {
             (*timer)--;
         }
     }
@@ -271,7 +270,7 @@ void fn_7_41FC(StoryContext *context) {
                 OSReport("Too Many Scenario Trigger\n\n");
                 return;
             }
-            if (__rlwnm(context->done[n >> 5], ((n & 31) + 1) & 31, 31, 31)) {
+            if (PPC_RLWNM(context->done[n >> 5], ((n & 31) + 1) & 31, 31, 31)) {
                 ok = 0;
                 break;
             }
@@ -319,9 +318,7 @@ void fn_7_41FC(StoryContext *context) {
         }
     }
 }
-/* fzgx:end fn_7_41FC */
 
-/* fzgx:begin fn_7_44DC */
 void fn_7_44DC(void) {
     FontDrawPacket packet;
     u8 i;
@@ -342,11 +339,9 @@ void fn_7_44DC(void) {
         }
     }
 }
-/* fzgx:end fn_7_44DC */
 
-/* fzgx:begin fn_7_4648 */
 static inline s32 storyButtonEither(u16 buttons) {
-    switch (__rlwinm(buttons, 24, 31, 31) | __rlwinm(buttons, 23, 31, 31)) {
+    switch (PAD_BIT(buttons, 8) | PAD_BIT(buttons, 9)) {
     default: return 1;
     case 0: return 0;
     }
@@ -464,13 +459,13 @@ s32 fn_7_4648(StoryContext *context, StoryTrigger *arg1) {
             if (b == -1) {
                 b = (32 - c) & 31;
                 for (c = 0; c < fn_1_E5430(a); c++) {
-                    if (__rlwnm(fn_1_E57C4(fn_1_E54A8(a, c)), b, 31, 31)) {
+                    if (PPC_RLWNM(fn_1_E57C4(fn_1_E54A8(a, c)), b, 31, 31)) {
                         v1 = 1;
                         break;
                     }
                 }
             } else {
-                v1 = __rlwnm(fn_1_E57C4(fn_1_E54A8(a, b)), (32 - c) & 31, 31, 31) ? 1 : 0;
+                v1 = PPC_RLWNM(fn_1_E57C4(fn_1_E54A8(a, b)), (32 - c) & 31, 31, 31) ? 1 : 0;
             }
             break;
         case 2:
@@ -597,12 +592,12 @@ s32 fn_7_4648(StoryContext *context, StoryTrigger *arg1) {
             break;
         }
         case 1: {
-            u32 pressed = __rlwinm(lbl_1_bss_9F8[lbl_7_bss_1995].buttons, 24, 31, 31);
+            u32 pressed = PAD_BIT(lbl_1_bss_9F8[lbl_7_bss_1995].buttons, 8);
             v1 = pressed;
             break;
         }
         case 2: {
-            u32 pressed = __rlwinm(lbl_1_bss_9F8[lbl_7_bss_1995].buttons, 23, 31, 31);
+            u32 pressed = PAD_BIT(lbl_1_bss_9F8[lbl_7_bss_1995].buttons, 9);
             v1 = pressed;
             break;
         }
@@ -630,9 +625,7 @@ s32 fn_7_4648(StoryContext *context, StoryTrigger *arg1) {
 #pragma opt_common_subs reset
 #pragma opt_lifetimes reset
 #pragma opt_propagation reset
-/* fzgx:end fn_7_4648 */
 
-/* fzgx:begin fn_7_4E28 */
 s32 fn_7_4E28(s32 op, s32 a, s32 b) {
     s32 result = 0;
 
@@ -673,9 +666,7 @@ s32 fn_7_4E28(s32 op, s32 a, s32 b) {
     }
     return result;
 }
-/* fzgx:end fn_7_4E28 */
 
-/* fzgx:begin fn_7_4EF8 */
 s32 fn_7_4EF8(u32 op, f32 a, f32 b) {
     s32 result = 0;
 
@@ -716,9 +707,7 @@ s32 fn_7_4EF8(u32 op, f32 a, f32 b) {
     }
     return result;
 }
-/* fzgx:end fn_7_4EF8 */
 
-/* fzgx:begin fn_7_4FD0 */
 static inline void set_slot(u8 *a,u8 *b,u32 *c,s32 slot,u32 x,u32 y,u32 flags) {
     a[slot]=x;
     b[slot]=y;
@@ -1220,4 +1209,3 @@ for(i=first;i<=end;i++) {
     if(lbl_7_bss_198C) lbl_1_bss_6F23C&=~1;
 }
 #pragma opt_dead_assignments reset
-/* fzgx:end fn_7_4FD0 */

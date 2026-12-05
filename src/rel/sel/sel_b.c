@@ -1,4 +1,5 @@
 #include "types.h"
+#include "ppc_intrinsics.h"
 #include "rel/sel/globals.h"
 /* sel.h without the objects this TU defines */
 
@@ -161,12 +162,7 @@ extern Obj_10_bss_55670 lbl_10_bss_55670;
 // lbl_10_bss_49384: .bss size 0x4, 2 refs from sel.c
 extern u32 lbl_10_bss_49384;
 
-// lbl_10_bss_51752: .bss size 0x36, 2 refs from sel.c
-typedef struct {
-    u16 unk_0;  // 2 loads, 0 stores
-    u8 pad_2[0x34];
-} Obj_10_bss_51752;
-extern Obj_10_bss_51752 lbl_10_bss_51752;
+extern u16 lbl_10_bss_51752;
 
 // lbl_10_bss_51750: .bss size 0x1, 2 refs from sel.c
 extern u8 lbl_10_bss_51750;
@@ -1518,11 +1514,7 @@ struct fn_10_1615C_Widths { u16 v[7]; };
 struct fn_10_1615C_Steps { u16 v[6]; };
 /* fn_10_1615C */
 struct fn_10_1615C_Lengths { s32 v[7]; };
-/* fn_10_1615C */
-typedef struct lbl_10_bss_51752_t {
-    u16 unk_0;
-    u8 pad_2[0x34];
-} lbl_10_bss_51752_t;
+
 /* fn_10_175F0 */
 typedef struct { u8 pad[0x90]; s16 unk_90; u16 pad92; u32 unk_94; } Panel175F0;
 /* fn_10_1772C */
@@ -2974,7 +2966,7 @@ extern u16 fn_1_A5DB0(void);
 extern void fn_10_19EC8(const FontDrawPacket *packet, FontVertex *vertices);
 extern void fn_10_19F1C(const FontDrawPacket *packet, FontVertex *vertices);
 extern void fn_10_1B6CC(void);
-extern s32 fn_8008077C(u32 arg0, u32 arg1, u32 arg2);
+extern s32 fn_8008077C(void *arg0, const void *arg1, void *arg2);
 extern void fn_1_49590(f32);
 extern void fn_1_4CE48(f32, Obj_1_bss_4B9CC *);
 extern u8 fn_10_13ECC__fzgx_offset_938[];
@@ -3633,7 +3625,7 @@ extern int fn_1_D66B0(void);
 extern u8 fn_1_128DD8(u8 value);
 extern void *__cvt_fp2unsigned(f64);
 extern void *fn_1_5417C(u32 number); /* ordinal suffix of a number: font.c fn_1_541A8 reads it as u32 */
-extern u32 fn_1_53FE4(u32, u32);
+extern u32 fn_1_53FE4(void *, u32);
 extern void fn_1_4CF3C(const char *format, f32 x, ...);
 extern int fn_10_1E57C(int arg0, int arg1, int arg2);
 extern void fn_10_1E67C(const char *text);
@@ -3695,7 +3687,6 @@ extern void fn_1_4965C(u8);
 extern int fn_1_142004(u32);
 extern u32 fn_1_8623C(void);
 extern u32 lbl_801A63C0;
-extern int __abs(int);
 extern void DCFlushRange(void *, u32);
 extern void GXInvalidateTexAll(void);
 extern void GXInitTexObj(void *, void *, u16, u16, u32, u32, u32, u8);
@@ -3722,7 +3713,7 @@ extern void mathutil_mtxA_rotate_y(s32);
 extern void fn_1_13C134(void);
 extern void fn_1_13C16C(void);
 extern void fn_1_151BDC(u32);
-extern void fn_1_F7870(u32);
+extern void fn_1_F7870(void *);
 extern void fn_1_FCFA4(void *);
 extern void fn_8006F038(Sig_fn_8006F038_Vec3 *, Sig_fn_8006F038_Vec3 *, s16);
 extern void fn_80072558(void);
@@ -3751,7 +3742,6 @@ extern void fn_10_1772C(void);
 extern void fn_10_17814(s32 arg0);
 extern void fn_10_17E44(const struct Sig_fn_10_18A50_fn_10_18A50_Arg0 *arg0, s32 arg1, s32 arg2);
 extern u16 fn_1_A5D88(void);
-extern u16 lbl_10_bss_51750__fzgx_offset_2[27];
 extern u8 lbl_10_data_601C[];
 extern u8 lbl_10_data_6028[];
 extern u8 lbl_10_data_6038[];
@@ -3815,7 +3805,6 @@ extern void fn_10_21978(void);
 extern void fn_10_1D314(); /* WARNING: compiler-diff device, not original code: no prototype, see the course_index parameter in fn_10_1D314 */
 extern u16 lbl_1_bss_8CA20;
 extern u16 lbl_1_bss_8CA22;
-extern f64 __fabs(f64);
 extern u8 fn_10_1E57C__fzgx_offset_30[];
 extern char lbl_10_data_6380[];
 extern char lbl_10_data_6654[];
@@ -4314,7 +4303,7 @@ __declspec(section ".fzgxpool") static void fzgx_pool_keep_98(void) { const u32 
 
 #define CHECK_OFFSET(T, field, offset) \
     typedef char LAYOUT_CHECK_JOIN(LAYOUT_CHECK_JOIN(layout_offset_, T), __LINE__) \
-        [((unsigned long)&((T *)0)->field == (offset)) ? 1 : -1]
+        [((size_t)&((T *)0)->field == (offset)) ? 1 : -1]
 
 
 #define MAX(a, b) ((a) > (b) ? (a) : (b))
@@ -4340,17 +4329,17 @@ void fn_10_D5D4(void) {
     static const SelRGBA cyan = {0x00, 0xF0, 0xF0, 0xFF};
 
     show_last = SelLastRowVisible();
-    flags = (*((fn_10_D5D4_SelState *)&lbl_1_bss_8B3A0)).flags;
+    flags = ((fn_10_D5D4_SelState *)&lbl_1_bss_8B3A0)->flags;
     alpha = 1.0f;
     if ((flags & 0x80000000u) && (flags & 4)) {
-        half = (f32)(*((fn_10_D5D4_SelState *)&lbl_1_bss_8B3A0)).limit / 2.0f;
+        half = (f32)((fn_10_D5D4_SelState *)&lbl_1_bss_8B3A0)->limit / 2.0f;
         if (flags & 2) {
-            alpha = CLAMP(MAX((f32)(*((fn_10_D5D4_SelState *)&lbl_1_bss_8B3A0)).value - half, 0.0f) / half, 0.0f, 1.0f);
+            alpha = CLAMP(MAX((f32)((fn_10_D5D4_SelState *)&lbl_1_bss_8B3A0)->value - half, 0.0f) / half, 0.0f, 1.0f);
         } else if (flags & 1) {
-            clamped = CLAMP((f32)(*((fn_10_D5D4_SelState *)&lbl_1_bss_8B3A0)).value / half, 0.0f, alpha);
+            clamped = CLAMP((f32)((fn_10_D5D4_SelState *)&lbl_1_bss_8B3A0)->value / half, 0.0f, alpha);
             alpha = 1.0f - clamped;
         }
-    } else if ((*((fn_10_D5D4_SelState *)&lbl_1_bss_8B3A0)).unk_0 == -1) {
+    } else if (((fn_10_D5D4_SelState *)&lbl_1_bss_8B3A0)->unk_0 == -1) {
         return;
     }
 
@@ -4393,7 +4382,7 @@ void fn_10_D5D4(void) {
         fn_1_51678(&packet, packet.image, 0, i * 0x28, fn_1_48690(0xA114), 0x28);
         fn_1_4F734(&packet);
 
-        if (i == (*((fn_10_D5D4_SelState *)&lbl_1_bss_8B3A0)).unk_8) {
+        if (i == ((fn_10_D5D4_SelState *)&lbl_1_bss_8B3A0)->unk_8) {
             packet = (*((const FontDrawPacket *)&(*((FontDrawPacket *)&lbl_1_rodata_26F8))));
             packet.image = 0xA127;
             packet.flags = 0xA;
@@ -4426,16 +4415,16 @@ void fn_10_DAF8(void) {
     u32 flags;
     s16 i;
 
-    flags = (*(SelDrawState *)&(*((s16 *)&lbl_1_bss_8B3A0))).flags;
+    flags = ((SelDrawState *)&lbl_1_bss_8B3A0)->flags;
     alpha = 1.0f;
     if ((flags & 0x80000000) && (flags & 0x10)) {
-        f32 half = (*(SelDrawState *)&(*((s16 *)&lbl_1_bss_8B3A0))).unk_148 / 2.0f;
+        f32 half = ((SelDrawState *)&lbl_1_bss_8B3A0)->unk_148 / 2.0f;
         if (flags & 2) {
-            alpha = CLAMP(MAX((f32)(*(SelDrawState *)&(*((s16 *)&lbl_1_bss_8B3A0))).unk_146 - half, 0.0f) / half, 0.0f, 1.0f);
+            alpha = CLAMP(MAX((f32)((SelDrawState *)&lbl_1_bss_8B3A0)->unk_146 - half, 0.0f) / half, 0.0f, 1.0f);
         } else if (flags & 1) {
-            alpha = 1.0f - CLAMP((f32)(*(SelDrawState *)&(*((s16 *)&lbl_1_bss_8B3A0))).unk_146 / half, 0.0f, 1.0f);
+            alpha = 1.0f - CLAMP((f32)((SelDrawState *)&lbl_1_bss_8B3A0)->unk_146 / half, 0.0f, 1.0f);
         }
-    } else if ((*(SelDrawState *)&(*((s16 *)&lbl_1_bss_8B3A0))).unk_0 == -1) {
+    } else if (((SelDrawState *)&lbl_1_bss_8B3A0)->unk_0 == -1) {
         return;
     }
 
@@ -4478,7 +4467,7 @@ void fn_10_DAF8(void) {
         fn_1_51678(&pkt, pkt.image, 0, i * 40, fn_1_48690(pkt.image), 40);
         fn_1_4F734(&pkt);
 
-        if (i == (*(SelDrawState *)&(*((s16 *)&lbl_1_bss_8B3A0))).unk_92) {
+        if (i == ((SelDrawState *)&lbl_1_bss_8B3A0)->unk_92) {
             f32 s;
             pkt = (*(FontDrawPacket *)&lbl_1_rodata_26F8);
             pkt.image = 0xA127;
@@ -4515,8 +4504,8 @@ void fn_10_E034(Panel *arg) {
     char buf[32];
     s16 i;
 
-    if (!((*((State *)&lbl_1_bss_8B3A0)).flags & 0x200)) return;
-    switch ((*((State *)&lbl_1_bss_8B3A0)).unk_0) { case 0: break; default: return; }
+    if (!(((State *)&lbl_1_bss_8B3A0)->flags & 0x200)) return;
+    switch (((State *)&lbl_1_bss_8B3A0)->unk_0) { case 0: break; default: return; }
     switch (page) {
     case 0: {
         SelRGBA c = {0x00, 0xFF, 0x00, 0x00};
@@ -4656,7 +4645,7 @@ void fn_10_E45C(void) {
     s16 index;
     s32 found;
 
-    item = (*((fn_10_E45C_SelState *)&lbl_1_bss_8B3A0)).items +
+    item = ((fn_10_E45C_SelState *)&lbl_1_bss_8B3A0)->items +
         ((s32)lbl_1_bss_962 - 0xe) * 0x94;
     fn_1_134AD4();
     fn_10_13ECC();
@@ -4664,11 +4653,11 @@ void fn_10_E45C(void) {
     fn_1_1380F0((void *)fn_10_21C20(4, (s16)lbl_801A66B4));
     fn_1_133DBC(1);
 
-    if (((*((fn_10_E45C_SelState *)&lbl_1_bss_8B3A0)).flags & 0x200) == 0) {
+    if ((((fn_10_E45C_SelState *)&lbl_1_bss_8B3A0)->flags & 0x200) == 0) {
         found = 0;
         for (i = 0; i < 4; i++) {
             if ((s8)lbl_1_bss_9C8[i * 12 + 10] != -1 &&
-                __rlwnm((*((fn_10_E45C_SelState *)&lbl_1_bss_8B3A0)).bits, (i + 1) & 31, 31, 31) &&
+                PPC_RLWNM(((fn_10_E45C_SelState *)&lbl_1_bss_8B3A0)->bits, (i + 1) & 31, 31, 31) &&
                 (((fn_10_18A50_Pad *)&lbl_1_bss_9F8)[i].unk_0 >> 8) & 1) {
                 found = 1;
                 break;
@@ -4713,7 +4702,7 @@ void fn_10_E45C(void) {
 
 #define CHECK_OFFSET(T, field, offset) \
     typedef char LAYOUT_CHECK_JOIN(LAYOUT_CHECK_JOIN(layout_offset_, T), __LINE__) \
-        [((unsigned long)&((T *)0)->field == (offset)) ? 1 : -1]
+        [((size_t)&((T *)0)->field == (offset)) ? 1 : -1]
 
 #define P(o) ((o)==0x44 ? 1.0f : (o)==0x48 ? 0.5f : (o)==0x4c ? 0.0f : (o)==0x58 ? 320.0f : (o)==0x74 ? 16384.0f : (o)==0x78 ? 65536.0f : (o)==0x7c ? 60.0f : (o)==0x128 ? 61.0f : (o)==0x12c ? 81.0f : (o)==0x130 ? 110.0f : (o)==0x134 ? 40.0f : (o)==0x138 ? 80.0f : (o)==0x13c ? 210.0f : (o)==0x140 ? 230.0f : (o)==0x144 ? 367.0f : (o)==0x148 ? 55.0f : (o)==0x14c ? 76.0f : (o)==0x150 ? 100.0f : (o)==0x154 ? 365.0f : (o)==0x158 ? 75.0f : (o)==0x15c ? 117.0f : (o)==0x160 ? 0.4583333432674408f : (o)==0x164 ? 165.0f : (o)==0x168 ? 155.0f : (o)==0x16c ? 87.0f : (o)==0x170 ? 184.0f : (o)==0x174 ? 90.0f : (o)==0x178 ? 381.0f : (o)==0x17c ? 475.0f : (o)==0x180 ? 174.0f : (o)==0x184 ? 423.0f : (o)==0x188 ? 194.0f : (o)==0x18c ? 8192.0f : (o)==0x190 ? 20.0f : (o)==0x194 ? -8192.0f : (o)==0x198 ? 362.0f : (o)==0x19c ? 524.0f : (o)==0x1a0 ? 72.0f : (o)==0x1a4 ? 11.0f : (o)==0x1a8 ? 0.9f : (o)==0x1ac ? 0.5416666865348816f : (o)==0x1b0 ? -4.0f : (o)==0x1b4 ? 334.0f : (o)==0x1b8 ? 341.0f : (o)==0x1bc ? -6.0f : (o)==0x1c0 ? 0.625f : (o)==0x1c4 ? 346.0f : 0.0f)
 
@@ -4742,7 +4731,7 @@ void fn_10_E600(void) {
     s32 angle;
     f32 wave;
     selected = 0;
-    item = (*(fn_10_E600_SelState *)&(*((s16 *)&lbl_1_bss_8B3A0))).items + (s16)(lbl_1_bss_962 - 14) * 0x94;
+    item = ((fn_10_E600_SelState *)&lbl_1_bss_8B3A0)->items + (s16)(lbl_1_bss_962 - 14) * 0x94;
     kind = *(s16 *)(item + *(s16 *)(item + 0x14) * 4);
     if (kind == 9) selected = 1;
     else if (kind == 10) selected = 0;
@@ -4828,7 +4817,7 @@ void fn_10_E600(void) {
     packet.id = 0x9f0d;
     packet.mode = 5;
     DRAW();
-    if (lbl_10_bss_55688 != (current = (*(fn_10_E600_SelState *)&(*((s16 *)&lbl_1_bss_8B3A0))).selections[(s16)*((u8 *)&(*(fn_10_E600_SelState *)&(*((s16 *)&lbl_1_bss_8B3A0))) + 0x9e)])) {
+    if (lbl_10_bss_55688 != (current = ((fn_10_E600_SelState *)&lbl_1_bss_8B3A0)->selections[(s16)*((u8 *)&(*(fn_10_E600_SelState *)&(*((s16 *)&lbl_1_bss_8B3A0))) + 0x9e)])) {
         lbl_10_bss_55688 = current;
         lbl_10_bss_55684 = 10;
     }
@@ -4984,8 +4973,8 @@ void fn_10_F57C(void) {
     ready = 0;
     fn_1_134AD4();
     fn_1_133DBC(1);
-    if (mode == 1 || ((*(fn_10_F57C_SelState *)&(*((s16 *)&lbl_1_bss_8B3A0))).flags & 0x40000000)) {
-        if (!((*(fn_10_F57C_SelState *)&(*((s16 *)&lbl_1_bss_8B3A0))).flags & 0x80000000)) ready = 1;
+    if (mode == 1 || (((fn_10_F57C_SelState *)&lbl_1_bss_8B3A0)->flags & 0x40000000)) {
+        if (!(((fn_10_F57C_SelState *)&lbl_1_bss_8B3A0)->flags & 0x80000000)) ready = 1;
     }
     state = &(*(fn_10_F57C_SelState *)&(*((s16 *)&lbl_1_bss_8B3A0)));
     if (state->flags & 0x40000000) {
@@ -5029,11 +5018,11 @@ void fn_10_F57C(void) {
             fn_1_4954C((9.99999975e-05f));
             fn_1_4A0D8("\x82\xC9\x8C\x88\x92\xE8\x82\xB5\x82\xDC\x82\xB5\x82\xBD");
         } else {
-            lbl_10_bss_5568C = (u8)(*(fn_10_F57C_SelState *)&(*((s16 *)&lbl_1_bss_8B3A0))).unk_90;
+            lbl_10_bss_5568C = (u8)((fn_10_F57C_SelState *)&lbl_1_bss_8B3A0)->unk_90;
         }
         if (state->flags & 0x200) {
             fn_1_13D02C();
-            if ((*(fn_10_F57C_SelState *)&(*((s16 *)&lbl_1_bss_8B3A0))).unk_0 == 0xa) fn_1_13B328(0x48800000, 0);
+            if (((fn_10_F57C_SelState *)&lbl_1_bss_8B3A0)->unk_0 == 0xa) fn_1_13B328(0x48800000, 0);
             else fn_1_13B328(0x40800000, 0);
             switch (mode) {
             case 0:
@@ -5043,10 +5032,10 @@ void fn_10_F57C(void) {
             case 1:
                 fn_10_1615C( (struct Sig_fn_10_18A50_fn_10_18A50_Arg0 *)(void *)(&(*(fn_10_F57C_SelState *)&(*((s16 *)&lbl_1_bss_8B3A0)))), (u32)ready);
                 fn_10_10D2C();
-                if (*(u8 *)((*(fn_10_F57C_SelState *)&(*((s16 *)&lbl_1_bss_8B3A0))).items + 0x19) != 0) {
+                if (*(u8 *)(((fn_10_F57C_SelState *)&lbl_1_bss_8B3A0)->items + 0x19) != 0) {
                     fn_10_21DA8();
                     fn_1_1380F0((void *)(*(u8 * (*)[])&lbl_1_data_418D4)[lbl_801A66B4]);
-                } else if ((*(fn_10_F57C_SelState *)&(*((s16 *)&lbl_1_bss_8B3A0))).unk_0 == 0xa) {
+                } else if (((fn_10_F57C_SelState *)&lbl_1_bss_8B3A0)->unk_0 == 0xa) {
                     fn_1_1380F0((void *)fn_10_21C20(7, (s16)lbl_801A66B4));
                 } else {
                     fn_1_1380F0((void *)fn_10_21C20(6, (s16)lbl_801A66B4));
@@ -5056,14 +5045,14 @@ void fn_10_F57C(void) {
             }
         } else {
             fn_1_13D02C();
-            if ((*(fn_10_F57C_SelState *)&(*((s16 *)&lbl_1_bss_8B3A0))).unk_0 == 0xa) fn_1_13B328(0x48800000, 0);
+            if (((fn_10_F57C_SelState *)&lbl_1_bss_8B3A0)->unk_0 == 0xa) fn_1_13B328(0x48800000, 0);
             else fn_1_13B328(0x40800000, 0);
             fn_10_1615C( (struct Sig_fn_10_18A50_fn_10_18A50_Arg0 *)(void *)(&(*(fn_10_F57C_SelState *)&(*((s16 *)&lbl_1_bss_8B3A0)))), (u32)ready);
             fn_10_10D2C();
-            if (*(u8 *)((*(fn_10_F57C_SelState *)&(*((s16 *)&lbl_1_bss_8B3A0))).items + 0x19) != 0) {
+            if (*(u8 *)(((fn_10_F57C_SelState *)&lbl_1_bss_8B3A0)->items + 0x19) != 0) {
                 fn_10_21DA8();
                 fn_1_1380F0((void *)(*(u8 * (*)[])&lbl_1_data_418D4)[lbl_801A66B4]);
-            } else if ((*(fn_10_F57C_SelState *)&(*((s16 *)&lbl_1_bss_8B3A0))).unk_0 == 0xa) {
+            } else if (((fn_10_F57C_SelState *)&lbl_1_bss_8B3A0)->unk_0 == 0xa) {
                 fn_1_1380F0((void *)fn_10_21C20(7, (s16)lbl_801A66B4));
             } else {
                 fn_1_1380F0((void *)fn_10_21C20(6, (s16)lbl_801A66B4));
@@ -5082,7 +5071,7 @@ void fn_10_F57C(void) {
         case 1:
             flag = (lbl_1_data_2B0D4[state->unk_90] == 1 || lbl_1_data_2B0D4[state->unk_90] == 0x11) && ((u8)fn_1_F8CF0(0) != 0);
             if (flag == 0 && lbl_1_data_2B0D4[state->unk_90] == 4) fn_1_F8CF0(1);
-            if ((*(fn_10_F57C_SelState *)&(*((s16 *)&lbl_1_bss_8B3A0))).unk_0 == 2) {
+            if (((fn_10_F57C_SelState *)&lbl_1_bss_8B3A0)->unk_0 == 2) {
                 u32 out;
                 if ((fn_1_B7E98(0) != 0 || fn_1_B7E98(1) != 0) && fn_1_EC900() != 0 && fn_1_EB85C() != 0) out = 0x28C00000;
                 else if (fn_1_B7E98(0) != 0 || fn_1_B7E98(1) != 0) out = 0x28800000;
@@ -5095,7 +5084,7 @@ void fn_10_F57C(void) {
             break;
         }
     }
-    if (((*(fn_10_F57C_SelState *)&(*((s16 *)&lbl_1_bss_8B3A0))).unk_0 == 2 || (*(fn_10_F57C_SelState *)&(*((s16 *)&lbl_1_bss_8B3A0))).unk_0 == 0xa) && mode == 1) fn_1_EB8F4();
+    if ((((fn_10_F57C_SelState *)&lbl_1_bss_8B3A0)->unk_0 == 2 || ((fn_10_F57C_SelState *)&lbl_1_bss_8B3A0)->unk_0 == 0xa) && mode == 1) fn_1_EB8F4();
 }
 /* fzgx:end fn_10_F57C */
 
@@ -5191,7 +5180,7 @@ __declspec(section ".fzgxpool") static void fzgx_data_prime_5E6C(void) {  /* fzg
 
 /* fzgx:begin fn_10_FF08 */
 void fn_10_FF08(void) {
-    if (((*(fn_10_FF08_SelState *)&(*((s16 *)&lbl_1_bss_8B3A0))).flags & 0x40000000) != 0 &&
+    if ((((fn_10_FF08_SelState *)&lbl_1_bss_8B3A0)->flags & 0x40000000) != 0 &&
         lbl_1_bss_8CA26 == 0) {
         fn_10_FF54();
     } else {
@@ -5212,12 +5201,12 @@ __declspec(section ".fzgxpool") static void fzgx_pool_prime_26C(void) {
 #pragma section code_type ".text"
 
 void fn_10_FF54(void) {
-    s16 idx = (*(fn_10_FF54_SelState *)&(*((s16 *)&lbl_1_bss_8B3A0))).unk_9E;
-    s16 val = (*(fn_10_FF54_SelState *)&(*((s16 *)&lbl_1_bss_8B3A0))).entries[(s16)idx].unk_E;
+    s16 idx = ((fn_10_FF54_SelState *)&lbl_1_bss_8B3A0)->unk_9E;
+    s16 val = ((fn_10_FF54_SelState *)&lbl_1_bss_8B3A0)->entries[(s16)idx].unk_E;
 
     fn_1_13D02C();
     fn_1_49410();
-    if (((*(fn_10_FF54_SelState *)&(*((s16 *)&lbl_1_bss_8B3A0))).flags & 0x80000000) == 0) {
+    if ((((fn_10_FF54_SelState *)&lbl_1_bss_8B3A0)->flags & 0x80000000) == 0) {
         lbl_10_bss_55690.unk_0 = lbl_10_bss_55690.unk_4 = (1.0f);
         fn_10_12C14();
         fn_10_19040();
@@ -5233,7 +5222,7 @@ void fn_10_FF54(void) {
     fn_10_117D0();
     fn_10_10DB0();
     fn_10_18A50( (struct fn_10_18A50_Arg0 *)(void *)(&(*(fn_10_FF54_SelState *)&(*((s16 *)&lbl_1_bss_8B3A0)))), 0xac);
-    if ((*(fn_10_FF54_SelState *)&(*((s16 *)&lbl_1_bss_8B3A0))).items[0x19] != 0) {
+    if (((fn_10_FF54_SelState *)&lbl_1_bss_8B3A0)->items[0x19] != 0) {
         fn_10_21DA8();
         fn_1_1380F0((*(void * (*)[])&lbl_1_data_418D4)[lbl_801A66B4]);
     } else {
@@ -5267,7 +5256,7 @@ void fn_10_FF54(void) {
 
 #define CHECK_OFFSET(T, field, offset) \
     typedef char LAYOUT_CHECK_JOIN(LAYOUT_CHECK_JOIN(layout_offset_, T), __LINE__) \
-        [((unsigned long)&((T *)0)->field == (offset)) ? 1 : -1]
+        [((size_t)&((T *)0)->field == (offset)) ? 1 : -1]
 
 void fn_10_10168(void) {
     struct fn_10_10168_lbl_1_bss_8B3A0 *state;
@@ -5545,7 +5534,7 @@ void fn_10_10E34(void) {
     s32 blink;
     s32 player;
 
-    player = (*(SelBlinkState *)&(*((s16 *)&lbl_1_bss_8B3A0))).player;
+    player = ((SelBlinkState *)&lbl_1_bss_8B3A0)->player;
     xs[0] = (fn_1_A5DC4() ? 72 : 88) + 8;
     xs[1] = 640.0f - (fn_1_A5DC4() ? 72 : 88) - 8.0f;
     for (i = 0; i < 2; i++) {
@@ -5575,8 +5564,8 @@ void fn_10_10E34(void) {
             packet.flags = 10;
             if (i == 1) {
                 blink = 0;
-                if (lbl_801A66A0 - (*(SelBlinkState *)&(*((s16 *)&lbl_1_bss_8B3A0))).unk_E0[(s16)player] > 30 ||
-                    ((*(SelBlinkState *)&(*((s16 *)&lbl_1_bss_8B3A0))).unk_F0[(s16)player] != 0 && (*(SelBlinkState *)&(*((s16 *)&lbl_1_bss_8B3A0))).unk_110[(s16)player] != 0)) {
+                if (lbl_801A66A0 - ((SelBlinkState *)&lbl_1_bss_8B3A0)->unk_E0[(s16)player] > 30 ||
+                    (((SelBlinkState *)&lbl_1_bss_8B3A0)->unk_F0[(s16)player] != 0 && ((SelBlinkState *)&lbl_1_bss_8B3A0)->unk_110[(s16)player] != 0)) {
                     blink = 1;
                 }
                 *(f32 *)&packet.unk_54 = blink != 0;
@@ -5896,7 +5885,7 @@ static inline void sel_draw_player_icon(s16 player, const s16 *col, const s16 *r
     fn_10_12024_Sig_fn_1_B7F58_Result res;
     FontDrawPacket packet;
     f32 sy, sx, z, y, x;
-    if (((*((fn_10_12024_SelState *)&lbl_1_bss_8B3A0)).flags & 0x40000000) && lbl_1_bss_8CA26 == 0) {
+    if ((((fn_10_12024_SelState *)&lbl_1_bss_8B3A0)->flags & 0x40000000) && lbl_1_bss_8CA26 == 0) {
         s16 left;
         s16 step;
         if (fn_1_B7F58( (Sig_fn_1_B7F58_Result *)(fn_10_12024_Sig_fn_1_B7F58_Result *)(&res)) == 1) {
@@ -5921,7 +5910,7 @@ static inline void sel_draw_player_icon(s16 player, const s16 *col, const s16 *r
         f32 s;
         f32 scale;
         s16 ang;
-        ang = MIN((lbl_801A66A0 - (*((fn_10_12024_SelState *)&lbl_1_bss_8B3A0)).start[player]) * 8, 180);
+        ang = MIN((lbl_801A66A0 - ((fn_10_12024_SelState *)&lbl_1_bss_8B3A0)->start[player]) * 8, 180);
         s = lbl_8006D188(182.04444885253906f * (f32)ang);
         scale = 1.0f + 0.4f * s;
         if (ang >= 180) {
@@ -5948,7 +5937,7 @@ static inline void sel_draw_player_icon(s16 player, const s16 *col, const s16 *r
     packet.scale_y = sy;
     packet.alpha = *alpha;
     *(SelColor *)packet.color_add = *color;
-    if (((*((fn_10_12024_SelState *)&lbl_1_bss_8B3A0)).flags & 0x40000000) && lbl_1_bss_8CA26 == 0) {
+    if ((((fn_10_12024_SelState *)&lbl_1_bss_8B3A0)->flags & 0x40000000) && lbl_1_bss_8CA26 == 0) {
         fn_1_5158C(&packet, packet.image, fn_1_8623C() % 2, fn_1_8623C() / 2);
     } else {
         fn_1_5158C(&packet, packet.image, slot % 2, slot / 2);
@@ -5966,7 +5955,7 @@ static inline void sel_draw_player_icon(s16 player, const s16 *col, const s16 *r
     packet.x = x;
     packet.y = y;
     packet.z = z - 0.001f;
-    if (((*((fn_10_12024_SelState *)&lbl_1_bss_8B3A0)).flags & 0x40000000) && lbl_1_bss_8CA26 == 0) {
+    if ((((fn_10_12024_SelState *)&lbl_1_bss_8B3A0)->flags & 0x40000000) && lbl_1_bss_8CA26 == 0) {
         packet.scale_x = packet.scale_y = 0.75f;
     } else {
         packet.scale_x = (*((struct { f32 x, y; } *)&lbl_10_bss_55690)).x;
@@ -5976,7 +5965,7 @@ static inline void sel_draw_player_icon(s16 player, const s16 *col, const s16 *r
     packet.rotation_z = *rot;
     packet.alpha = *alpha;
     *(SelColor *)packet.color_add = *color;
-    if (((*((fn_10_12024_SelState *)&lbl_1_bss_8B3A0)).flags & 0x40000000) && lbl_1_bss_8CA26 == 0) {
+    if ((((fn_10_12024_SelState *)&lbl_1_bss_8B3A0)->flags & 0x40000000) && lbl_1_bss_8CA26 == 0) {
         fn_1_5158C(&packet, packet.image, fn_1_8623C() % 2, fn_1_8623C() / 2);
     } else {
         fn_1_5158C(&packet, packet.image, slot % 2, slot / 2);
@@ -6014,7 +6003,7 @@ void fn_10_12024(void) {
         entry = (((SelRow *)&lbl_10_bss_1C))[row_i].entry;
         for (col_i = 0; col_i < lbl_10_bss_18; entry++, col_i++) {
             if (entry->id >= 54) {
-                if ((u8)n < (*((fn_10_12024_SelState *)&lbl_1_bss_8B3A0)).players[0].count) {
+                if ((u8)n < ((fn_10_12024_SelState *)&lbl_1_bss_8B3A0)->players[0].count) {
                     entry->id = (u8)fn_1_142004(n) + 54;
                     n++;
                 } else {
@@ -6025,7 +6014,7 @@ void fn_10_12024(void) {
     }
 
     for (i = 0; i < 4; i++) {
-        machine = (*((fn_10_12024_SelState *)&lbl_1_bss_8B3A0)).players[i].machine;
+        machine = ((fn_10_12024_SelState *)&lbl_1_bss_8B3A0)->players[i].machine;
         if (machine == -1) {
             continue;
         }
@@ -6087,8 +6076,8 @@ void fn_10_12024(void) {
             }
         }
 
-        timer = &(*((fn_10_12024_SelState *)&lbl_1_bss_8B3A0)).courses[lbl_1_bss_962 - 14].slot[i].timer;
-        player = &(*((fn_10_12024_SelState *)&lbl_1_bss_8B3A0)).players[i];
+        timer = &((fn_10_12024_SelState *)&lbl_1_bss_8B3A0)->courses[lbl_1_bss_962 - 14].slot[i].timer;
+        player = &((fn_10_12024_SelState *)&lbl_1_bss_8B3A0)->players[i];
         if (player->machine < 0) {
             continue;
         }
@@ -6144,8 +6133,8 @@ void fn_10_12C14(void) {
         packet.scale_y *= 2.0f;
     }
     packet.flags = 10;
-    fn_1_4FC50(&packet, (*((SelSprite *)&lbl_10_bss_51788)).image, (*((SelSprite *)&lbl_10_bss_51788)).width, (*((SelSprite *)&lbl_10_bss_51788)).height,
-               (*((SelSprite *)&lbl_10_bss_51788)).format);
+    fn_1_4FC50(&packet, ((SelSprite *)&lbl_10_bss_51788)->image, ((SelSprite *)&lbl_10_bss_51788)->width, ((SelSprite *)&lbl_10_bss_51788)->height,
+               ((SelSprite *)&lbl_10_bss_51788)->format);
 }
 /* fzgx:end fn_10_12C14 */
 
@@ -6178,7 +6167,7 @@ void fn_10_12E34(const FontDrawPacket *packet, FontVertex *vertices) {
         for (j = 0; j < 4; j++) {
             /* retail reads packet+0x54 as a float (lfs), though font.h types it u32 */
             if ((s32)*(f32 *)&packet->unk_54 != 0) {
-                if (__abs((s32)((lbl_801A66A0 >> 1) & 0x7F) - i) < 2) {
+                if (PPC_ABS((s32)((lbl_801A66A0 >> 1) & 0x7F) - i) < 2) {
                     lbl_10_bss_556C0[i * 4 + j] = texel;
                 } else {
                     lbl_10_bss_556C0[i * 4 + j] = 0x8080;
@@ -6279,7 +6268,7 @@ s32 fn_10_13128(fn_10_13128_SelVec *arg0, f32 arg1) {
     xf.rot.y = pos.y;
     fn_8006F038(&xf.origin, &xf.rot, 0);
     lbl_8006DCDC();
-    fn_1_F7870((u32)&lbl_1_data_1E5C0);
+    fn_1_F7870(&lbl_1_data_1E5C0);
     fn_80008BA8(saved, &lbl_10_bss_1C, 0x390);
 
 #define rows ((fn_10_13128_SelRow *)&lbl_10_bss_1C)
@@ -6524,12 +6513,12 @@ u32 fn_10_13D64(u32 arg0, f32 arg1) {
     if ((s32)(*(u32 *)&lbl_801A66B4) == 5) {
     v2 = (3.2e+02f);
     v1 = 0;
-    t5 = fn_1_53C9C(v1, (u32)&(*(u32 *)"\x83}\x83V\x83\x93\x8F\xEE\x95\xF1\x82\xF0\x92\xCA\x90M\x82\xB5\x82\xC4\x82\xA2\x82\xDC\x82\xB7\x81" "B"), v2, (2.4e+02f), (0.1f), (2e+01f), (1.25f));
+    t5 = fn_1_53C9C(v1, (u32)"\x83}\x83V\x83\x93\x8F\xEE\x95\xF1\x82\xF0\x92\xCA\x90M\x82\xB5\x82\xC4\x82\xA2\x82\xDC\x82\xB7\x81" "B", v2, (2.4e+02f), (0.1f), (2e+01f), (1.25f));
     v1 = t5;
     } else {
     v2 = (3.2e+02f);
     v1 = 0;
-    t6 = fn_1_53C9C(v1, (u32)&(*(u32 *)"Now receiving players' data."), v2, (2.4e+02f), (0.1f), (2e+01f), (1.25f));
+    t6 = fn_1_53C9C(v1, (u32)"Now receiving players' data.", v2, (2.4e+02f), (0.1f), (2e+01f), (1.25f));
     v1 = t6;
     }
     return v1;
@@ -6553,12 +6542,12 @@ u32 fn_10_13E18(u32 arg0, f32 arg1) {
     if ((s32)(*(u32 *)&lbl_801A66B4) == 5) {
     v2 = (3.2e+02f);
     v1 = 0;
-    t5 = fn_1_53C9C(v1, (u32)&(*(u32 *)"\x82\xB5\x82\xCE\x82\xE7\x82\xAD\x82\xA8\x82\xDC\x82\xBF\x82\xAD\x82\xBE\x82\xB3\x82\xA2\x81" "B"), v2, (2.4e+02f), (0.1f), (2e+01f), (1.25f));
+    t5 = fn_1_53C9C(v1, (u32)"\x82\xB5\x82\xCE\x82\xE7\x82\xAD\x82\xA8\x82\xDC\x82\xBF\x82\xAD\x82\xBE\x82\xB3\x82\xA2\x81" "B", v2, (2.4e+02f), (0.1f), (2e+01f), (1.25f));
     v1 = t5;
     } else {
     v2 = (3.2e+02f);
     v1 = 0;
-    t6 = fn_1_53C9C(v1, (u32)&(*(u32 *)"Wait a Moment..."), v2, (2.4e+02f), (0.1f), (2e+01f), (1.25f));
+    t6 = fn_1_53C9C(v1, (u32)"Wait a Moment...", v2, (2.4e+02f), (0.1f), (2e+01f), (1.25f));
     v1 = t6;
     }
     return v1;
@@ -7391,8 +7380,8 @@ void fn_10_1615C(struct Sig_fn_10_18A50_fn_10_18A50_Arg0 *arg0, s32 arg1) {
 
     color = bannerColor;
     y = 38;
-    if (lbl_1_bss_8B3A0.unk_0 != 2 && lbl_1_bss_8B3A0.unk_0 != 10 && lbl_10_bss_51752.unk_0 != 0) {
-        y += (60 - lbl_10_bss_51752.unk_0) << 1;
+    if (lbl_1_bss_8B3A0.unk_0 != 2 && lbl_1_bss_8B3A0.unk_0 != 10 && lbl_10_bss_51752 != 0) {
+        y += (60 - lbl_10_bss_51752) << 1;
         y = y <= 168 ? y : 168;
     }
     if (lbl_10_bss_5174E != 0) {
@@ -7779,7 +7768,7 @@ void fn_10_1772C(void) {
     int i;
     struct fn_10_1772C_SelEntry entry;
 
-    if (lbl_10_bss_51750__fzgx_offset_2[0] == 0) {
+    if (lbl_10_bss_51752 == 0) {
         for (i = 0; i < 4; i++) {
             entry.even = ((i % 2) == 0);
             entry.divisible = ((i % 3) == 0);
@@ -7962,7 +7951,7 @@ void fn_10_17E44(const struct Sig_fn_10_18A50_fn_10_18A50_Arg0 *arg0, s32 arg1, 
             packet.flags = 10;
             packet.scale_x *= 0.8f;
             packet.scale_y *= 0.8f;
-            fn_1_53FE4((u32)&packet, 0);
+            fn_1_53FE4(&packet, 0);
             fn_1_495C8((void *)10);
             fn_1_496FC(arg1 + 240, arg2 + 11);
             fn_1_4CE48(112.0f, (Obj_1_bss_4B9CC *)"Z\x8B\x89");
@@ -8114,7 +8103,7 @@ void fn_10_17E44(const struct Sig_fn_10_18A50_fn_10_18A50_Arg0 *arg0, s32 arg1, 
 
 #define CHECK_OFFSET(T, field, offset) \
     typedef char LAYOUT_CHECK_JOIN(LAYOUT_CHECK_JOIN(layout_offset_, T), __LINE__) \
-        [((unsigned long)&((T *)0)->field == (offset)) ? 1 : -1]
+        [((size_t)&((T *)0)->field == (offset)) ? 1 : -1]
 
 
 #define fn_10_18A50_pads ((fn_10_18A50_Pad *)&lbl_1_bss_9F8)
@@ -8131,7 +8120,7 @@ void fn_10_18A50(const struct fn_10_18A50_Arg0 *arg0, s32 y) {
         v10 = arg0->unk_E0[arg0->unk_9E];
         for (v6 = 0; v6 < 4; v6++) {
             if ((s8)lbl_1_bss_9C8[v6 * 12 + 10] != -1 &&
-                (__rlwnm(*(u32 *)((((u8 *)&lbl_1_bss_8B3A0)) + 0x98), (v6 + 1) & 31, 31, 31))) {
+                (PPC_RLWNM(*(u32 *)((((u8 *)&lbl_1_bss_8B3A0)) + 0x98), (v6 + 1) & 31, 31, 31))) {
                 if (PAD_BIT(fn_10_18A50_pads[v6].unk_10, 1) || PAD_BIT(fn_10_18A50_pads[v6].unk_12, 1) ||
                     PAD_BIT(fn_10_18A50_pads[v6].unk_10, 0) || PAD_BIT(fn_10_18A50_pads[v6].unk_12, 0)) {
                     v10 = arg0->unk_E0[v6];
@@ -8201,8 +8190,8 @@ void fn_10_18DD0(void) {
     param.unk_C = lbl_10_bss_49380;
     param.unk_10 = lbl_10_bss_493A0;
     param.unk_14 = lbl_10_data_454;
-    param.unk_1C = (*((SelGlobal *)&lbl_1_bss_8B3A0)).unk_A4 + (s16)(lbl_1_bss_962 - 14) * 0x94 + 0x24;
-    param.id = (*((SelGlobal *)&lbl_1_bss_8B3A0)).unk_9E;
+    param.unk_1C = ((SelGlobal *)&lbl_1_bss_8B3A0)->unk_A4 + (s16)(lbl_1_bss_962 - 14) * 0x94 + 0x24;
+    param.id = ((SelGlobal *)&lbl_1_bss_8B3A0)->unk_9E;
 
     kind = lbl_1_bss_8B3A0.unk_C[param.id].unk_2;
     if (kind >= 41 && kind <= 48 && lbl_1_bss_962 == 20) {
@@ -8308,7 +8297,7 @@ void fn_10_19290(void) {
 
 #define CHECK_OFFSET(T, field, offset) \
     typedef char LAYOUT_CHECK_JOIN(LAYOUT_CHECK_JOIN(layout_offset_, T), __LINE__) \
-        [((unsigned long)&((T *)0)->field == (offset)) ? 1 : -1]
+        [((size_t)&((T *)0)->field == (offset)) ? 1 : -1]
 
 /* label x: right-aligned against the screen edge, narrower in widescreen */
 
@@ -8399,7 +8388,7 @@ void fn_10_1973C(void) {
     Car car;
     Packet pkt;
 
-    idx = (*(Obj_8B3A0 *)&(*((s16 *)&lbl_1_bss_8B3A0))).unk_9e;
+    idx = ((Obj_8B3A0 *)&lbl_1_bss_8B3A0)->unk_9e;
 
     pkt = *(Packet *)(*(u32 (*)[])&lbl_1_rodata_26F8);
     pkt.w[0] = 0x9E1F;
@@ -8420,7 +8409,7 @@ void fn_10_1973C(void) {
     if (tab[idx * 0x14] == 4) {
         fn_1_8CED0(p, fn_1_48690(pkt.w[0]), fn_1_486C4(pkt.w[0]));
         p->unk_44 = 30.0f;
-        fn_1_8D1C8(p, (cb_t)fn_10_19C90, (void *)((u32)&idx));
+        fn_1_8D1C8(p, (cb_t)fn_10_19C90, (void *)&idx);
     }
 
     if (lbl_1_bss_8CA28) {
@@ -8787,7 +8776,7 @@ void fn_10_1A8B0(s16 x, s16 y) {
     static const SelRGBA yellow = {0xFF, 0xFF, 0xFF, 0x00};
 
     c = b = a = 1.0f;
-    player = (*((SelInfo *)&lbl_1_bss_8B3A0)).player;
+    player = ((SelInfo *)&lbl_1_bss_8B3A0)->player;
     if ((s32)lbl_10_bss_555FC == 0) {
         return;
     }
@@ -8967,7 +8956,7 @@ void fn_10_1AD5C(void) {
     last.z = 9.0f;
     last.mode = 10;
     last.flags = 0x9500;
-    fn_1_53FE4((u32)&last, 0);
+    fn_1_53FE4(&last, 0);
 }
 /* fzgx:end fn_10_1AD5C */
 
@@ -9353,7 +9342,7 @@ void fn_10_1BCD0(void) {
 
 #define CHECK_OFFSET(T, field, offset) \
     typedef char LAYOUT_CHECK_JOIN(LAYOUT_CHECK_JOIN(layout_offset_, T), __LINE__) \
-        [((unsigned long)&((T *)0)->field == (offset)) ? 1 : -1]
+        [((size_t)&((T *)0)->field == (offset)) ? 1 : -1]
 
 
 static inline const char * fn_10_1BFC4_read_pointer(const struct fn_10_1BFC4_arg2 * owner) { return owner->unk_4; }
@@ -9369,7 +9358,7 @@ void fn_10_1BFC4(u32 arg0, u32 arg1, const struct fn_10_1BFC4_arg2 *arg2, ...) {
     const char *format = arg2->unk_8;
     const char *label = fn_10_1BFC4_read_pointer(arg2);
     __builtin_va_info(&loc_6C);
-    fn_8008077C((u32)loc_D0, (u32)format, (u32)&loc_6C);
+    fn_8008077C(loc_D0, format, &loc_6C);
 
     fn_1_49410();
     fn_1_496FC((f32)(s32)(arg0 + 14), (f32)(s32)(arg1 - 4));
@@ -9511,8 +9500,8 @@ void fn_10_1C2D8(struct Arg0 *arg0) {
     loc_54.flags = 5;
     if ((s32)arg0->unk_0 == (s32)((u32)fn_1_D66B0() & 0xFF)) {
         *(SelRGBA *)&loc_50 = color0;
-        *(u8 *)((u8 *)&loc_50 + 0) = (u8)(s32)((120.0) * __fabs(((f64)lbl_8006D188((s16)(lbl_801A66A0 << 9)))));
-        *(u8 *)((u8 *)&loc_50 + 1) = (u8)(s32)((80.0) * __fabs(((f64)lbl_8006D188((s16)(lbl_801A66A0 << 9)))));
+        *(u8 *)((u8 *)&loc_50 + 0) = (u8)(s32)((120.0) * PPC_FABS(((f64)lbl_8006D188((s16)(lbl_801A66A0 << 9)))));
+        *(u8 *)((u8 *)&loc_50 + 1) = (u8)(s32)((80.0) * PPC_FABS(((f64)lbl_8006D188((s16)(lbl_801A66A0 << 9)))));
         *(u32 *)((u8 *)&loc_54 + 60) = loc_50;
     }
     loc_54.x = (356.0f);
@@ -9573,7 +9562,7 @@ void fn_10_1C2D8(struct Arg0 *arg0) {
     loc_54.scale_x = (0.800000012f);
     loc_54.scale_y = (0.800000012f);
     loc_54.flags = 10;
-    fn_1_53FE4((u32)&loc_54, 0);
+    fn_1_53FE4(&loc_54, 0);
     fn_1_495C8((void *)10);
     fn_1_496FC((50.0f) + loc_54.x, (f32)v12);
     fn_1_4CE48((120.0f), (Obj_1_bss_4B9CC *)"\x83" "A\x83\x8D\x83}\x83" "e\x83\x89\x83s\x81[\x82`\x8B\x89\x83\x89\x83" "C\x83Z\x83\x93\x83X");
@@ -9754,8 +9743,8 @@ s32 fzgx_loop_i_182804;
 
     if (arg0->unk_0 == (fn_1_D66B0() & 0xFF)) {
         SelectionColor color = {0, 0, 0, 0};
-        ((u8 *)&color)[0] = (u8)(s32)((120.0) * __fabs(lbl_8006D188((s16)(lbl_801A66A0 << 9))));
-        ((u8 *)&color)[1] = (u8)(s32)((80.0) * __fabs(lbl_8006D188((s16)(lbl_801A66A0 << 9))));
+        ((u8 *)&color)[0] = (u8)(s32)((120.0) * PPC_FABS(lbl_8006D188((s16)(lbl_801A66A0 << 9))));
+        ((u8 *)&color)[1] = (u8)(s32)((80.0) * PPC_FABS(lbl_8006D188((s16)(lbl_801A66A0 << 9))));
         sp.unk_3C = *(u32 *)&color;
     }
 
@@ -9858,7 +9847,7 @@ s32 fzgx_loop_i_182804;
         sp.unk_10 = (0.699999988f);
         sp.unk_14 = (0.699999988f);
         fn_1_4CE48((110.0f), (Obj_1_bss_4B9CC *)"\x82\xC6\x82\xC4\x82\xE0\x82\xA0\x82\xF1\x82\xE7\x82\xC1\x82\xAB\x81[\x83\x89\x83" "C\x83Z\x83\x93\x83X");
-        fn_1_53FE4((u32)&sp, 0);
+        fn_1_53FE4(&sp, 0);
 
         y += (28.0f);
         yb = y;
@@ -9930,7 +9919,7 @@ for (fzgx_loop_i_177468 = 0; fzgx_loop_i_177468 < 6; fzgx_loop_i_177468++) {
             {
 for (fzgx_loop_i_179376 = 0; fzgx_loop_i_179376 < 6; fzgx_loop_i_179376++) {
                 fn_1_496FC((f32)n, (f32)yb);
-                attribute_index.value = fzgx_loop_i_179376 + (u32)&((struct fn_10_1D314_Arg0 *)0)->unk_3C;
+                attribute_index.value = fzgx_loop_i_179376 + (size_t)&((struct fn_10_1D314_Arg0 *)0)->unk_3C;
                 if (((u8 *)arg0)[attribute_index.value] == 0) {
                     sprintf(buf,"---", ((u8 *)arg0)[attribute_index.value]);
                 } else {
@@ -9994,7 +9983,7 @@ for (fzgx_loop_i_182804 = 0; fzgx_loop_i_182804 < 6; fzgx_loop_i_182804++) {
 for (fzgx_loop_i_182804 = 0; fzgx_loop_i_182804 < 6; fzgx_loop_i_182804++) {
                 fn_1_496FC((f32)(a + 0xAE), (f32)yb);
                 a = x;
-                attribute_index.value = fzgx_loop_i_182804 + (u32)&((struct fn_10_1D314_Arg0 *)0)->unk_3C;
+                attribute_index.value = fzgx_loop_i_182804 + (size_t)&((struct fn_10_1D314_Arg0 *)0)->unk_3C;
                 if (((u8 *)arg0)[attribute_index.value] == 0) {
                     sprintf(buf,"---", ((u8 *)arg0)[attribute_index.value]);
                 } else {

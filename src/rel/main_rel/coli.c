@@ -1,4 +1,5 @@
 #include "types.h"
+#include "ppc_intrinsics.h"
 #include "rel/main_rel/globals.h"
 #include "dolphin/types.h"
 #include "dolphin/hw_regs.h"
@@ -3645,7 +3646,6 @@ struct fn_1_2BF8C_lbl_801A66CC {
 extern void ADXT_Stop(void *);
 extern void OSPanic(const char *file, int line, const char *msg, ...);
 extern void OSReport(const char *format, ...);
-extern f64 __fabs(f64);
 extern f32 __fmadds(f32, f32, f32);
 extern void fn_1_12860(void *, void *);
 extern s16 fn_1_12EF24(s16 row, s16 column);
@@ -3761,7 +3761,7 @@ extern void lbl_8006D1B8(s16, f32 *);
 extern void lbl_8006D1BC(s32, f32 *, f32 *);
 extern s32 lbl_8006D24C(f32, f32);
 extern s16 lbl_8006D2AC(f32);
-extern void *lbl_8006D5A4(void *, u32, void *, f32);
+extern void *lbl_8006D5A4(void *, const void *, void *, f32);
 extern void lbl_8006D5F0(void *, void *, f32);
 extern f32 lbl_8006D668(void *);
 extern f32 lbl_8006D6FC(void *, void *);
@@ -4726,7 +4726,6 @@ s32 fn_1_15578(Vec3 *arg0, Vec3 *arg1, f32 *outT, Vec3 *outNrm, u32 flags, s32 *
 /* fzgx:end fn_1_15578 */
 
 /* fzgx:begin fn_1_163BC */
-/* fzgx:begin fn_1_163BC noprologue */
 
 s32 fn_1_163BC(Vec3 *arg0, Vec3 *arg1, s32 mask, s32 arg3) {
     Vec3 a;
@@ -5246,14 +5245,14 @@ f32 fn_1_16E68(Vec3 *pos, s32 idx, s32 sub) {
 /* WARNING: compiler-diff device, not original code (variable-amount __rlwnm bit test: retail
  * addi/clrlwi/rlwnm.; no natural spelling is known project-wide, see objput.c). Every bit test of this TU uses it. */
 static inline u32 coli_bit(u32 flags, s32 bit) {
-    return __rlwnm(flags, (bit + 1) & 31, 31, 31);
+    return PPC_RLWNM(flags, (bit + 1) & 31, 31, 31);
 }
 
 static inline void coli_dispatch(void *arg0, u32 arg1, u32 flags, struct Sig_fn_1_18B40_fn_1_18B40_Obj *obj, struct Sig_fn_1_18B40_fn_1_18B40_Vec *vector, ColiContext *ctx, void *arg6, s32 index, f32 t) {
     ((f32 *)vector)[0] = 1.0f;
     ((f32 *)vector)[1] = 1.0f;
     ((f32 *)vector)[2] = 1.0f;
-    lbl_1_data_5548[__cntlzw(obj->flags & 0x3FE0000)](arg0, (void *)arg1, flags, obj, vector, ctx, arg6, index, t);
+    lbl_1_data_5548[PPC_CNTLZW(obj->flags & 0x3FE0000)](arg0, (void *)arg1, flags, obj, vector, ctx, arg6, index, t);
 }
 
 static inline s32 coli_selective(u32 flags) {
@@ -5306,7 +5305,7 @@ u32 fn_1_17098(void *arg0, u32 arg1, u32 v1, u32 arg3, u32 arg4, ColiContext *ct
     v0 = coli_selective(v1);
     if (v0 != 0) {
         /* WARNING: compiler-diff device, not original code: li/rlwnm with a constant amount; coli_bit(v1, 0) swaps r0/r3 (7 words) */
-        u32 bit = __rlwnm(v1, 1, 31, 31) != 0;
+        u32 bit = PPC_RLWNM(v1, 1, 31, 31) != 0;
         v1 |= 0x80000000U >> bit;
     }
     if ((s32)arg4 > 1) {
@@ -5328,7 +5327,7 @@ u32 fn_1_17098(void *arg0, u32 arg1, u32 v1, u32 arg3, u32 arg4, ColiContext *ct
             continue;
         }
         if (v1 & 0x80000) {
-            lbl_8006D5A4(arg0, arg1, &mid, 0.5f);
+            lbl_8006D5A4(arg0, (const void *)arg1, &mid, 0.5f);
             point = &mid;
         } else if (v1 & 0x40000) {
             point = (void *)arg1;
@@ -6069,6 +6068,7 @@ void fn_1_18214(Entity *arg0, f32 *arg1, Stack *arg2, f32 t) {
 /* fzgx:end fn_1_18214 */
 
 /* fzgx:begin fn_1_18784 */
+#include "mathutil_lc.h"
 /* WARNING: compiler-diff device, not original code */
 #pragma opt_propagation off
 
@@ -6112,7 +6112,7 @@ void fn_1_18784(u32 arg0, Motion *a, Vec3 *b, void *c, f32 d)
             f32 *mtx;
             lbl_8006DB74((void *)p);
             /* Locked cache: the current matrix at 0xE0000000 is not a data symbol. */
-            mtx = (f32 *)(0xE0000000 + 0);
+            mtx = &mathutilData->mtxA[0][0];
             p->pos = *b;
             psvec_set(&p->v0.x, mtx[11], mtx[7], mtx[3]);
             p->e.x = -lbl_801A6D00[2];
@@ -6133,9 +6133,9 @@ void fn_1_18784(u32 arg0, Motion *a, Vec3 *b, void *c, f32 d)
         bx = b->x;
         sm = scx + s2;
         scx = scx * bx;
-        tmp___fabs = __fabs(scx);
+        tmp___fabs = PPC_FABS(scx);
         ax = tmp___fabs;
-        tmp___fabs = __fabs(s2 * b->y);
+        tmp___fabs = PPC_FABS(s2 * b->y);
         ay = tmp___fabs;
         px = bx * sm;
 }
@@ -6188,7 +6188,7 @@ void fn_1_18B40(void * arg0, void * arg1, u32 arg2, struct fn_1_18B40_Obj *arg3,
                 if ((entry->flags & 0x2) == 0) {
                     saved = *arg4;
                     lbl_8006DBE4();
-                    lbl_1_data_5548[__cntlzw(entry->flags & 0x3FE0000)](arg0, arg1, arg2, entry, arg4, arg6, arg7, arg9, arg8);
+                    lbl_1_data_5548[PPC_CNTLZW(entry->flags & 0x3FE0000)](arg0, arg1, arg2, entry, arg4, arg6, arg7, arg9, arg8);
                     fn_1_18B40(arg0, arg1, arg2, entry, arg4, arg5, arg6, arg7, arg8, arg9);
                     *arg4 = saved;
                 }
@@ -7312,7 +7312,7 @@ void fn_1_1B2A4(Vec3 *arg0, Vec3 *arg1, u32 arg2, Seg_1B2A4 *seg, Vec3 *scale, C
             c = up;
         }
         psvec_sub_scale_add(&p0, &p1, t, &delta, &pt);
-        if (__fabs(pt.x) <= 0.5 ||
+        if (PPC_FABS(pt.x) <= 0.5 ||
             (!((hit >> 25) & 1) && (arg2 & 0x02000000) && in &&
              ((pt.x > 0.0f && (seg->unk_0 & 0x800) &&
                coli_bit(ctx->unk_4->unk_3C[ctx->unk_0->unk_0], 1)) ||
@@ -7736,7 +7736,7 @@ void fn_1_1C0D0(Vec3 *a, Vec3 *b, u32 flags, fn_1_1C0D0_Wall *wall, f32 *scale,
         }
     }
 
-    if (ok && below && !__rlwinm(hit, 3, 31, 31)) {
+    if (ok && below && !PPC_RLWINM(hit, 3, 31, 31)) {
         seen |= 0x20000000;
         if (contact1->flags == 0) {
             hit = 0x20000000;
@@ -7760,16 +7760,16 @@ void fn_1_1C0D0(Vec3 *a, Vec3 *b, u32 flags, fn_1_1C0D0_Wall *wall, f32 *scale,
     }
 
     if (hit != 0) {
-        if (__rlwinm(hit, 7, 31, 31)) {
+        if (PPC_RLWINM(hit, 7, 31, 31)) {
             contact = contact0;
         } else {
             contact = contact1;
         }
         psvec_sub_scale_add(&pa, &pb, t, &d, &p);
-        inside = __fabs(p.x) <= 0.5;
+        inside = PPC_FABS(p.x) <= 0.5;
         if (inside ||
             (ok &&
-             ((!use_own && !__rlwinm(hit, 7, 31, 31) && (flags & 0x02000000) &&
+             ((!use_own && !PPC_RLWINM(hit, 7, 31, 31) && (flags & 0x02000000) &&
                ((p.x > 0.0f && right && coli_bit(ctx->unk_4->unk_3C[ctx->unk_0->unk_0], 1)) ||
                 (p.x <= 0.0f && left && coli_bit(ctx->unk_4->unk_3C[ctx->unk_0->unk_0], 0)))) ||
               (use_own &&
@@ -7792,7 +7792,7 @@ void fn_1_1C0D0(Vec3 *a, Vec3 *b, u32 flags, fn_1_1C0D0_Wall *wall, f32 *scale,
                     }
                 }
             }
-            if (__rlwinm(hit, 7, 31, 31)) {
+            if (PPC_RLWINM(hit, 7, 31, 31)) {
                 contact->normal.x = -lbl_801A6D00[1];
                 contact->normal.y = -lbl_801A6D00[5];
                 contact->normal.z = -lbl_801A6D00[9];
@@ -7834,7 +7834,7 @@ void fn_1_1C0D0(Vec3 *a, Vec3 *b, u32 flags, fn_1_1C0D0_Wall *wall, f32 *scale,
             hit = 0;
             seen = 0;
         }
-        if (__rlwinm(hit, 7, 31, 31)) {
+        if (PPC_RLWINM(hit, 7, 31, 31)) {
             hit = 0;
             mask = 0;
         }
@@ -7863,7 +7863,7 @@ void fn_1_1C0D0(Vec3 *a, Vec3 *b, u32 flags, fn_1_1C0D0_Wall *wall, f32 *scale,
         if (-0.5f >= pa.x) {
             mask &= ~0x80000000;
         }
-        if (fn_1_192E8((void *)a, (void *)b, (void *)&pa, (void *)&pb, (void *)wall, (void *)scale, (void *)ctx, id, (void *)&mask, !__rlwinm(hit, 3, 31, 31), 1.0f)) {
+        if (fn_1_192E8((void *)a, (void *)b, (void *)&pa, (void *)&pb, (void *)wall, (void *)scale, (void *)ctx, id, (void *)&mask, !PPC_RLWINM(hit, 3, 31, 31), 1.0f)) {
             hit |= 0x80000000;
         }
         lbl_8006DB30();
@@ -7892,7 +7892,7 @@ void fn_1_1C0D0(Vec3 *a, Vec3 *b, u32 flags, fn_1_1C0D0_Wall *wall, f32 *scale,
         if (0.5f <= pa.x) {
             mask &= ~0x40000000;
         }
-        if (fn_1_192E8((void *)a, (void *)b, (void *)&pa, (void *)&pb, (void *)wall, (void *)scale, (void *)ctx, id, (void *)&mask, !__rlwinm(hit, 3, 31, 31), -1.0f)) {
+        if (fn_1_192E8((void *)a, (void *)b, (void *)&pa, (void *)&pb, (void *)wall, (void *)scale, (void *)ctx, id, (void *)&mask, !PPC_RLWINM(hit, 3, 31, 31), -1.0f)) {
             hit |= 0x40000000;
         }
         lbl_8006DB30();
@@ -7903,7 +7903,7 @@ void fn_1_1C0D0(Vec3 *a, Vec3 *b, u32 flags, fn_1_1C0D0_Wall *wall, f32 *scale,
         seen_rest = seen & ~0x02000000;
         ctx->unk_0->unk_1C[ctx->unk_0->unk_0] = wall;
         ctx->unk_0->unk_2C[ctx->unk_0->unk_0] = scale[0];
-        ctx->unk_0->unk_3C[ctx->unk_0->unk_0] = wall->unk_0 | (__rlwinm(hit, 7, 31, 31) ? 4 : 0);
+        ctx->unk_0->unk_3C[ctx->unk_0->unk_0] = wall->unk_0 | (PPC_RLWINM(hit, 7, 31, 31) ? 4 : 0);
         if (mask != 0 || hit_rest != 0 || seen_rest != 0) {
             ctx->unk_0->unk_3C[ctx->unk_0->unk_0] |= seen_rest | (mask | hit_rest) | 0x10000000;
         }
@@ -8044,7 +8044,7 @@ void fn_1_1D0CC(Vec3 *arg0, Vec3 *arg1, u32 arg2, Segment *arg3, Vec3 *arg4, Col
     if (arg5 != 0 && bit0 == 0) test2 = 1;
     bit21 = arg2 & 0x200000;
     circle = 0;
-    if (bit21 != 0 && __fabs(arg4->y / arg4->x - 1.0f) < 0.01f) circle = 1;
+    if (bit21 != 0 && PPC_FABS(arg4->y / arg4->x - 1.0f) < 0.01f) circle = 1;
     use_world = circle;
     lbl_8006DAEC();
     lbl_8006DF44();
@@ -8080,7 +8080,7 @@ void fn_1_1D0CC(Vec3 *arg0, Vec3 *arg1, u32 arg2, Segment *arg3, Vec3 *arg4, Col
     inside = !(sign * ((v0.x * v0.x) + (v0.y * v0.y) - 0.25f) >= 0.0f);
     /* WARNING: compiler-diff device, not original code: retail clears bit 29 with rlwinm from a freshly
      * loaded 0x20000000, which `&= ~0x20000000` does not give (the constant is hoisted: 654 words) */
-    if (inside) mask = __rlwinm(mask, 0, 3, 1);
+    if (inside) mask = PPC_RLWINM(mask, 0, 3, 1);
     ok[0] = allowed(arg5, arg3, arg7, 2);
     a = dot2(&d, &d);
     b = dot2(&d, &v1);
@@ -8349,7 +8349,7 @@ void fn_1_1DCD8(Vec3 *arg0, Vec3 *arg1, u32 arg2, Segment_1DCD8 *arg3, Vec3 *arg
     ratio = arg4->y / arg4->x;
     flat = ratio < 0.1f;
     circle = 0;
-    if ((arg2 & 0x200000) && __fabs(ratio - 1.0f) < 0.01f) circle = 1;
+    if ((arg2 & 0x200000) && PPC_FABS(ratio - 1.0f) < 0.01f) circle = 1;
     use_world = circle;
     lbl_8006DAEC();
     lbl_8006DF44();
@@ -8389,17 +8389,17 @@ void fn_1_1DCD8(Vec3 *arg0, Vec3 *arg1, u32 arg2, Segment_1DCD8 *arg3, Vec3 *arg
     if (flat) {
         radius = 0.5f + (10.0f * (lbl_801A66CC->unk_1B4 / arg4->x)) * (0.1f - arg4->y / arg4->x);
         if (arg2 & 0x80000) {
-            lbl_8006D5A4(&v0_world, (u32)&v1_world, &q, 0.5f);
+            lbl_8006D5A4(&v0_world, &v1_world, &q, 0.5f);
         } else if (arg2 & 0x40000) {
             q = v1_world;
         } else {
             q = v0_world;
         }
-        y = __fabs(q.x) / (0.5f * arg4->x);
+        y = PPC_FABS(q.x) / (0.5f * arg4->x);
         if (y > 1.0f) y = 1.0f;
         y = sign * (0.5f * arg4->y) * lbl_8006D0B4(1.0f - (f32)(y * y));
         if (y >= v0_world.y) edge = 0;
-        if (__fabs(q.x) <= radius * arg4->x) {
+        if (PPC_FABS(q.x) <= radius * arg4->x) {
             t = (v1_world.y - y) / (v1_world.y - v0_world.y);
             if (v1_world.y >= v0_world.y) {
                 if (0.0f <= t && t <= 1.0f && fn_1_1DCD8_finite(t)) {
@@ -8945,9 +8945,9 @@ u32 fn_1_1FB80(void *pos, u32 mask) {
                 mathutil_mtxA_rotate_x(vol.value->rot_x);
             }
             fn_8006E250((void *)pos, (void *)&local);
-            if (__fabs(local.x) <= 5.0f * vol.value->size_x
-             && __fabs(local.y) <= 5.0f * vol.value->size_y
-             && __fabs(local.z) <= 5.0f * vol.value->size_z) {
+            if (PPC_FABS(local.x) <= 5.0f * vol.value->size_x
+             && PPC_FABS(local.y) <= 5.0f * vol.value->size_y
+             && PPC_FABS(local.z) <= 5.0f * vol.value->size_z) {
                 result.value |= vol.value->flags;
             }
         }
@@ -8985,9 +8985,9 @@ u32 fn_1_1FC98(void *pos, u32 mask) {
                 mathutil_mtxA_rotate_x(vol.value->rot_x);
             }
             fn_8006E250((void *)pos, (void *)&local);
-            if (__fabs(local.x) <= 5.0f * vol.value->size_x
-             && __fabs(local.y) <= 5.0f * vol.value->size_y
-             && __fabs(local.z) <= 5.0f * vol.value->size_z) {
+            if (PPC_FABS(local.x) <= 5.0f * vol.value->size_x
+             && PPC_FABS(local.y) <= 5.0f * vol.value->size_y
+             && PPC_FABS(local.z) <= 5.0f * vol.value->size_z) {
                 result.value |= vol.value->flags;
             }
         }
@@ -9308,11 +9308,11 @@ void fn_1_203E4(fn_1_203E4_Obj *obj, s32 noOut, Vec3 *out, f32 pos, f32 scale, f
         if (1.0 != dir) {
             lbl_8006E15C(1.0f, dir, 1.0f);
         }
-        if (__fabs(pos) < half) {
+        if (PPC_FABS(pos) < half) {
             lbl_8006E0B4(pos * scale, 0.5 * -obj->unk_40, 0.0f);
         } else {
             f64 poolHalf = 0.5;
-            if (__fabs(pos) > poolHalf - half) {
+            if (PPC_FABS(pos) > poolHalf - half) {
                 lbl_8006E0B4(scale * ((f64)(poolHalf * sign) - pos), poolHalf * obj->unk_40, 0.0f);
                 if (noOut == 0) {
                     mathutil_mtxA_rotate_z_s_c(0.0f, -1.0f);
@@ -9698,7 +9698,7 @@ s32 fn_1_210A8(Vec3 *pos, f32 *out_t, s32 index, s32 mode, Vec3 *out_pos) {
     for (k = 0; k < count; k++) {
         /* WARNING: compiler-diff device, not original code: `k & 1` changes the function under
          * opt_propagation off (225 words) */
-        side = single ? 0 : __rlwinm(k, 0, 31, 31);
+        side = single ? 0 : PPC_RLWINM(k, 0, 31, 31);
         cur = (index + step[side] + count) % count;
         if (mode != 0 && (ref != segs[cur].unk_8->unk_0 || refid != segs[cur].unk_0)) {
             skip[side] = 1;
@@ -10351,13 +10351,13 @@ void fn_1_2221C(fn_1_2221C_Obj *obj, Vec3 *scale, f32 t) {
     } else {
         value = obj->unk_2C;
     }
-    width = __fabs(value * (2.0f * scale->x));
+    width = PPC_FABS(value * (2.0f * scale->x));
     if (anim->unk_28 != 0) {
         value = fn_1_9E14C(anim->unk_4, (u32)anim->unk_28, t);
     } else {
         value = obj->unk_18;
     }
-    radius = __fabs(value * scale->y);
+    radius = PPC_FABS(value * scale->y);
 
     zero = 0.0f;
     half = 0.5f;
@@ -10449,7 +10449,7 @@ s32 fn_1_224F8(Vec3 *start, Vec3 *end, u32 *mask) {
     if (lbl_1_bss_3BE0 == NULL) {
         return -1;
     }
-    first = __cntlzw(*mask);
+    first = PPC_CNTLZW(*mask);
     lbl_8006DAEC();
     for (i = first, gate = &((StcoliGate *)lbl_1_bss_3BE0->unk_B0)[first]; i < (s32)lbl_1_bss_3BE0->unk_AC; i++, gate++) {
         if (!coli_bit(*mask, i)) {

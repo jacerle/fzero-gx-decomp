@@ -1,4 +1,5 @@
 #include "types.h"
+#include "ppc_intrinsics.h"
 #include "dolphin/types.h"
 
 /* Object put: queues model draws into the depth ordering table (ord_tbl.c) together with the render
@@ -145,7 +146,6 @@ ObjPutState lbl_1_bss_6C7A4;
 ObjPutLights lbl_1_bss_6C7CC;
 u8 lbl_1_bss_6C7DC[100];
 
-/* fzgx:begin fn_1_55118 */
 static inline void init_state(ObjPutState *state) {
     memset(state, 0, sizeof(ObjPutState));
     state->color.r = 255;
@@ -180,9 +180,7 @@ void fn_1_55118(void) {
     fn_800749B0(0, 0);
     lbl_1_bss_6C7CC.lightMask = 0;
 }
-/* fzgx:end fn_1_55118 */
 
-/* fzgx:begin fn_1_55210 */
 void fn_1_55210(ObjPutObject *obj) {
     ObjPutNode *node;
     void *entry;
@@ -209,7 +207,7 @@ void fn_1_55210(ObjPutObject *obj) {
             node->state = lbl_1_bss_6C7A4;
             for (i = 0; i < 4; i++) {
                 /* WARNING: compiler-diff device, not original code: __rlwnm light-bit test (7 natural spellings measured, best 4 words off) */
-                if (__rlwnm(lbl_1_bss_6C7CC.lightMask, (i + 1) & 31, 31, 31) != 0) {
+                if (PPC_RLWNM(lbl_1_bss_6C7CC.lightMask, (i + 1) & 31, 31, 31) != 0) {
                     node->lights[i] = fn_1_548AC(sizeof(ObjPutMtx));
                     if (node->lights[i] != NULL) {
                         lbl_8006DD14(&lbl_801A66CC->lights[i], node->lights[i]);
@@ -229,9 +227,7 @@ void fn_1_55210(ObjPutObject *obj) {
         fn_1_557C4(obj);
     }
 }
-/* fzgx:end fn_1_55210 */
 
-/* fzgx:begin fn_1_553C4 */
 void fn_1_553C4(ObjPutObject *obj, s32 index) {
     ObjPutNode *node;
     void *entry;
@@ -258,7 +254,7 @@ void fn_1_553C4(ObjPutObject *obj, s32 index) {
             node->state = lbl_1_bss_6C7A4;
             for (i = 0; i < 4; i++) {
                 /* WARNING: compiler-diff device, not original code: __rlwnm light-bit test (7 natural spellings measured, best 4 words off) */
-                if (__rlwnm(lbl_1_bss_6C7CC.lightMask, (i + 1) & 31, 31, 31) != 0) {
+                if (PPC_RLWNM(lbl_1_bss_6C7CC.lightMask, (i + 1) & 31, 31, 31) != 0) {
                     node->lights[i] = fn_1_548AC(sizeof(ObjPutMtx));
                     if (node->lights[i] != NULL) {
                         lbl_8006DD14(&lbl_801A66CC->lights[i], node->lights[i]);
@@ -278,9 +274,7 @@ void fn_1_553C4(ObjPutObject *obj, s32 index) {
         fn_1_55924(obj, index);
     }
 }
-/* fzgx:end fn_1_553C4 */
 
-/* fzgx:begin fn_1_5557C */
 void fn_1_5557C(ObjPutObject *obj) {
     if (fn_1_54F5C(&obj->pos, obj->radius, lbl_1_bss_6C7A0)) {
         fn_1_55210(obj);
@@ -288,9 +282,7 @@ void fn_1_5557C(ObjPutObject *obj) {
     }
     fn_1_56530();
 }
-/* fzgx:end fn_1_5557C */
 
-/* fzgx:begin fn_1_555D0 */
 void fn_1_555D0(ObjPutObject *obj) {
     if (fn_1_54F5C(&obj->pos, obj->radius, lbl_1_bss_6C7A0)) {
         fn_80072558();
@@ -299,9 +291,7 @@ void fn_1_555D0(ObjPutObject *obj) {
     }
     fn_1_56530();
 }
-/* fzgx:end fn_1_555D0 */
 
-/* fzgx:begin fn_1_55628 */
 void fn_1_55628(ObjPutObject *obj) {
     if (obj->unk_1C != 0 || 1.0f != lbl_1_bss_6C7A4.scale) {
         fn_1_557C4(obj);
@@ -309,26 +299,20 @@ void fn_1_55628(ObjPutObject *obj) {
         fn_1_556B8(obj);
     }
 }
-/* fzgx:end fn_1_55628 */
 
-/* fzgx:begin fn_1_55678 */
 void fn_1_55678(ObjPutObject *obj) {
     fn_1_563E4(&lbl_1_bss_6C7A4);
     fn_80077E7C(obj);
     fn_1_56530();
 }
-/* fzgx:end fn_1_55678 */
 
-/* fzgx:begin fn_1_556B8 */
 /* Draws the object at once. */
 void fn_1_556B8(ObjPutObject *obj) {
     fn_1_563E4(&lbl_1_bss_6C7A4);
     fn_80077F8C(obj);
     fn_1_56530();
 }
-/* fzgx:end fn_1_556B8 */
 
-/* fzgx:begin fn_1_556F8 */
 void fn_1_556F8(ObjPutObject *obj) {
     if (fn_1_54F5C(&obj->pos, obj->radius, lbl_1_bss_6C7A0)) {
         fn_1_563E4(&lbl_1_bss_6C7A4);
@@ -338,9 +322,7 @@ void fn_1_556F8(ObjPutObject *obj) {
     }
     fn_1_56530();
 }
-/* fzgx:end fn_1_556F8 */
 
-/* fzgx:begin fn_1_5575C */
 void fn_1_5575C(ObjPutObject *obj) {
     if (fn_1_54F5C(&obj->pos, obj->radius, lbl_1_bss_6C7A0)) {
         fn_80072558();
@@ -351,9 +333,7 @@ void fn_1_5575C(ObjPutObject *obj) {
     }
     fn_1_56530();
 }
-/* fzgx:end fn_1_5575C */
 
-/* fzgx:begin fn_1_557C4 */
 /* Queues the object in the depth ordering table at its view depth. */
 void fn_1_557C4(ObjPutObject *obj) {
     ObjPutNode *node;
@@ -372,7 +352,7 @@ void fn_1_557C4(ObjPutObject *obj) {
         node->state = lbl_1_bss_6C7A4;
         for (i = 0; i < 4; i++) {
             /* WARNING: compiler-diff device, not original code: __rlwnm light-bit test (7 natural spellings measured, best 4 words off) */
-            if (__rlwnm(lbl_1_bss_6C7CC.lightMask, (i + 1) & 31, 31, 31) != 0) {
+            if (PPC_RLWNM(lbl_1_bss_6C7CC.lightMask, (i + 1) & 31, 31, 31) != 0) {
                 node->lights[i] = fn_1_548AC(sizeof(ObjPutMtx));
                 if (node->lights[i] != NULL) {
                     lbl_8006DD14(&lbl_801A66CC->lights[i], node->lights[i]);
@@ -389,9 +369,7 @@ void fn_1_557C4(ObjPutObject *obj) {
     }
     fn_1_56530();
 }
-/* fzgx:end fn_1_557C4 */
 
-/* fzgx:begin fn_1_55924 */
 /* Queues the object in the given entry of the depth ordering table. */
 void fn_1_55924(ObjPutObject *obj, s32 index) {
     ObjPutNode *node;
@@ -410,7 +388,7 @@ void fn_1_55924(ObjPutObject *obj, s32 index) {
         node->state = lbl_1_bss_6C7A4;
         for (i = 0; i < 4; i++) {
             /* WARNING: compiler-diff device, not original code: __rlwnm light-bit test (7 natural spellings measured, best 4 words off) */
-            if (__rlwnm(lbl_1_bss_6C7CC.lightMask, (i + 1) & 31, 31, 31)) {
+            if (PPC_RLWNM(lbl_1_bss_6C7CC.lightMask, (i + 1) & 31, 31, 31)) {
                 node->lights[i] = fn_1_548AC(sizeof(ObjPutMtx));
                 if (node->lights[i] != NULL) {
                     lbl_8006DD14(&lbl_801A66CC->lights[i], node->lights[i]);
@@ -427,9 +405,7 @@ void fn_1_55924(ObjPutObject *obj, s32 index) {
     }
     fn_1_56530();
 }
-/* fzgx:end fn_1_55924 */
 
-/* fzgx:begin fn_1_55A84 */
 /* Queues a callback draw, or calls it at once when the object needs no sorting. */
 void fn_1_55A84(ObjPutCallback callback, ObjPutObject *obj, void *arg0, void *arg1) {
     ObjPutCallbackNode *node;
@@ -449,7 +425,7 @@ void fn_1_55A84(ObjPutCallback callback, ObjPutObject *obj, void *arg0, void *ar
             node->node.state = lbl_1_bss_6C7A4;
             for (i = 0; i < 4; i++) {
                 /* WARNING: compiler-diff device, not original code: __rlwnm light-bit test (7 natural spellings measured, best 4 words off) */
-                if (__rlwnm(lbl_1_bss_6C7CC.lightMask, (i + 1) & 31, 31, 31) != 0) {
+                if (PPC_RLWNM(lbl_1_bss_6C7CC.lightMask, (i + 1) & 31, 31, 31) != 0) {
                     node->node.lights[i] = fn_1_548AC(sizeof(ObjPutMtx));
                     if (node->node.lights[i] != NULL) {
                         lbl_8006DD14(&lbl_801A66CC->lights[i], node->node.lights[i]);
@@ -474,9 +450,7 @@ void fn_1_55A84(ObjPutCallback callback, ObjPutObject *obj, void *arg0, void *ar
         fn_1_56530();
     }
 }
-/* fzgx:end fn_1_55A84 */
 
-/* fzgx:begin fn_1_55C48 */
 /* Draw function of a node queued by fn_1_557C4/fn_1_55924. */
 void fn_1_55C48(ObjPutNode *node) {
     s32 i;
@@ -490,7 +464,7 @@ void fn_1_55C48(ObjPutNode *node) {
         if (node->lights[i] != NULL) {
             fn_800749B0(i, node->lights[i]);
         /* WARNING: compiler-diff device, not original code: __rlwnm light-bit test (7 natural spellings measured, best 4 words off) */
-        } else if (__rlwnm(lbl_1_bss_6C7CC.lightMask, (i + 1) & 31, 31, 31) != 0) {
+        } else if (PPC_RLWNM(lbl_1_bss_6C7CC.lightMask, (i + 1) & 31, 31, 31) != 0) {
             fn_800749B0(i, NULL);
         }
     }
@@ -498,16 +472,14 @@ void fn_1_55C48(ObjPutNode *node) {
     fn_1_56554();
     for (j = 0; j < 4; j++) {
         /* WARNING: compiler-diff device, not original code: __rlwnm light-bit test (7 natural spellings measured, best 4 words off) */
-        if (__rlwnm(lbl_1_bss_6C7CC.lightMask, (j + 1) & 31, 31, 31) != 0) {
+        if (PPC_RLWNM(lbl_1_bss_6C7CC.lightMask, (j + 1) & 31, 31, 31) != 0) {
             fn_800749B0(j, &lbl_801A66CC->lights[j]);
         } else if (node->lights[j] != NULL) {
             fn_800749B0(j, NULL);
         }
     }
 }
-/* fzgx:end fn_1_55C48 */
 
-/* fzgx:begin fn_1_55D6C */
 /* Draw function of a node queued by fn_1_55A84. */
 void fn_1_55D6C(ObjPutCallbackNode *node) {
     s32 i;
@@ -521,7 +493,7 @@ void fn_1_55D6C(ObjPutCallbackNode *node) {
         if (node->node.lights[i] != NULL) {
             fn_800749B0(i, node->node.lights[i]);
         /* WARNING: compiler-diff device, not original code: __rlwnm light-bit test (7 natural spellings measured, best 4 words off) */
-        } else if (__rlwnm(lbl_1_bss_6C7CC.lightMask, (i + 1) & 31, 31, 31) != 0) {
+        } else if (PPC_RLWNM(lbl_1_bss_6C7CC.lightMask, (i + 1) & 31, 31, 31) != 0) {
             fn_800749B0(i, NULL);
         }
     }
@@ -529,16 +501,14 @@ void fn_1_55D6C(ObjPutCallbackNode *node) {
     fn_1_56554();
     for (j = 0; j < 4; j++) {
         /* WARNING: compiler-diff device, not original code: __rlwnm light-bit test (7 natural spellings measured, best 4 words off) */
-        if (__rlwnm(lbl_1_bss_6C7CC.lightMask, (j + 1) & 31, 31, 31) != 0) {
+        if (PPC_RLWNM(lbl_1_bss_6C7CC.lightMask, (j + 1) & 31, 31, 31) != 0) {
             fn_800749B0(j, &lbl_801A66CC->lights[j]);
         } else if (node->node.lights[j] != NULL) {
             fn_800749B0(j, NULL);
         }
     }
 }
-/* fzgx:end fn_1_55D6C */
 
-/* fzgx:begin fn_1_55EA0 */
 /* Draw function of a node queued by fn_1_55210/fn_1_553C4. */
 void fn_1_55EA0(ObjPutNode *node) {
     s32 i;
@@ -552,7 +522,7 @@ void fn_1_55EA0(ObjPutNode *node) {
         if (node->lights[i] != NULL) {
             fn_800749B0(i, node->lights[i]);
         /* WARNING: compiler-diff device, not original code: __rlwnm light-bit test (7 natural spellings measured, best 4 words off) */
-        } else if (__rlwnm(lbl_1_bss_6C7CC.lightMask, (i + 1) & 31, 31, 31) != 0) {
+        } else if (PPC_RLWNM(lbl_1_bss_6C7CC.lightMask, (i + 1) & 31, 31, 31) != 0) {
             fn_800749B0(i, NULL);
         }
     }
@@ -560,42 +530,32 @@ void fn_1_55EA0(ObjPutNode *node) {
     fn_1_56554();
     for (j = 0; j < 4; j++) {
         /* WARNING: compiler-diff device, not original code: __rlwnm light-bit test (7 natural spellings measured, best 4 words off) */
-        if (__rlwnm(lbl_1_bss_6C7CC.lightMask, (j + 1) & 31, 31, 31) != 0) {
+        if (PPC_RLWNM(lbl_1_bss_6C7CC.lightMask, (j + 1) & 31, 31, 31) != 0) {
             fn_800749B0(j, &lbl_801A66CC->lights[j]);
         } else if (node->lights[j] != NULL) {
             fn_800749B0(j, NULL);
         }
     }
 }
-/* fzgx:end fn_1_55EA0 */
 
-/* fzgx:begin fn_1_55FC4 */
 void fn_1_55FC4(f32 scale) {
     lbl_1_bss_6C7A0 = scale;
 }
-/* fzgx:end fn_1_55FC4 */
 
-/* fzgx:begin fn_1_55FD0 */
 void fn_1_55FD0(void) {
     fn_80074CF4();
 }
-/* fzgx:end fn_1_55FD0 */
 
-/* fzgx:begin fn_1_55FF0 */
 void fn_1_55FF0(f32 scale) {
     lbl_1_bss_6C7A4.scale = scale;
 }
-/* fzgx:end fn_1_55FF0 */
 
-/* fzgx:begin fn_1_56000 */
 void fn_1_56000(u8 compareEnable, u8 compareFunc, u8 updateEnable) {
     lbl_1_bss_6C7A4.zCompareEnable = compareEnable;
     lbl_1_bss_6C7A4.zCompareFunc = compareFunc;
     lbl_1_bss_6C7A4.zUpdateEnable = updateEnable;
 }
-/* fzgx:end fn_1_56000 */
 
-/* fzgx:begin fn_1_56018 */
 /* Turns all lights off (enable 0) or reloads the enabled ones; returns whether any light was enabled. */
 u32 fn_1_56018(s32 enable) {
     s32 i;
@@ -605,7 +565,7 @@ u32 fn_1_56018(s32 enable) {
     if (enable == 0) {
         for (i = 0; i < 4; i++) {
             /* WARNING: compiler-diff device, not original code: __rlwnm light-bit test (7 natural spellings measured, best 4 words off) */
-            if (__rlwnm(lbl_1_bss_6C7CC.lightMask, (i + 1) & 31, 31, 31)) {
+            if (PPC_RLWNM(lbl_1_bss_6C7CC.lightMask, (i + 1) & 31, 31, 31)) {
                 fn_800749B0(0, NULL);
             }
         }
@@ -613,16 +573,14 @@ u32 fn_1_56018(s32 enable) {
     } else {
         for (i = 0; i < 4; i++) {
             /* WARNING: compiler-diff device, not original code: __rlwnm light-bit test (7 natural spellings measured, best 4 words off) */
-            if (__rlwnm(lbl_1_bss_6C7CC.lightMask, (i + 1) & 31, 31, 31)) {
+            if (PPC_RLWNM(lbl_1_bss_6C7CC.lightMask, (i + 1) & 31, 31, 31)) {
                 fn_800749B0(i, &lbl_801A66CC->lights[i]);
             }
         }
     }
     return result;
 }
-/* fzgx:end fn_1_56018 */
 
-/* fzgx:begin fn_1_560F0 */
 /* Enables light index with the matrix mtx. */
 void fn_1_560F0(s32 index, void *mtx) {
     if (mtx != NULL) {
@@ -631,9 +589,7 @@ void fn_1_560F0(s32 index, void *mtx) {
     }
     fn_800749B0(index, mtx);
 }
-/* fzgx:end fn_1_560F0 */
 
-/* fzgx:begin fn_1_5616C */
 /* Enables light index with the current matrix moved to (x, y). */
 void fn_1_5616C(s32 index, f32 x, f32 y) {
     lbl_1_bss_6C7CC.lightMask |= (1u << 31) >> index;
@@ -642,9 +598,7 @@ void fn_1_5616C(s32 index, f32 x, f32 y) {
     lbl_801A66CC->lights[index][1][3] = y;
     fn_800749B0(index, &lbl_801A66CC->lights[index]);
 }
-/* fzgx:end fn_1_5616C */
 
-/* fzgx:begin fn_1_5621C */
 void fn_1_5621C(f32 r, f32 g, f32 b, f32 a) {
     lbl_1_bss_6C7A4.color.r = 255.0f * r;
     lbl_1_bss_6C7A4.color.g = 255.0f * g;
@@ -652,9 +606,7 @@ void fn_1_5621C(f32 r, f32 g, f32 b, f32 a) {
     lbl_1_bss_6C7A4.color.a = 255.0f * a;
     fn_80074B40(&lbl_1_bss_6C7A4.color);
 }
-/* fzgx:end fn_1_5621C */
 
-/* fzgx:begin fn_1_56298 */
 void fn_1_56298(f32 r, f32 g, f32 b, f32 a) {
     lbl_1_bss_6C7A4.color2.r = 255.0f * r;
     lbl_1_bss_6C7A4.color2.g = 255.0f * g;
@@ -662,52 +614,38 @@ void fn_1_56298(f32 r, f32 g, f32 b, f32 a) {
     lbl_1_bss_6C7A4.color2.a = 255.0f * a;
     fn_80074C74(&lbl_1_bss_6C7A4.color2);
 }
-/* fzgx:end fn_1_56298 */
 
-/* fzgx:begin fn_1_5631C */
 void fn_1_5631C(ObjPutColor *color) {
     lbl_1_bss_6C7A4.color2 = *color;
     fn_80074C74(color);
 }
-/* fzgx:end fn_1_5631C */
 
-/* fzgx:begin fn_1_5634C */
 void fn_1_5634C(u8 enable) {
     lbl_1_bss_6C7A4.fogEnable = enable;
 }
-/* fzgx:end fn_1_5634C */
 
-/* fzgx:begin fn_1_5635C */
 void fn_1_5635C(u8 type, f32 start, f32 end) {
     lbl_1_bss_6C7A4.fogType = type;
     lbl_1_bss_6C7A4.fogStart = start;
     lbl_1_bss_6C7A4.fogEnd = end;
 }
-/* fzgx:end fn_1_5635C */
 
-/* fzgx:begin fn_1_56374 */
 void fn_1_56374(u8 r, u8 g, u8 b) {
     lbl_1_bss_6C7A4.fogColor.r = r;
     lbl_1_bss_6C7A4.fogColor.g = g;
     lbl_1_bss_6C7A4.fogColor.b = b;
 }
-/* fzgx:end fn_1_56374 */
 
-/* fzgx:begin fn_1_5638C */
 void fn_1_5638C(u32 value) {
     lbl_1_bss_6C7A4.unk_20 = value;
     fn_80074A7C(value);
 }
-/* fzgx:end fn_1_5638C */
 
-/* fzgx:begin fn_1_563B8 */
 void fn_1_563B8(u32 value) {
     lbl_1_bss_6C7A4.unk_24 = value;
     fn_80077BAC(value);
 }
-/* fzgx:end fn_1_563B8 */
 
-/* fzgx:begin fn_1_563E4 */
 /* Applies part of a render state (scale, z mode and, when unk_24 is 0, the fog). */
 void fn_1_563E4(ObjPutState *state) {
     ObjPutColor color;
@@ -725,9 +663,7 @@ void fn_1_563E4(ObjPutState *state) {
         }
     }
 }
-/* fzgx:end fn_1_563E4 */
 
-/* fzgx:begin fn_1_56470 */
 /* Applies a whole render state. */
 void fn_1_56470(ObjPutState *state) {
     ObjPutColor color;
@@ -751,17 +687,13 @@ void fn_1_56470(ObjPutState *state) {
         }
     }
 }
-/* fzgx:end fn_1_56470 */
 
-/* fzgx:begin fn_1_56530 */
 /* Resets both scales to 1. */
 void fn_1_56530(void) {
     lbl_1_bss_6C7A0 = 1.0f;
     lbl_1_bss_6C7A4.scale = 1.0f;
 }
-/* fzgx:end fn_1_56530 */
 
-/* fzgx:begin fn_1_56554 */
 /* Reapplies the current render state (except the scale and the fog). */
 void fn_1_56554(void) {
     fn_80074B40(&lbl_1_bss_6C7A4.color);
@@ -772,20 +704,14 @@ void fn_1_56554(void) {
     fn_80074A7C(lbl_1_bss_6C7A4.unk_20);
     fn_80077BAC(lbl_1_bss_6C7A4.unk_24);
 }
-/* fzgx:end fn_1_56554 */
 
-/* fzgx:begin fn_1_565E8 */
 u8 *fn_1_565E8(void) {
     return lbl_1_bss_6C7DC;
 }
-/* fzgx:end fn_1_565E8 */
 
-/* fzgx:begin fn_1_565F4 */
 void fn_1_565F4(void) {
 }
-/* fzgx:end fn_1_565F4 */
 
-/* fzgx:begin fn_1_565F8 */
 /* Registers the module's callbacks. */
 void fn_1_565F8(void) {
     void (*callbacks[6])(void);
@@ -798,38 +724,27 @@ void fn_1_565F8(void) {
     callbacks[5] = fn_1_565F4;
     fn_80070D60(callbacks);
 }
-/* fzgx:end fn_1_565F8 */
 
-/* fzgx:begin fn_1_56664 */
 /* Allocation callback: allocates from the module heap. */
 void fn_1_56664(void *ptr) {
     fn_1_45D0(lbl_801A6410, ptr, "objput.c", 1273);
 }
-/* fzgx:end fn_1_56664 */
 
-/* fzgx:begin fn_1_566A0 */
 /* Free callback. */
 void fn_1_566A0(void *ptr) {
     fn_1_46B4(lbl_801A6410, ptr, "objput.c", 1281);
 }
-/* fzgx:end fn_1_566A0 */
 
-/* fzgx:begin fn_1_566DC */
 u32 fn_1_566DC(void) {
     return lbl_1_bss_6C79C;
 }
-/* fzgx:end fn_1_566DC */
 
-/* fzgx:begin fn_1_566EC */
 void fn_1_566EC(int enable, u8 alpha) {
     lbl_1_bss_6C7A4.dstAlphaEnable = enable;
     lbl_1_bss_6C7A4.dstAlpha = alpha;
     fn_80037D40(enable, alpha);
 }
-/* fzgx:end fn_1_566EC */
 
-/* fzgx:begin fn_1_56724 */
 int fn_1_56724(void) {
     return 1;
 }
-/* fzgx:end fn_1_56724 */

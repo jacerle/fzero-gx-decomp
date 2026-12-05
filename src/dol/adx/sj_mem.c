@@ -261,7 +261,10 @@ typedef struct {
 } Fn80057B9CEntry;
 
 extern u8 lbl_801322D0[48];
-extern u8 lbl_800922E0[16];
+const u8 lbl_800922E0[16] = {
+    0xDDU, 0x9EU, 0xEEU, 0x41U, 0x16U, 0x79U, 0x11U, 0xD2U,
+    0x93U, 0x6CU, 0x00U, 0x60U, 0x08U, 0x94U, 0x48U, 0xBCU,
+};
 extern void fn_80057D60(void);
 
 Fn80057B9CEntry *fn_80057B9C(void *arg0, void *arg1) {
@@ -281,7 +284,7 @@ Fn80057B9CEntry *fn_80057B9C(void *arg0, void *arg1) {
     entry->vtable = lbl_801322D0;
     entry->arg0 = arg0;
     entry->arg1 = arg1;
-    entry->type = lbl_800922E0;
+    entry->type = (u8 *)lbl_800922E0;
     entry->callback = fn_80057D60;
     entry->self = entry;
     entry->link = entry->arg1;
@@ -297,25 +300,17 @@ void fn_80057CC4(void) {
 
 u32 fn_80057D0C(u32 arg0, u32 arg1) {
     u32 v0;
-    u32 v1;
-    u32 t0;
-    v0 = arg0;
-    v1 = arg1;
     if ((s32)lbl_8018AE18[0] == 0) {
-    v1 = 0;
-    v0 = (u32)&lbl_8018AE1C;
-    t0 = (u32)memset((void *)v0, v1, 1152);
-    v0 = t0;
+        memset(lbl_8018AE1C, 0, 1152);
     }
-    v1 = (u32)&lbl_8018AE18;
-    v0 = *(u32 *)(v1);
-    *(u32 *)((u8 *)v1 + 0) = (v0 + 1);
+    v0 = lbl_8018AE18[0];
+    lbl_8018AE18[0] = v0 + 1;
     return v0;
 }
 
-extern u32 fn_80058A20(u32);
+extern u32 fn_80058A20(const void *);
 extern u32 lbl_800922F0[];
 
 void fn_80057D60(void) {
-    fn_80058A20((u32)&lbl_800922F0);
+    fn_80058A20(lbl_800922F0);
 }

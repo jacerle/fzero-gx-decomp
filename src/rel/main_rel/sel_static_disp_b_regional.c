@@ -453,7 +453,7 @@ struct fn_1_142BDC_lbl_1_bss_3C30 {
     u8 unk_5;
 };
 
-extern f32 fn_1_4B068(s32);
+extern f32 fn_1_4B068(const void *);
 extern int fn_1_4F734(FontDrawPacket *);
 extern int sprintf(char *, const char *, ...);
 extern struct fn_1_142BDC_lbl_1_bss_3C30 lbl_1_bss_3C30;
@@ -592,7 +592,7 @@ void fn_1_142BDC(u32 arg0, u32 arg1, u32 arg2) {
             fn_1_496FC((s32)arg0_local, (s32)arg1);
             sprintf((char *)&loc_8, (const char *)&lbl_1_data_42488, (t0 + 1));
             fn_1_4A0D8((const char *)&loc_8);
-            t27 = fn_1_4B068((s32)&loc_8);
+            t27 = fn_1_4B068(&loc_8);
             v9 = t0 + 1;
             v12 = v9 % 100;
             v13 = 0;
@@ -968,7 +968,7 @@ void fn_1_143780(u32 arg0, u32 arg1, u32 arg2) {
     Color loc_10;
     Color loc_C;
     Color loc_8;
-    struct { u32 a[10]; } loc_6C;
+    struct { u32 a[6]; void *p0; u32 n0; void *p1; u32 n1; } loc_6C;
     FontDrawPacket loc_94;
     loc_10 = (Color){{255,255,255,255}};
     loc_40 = loc_2C = loc_10;
@@ -986,10 +986,10 @@ void fn_1_143780(u32 arg0, u32 arg1, u32 arg2) {
     loc_6C.a[3] = 222;
     loc_6C.a[4] = 340;
     loc_6C.a[5] = 208;
-    loc_6C.a[6] = (u32)&loc_44;
-    loc_6C.a[7] = 4;
-    loc_6C.a[8] = (u32)&loc_54;
-    loc_6C.a[9] = 6;
+    loc_6C.p0 = &loc_44;
+    loc_6C.n0 = 4;
+    loc_6C.p1 = &loc_54;
+    loc_6C.n1 = 6;
     fn_1_144A5C(&loc_6C);
     loc_94 = *(FontDrawPacket *)lbl_1_rodata_26F8;
     image = 0x9903;

@@ -1,4 +1,5 @@
 #include "types.h"
+#include "ppc_intrinsics.h"
 #include "dolphin/types.h"
 #include "font.h"
 #include "dolphin/hw_regs.h"
@@ -4832,7 +4833,6 @@ extern s64 OSGetTime(void);
 extern void OSPanic(const void *, u32, const char *, ...);
 extern void OSReport(const char *format, ...);
 extern void VIWaitForRetrace(void);
-extern f64 __fabs(f64);
 extern s16 camera_get_entry_field_0x2(u32 index);
 extern s32 camera_get_flags(void);
 extern u32 camera_get_status(void);
@@ -7791,7 +7791,7 @@ void fn_1_2FDBC(struct fn_1_2FDBC_arg *arg0) {
         ms = lbl_801A66CC->unk_8B5 + lbl_801A66CC->unk_8B4 * 60;
         ms *= 60.0f;
         ms += (((lbl_801A66CC->unk_8B6) * (60.0f))) / 1000.0f;
-        if (__fabs(ms - arg0->unk_49C->unk_1E4) > 20.0) {
+        if (PPC_FABS(ms - arg0->unk_49C->unk_1E4) > 20.0) {
             flag = 1;
         }
     }
@@ -8892,7 +8892,7 @@ void fn_1_32A40(Racer *racer) {
         if (a) {
             /* WARNING: compiler-diff device, not original code: __rlwnm keeps retail's variable rotate bit test
                (shift, mask and rotate spellings are 441-452 words off). No natural spelling is known. */
-            if ((__rlwnm(lbl_1_bss_718E0[2], (32 - racer->unk_474) & 31, 31, 31))) {
+            if ((PPC_RLWNM(lbl_1_bss_718E0[2], (32 - racer->unk_474) & 31, 31, 31))) {
                 b = 1;
             }
         }
@@ -10442,7 +10442,7 @@ void fn_1_36B10(void)
        pad test (lhz; rlwinm. with no branch). The body must be something the optimizer keeps and the code
        generator deletes: an empty body, `;`, an empty inline call or a dead local store drop the whole test. */
     if (PAD_BIT(lbl_1_bss_D58.unk_0, 10)) {
-        __cntlzw(0);
+        PPC_CNTLZW(0);
     }
     if (lbl_1_bss_50E8 != -1) {
         if (lbl_1_bss_50E8 == 0x24) {
@@ -11483,7 +11483,7 @@ static inline void game_reset_goal_slots(void)
 
     fn_1_86254(0)->unk_475 = 0;
     for (r = 1; r < fn_1_86624(); r++) {
-        *(s8 *)&fn_1_86254(r)->unk_475 = -1;
+        fn_1_86254(r)->unk_475 = -1;
     }
 }
 
@@ -13211,6 +13211,7 @@ void fn_1_3FCD4(u32 mask) {
 /* fzgx:begin fn_1_3FCF8 */
 u32 fn_1_3FCF8(void) {
     u32 v0;
+    u8 *p;
     u32 v1;
     u32 t0;
     (*(struct fn_1_3FCF8_lbl_1_bss_3C30 *)&lbl_1_bss_3C30).unk_1480 = 0;
@@ -13221,27 +13222,27 @@ u32 fn_1_3FCF8(void) {
     (*(struct fn_1_3FCF8_lbl_1_bss_3C30 *)&lbl_1_bss_3C30).unk_147C = 0;
     (*(struct fn_1_3FCF8_lbl_1_bss_3C30 *)&lbl_1_bss_3C30).unk_148C = 0;
     (*(struct fn_1_3FCF8_lbl_1_bss_3C30 *)&lbl_1_bss_3C30).unk_147E = 0;
-    v1 = (u32)&(*(struct fn_1_3FCF8_lbl_1_bss_3C30 *)&lbl_1_bss_3C30);
+    p = (u8 *)&(*(struct fn_1_3FCF8_lbl_1_bss_3C30 *)&lbl_1_bss_3C30);
     for (v0 = 5; v0 != 0; v0--) {
-    *(u8 *)((u8 *)v1 + 343) = 0;
-    *(u8 *)((u8 *)v1 + 220) = 0;
-    *(u16 *)((u8 *)v1 + 216) = 0;
-    *(u8 *)((u8 *)v1 + 503) = 0;
-    *(u8 *)((u8 *)v1 + 380) = 0;
-    *(u16 *)((u8 *)v1 + 376) = 0;
-    *(u8 *)((u8 *)v1 + 663) = 0;
-    *(u8 *)((u8 *)v1 + 540) = 0;
-    *(u16 *)((u8 *)v1 + 536) = 0;
-    *(u8 *)((u8 *)v1 + 823) = 0;
-    *(u8 *)((u8 *)v1 + 700) = 0;
-    *(u16 *)((u8 *)v1 + 696) = 0;
-    *(u8 *)((u8 *)v1 + 983) = 0;
-    *(u8 *)((u8 *)v1 + 860) = 0;
-    *(u16 *)((u8 *)v1 + 856) = 0;
-    *(u8 *)((u8 *)v1 + 1143) = 0;
-    *(u8 *)((u8 *)v1 + 1020) = 0;
-    *(u16 *)((u8 *)v1 + 1016) = 0;
-    v1 = (v1 + 960);
+    *(u8 *)(p + 343) = 0;
+    *(u8 *)(p + 220) = 0;
+    *(u16 *)(p + 216) = 0;
+    *(u8 *)(p + 503) = 0;
+    *(u8 *)(p + 380) = 0;
+    *(u16 *)(p + 376) = 0;
+    *(u8 *)(p + 663) = 0;
+    *(u8 *)(p + 540) = 0;
+    *(u16 *)(p + 536) = 0;
+    *(u8 *)(p + 823) = 0;
+    *(u8 *)(p + 700) = 0;
+    *(u16 *)(p + 696) = 0;
+    *(u8 *)(p + 983) = 0;
+    *(u8 *)(p + 860) = 0;
+    *(u16 *)(p + 856) = 0;
+    *(u8 *)(p + 1143) = 0;
+    *(u8 *)(p + 1020) = 0;
+    *(u16 *)(p + 1016) = 0;
+    p = (p + 960);
     }
     v1 = 0x80000000;
     t0 = fn_800075AC(v1, 8192, 1);

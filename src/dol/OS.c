@@ -8,7 +8,6 @@
 #include <dolphin/types.h>
 #include <dolphin/base/PPCArch.h>
 #include "sdk_addresses.h"
-#pragma peephole off
 
 
 typedef void (*__OSExceptionHandler)(__OSException exception, OSContext *context);
@@ -109,25 +108,15 @@ extern struct DIRegs __DIRegs;
 
 extern unsigned char OSDataPool[];
 
-extern OSBootInfo *BootInfo_801A6748;
 
-extern u32 *BI2DebugFlag;
 
-extern u32 *BI2DebugFlagHolder;
 
-extern BOOL __OSIsGcam;
 
-extern BOOL AreWeInitialized;
 
-extern __OSExceptionHandler *OSExceptionTable;
 
-extern void *__OSSavedRegionStart;
 
-extern void *__OSSavedRegionEnd;
 
-extern BOOL __OSInIPL;
 
-extern OSTime __OSStartTime;
 
 extern u8 __ArenaHi[];
 
@@ -147,14 +136,24 @@ extern u32 BOOT_REGION_END : FZGX_ADDR_BOOT_REGION_END;
 
 vu16 __OSDeviceCode : FZGX_ADDR___OSDeviceCode;
 
-static DVDDriveInfo DriveInfo;
+static DVDDriveInfo DriveInfo __attribute__((aligned(32)));
 
 static DVDCommandBlock __OSDriveBlock;
 
 const char *__OSVersion = "<< Dolphin SDK - OS\trelease build: Mar 17 2003 04:20:41 (0x2301) >>";
 
-extern f64 ZeroF;
-extern f32 ZeroPS[2];
+OSTime __OSStartTime;
+BOOL __OSInIPL;
+void *__OSSavedRegionStart;
+void *__OSSavedRegionEnd;
+__OSExceptionHandler *OSExceptionTable;
+BOOL AreWeInitialized;
+f32 ZeroPS[2];
+f64 ZeroF;
+BOOL __OSIsGcam;
+u32 *BI2DebugFlagHolder;
+u32 *BI2DebugFlag;
+OSBootInfo *BootInfo_801A6748;
 
 /* Assembly in the original: the SDK's os.c writes __OSFPRInit as a CodeWarrior asm
  * function (MSR/HID2 access, paired-single and FPSCR initialisation, no compiler frame). */
@@ -492,7 +491,6 @@ __OSExceptionHandler __OSSetExceptionHandler(__OSException exception, __OSExcept
 __OSExceptionHandler __OSGetExceptionHandler(__OSException exception) {
     return OSExceptionTable[exception];
 }
-#pragma peephole reset
 
 /* Assembly in the original: the SDK's os.c writes this routine as a CodeWarrior asm
  * function. Evidence (docs/ASM_POLICY.md section 1): mtsprg/mfsprg, mfsrr0/mfsrr1,

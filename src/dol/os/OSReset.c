@@ -10,7 +10,7 @@ typedef struct OSResetQueue {
     OSResetFunctionInfo *last;
 } OSResetQueue;
 
-extern OSResetQueue ResetFunctionQueue;
+OSResetQueue ResetFunctionQueue;
 
 void OSRegisterResetFunction(OSResetFunctionInfo *func) {
     OSResetFunctionInfo *tmp;
@@ -86,7 +86,6 @@ start:
     b flush
 }
 
-#pragma peephole off
 
 // The VI reset register is a hardware MMIO halfword.
 extern volatile u32 __VIRegs[];

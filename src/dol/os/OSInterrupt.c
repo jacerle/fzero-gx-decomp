@@ -5,7 +5,6 @@
 #include <dolphin/types.h>
 #include "sdk_addresses.h"
 #include <dolphin/os/OSTime.h>
-#pragma peephole off
 
 /* Dolphin SDK os/OSInterrupt.c. The MSR[EE] accessors and the external interrupt entry are
  * CodeWarrior asm functions in the original (mfmsr/mtmsr, no compiler frame). The
@@ -54,7 +53,10 @@ void *memset(void *dest, int value, size_t n);
 
 vu32 __PIRegs[12] : FZGX_ADDR___PIRegs;
 
-extern __OSInterruptHandler *InterruptHandlerTable;
+volatile OSTime __OSLastInterruptTime; /* fzgx-allow: S2 SDK asynchronous state */
+volatile __OSInterrupt __OSLastInterrupt; /* fzgx-allow: S2 SDK asynchronous state */
+volatile u32 __OSLastInterruptSrr0; /* fzgx-allow: S2 SDK asynchronous state */
+__OSInterruptHandler *InterruptHandlerTable;
 
 static void ExternalInterruptHandler(register __OSException exception, register OSContext *context);
 
@@ -279,13 +281,10 @@ OSInterruptMask __OSUnmaskInterrupts(OSInterruptMask global) {
 
 /* --- dol/__OSDispatchInterrupt.c --- */
 // Hardware or OS state can change asynchronously.
-extern volatile __OSInterrupt __OSLastInterrupt; // fzgx-allow: S2 SDK asynchronous state
 
 // Hardware or OS state can change asynchronously.
-extern volatile u32 __OSLastInterruptSrr0; // fzgx-allow: S2 SDK asynchronous state
 
 // Hardware or OS state can change asynchronously.
-extern volatile OSTime __OSLastInterruptTime; // fzgx-allow: S2 SDK asynchronous state
 
 __OSInterruptHandler GetInterruptHandlerInline(__OSInterrupt interrupt);
 
@@ -299,7 +298,10 @@ s32 OSEnableScheduler();
 
 
 
-extern OSInterruptMask lbl_80123A60[];
+OSInterruptMask lbl_80123A60[12] __attribute__((aligned(32))) = {
+    0x00000100U, 0x00000040U, 0xF8000000U, 0x00000200U, 0x00000080U, 0x00003000U,
+    0x00000020U, 0x03FF8C00U, 0x04000000U, 0x00004000U, 0xFFFFFFFFU, 0x00000000U
+};
 
 static inline __OSInterruptHandler GetInterruptHandlerInline(__OSInterrupt interrupt) {
     return InterruptHandlerTable[interrupt];

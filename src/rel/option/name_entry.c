@@ -1,4 +1,5 @@
 #include "types.h"
+#include "ppc_intrinsics.h"
 
 /* The name-entry screen of the option menu: the character pages, the letter tasks, the input and the draw task. */
 
@@ -35,7 +36,7 @@ typedef struct {
     u8 unk_D; /* 5 loads, 4 stores */
     u8 unk_E; /* 10 loads, 3 stores */
     u8 unk_F; /* 3 loads, 12 stores */
-    u8 unk_10; /* 1 loads, 0 stores */
+    s8 unk_10; /* 1 loads, 0 stores */
     u8 unk_11; /* 2 loads, 1 stores */
     u16 unk_12; /* 3 loads, 3 stores */
     u8 unk_14; /* 2 loads, 2 stores */
@@ -113,7 +114,6 @@ extern char *strcat(char *, const char *);
 extern s32 strncmp(const char *, const char *, size_t);
 extern int sprintf(char *, const char *, ...);
 extern size_t strlen(const char *);
-extern int __abs(int);
 
 const char lbl_4_rodata_410[] = "\211p\220\224";
 const char lbl_4_rodata_418[] =
@@ -256,7 +256,7 @@ return;
 n2 = (p->unk_C + 1) & 0x1F;
 t = lbl_4_bss_5680->unk_20;
 /* WARNING: compiler-diff device, not original code (__rlwnm intrinsic: retail tests the bit with one rlwnm, carried from main) */
-if (__rlwnm(t, n2, 31, 31) != 0) {
+if (PPC_RLWNM(t, n2, 31, 31) != 0) {
 if (p->unk_0 != 1 || p->unk_1 != 0x18) {
 p->unk_0 = 4;
 p->unk_1 = 0x10;
@@ -448,9 +448,8 @@ fn_800793D4((void *)lbl_801A63D0, 0, 1024);
 v0 = lbl_801A63D0;
 if (lbl_4_bss_5684 != 0) {
 v2 = arg0;
-v1 = (u32)&lbl_801A6410;
+v1 = lbl_801A6410;
 v3 = (s32)"name_entry.c";
-v1 = *(u32 *)(v1);
 v4 = 465;
 fn_1_46B4(v1, v2, (const char *)v3, v4);
 v1 = fn_1_4060();
@@ -534,9 +533,8 @@ v1 = (u32)lbl_4_bss_5680;
 if ((u32)v2 == *(u8 *)(v1 + 13)) {
 u32 b14;
 v2 = ((v0 + 6));
-v1 = (u32)&lbl_801A63D0;
+v1 = lbl_801A63D0;
 v3 = 14;
-v1 = *(u32 *)(v1);
 v10 = (v1 + 44);
 b14 = (v1 + 88);
 v1 = v10;
@@ -649,7 +647,7 @@ v1 = (s8)v3;
 v26 = v2 * *(f32 *)(arg0 + 8);
 v5 = (v1 + 320);
 *(f32 *)((u8 *)&loc_18 + 4) = v5 + v26;
-if (__abs(v2) > 0) {
+if (PPC_ABS(v2) > 0) {
 v3 = 1;
 if (v2 < 0) v3 = -1;
 state_value = v2 >> 31;
@@ -877,17 +875,17 @@ Obj_4_bss_5680_Target **ref = &lbl_4_bss_5680;
 Obj_4_bss_5680_Target *before = *(Obj_4_bss_5680_Target **)ref;
 Obj_4_bss_5680_Target *after;
 s32 prev;
-prev = *(s8 *)&before->unk_10;
+prev = before->unk_10;
 before->unk_10 = ((s8 *)lbl_1_bss_A48)[before->unk_C << 4] >> 2;
 after = *ref;
-if (*(s8 *)&after->unk_10 == 0) {
+if (after->unk_10 == 0) {
 u8 t = lbl_1_bss_A48[after->unk_C << 4];
 if ((s8)t > 0) {
 after->unk_10 = 1;
 } else if ((s8)t < 0) {
-*(s8 *)&after->unk_10 = -1;
+after->unk_10 = -1;
 } else {
-*(s8 *)&after->unk_10 = prev < 0 ? -1 : 1;
+after->unk_10 = prev < 0 ? -1 : 1;
 }
 }
 }

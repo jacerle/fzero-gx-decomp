@@ -1,4 +1,5 @@
 #include "types.h"
+#include "ppc_intrinsics.h"
 
 typedef struct AhxBits AhxBits;
 
@@ -89,7 +90,7 @@ extern s32 lbl_80187110;
 extern u32 lbl_80187114;
 extern u32 lbl_80187118[6];
 extern u8 lbl_80187130[512];
-extern AhxDecoder *lbl_80187330[16];
+AhxDecoder *lbl_80187330[16];
 
 extern void *memset(void *, int, u32);
 extern s32 fn_8004FF68(AhxBits *);
@@ -343,7 +344,7 @@ int fn_80050F90(AhxDecoder *obj, char *left, char *right) {
 }
 
 u32 fn_800510C4(AhxDecoder *decoder) {
-    return (u32)__cntlzw(12 - decoder->unk_348) >> 5;
+    return (u32)PPC_CNTLZW(12 - decoder->unk_348) >> 5;
 }
 
 /* the column pointers step through obj itself: unk_3B8[j][i] is read as col->unk_3B8[j][0] */

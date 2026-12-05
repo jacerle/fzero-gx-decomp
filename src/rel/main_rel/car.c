@@ -1,4 +1,5 @@
 #include "types.h"
+#include "ppc_intrinsics.h"
 #define lbl_1_bss_6D820 globals_h_6D820
 #define lbl_1_bss_6D838 globals_h_6D838
 #include "rel/main_rel/globals.h"
@@ -8,6 +9,7 @@
 #include "dolphin/hw_regs.h"
 #include "game/vec3.h"
 #include "game/main_rel/car_types.h"
+#include "rel/main_rel/pad_analog.h"
 #include "psvec.h"
 #include "lc_mtx.h"
 #include "mathutil_mtxA_set_translate.h"
@@ -3336,7 +3338,6 @@ extern void GXInvalidateTexAll(void);
 extern u32 GXLoadPosMtxImm(u32, u32);
 extern void OSReport(const char *, ...);
 extern s32 __cvt_fp2unsigned(f32);
-extern f64 __fabs(f64);
 extern void _restgpr_27(void);
 extern void _savegpr_27(void);
 extern s16 camera_get_entry_field_0xa4(u32);
@@ -3613,23 +3614,6 @@ extern u8 lbl_1_bss_6E990[];
 extern u8 lbl_1_bss_8CA28;
 extern s8 lbl_1_bss_9C;
 extern struct fn_1_83858_lbl_1_bss_A88 lbl_1_bss_A88;
-typedef struct {
-    u8 pad_0[0x4];
-    f32 unk_4;
-    f32 unk_8;
-    f32 unk_C;
-    f32 unk_10;
-    u8 pad_14[0x3C];
-} Obj_1_bss_C70;
-/* one controller's analog input, 0x14 bytes */
-typedef struct {
-    f32 steer;
-    f32 accel;
-    f32 brake;
-    f32 pitch;
-    f32 side;
-} PadAnalog;
-extern PadAnalog lbl_1_bss_C70[4];
 extern struct fn_1_83858_lbl_1_bss_CC0 lbl_1_bss_CC0;
 extern Fn9012CPad lbl_1_bss_D58;
 extern struct fn_1_83858_lbl_1_bss_D70 lbl_1_bss_D70;
@@ -4533,17 +4517,17 @@ f32 fn_1_8C924(s32 index);
 s32 fn_1_8C93C(s32 index);
 s32 fn_1_8C968(s32 index);
 CarBody *fn_1_8C994(void);
-u32 fn_1_8C9A4(void);
-u32 fn_1_8C9B8(void);
+void *fn_1_8C9A4(void);
+void *fn_1_8C9B8(void);
 f32 *fn_1_8C9CC(void);
 f32 *fn_1_8C9E0(void);
 s8 *fn_1_8C9F4(void);
 u32 *fn_1_8CA00(void);
-u32 fn_1_8CA0C(void);
-u32 fn_1_8CA20(void);
-u32 fn_1_8CA34(void);
-u32 fn_1_8CA48(void);
-u32 fn_1_8CA5C(void);
+void *fn_1_8CA0C(void);
+void *fn_1_8CA20(void);
+void *fn_1_8CA34(void);
+void *fn_1_8CA48(void);
+void *fn_1_8CA5C(void);
 f32 fn_1_8CA70(u32 a, s32 b);
 f32 fn_1_8CAF4(u32 a, s32 b);
 void fn_1_8CB78(EntryTable *table);
@@ -4582,7 +4566,7 @@ void fn_1_8F198(Fn1_8F198_Object *obj, s32 idx, u32 mask, u32 mask2);
 void fn_1_8F45C(Fn1_8F45C_Object *obj);
 void fn_1_8F494(Fn1_8F494_Object *obj);
 void fn_1_8F5A4(Fn1_8F5A4_Object *obj);
-void fn_1_8F62C(Fn8F62CCar *car);
+void fn_1_8F62C(void *context);
 void fn_1_8FE74(Fn8FE74Obj *arg0, Fn8FE74Entry *arg1, s32 arg2);
 u32 fn_1_900B4(void);
 void fn_1_900C4(void);
@@ -5035,6 +5019,7 @@ static char lbl_1_data_207E0[16] = "pxl (%2.2f)\n";
 /* 207F0..20894: jump table of a switch (compiler-generated) */
 
 /* fzgx:begin fn_1_7EB8C */
+#include "mathutil_lc.h"
 /* Plain static helper that the retail link removed (strip.txt). Its literals are the only trace: .rodata 3528 f64 0.1,
    created after 7EB8C's 0.0f / 1.19e-7 and before 1.0f. Body inferred from the depth_fade family below (no retail copy). */
 static f32 depth_fade_far(f32 z, f64 absZ) {
@@ -5117,7 +5102,7 @@ static f32 depth_fade_far(f32 z, f64 absZ) {
 
 #undef lbl_1_bss_6D7E8
 
-#define HW_F32(off) (*(f32 *)(0xE0000000 + (off)))
+#define HW_F32(off) (*(f32 *)((u8 *)mathutilData + (off)))
 
 
 void fn_1_7EB8C(Car *arg0) {
@@ -5193,7 +5178,7 @@ static inline f32 fn_1_7ECB8_fade(f32 z, f64 limit, f32 k) {
     Vec3 pos;
 
     psvec_set(&pos, z, HW_F32(0x1C), HW_F32(0xC));
-    return depth_fade(z, __fabs(z), limit, k);
+    return depth_fade(z, PPC_FABS(z), limit, k);
 }
 
 static inline void fn_1_7ECB8_light(f32 fade) {
@@ -5367,7 +5352,7 @@ void fn_1_7F3AC(Car *car, u32 lab_unused0, u32 lab_unused1, u32 lab_unused2) {
         flags = car->unk_390;
         /* WARNING: compiler-diff device, not original code: __rlwnm keeps retail's `li r0,6; rlwnm.` (rotate amount in a
            register); `(flags >> 26) & 1` gives rlwinm. No natural spelling is known (same family as objput.c). */
-        if ((__rlwnm(flags, shift, 31, 31) != 0)) {
+        if ((PPC_RLWNM(flags, shift, 31, 31) != 0)) {
             fn_1_150464((u32)car->unk_3A4);
         } else {
             fn_1_810E4((u32)car->unk_3A4);
@@ -5588,7 +5573,7 @@ void fn_1_7F658(Car *arg0) {
             if (arg0 != 0 && arg0 != 0) {
                 if (arg0->unk_3A4 != 0) {
                     /* WARNING: compiler-diff device, not original code: __rlwnm, see fn_1_7F3AC. */
-                    if (__rlwnm(arg0->unk_390, 6, 31, 31)) {
+                    if (PPC_RLWNM(arg0->unk_390, 6, 31, 31)) {
                         fn_1_150464((u32)arg0->unk_3A4);
                     } else {
                         fn_1_810E4((u32)arg0->unk_3A4);
@@ -5629,7 +5614,7 @@ void fn_1_7F954(Car *arg0, u32 arg1) {
     v1++;
 }
     }
-    fn_1_46B4((*((struct fn_1_7F954_lbl_801A6410 *)&lbl_801A6410)).unk_0, (u32)arg0, (const char *)((u32)&lbl_1_data_1FFF0), 691);
+    fn_1_46B4((*((struct fn_1_7F954_lbl_801A6410 *)&lbl_801A6410)).unk_0, (u32)arg0, (const char *)&lbl_1_data_1FFF0, 691);
     v3 = lbl_1_bss_6D82C;
     v4 = v3;
     if (v3 != 0) {
@@ -5653,7 +5638,7 @@ void fn_1_7FA04(Car *arg0) {
     v1++;
     v0++;
     }
-    fn_1_46B4((*((struct fn_1_7FA04_lbl_801A6410 *)&lbl_801A6410)).unk_0, (u32)arg0, (const char *)((u32)&lbl_1_data_1FFF0), 709);
+    fn_1_46B4((*((struct fn_1_7FA04_lbl_801A6410 *)&lbl_801A6410)).unk_0, (u32)arg0, (const char *)&lbl_1_data_1FFF0, 709);
     v2 = lbl_1_bss_6D82C;
     v3 = v2;
     if (v2 != 0) {
@@ -5831,8 +5816,6 @@ void fn_1_7FD7C(Fn7FD7CArg *entry)
 /* fzgx:end fn_1_7FD7C */
 
 /* fzgx:begin fn_1_7FFF0 */
-
-
 // Installs the default car-data entry used by the car registry.
 
 void fn_1_7FFF0(void) {
@@ -7349,7 +7332,7 @@ void fn_1_83694(u8 *car)
 
     if ((((u8 *)&lbl_1_bss_A88)[idx * 6] >> 4) & 1) {
         a = *(f32 *)(car + 0x1fc);
-        if (__fabs(a) > 0.5 && __fabs(a - *(f32 *)(car + 0x20c)) > 0.20000000298023224) {
+        if (PPC_FABS(a) > 0.5 && PPC_FABS(a - *(f32 *)(car + 0x20c)) > 0.20000000298023224) {
             *(u32 *)car |= 8;
         }
     }
@@ -7409,7 +7392,7 @@ static inline void fn_1_83858_clear(CarBody *car) {
 
 static inline void fn_1_83858_human(CarBody *car) {
     car->unk_1F8 = lbl_1_bss_C70[car->unk_474].brake;
-    car->unk_1FC = car->unk_1FC * __fabs(car->unk_1FC);
+    car->unk_1FC = car->unk_1FC * PPC_FABS(car->unk_1FC);
     if ((lbl_1_bss_A88.unk_0[car->unk_474].unk_0 >> 4) & 1) {
         car->unk_0 |= 0x1000;
     }
@@ -7440,7 +7423,7 @@ void fn_1_83858(CarBody *car) {
             car->unk_1F4 = lbl_1_bss_C70[port].accel;
             car->unk_200 = lbl_1_bss_C70[port].pitch;
             car->unk_204 = lbl_1_bss_C70[port].side;
-            if (((lbl_1_bss_A88.unk_0[port].unk_0 >> 7) & 1) && __fabs(car->unk_1FC) > 0.8f) {
+            if (((lbl_1_bss_A88.unk_0[port].unk_0 >> 7) & 1) && PPC_FABS(car->unk_1FC) > 0.8f) {
                 car->unk_0 |= 0x20000;
                 car->unk_610 = 0.4f * car->unk_1FC;
                 if (car->unk_1FC > 0.0f) {
@@ -7450,7 +7433,7 @@ void fn_1_83858(CarBody *car) {
                 }
             }
             if (!(car->unk_0 & 0x8000) && car->unk_481 > 60 && ((lbl_1_bss_A88.unk_0[port].unk_0 >> 5) & 1) &&
-                __fabs(car->unk_1FC) > 0.2f) {
+                PPC_FABS(car->unk_1FC) > 0.2f) {
                 car->unk_0 |= 8;
             }
             if ((lbl_1_bss_CC0.unk_0[port] >> 2) & 1) {
@@ -8286,7 +8269,6 @@ if (racer != ((void *)0) && wasSet == 0) {
 racer->flags &= ~0x200000;
 }
 }
-
 /* fzgx:end fn_1_850C4 */
 
 /* fzgx:begin fn_1_854D4 */
@@ -8493,9 +8475,6 @@ void fn_1_85934(f32 arg) {
 /* fzgx:end fn_1_85934 */
 
 /* fzgx:begin fn_1_85C58 */
-
-
-
 void fn_1_85C58(s32 index, f32 arg1) {
     f32 *px;
     f32 base[5] = {19.0f, 15.0f, 19.0f, 19.0f, 19.0f};
@@ -8554,8 +8533,6 @@ void fn_1_85C58(s32 index, f32 arg1) {
         lbl_8006D758();
     }
 }
-
-
 /* fzgx:end fn_1_85C58 */
 
 /* fzgx:begin fn_1_85F70 */
@@ -8706,7 +8683,6 @@ u32 fn_1_862A8(u32 arg0, struct fn_1_862A8_Arg1 *arg1) {
 /* fzgx:end fn_1_862A8 */
 
 /* fzgx:begin fn_1_862D4 */
-
 /* WARNING: compiler-diff device, not original code */
 __declspec(section ".rodata") static Vec3 zero_7C = {0.0f, 0.0f, 0.0f};
 
@@ -9023,6 +8999,7 @@ u8 fn_1_86A10(u32 arg0) {
 /* fzgx:end fn_1_86A10 */
 
 /* fzgx:begin fn_1_86A2C */
+#include "mathutil_lc.h"
 #define CLAMP(x, lo, hi) ((x) < (lo) ? (lo) : ((x) > (hi) ? (hi) : (x)))
 
 
@@ -9083,9 +9060,9 @@ f32 fn_1_86A2C(CarBody *car) {
                     y = car->pos.y;
                     z = car->pos.z;
                     /* translation column of the locked-cache current matrix */
-                    *(f32 *)(0xE0000000 + 0x0C) = x;
-                    *(f32 *)(0xE0000000 + 0x1C) = y;
-                    *(f32 *)(0xE0000000 + 0x2C) = z;
+                    mathutilData->mtxA[0][3] = x;
+                    mathutilData->mtxA[1][3] = y;
+                    mathutilData->mtxA[2][3] = z;
                     lbl_8006E1B0((void *)((Vec3 *)ofs), (void *)((Vec3 *)ofs));
                     fn_1_681C(car->unk_475, (void *)((u32 *)cam));
                     x = cam[0] - ofs[0];
@@ -10504,6 +10481,7 @@ asm void fn_1_892E8(register u32 *p, register u32 val) {
 /* fzgx:end fn_1_892E8 */
 
 /* fzgx:begin fn_1_892FC */
+#include "mathutil_lc.h"
 /* Unknown retail function: the retail link removed it and no surviving code holds a copy of it.
    Its literals are .rodata 3C34..3C38 (200.0f, 40000.0f), created before fn_1_892FC's local initializer table (.rodata 3C3C).
    The retail body is not known: this placeholder only recreates the literals 3C34..3C38 in retail order.
@@ -10536,9 +10514,9 @@ static inline void fn_1_892FC_set_translate(Vec3 *v) {
     f32 y = v->y;
     f32 z = v->z;
 
-    *(f32 *)(0xE0000000 + 0x0C) = x;
-    *(f32 *)(0xE0000000 + 0x1C) = y;
-    *(f32 *)(0xE0000000 + 0x2C) = z;
+    mathutilData->mtxA[0][3] = x;
+    mathutilData->mtxA[1][3] = y;
+    mathutilData->mtxA[2][3] = z;
 }
 
 /* retail reads the matrix base through addi; lwz for the up vector: opt_dead_assignments off */
@@ -10851,7 +10829,7 @@ void fn_1_892FC(CarBody *car, f32 *out_c, f32 *out_2c) {
             s0 = *(Seg892FC **)(tb + cp0 * 0xC);
             sb = *(Seg892FC **)(tb + cp1 * 0xC);
             pos = &lbl_801A66CC->unk_D4;
-            m = (f32 *)0xE0000000; /* fzgx-allow: A2 locked-cache current matrix address */
+            m = &mathutilData->mtxA[0][0];
             psvec_set(pos, m[11], m[7], m[3]);
             px = lbl_801A66CC->unk_D4.x;
             py = lbl_801A66CC->unk_D4.y;
@@ -10879,7 +10857,7 @@ void fn_1_892FC(CarBody *car, f32 *out_c, f32 *out_2c) {
             } else if (t > 1.0f) {
                 t = 1.0f;
             }
-            x = x - (f64)(x * __fabs((f32)(2.0f * t) - 1.0f));
+            x = x - (f64)(x * PPC_FABS((f32)(2.0f * t) - 1.0f));
         }
     }
     lbl_8006E0B4(x, (lbl_1_bss_960 == 9 && !(car->unk_0 & 0x400)) ? 0.1f : 1.0f, 0.0f);
@@ -10901,6 +10879,7 @@ void fn_1_8A190(void *arg0, void *arg1) {
 /* fzgx:end fn_1_8A190 */
 
 /* fzgx:begin fn_1_8A1B4 */
+#include "mathutil_lc.h"
 /* lap time: frames, sub-frame fraction, minutes/seconds/milliseconds */
 
 /* one 0x50-byte segment of a checkpoint (course data) */
@@ -11316,7 +11295,7 @@ void fn_1_8A1B4(CarBody *car, s32 reset, Racer8A1B4 *racer) {
     if (!(car->unk_0 & 0x20002)) {
         lbl_8006DAEC();
         lbl_8006DC6C(car->unk_EC);
-        m = (f32 *)0xE0000000; /* fzgx-allow: A2 locked matrix */
+        m = &mathutilData->mtxA[0][0];
         {
             f32 z;
             f32 y;
@@ -11378,7 +11357,7 @@ void fn_1_8A1B4(CarBody *car, s32 reset, Racer8A1B4 *racer) {
         changed = fn_1_8A1B4_changed(p);
         if (lbl_1_bss_3BE0->unk_7D != 0) {
             sa = fn_1_8A1B4_table()[0].unk_4;
-            if (changed != 0 || (__fabs(cur) < 50.0 && __fabs(prev) < 50.0)) {
+            if (changed != 0 || (PPC_FABS(cur) < 50.0 && PPC_FABS(prev) < 50.0)) {
                 za = car->pos.z;
                 zb = p->unk_1F0.z;
                 below = za < 0.0f;
@@ -11395,7 +11374,7 @@ void fn_1_8A1B4(CarBody *car, s32 reset, Racer8A1B4 *racer) {
             if (dir == 0) {
                 e = fn_1_8A1B4_table();
                 sb = e[count - 1].unk_4;
-                if (changed != 0 || (__fabs(p->unk_FC - cur) < 50.0 && __fabs(p->unk_FC - prev) < 50.0)) {
+                if (changed != 0 || (PPC_FABS(p->unk_FC - cur) < 50.0 && PPC_FABS(p->unk_FC - prev) < 50.0)) {
                     da = car->pos.x * sb->unk_28.x;
                     w = p->unk_1F0.x;
                     db = w * sb->unk_28.x;
@@ -11458,8 +11437,8 @@ void fn_1_8A1B4(CarBody *car, s32 reset, Racer8A1B4 *racer) {
             if (p->unk_118 < p->unk_11C) {
                 p->unk_118 = p->unk_11C;
                 if (p->unk_11C != 0) {
-                    fa = __fabs(za);
-                    fb = __fabs(zb);
+                    fa = PPC_FABS(za);
+                    fb = PPC_FABS(zb);
                     t = fb / (fa + fb);
                     if (fn_1_8A1B4_nonfinite(t)) {
                         t = 0.0f;
@@ -11582,6 +11561,7 @@ void fn_1_8B8A4(void *arg) {
 /* fzgx:end fn_1_8B8A4 */
 
 /* fzgx:begin fn_1_8B9B8 */
+#include "mathutil_lc.h"
 /* Unknown retail function: the retail link removed it and no surviving code holds a copy of it.
    Its literal is .rodata 3CF0 (f64 -1.0), created before fn_1_8B9B8's first literal (f64 0.05 at .rodata 3CF8).
    The retail body is not known: this placeholder only recreates the literal 3CF0 in retail order.
@@ -11594,7 +11574,7 @@ static f64 car_literal_order_3CF0(f64 x)
 
 /* the locked-cache matrix at 0xE0000000 (car_test.c spells it the same way) */
 
-#define HW_F32(off) (*(f32 *)(0xE0000000 + (off)))
+#define HW_F32(off) (*(f32 *)((u8 *)mathutilData + (off)))
 
 static inline CarProgress *fn_1_8B9B8_progress(s32 seat) {
     return (lbl_1_bss_6D838 != NULL) ? lbl_1_bss_6D838[seat].unk_49C : NULL;
@@ -11775,7 +11755,7 @@ void fn_1_8B9B8(Race8B9B8 *race) {
                     lbl_8006D6FC(&a, &b);
                     ang = sign * lbl_8006D46C();
                     if (q->unk_7C & 1) {
-                        ang = ((ang < 0.0f) ? -1.0 : 1.0) * (32768.0 - __fabs(ang));
+                        ang = ((ang < 0.0f) ? -1.0 : 1.0) * (32768.0 - PPC_FABS(ang));
                     }
                 }
                 q->unk_108 = q->unk_84 * (ang / (65536.0f * q->unk_6C));
@@ -11798,7 +11778,7 @@ void fn_1_8B9B8(Race8B9B8 *race) {
                     a.y = y;
                 }
                 psvec_set(&b, HW_F32(0x2C), HW_F32(0x1C), HW_F32(0xC));
-                dist = __fabs(b.x);
+                dist = PPC_FABS(b.x);
                 half = 0.5f * q->unk_3C;
                 if (dist <= half) {
                     width = 2.0f * q->unk_3C;
@@ -11818,7 +11798,7 @@ void fn_1_8B9B8(Race8B9B8 *race) {
                         lbl_8006D6FC(&a, &b);
                         ang = sign * lbl_8006D46C();
                         if (q->unk_7C & 1) {
-                            ang = ((ang < 0.0f) ? -1.0 : 1.0) * (32768.0 - __fabs(ang));
+                            ang = ((ang < 0.0f) ? -1.0 : 1.0) * (32768.0 - PPC_FABS(ang));
                         }
                     }
                     q->unk_108 = 0.5 * ((ang / 32768.0f) * q->unk_84);
@@ -12263,7 +12243,7 @@ u32 fn_1_8C884(u32 arg0) {
     } else {
         p = 0;
     }
-    return (p->unk_118 << 2) + __cntlzw(p->unk_15C);
+    return (p->unk_118 << 2) + PPC_CNTLZW(p->unk_15C);
 }
 /* fzgx:end fn_1_8C884 */
 
@@ -12330,16 +12310,16 @@ CarBody *fn_1_8C994(void) {
 /* fzgx:begin fn_1_8C9A4 */
 // Returns the address of the object's field at offset 0x6.
 
-u32 fn_1_8C9A4(void) {
-    return (u32)&lbl_1_bss_6D838->unk_6;
+void *fn_1_8C9A4(void) {
+    return &lbl_1_bss_6D838->unk_6;
 }
 /* fzgx:end fn_1_8C9A4 */
 
 /* fzgx:begin fn_1_8C9B8 */
 // Return the address of the object's field at offset 0x7c.
 
-u32 fn_1_8C9B8(void) {
-    return (u32)&lbl_1_bss_6D838->pos;
+void *fn_1_8C9B8(void) {
+    return &lbl_1_bss_6D838->pos;
 }
 /* fzgx:end fn_1_8C9B8 */
 
@@ -12370,36 +12350,36 @@ u32 *fn_1_8CA00(void) {
 /* fzgx:end fn_1_8CA00 */
 
 /* fzgx:begin fn_1_8CA0C */
-u32 fn_1_8CA0C(void) {
-    return (u32)&lbl_1_bss_6D83C->kind;
+void *fn_1_8CA0C(void) {
+    return &lbl_1_bss_6D83C->kind;
 }
 /* fzgx:end fn_1_8CA0C */
 
 /* fzgx:begin fn_1_8CA20 */
 // Return the car object's data pointer adjusted to this function's subobject.
 
-u32 fn_1_8CA20(void) {
-    return (u32)&lbl_1_bss_6D83C->unk_3A8;
+void *fn_1_8CA20(void) {
+    return &lbl_1_bss_6D83C->unk_3A8;
 }
 /* fzgx:end fn_1_8CA20 */
 
 /* fzgx:begin fn_1_8CA34 */
 // Return the car object address adjusted to this function's field.
 
-u32 fn_1_8CA34(void) {
-    return (u32)&lbl_1_bss_6D83C->unk_3AC;
+void *fn_1_8CA34(void) {
+    return &lbl_1_bss_6D83C->unk_3AC;
 }
 /* fzgx:end fn_1_8CA34 */
 
 /* fzgx:begin fn_1_8CA48 */
-u32 fn_1_8CA48(void) {
-    return (u32)&lbl_1_bss_6D83C->unk_3B0;
+void *fn_1_8CA48(void) {
+    return &lbl_1_bss_6D83C->unk_3B0;
 }
 /* fzgx:end fn_1_8CA48 */
 
 /* fzgx:begin fn_1_8CA5C */
-u32 fn_1_8CA5C(void) {
-    return (u32)&lbl_1_bss_6D83C->unk_3B4;
+void *fn_1_8CA5C(void) {
+    return &lbl_1_bss_6D83C->unk_3B4;
 }
 /* fzgx:end fn_1_8CA5C */
 
@@ -12981,8 +12961,6 @@ void fn_1_8DBB0(void) {
     }
     lbl_1_bss_6DA38 = 0;
 }
-
-
 /* fzgx:end fn_1_8DBB0 */
 
 /* fzgx:begin fn_1_8DD54 */

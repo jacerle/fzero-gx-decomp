@@ -986,3 +986,63 @@ the numbers describe the tested variants, not guarantees for other TUs or profil
 - A volatile snapshot read: every non-volatile spelling moves the load (`fn_1_48D80`, `fn_1_53830`).
 - Spelling one field two ways, or casting at one site, can match but is itself a device; not taken
   (`fn_1_D47F0`).
+
+## `.bss` and literal order without primers (2026-12-01, Sofdec)
+
+- `s32 a = 0;` is emitted to `.bss` at its definition, in definition order, ahead of the tentative definitions (first-access order).
+- A `static` function that MWCC inlines everywhere is still emitted and later stripped by mwld; its literals and first accesses keep their place.
+  Look for a missing static helper before adding a primer, and list it in the module's `strip_allow.txt`.
+- A `const` pointer parameter lets the scheduler move loads past stores; drop it before trying another compiler version.
+
+Evidence: `docs/TU_COLLAPSE.md`, "Sofdec has one compiler profile".
+
+## `-inline auto,deferred` (2026-12-01, CRI MWPLY)
+
+- Signs of it: a function contains the inlined body of one that is later in `.text`; assert or error numbers fall as addresses rise.
+- MWCC compiles the last function of the file first: write the file in the opposite order of `.text`. Strings and other literals are in compile
+  order (from the first use in the last function), initialized `.data`/`.rodata` objects are in definition order, and tentative `.bss`
+  definitions are in the opposite of definition order.
+- A `#pragma dont_inline on` region acts on the functions defined in it (they are not expanded elsewhere), not on the calls in it.
+- The register order of a whole function can depend on a helper nested in an inlined helper: splitting the arena branch out of
+  `mwsfcre_Malloc` gave `fn_12_36208` (68 register words) with no pragma. `const` removed from a helper's pointer parameter gave `fn_12_3B2EC`;
+  an untyped (`void *`) parameter copied to a typed local gave the extra `mr` of every inlined copy of `mwSfdDestroy` and `mwPlyStartSub`.
+- A helper that returns the switch result (`mwl_convFrmStruct`) replaces a one-field struct carrier.
+
+Evidence: `docs/TU_COLLAPSE.md`, "CRI MWPLY uses deferred inlining".
+
+## More on `-inline auto,deferred` (2026-12-01, CRI SFD core)
+
+- `-inline auto` judges a callee by the statements it has in the source. If a helper is factored out of a function that retail calls, the function can
+  become small enough to be inlined: write it in full. If retail has it inlined, factor more.
+- A value that retail loads again in a join needs no volatile view if the source fetches the structure again there (`handle->seek_state.work`, `fn_12_2D008`).
+- A `volatile` member, for a field that another context writes, replaces `opt_propagation off` (`fn_12_2E490`, `fn_12_2EAC4`).
+- A `long` index keeps the `cmpwi 32; bge` guard of an unrolled loop of known length.
+- `return a < b ? a : a - b` in an inlined helper gave the registers of `fn_12_2CF20`; the same choice written with an `if` differs in 6 words.
+- An inlined `(float)x` helper moves the conversion constant ahead of the literal of the statement that calls it.
+- An address that is passed to an inline helper (`&handle->buffers[i].work.ring.pts_queue`) folds into each load; the same address in a local does not.
+- A loop over two pointers, with one of them used after the loop: declare the loop pointer first (`fn_12_2F63C`, no `opt_propagation off`).
+
+Evidence: `docs/TU_COLLAPSE.md`, "The SFD core uses deferred inlining too".
+
+## Array elements of a handle (2026-12-01, CRI sfd_buf/sfd_con)
+
+- `T *items = handle->items; T *item = &items[i];` (two steps) computes `handle + i * size` and folds the array's offset into each displacement; `item = &handle->items[i]`
+  in one step adds the offset first. The two-step form replaces "shifted handle" casts (`sfd_buf.c`, nine functions).
+- `data = &data[n + 1]` gives `add data, n, data; addi data, data, 1` (the order that `data += n` does not give) with no integer cast.
+- A difference that is used several times (`first - data`) can be left as an expression: as a named local it takes another register, and the whole permutation moves (`fn_12_2396C`, 32 words).
+- A pointer local to a static structure is folded away if it is passed to an inlined helper, and kept if the helper's code is in the same function.
+- A word-by-word score must add the difference in size: a wrapper that was not inlined scored 6 on a 0x324-byte function.
+
+Evidence: `docs/TU_COLLAPSE.md`, "sfd_buf, sfd_con and sfd_mps build whole".
+
+## `.rodata` that retail does not pool (2026-12-02)
+
+- A file that defines an `extern inline` (or `inline`) function with a function-local `static const` object, used or not, gets a weak object at the start of `.rodata`, and MWCC then loads every
+  literal, string and constant of that section by itself. `.data` and `.bss` are still addressed off one base. `static inline`, a non-`const` local or a later definition of the function has no effect.
+- MSL's `math.h` has such a function (`sqrtf`). So unpooled `.rodata` with pooled `.bss`/`.data` means that the file includes `<math.h>` (`include/msl/math.h`); it is not `-pool off`, an optimizer pragma
+  or a set of external constants. The weak names (`_half$localstatic3$sqrtf`, `_three$localstatic4$sqrtf`) go in the module's `strip_allow.txt`.
+- Test: compile the file with the header; `-pool off` gives the same `.rodata` code but changes `.bss`/`.data` too.
+- An `s64` to `double` cast calls `__cvt_sll_dbl`; an explicit call in lifted code is that cast. `__div2i` is a 64-bit division.
+- A value that is assigned from a ternary in an inlined helper (`return a > b ? a - 1 : a;`) takes another register than the same choice with two returns (`fn_12_2FE60`).
+
+Evidence: `docs/TU_COLLAPSE.md`, "sfd_adxt, sfd_tst and dct_ac build whole".

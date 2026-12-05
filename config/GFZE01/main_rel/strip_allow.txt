@@ -54,3 +54,36 @@ draw_no_entry_placeholder  # sel_static_disp_b.c, placeholder: retail body unkno
 panel_placeholder_a  # sel_static_disp_b.c, placeholder: retail body unknown, its .rodata literals have no reader. Retail has no copy
 panel_placeholder_b  # sel_static_disp_b.c, placeholder: retail body unknown, its .rodata/.data literals have no reader. Retail has no copy
 draw_time_placeholder  # sel_static_disp_b.c, placeholder: retail body unknown, its .data format string has no reader. Retail has no copy
+_half$localstatic3$sqrtf  # msl/math.h, the weak constants of sqrtf
+_three$localstatic4$sqrtf  # msl/math.h
+camera_c_stripped_pers  # camera_c.c, WARNING: compiler-diff device. Dead function that places 55.0f at .rodata 0x40C. Retail has no copy
+camera_c_stripped_half  # camera_c.c, WARNING: compiler-diff device. Dead function that places 0.5f at .rodata 0x4A0. Retail has no copy
+get_line_pos  # get_line.c: out-of-line copy of an auto-inlined static helper (-inline auto emits it; nothing calls it)
+bg_lig_b_stripped_spawner_a  # bg_lig_b.c, WARNING: compiler-diff device. Dead function for retail .rodata 0x63C8..0x642F from stripped spawner. Retail has no copy
+bg_lig_b_stripped_spawner_b  # bg_lig_b.c, WARNING: compiler-diff device. Dead function for retail .rodata 0x6430..0x643B from stripped spawner. Retail has no copy
+bg_lig_b_stripped_tail_order  # bg_lig_b.c, WARNING: compiler-diff device. Dead function that places 0.05 at .rodata 0x6480 before fn_1_D6C10's 0.02. Retail has no copy
+snap_to_grid  # ranking_c.c: out-of-line copy of an auto-inlined static helper (-inline auto emits it; nothing calls it)
+spline_set_spawn_pos  # bg_cas.c: out-of-line copy of an auto-inlined static helper (-inline auto emits it; nothing calls it)
+spline_set_spawn_rot_scale  # bg_cas.c: out-of-line copy of an auto-inlined static helper (-inline auto emits it; nothing calls it)
+cpu_line_scan  # enemy_ctrl.c: out-of-line copy of an auto-inlined static helper (-inline auto emits it; nothing calls it)
+cpu_outside_ranges  # enemy_ctrl.c: out-of-line copy of an auto-inlined static helper (-inline auto emits it; nothing calls it)
+cpu_deal_slots  # enemy_ctrl.c: out-of-line copy of an auto-inlined static helper (-inline auto emits it; nothing calls it)
+prolog_stripped_file_name  # _prolog.c, WARNING: compiler-diff device. Dead function that places "main.c" at .data 0x418. Retail has no copy
+bg_aur_stripped  # bg_aur.c, WARNING: compiler-diff device. Stub for code retail stripped; holds the 22 unread literals of .rodata 0xCFC8..0xD028. Retail has no copy
+effect_car_stripped_0  # effect_car.c, WARNING: compiler-diff device. Stub for code retail stripped; creates unread .rodata literals in retail order. Retail has no copy
+effect_car_stripped_1  # effect_car.c, WARNING: compiler-diff device. Stub for code retail stripped; creates unread .rodata literals in retail order. Retail has no copy
+effect_car_stripped_2  # effect_car.c, WARNING: compiler-diff device. Stub for code retail stripped; creates unread .rodata literals in retail order. Retail has no copy
+effect_car_stripped_3  # effect_car.c, WARNING: compiler-diff device. Stub for code retail stripped; creates unread .rodata literals in retail order. Retail has no copy
+effect_car_stripped_4  # effect_car.c, WARNING: compiler-diff device. Stub for code retail stripped; creates unread .rodata literals in retail order. Retail has no copy
+effect_car_stripped_5  # effect_car.c, WARNING: compiler-diff device. Stub for code retail stripped; creates unread .rodata literals in retail order. Retail has no copy
+effect_car_stripped_6  # effect_car.c, WARNING: compiler-diff device. Stub for code retail stripped; creates unread .rodata literals in retail order. Retail has no copy
+effect_car_stripped_7  # effect_car.c, WARNING: compiler-diff device. Stub for code retail stripped; creates unread .rodata literals in retail order. Retail has no copy
+effect_car_order_6AF70  # effect_car.c, WARNING: compiler-diff device. Creates fn_1_6AF70's first literals in retail pool order. Retail has no copy
+effect_car_order_6B8A4  # effect_car.c, WARNING: compiler-diff device. Creates fn_1_6B8A4's first literals in retail pool order. Retail has no copy
+spline_b_order_F5D94  # spline_b.c, WARNING: compiler-diff device. Orders 1.5f before 2.0f in fn_1_F5D94 clamp without changing branch/register layout. Retail has no copy
+spline_b_order_F65A0  # spline_b.c, WARNING: compiler-diff device. Orders 0.8f before 0.049999997f and 20.0f before 3.8f in fn_1_F65A0 clamps without changing branch/register layout. Retail has no copy
+custom_memcard_bss_order  # custom_memcard.c, WARNING: compiler-diff device. Places lbl_1_bss_8E380 at .bss 0x8E380 before lbl_1_bss_8E384 (0x8E384). Retail has no copy
+bg_cas_c_stripped_0  # bg_cas_c.c, WARNING: compiler-diff device. Stub for code retail stripped; creates unread .rodata literals in retail order. Retail has no copy
+bg_cas_c_stripped_1  # bg_cas_c.c, WARNING: compiler-diff device. Stub for code retail stripped; creates unread .rodata literals in retail order. Retail has no copy
+bg_cas_c_stripped_2  # bg_cas_c.c, WARNING: compiler-diff device. Stub for code retail stripped; creates unread .rodata literals in retail order. Retail has no copy
+spline_d_stripped_0  # spline_d.c, WARNING: compiler-diff device. Stub for a debug dump retail stripped; creates the unread .data format strings 0x3E910..0x3E9B0 in retail order. Retail has no copy

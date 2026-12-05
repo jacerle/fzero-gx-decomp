@@ -1,4 +1,5 @@
 #include "types.h"
+#include "ppc_intrinsics.h"
 #include "rel/main_rel/globals.h"
 #define lbl_1_bss_7ACD8 _face_h_lbl_1_bss_7ACD8
 #include "rel/main_rel/face.h"
@@ -34,7 +35,6 @@ extern void* fn_1_48E8(u32, u32);
 extern void OSLink(void*, void*);
 extern void OSReport(const char*, ...);
 extern u32 fn_80008E84(u32);
-extern u8 lbl_1_bss_7ACF8[8];
 extern void strcpy(void *, const void *);
 extern void strcat(void *, const void *);
 
@@ -109,12 +109,12 @@ void fn_1_D1848(void) {
 
     
     fn_1_D2F50();
-    fzgx_obj_lbl_1_bss_7ACD8 = fn_1_4630(lbl_801A6410, 0x258, lbl_1_data_3DA2C, 0x15F);
+    fzgx_obj_lbl_1_bss_7ACD8 = fn_1_4630(lbl_801A6410, 6 * sizeof(*obj), lbl_1_data_3DA2C, 0x15F);
     fzgx_obj_lbl_1_bss_7ACE8 = 0;
     idx = fn_1_86624();
     lbl_1_bss_7ACE0__fzgx_offset_4 = idx;
-    lbl_1_bss_7ACDC = fn_1_4630(lbl_801A6410, idx << 2, lbl_1_data_3DA2C, 0x173);
-    lbl_1_bss_7ACE0 = fn_1_4630(lbl_801A6410, lbl_1_bss_7ACE0__fzgx_offset_4 << 2, lbl_1_data_3DA2C, 0x174);
+    lbl_1_bss_7ACDC = fn_1_4630(lbl_801A6410, idx * sizeof(void *), lbl_1_data_3DA2C, 0x173);
+    lbl_1_bss_7ACE0 = fn_1_4630(lbl_801A6410, lbl_1_bss_7ACE0__fzgx_offset_4 * sizeof(void *), lbl_1_data_3DA2C, 0x174);
     texsize = GXGetTexBufferSize(0x40, 0x40, 5, 0, 0);
     obj = (Obj_1_bss_7ACD8_Target *)fzgx_obj_lbl_1_bss_7ACD8;
     for (i = 0; i < 6; i++) {
@@ -124,8 +124,8 @@ void fn_1_D1848(void) {
         obj->unk_4 = 0xFF;
         obj->unk_0 &= 0x7FFFFFFFu;
         obj->unk_0 &= ~0x40000000;
-        obj->unk_60 = fn_1_45D0(lbl_801A6410, texsize, lbl_1_data_3DA2C, 0x18A);
-        memset((void *)obj->unk_60, 0, 4);
+        obj->texture = (void *)fn_1_45D0(lbl_801A6410, texsize, lbl_1_data_3DA2C, 0x18A);
+        memset(obj->texture, 0, 4);
         obj++;
     }
     fn_1_D2F84();
@@ -198,7 +198,7 @@ void fn_1_D19B8(u8 *arg0) {
     while (i < (s8)fn_1_86624()) {
         v1 = lbl_1_data_20D1C[(s16)fn_1_12C930((s8)fn_1_12C7B8(fn_1_86690(i)))];
         fn_1_868C0(i);
-        v2 = 31 - __cntlzw((s8)*arg0);
+        v2 = 31 - PPC_CNTLZW((s8)*arg0);
         v3 = v2;
         v3 %= 4;
         if (v3 != 0 && v3 != 4) {
@@ -416,9 +416,9 @@ void fn_1_D1F88(void) {
         i = 0;
         obj = state->entries;
         for (; i < 6; i++, obj++) {
-            if (obj->unk_60 != 0) {
-                fn_1_46B4(lbl_801A6410, obj->unk_60, lbl_1_data_3DA2C, 0x271);
-                obj->unk_60 = 0;
+            if (obj->texture != NULL) {
+                fn_1_46B4(lbl_801A6410, (u32)obj->texture, lbl_1_data_3DA2C, 0x271);
+                obj->texture = NULL;
             }
             if (i < state->countD) {
                 index = obj->unk_4 & 0xFF;
@@ -476,7 +476,6 @@ extern void* fn_1_48E8(u32, u32);
 extern void OSLink(void*, void*);
 extern void OSReport(const char*, ...);
 extern u32 fn_80008E84(u32);
-extern u8 lbl_1_bss_7ACF8[8];
 extern void strcpy(void *, const void *);
 extern void strcat(void *, const void *);
 
@@ -554,7 +553,8 @@ typedef struct FaceEntry {
     u8 pad20[0x18];
     u32 unk38;
     u32 unk3C;
-    u8 pad40[0x24];
+    u8 pad40[0x20];
+    void *texture;
 } FaceEntry;
 
 typedef struct FaceManager {
@@ -1050,11 +1050,6 @@ typedef struct LocalData {
     u32 size;
 } LocalData;
 
-typedef struct Output {
-    void* data;
-    void* aux;
-} Output;
-
 typedef struct Allocated {
     u8 unk_0[0x20];
     u32 size;
@@ -1065,7 +1060,7 @@ typedef struct Allocated {
 extern int DVDOpen(void*, LocalData*);
 extern int fn_80006354(LocalData*, void*, u32, u32);
 extern void DVDClose(LocalData*);
-void fn_1_D3020(void* unused, Output* output);
+void fn_1_D3020(void* unused, FaceWindowModule* output);
 
 void fn_1_D2FC0(void) {
     struct {
@@ -1075,12 +1070,12 @@ void fn_1_D2FC0(void) {
     strcpy(&loc_8, "fze.");
     strcat(&loc_8, "window");
     strcat(&loc_8, ".rel");
-    fn_1_D3020(&loc_8, (Output *)&lbl_1_bss_7ACF8);
+    fn_1_D3020(&loc_8, &lbl_1_bss_7ACF8);
 }
 /* fzgx:end fn_1_D2FC0 */
 
 /* fzgx:begin fn_1_D3020 */
-void fn_1_D3020(void* unused, Output* output) {
+void fn_1_D3020(void* unused, FaceWindowModule* output) {
     LocalData local;
     Allocated* object;
     s32 size;

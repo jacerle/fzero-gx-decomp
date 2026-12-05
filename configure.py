@@ -276,8 +276,10 @@ config.rel_empty_file = "rel/empty.c"
 # Retail also keeps functions with no caller (main.rel fn_1_8CA20). The roots of the retail link
 # are not known. This build assumes that they were the global symbols: tools/rel_forceactive.py
 # puts every global symbol in FORCEACTIVE and `-strip_partial` removes only unreferenced local
-# symbols. A carved unit needs no entry. tools/rel_strip_check.py stops the build when the link
-# removes a local symbol that config/GFZE01/<module>/strip_allow.txt does not list.
+# symbols. A carved unit needs no entry. A global that config/GFZE01/<module>/strip_allow.txt lists
+# is not a root: retail also removed CRI library calls that nothing used, and kept their literals
+# (movie_module .rodata 0x2744, "mwPlyAttachM2v"). tools/rel_strip_check.py stops the build when the
+# link removes a symbol that the list does not have.
 config.rel_strip_partial = True
 
 
@@ -337,7 +339,9 @@ config.libs = [
 #   "mw_version": null|"GC/1.3", "extra_cflags": [...],
 #   "pool_for": {<VERSION>: <replacement pool map>} (optional),
 #   "split_end_for": {<VERSION>: {<section>: <first omitted USA symbol>}} (optional),
-#   "split_resize_for": {<VERSION>: {<section>: [<resized function>, ...]}} (optional)}
+#   "split_resize_for": {<VERSION>: {<section>: [<resized function>, ...]}} (optional),
+#   "split_next_for": {<VERSION>: {<section>: <USA symbol right after the section>}} (optional:
+#       the section spans its first symbol both tables place up to that symbol)}
 # As in dtk-template: "matching" alone is Matching (every version); with "matching_for"
 # it is MatchingFor(*matching_for). Other versions build only the units that match them,
 # from their own symbols.txt (GFZE01 names at their addresses); their splits are the
@@ -461,14 +465,30 @@ def render_version_config(units: List[Dict[str, Any]]) -> Path:
                 resizes.sort()
                 if any(a[1] > b[0] for a, b in zip(resizes, resizes[1:])):
                     sys.exit(f"{config.version}: {u['source']} {sec} has overlapping resizes")
-                deltas = {rg_syms[s][1] - a - sum(growth for _, end, growth in resizes if end <= a)
-                          for s, (ssec, a, _) in us_syms.items()
-                          if ssec == sec and lo <= a < hi and s in rg_syms and rg_syms[s][0] == sec}
-                if len(deltas) != 1:
-                    sys.exit(f"{config.version}: {u['source']} {sec} cannot be placed "
-                             f"(its symbols in config/{config.version} do not move together)")
-                d = deltas.pop()
-                end = hi + d + sum(growth for _, _, growth in resizes)
+                # A section whose regional source differs in length without one owning object
+                # (interleaved string literals, functions resized or absent in that release)
+                # runs from its first symbol that both tables place to the region address of
+                # the USA object that follows it.
+                next_at = u.get("split_next_for", {}).get(config.version, {}).get(sec)
+                if next_at is not None:
+                    shared = sorted((a, rg_syms[s][1]) for s, (ssec, a, _) in us_syms.items()
+                                    if ssec == sec and lo <= a < hi and s in rg_syms and rg_syms[s][0] == sec)
+                    us_sec, us_addr, _ = us_syms.get(next_at, (None, 0, 0))
+                    rg_sec, rg_addr, _ = rg_syms.get(next_at, (None, 0, 0))
+                    if (resizes or not shared or us_sec != sec or rg_sec != sec or us_addr != hi
+                            or any(x[1] >= y[1] for x, y in zip(shared, shared[1:]))
+                            or shared[-1][1] >= rg_addr):
+                        sys.exit(f"{config.version}: {u['source']} {sec} cannot end at {next_at}")
+                    d, end = shared[0][1] - lo, rg_addr
+                else:
+                    deltas = {rg_syms[s][1] - a - sum(growth for _, end, growth in resizes if end <= a)
+                              for s, (ssec, a, _) in us_syms.items()
+                              if ssec == sec and lo <= a < hi and s in rg_syms and rg_syms[s][0] == sec}
+                    if len(deltas) != 1:
+                        sys.exit(f"{config.version}: {u['source']} {sec} cannot be placed "
+                                 f"(its symbols in config/{config.version} do not move together)")
+                    d = deltas.pop()
+                    end = hi + d + sum(growth for _, _, growth in resizes)
                 moved.append(f"{r.group(1)}{lo + d:08X}{r.group(4)}{end:08X}{r.group(6)}")
             start = min(int(re.search(r"start:0x([0-9A-F]+)", x).group(1), 16) for x in moved)
             body.append((start, f"{u['source']}:\n" + "\n".join(moved)))
@@ -511,6 +531,11 @@ def load_generated_units() -> None:
             opts["src_dir"] = str(Path("build") / config.version / "gen")
         src = u["source"]
         if u.get("compile_source"):
+            # mwcc writes `-o <dir>` objects named after the source file: a different stem
+            # leaves the declared object unbuilt (a stale copy is linked, a fresh tree fails)
+            if Path(u["compile_source"]).stem != Path(src).stem:
+                sys.exit(f"{u['source']}: compile_source {u['compile_source']} must have the "
+                         f"same file name; put the regional copy in a subdirectory")
             opts["source"] = u["compile_source"]
         if u.get("asm"):
             # an assembly unit: the object keeps the split's unit name (dol/x.c) so the template

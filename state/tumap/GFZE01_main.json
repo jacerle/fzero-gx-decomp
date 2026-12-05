@@ -16,7 +16,7 @@
       "file": "game_main.c",
       "text": [
         "800055E0",
-        "80005EDC"
+        "80005A08"
       ],
       "functions": [
         "main",
@@ -26,23 +26,37 @@
         "fn_800057F8",
         "fn_80005858",
         "fn_800058D8",
-        "fn_8000591C",
+        "fn_8000591C"
+      ],
+      "how": {
+        "data-evidence": 8
+      },
+      "lib": "av",
+      "notes": "First .sbss of the DOL (0x801A66A0..0x801A66D0, shared with the RELs), .sdata 0x801A63C0..0x801A63CB, .sdata2 0x801A6E40..0x801A6E58 and .sbss2 0x801A7900. The next pool repeats 480.0f and 0.0f, .sdata leaves a 4-byte gap at 0x801A63CC, and PAL inserts other functions at this boundary."
+    },
+    {
+      "file": "boot_picture.c",
+      "text": [
+        "80005A08",
+        "80005EDC"
+      ],
+      "functions": [
         "fn_80005A08",
         "fn_80005AD0",
         "fn_80005B10",
         "fn_80005E0C"
       ],
       "how": {
-        "string-range": 12,
-        "literal-dedupe": 1
+        "data-evidence": 4
       },
-      "lib": "av"
+      "lib": "av",
+      "notes": "Literal pool 0x801A6E58..0x801A6E98, .bss 0x8015B920, .sbss 0x801A66D0, .sdata 0x801A63D0 (pointer to the picture at .data 0x80095EC0); the next pool repeats the key colour, 0.0f, 100.0f, 480.0f and 640.0f. The file name is a placeholder."
     },
     {
       "file": "game_main_disc.c",
       "text": [
         "80005EDC",
-        "80006B4C"
+        "80006AFC"
       ],
       "functions": [
         "fn_80005EDC",
@@ -57,23 +71,23 @@
         "fn_80006914",
         "fn_8000691C",
         "fn_80006AEC",
-        "fn_80006AF4",
-        "fn_80006AFC",
-        "fn_80006B30"
+        "fn_80006AF4"
       ],
       "how": {
-        "string-range": 15,
-        "literal-dedupe": 1
+        "data-evidence": 13
       },
-      "lib": "av"
+      "lib": "av",
+      "notes": "Literal pool 0x801A6E98..0x801A6F00, the disc messages and their tables at .data 0x80121EC0..0x801220C0 and .sdata 0x801A63D8..0x801A63F8, .bss 0x8015B940, .sbss 0x801A66D8..0x801A66F8. Built with -fp_contract off. The file name is a placeholder."
     },
     {
       "file": "avfile.c",
       "text": [
-        "80006B4C",
+        "80006AFC",
         "800071B8"
       ],
       "functions": [
+        "fn_80006AFC",
+        "fn_80006B30",
         "fn_80006B4C",
         "fn_80006B70",
         "fn_80006BDC",
@@ -89,9 +103,10 @@
         "fn_8000700C"
       ],
       "how": {
-        "string-range": 13
+        "string": 15
       },
-      "lib": "av"
+      "lib": "av",
+      "notes": "fn_80006AFC and fn_80006B30 use this file's directory buffer (0x8015BD40), \"/\" literal (0x801A63F8) and read callback (0x801A6708). .data 0x801220C0..0x801221A0 holds \"avfile.c\" and a message of a removed function (FileReadAsync)."
     },
     {
       "file": "mmu.c",
@@ -1243,31 +1258,30 @@
       "file": "arq.c",
       "text": [
         "80020360",
-        "800206FC"
+        "80020724"
       ],
       "functions": [
         "__ARQServiceQueueLo",
         "fn_80020460",
         "__ARQInterruptServiceRoutine",
         "ARQInit",
-        "ARQPostRequest"
+        "ARQPostRequest",
+        "fn_800206FC",
+        "fn_8002071C"
       ],
       "how": {
-        "sdkimport": 3,
-        "between": 1,
-        "donor-name": 1
+        "data-evidence": 7
       },
-      "lib": "ar"
+      "lib": "ar",
+      "notes": ".sbss 0x801A6A00..0x801A6A28: fn_800206FC and fn_8002071C set and return the chunk size at 0x801A6A20, which the queue service uses and ARQInit resets."
     },
     {
       "file": "AX.c",
       "text": [
-        "800206FC",
+        "80020724",
         "80020874"
       ],
       "functions": [
-        "fn_800206FC",
-        "fn_8002071C",
         "fn_80020724",
         "fn_80020778",
         "fn_800207B4",
@@ -1275,9 +1289,10 @@
         "fn_80020800"
       ],
       "how": {
-        "sdk-order": 7
+        "sdk-order": 5
       },
-      "lib": "ax"
+      "lib": "ar",
+      "notes": ".sbss restarts at 0x801A6A28."
     },
     {
       "file": "AXAlloc.c",
@@ -4055,7 +4070,7 @@
       "file": "mathutil.c",
       "text": [
         "8006CFF8",
-        "8006FCB4"
+        "8006E5FC"
       ],
       "functions": [
         "mathutil_init",
@@ -4111,12 +4126,40 @@
         "mathutil_mtxA_rotate_z",
         "mathutil_mtxA_from_quat",
         "mathutil_quat_mult",
-        "func_80008378",
+        "func_80008378"
+      ],
+      "how": {
+        "donor-name": 54
+      },
+      "lib": "av",
+      "notes": ".sdata2 0x801A73B8..0x801A73D0; the next pool repeats FLT_EPSILON and 1.0f, so the quaternion routines are another file."
+    },
+    {
+      "file": "mathutil_quat.c",
+      "text": [
+        "8006E5FC",
+        "8006ED0C"
+      ],
+      "functions": [
         "fn_8006E5FC",
         "fn_8006E7E4",
         "fn_8006E8DC",
         "fn_8006E978",
-        "fn_8006EB4C",
+        "fn_8006EB4C"
+      ],
+      "how": {
+        "data-evidence": 5
+      },
+      "lib": "av",
+      "notes": "Literal pool 0x801A73D0..0x801A73F0 repeats FLT_EPSILON, 0.0f and 1.0f of neighbouring pools. The file name is a placeholder."
+    },
+    {
+      "file": "mathutil_vec.c",
+      "text": [
+        "8006ED0C",
+        "8006FCB4"
+      ],
+      "functions": [
         "fn_8006ED0C",
         "fn_8006EDBC",
         "fn_8006EE70",
@@ -4141,15 +4184,16 @@
         "fn_8006FC5C"
       ],
       "how": {
-        "donor-name": 81
+        "data-evidence": 22
       },
-      "lib": "av"
+      "lib": "av",
+      "notes": "Literal pool 0x801A73F0..0x801A7410 restarts 0.0f, 1.0f, 0.5f. The boundary among the literal-free functions 0x8006ED0C..0x8006F1F0 follows their role (vector angles). The file name is a placeholder."
     },
     {
-      "file": "avsystem.c",
+      "file": "avframe.c",
       "text": [
         "8006FCB4",
-        "80070F44"
+        "80070158"
       ],
       "functions": [
         "fn_8006FCB4",
@@ -4165,7 +4209,21 @@
         "fn_80070068",
         "fn_800700B4",
         "fn_800700F4",
-        "fn_80070100",
+        "fn_80070100"
+      ],
+      "how": {
+        "data-evidence": 14
+      },
+      "lib": "",
+      "notes": ".sbss 0x801A6CB0..0x801A6CDC and .data 0x8015A860..0x8015AA72 (vertex formats and the GP time-out message) are used only here; both sections restart 8-aligned for the next file (0x801A6CE0, 0x8015AA78). The file name is a placeholder."
+    },
+    {
+      "file": "avsystem.c",
+      "text": [
+        "80070158",
+        "80070D60"
+      ],
+      "functions": [
         "fn_80070158",
         "fn_800702E4",
         "fn_8007048C",
@@ -4176,28 +4234,27 @@
         "fn_80070774",
         "fn_80070A58",
         "fn_80070AC0",
-        "fn_80070CF8",
+        "fn_80070CF8"
+      ],
+      "how": {
+        "string": 11
+      },
+      "lib": "",
+      "notes": "fn_800702E4, fn_80070620 and fn_80070AC0 use one \"avsystem.c\" literal (0x8015AA78). .data 0x8015AA78..0x8015AB70, .bss 0x8019E140..0x8019E20C, .sdata 0x801A6620, .sbss 0x801A6CE0..0x801A6D04, .sdata2 0x801A7410, .sbss2 0x801A7918."
+    },
+    {
+      "file": "avload.c",
+      "text": [
+        "80070D60",
+        "80071C04"
+      ],
+      "functions": [
         "fn_80070D60",
         "fn_80070D94",
         "fn_80070DE0",
         "fn_80070DF0",
         "fn_80070E00",
-        "fn_80070E1C"
-      ],
-      "how": {
-        "string": 3,
-        "between": 6,
-        "string-range": 22
-      },
-      "lib": ""
-    },
-    {
-      "file": "avload.c",
-      "text": [
-        "80070F44",
-        "80071C04"
-      ],
-      "functions": [
+        "fn_80070E1C",
         "fn_80070F44",
         "fn_80071044",
         "fn_80071100",
@@ -4216,16 +4273,16 @@
         "fn_800718BC"
       ],
       "how": {
-        "string": 1,
-        "string-range": 15
+        "string": 22
       },
-      "lib": ""
+      "lib": "",
+      "notes": "The callbacks at .sbss 0x801A6D08..0x801A6D28 are set by fn_80070D60..fn_80070E00 and called by the loaders; fn_80070E1C shares its string with three loaders; .data 0x8015AB70..0x8015AC68 holds \"avload.c\". The literal pool starts 0.0f, unsigned conversion constant, 10.0f; the surviving code gives 0.0f, 10.0f first."
     },
     {
-      "file": "avdisp.c",
+      "file": "avsupport.c",
       "text": [
         "80071C04",
-        "80079654"
+        "80071D30"
       ],
       "functions": [
         "fn_80071C04",
@@ -4236,7 +4293,21 @@
         "fn_80071CE0",
         "fn_80071CE8",
         "fn_80071D0C",
-        "fn_80071D2C",
+        "fn_80071D2C"
+      ],
+      "how": {
+        "data-evidence": 9
+      },
+      "lib": "av",
+      "notes": "Texture binding, heap and DVD wrappers. .bss holds one DVDFileInfo (0x3C bytes at 0x8019E210); the next object starts at 0x8019E250, not 0x8019E24C, so the GX helpers are another file. No data evidence separates these nine functions from the loader (avload.c); the start is the earlier draft boundary. The file name is a placeholder."
+    },
+    {
+      "file": "gxutil.c",
+      "text": [
+        "80071D30",
+        "80072778"
+      ],
+      "functions": [
         "fn_80071D30",
         "fn_80071ED4",
         "fn_80072014",
@@ -4257,7 +4328,21 @@
         "fn_800725DC",
         "fn_80072614",
         "fn_8007264C",
-        "fn_800726C0",
+        "fn_800726C0"
+      ],
+      "how": {
+        "data-evidence": 21
+      },
+      "lib": "av",
+      "notes": ".sdata2 0x801A7448..0x801A7464, .sbss2 0x801A7920, .data 0x8015AC68..0x8015AD10, .bss 0x8019E250..0x8019F040 (fn_800725DC, fn_80072614, fn_8007264C and fn_800726C0 use that state). The next pool repeats 0.0f. The word at .sbss 0x801A6D30, set by avsystem.c, lies between this file and the next and is not assigned. The file name is a placeholder."
+    },
+    {
+      "file": "gxcache.c",
+      "text": [
+        "80072778",
+        "800749B0"
+      ],
+      "functions": [
         "fn_80072778",
         "fn_80072808",
         "fn_80072864",
@@ -4300,7 +4385,21 @@
         "fn_80074718",
         "fn_80074788",
         "fn_800747D0",
-        "fn_80074918",
+        "fn_80074918"
+      ],
+      "how": {
+        "data-evidence": 43
+      },
+      "lib": "av",
+      "notes": "Setters over the GX state cache at 0x801A6D38 (0xCA0 bytes allocated in fn_80070158). Literal pool 0x801A7468..0x801A7480 repeats 0.0f of the previous pool; the next one repeats 0.0f and the unsigned conversion constant. Needs GC/2.5 or later (fn_800736C0, fn_800744F8). fn_80074918 is the last function that uses only the cache. The file name is a placeholder."
+    },
+    {
+      "file": "avmaterial.c",
+      "text": [
+        "800749B0",
+        "800777D4"
+      ],
+      "functions": [
         "fn_800749B0",
         "fn_80074A60",
         "fn_80074A6C",
@@ -4333,7 +4432,21 @@
         "fn_80077488",
         "fn_800775EC",
         "fn_80077654",
-        "fn_80077714",
+        "fn_80077714"
+      ],
+      "how": {
+        "data-evidence": 33
+      },
+      "lib": "av",
+      "notes": "Literal pool 0x801A7480..0x801A74A4, .sbss2 0x801A7928, .rodata 0x80094E20, .data 0x8015AD10..0x8015AD34, .bss 0x8019F040..0x801A327C addressed off its first object, .sbss 0x801A6D40..0x801A6D8C. .bss order and the pool's first values show functions the linker removed. fn_80077654 and fn_80077714 carry no data and are placed here because fn_80075908 calls them. The file name is a placeholder."
+    },
+    {
+      "file": "avdisp.c",
+      "text": [
+        "800777D4",
+        "800791A4"
+      ],
+      "functions": [
         "fn_800777D4",
         "fn_80077848",
         "fn_8007785C",
@@ -4366,16 +4479,31 @@
         "func_8008D6BC",
         "fn_80078D60",
         "fn_80078DA8",
-        "fn_80078F0C",
+        "fn_80078F0C"
+      ],
+      "how": {
+        "string": 33
+      },
+      "lib": "av",
+      "notes": "Its own .data holds the assert file name \"avdisp.c\" (0x8015ADE8). Literal pool 0x801A74A8..0x801A74B0 repeats 1.0f and 0.0f; .sdata 0x801A6628, .sbss 0x801A6D90..0x801A6DAC."
+    },
+    {
+      "file": "avcopy.c",
+      "text": [
+        "800791A4",
+        "80079654"
+      ],
+      "functions": [
         "fn_800791A4",
         "fn_800791E8",
         "fn_800793D4",
         "fn_800794F0"
       ],
       "how": {
-        "string-range": 143
+        "data-evidence": 4
       },
-      "lib": "av"
+      "lib": "av",
+      "notes": "Locked-cache block copies. .sbss restarts on an 8-byte boundary at 0x801A6DB0 after avdisp.c ends at 0x801A6DAC (a compile of both files together packs the next word at 0x801A6DAC), and only these four functions use 0x801A6DB0..0x801A6DBC. The file name is a placeholder."
     },
     {
       "file": "__va_arg.c",
@@ -4424,7 +4552,7 @@
         "__shl2i",
         "__shr2u",
         "__shr2i",
-        "fn_80079D74",
+        "__cvt_sll_dbl",
         "__cvt_dbl_usll"
       ],
       "how": {

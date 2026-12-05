@@ -39,7 +39,7 @@ typedef struct LSCObject {
 extern u32 lbl_80188A88[];
 extern LSCObject lbl_80188A8C[16];
 /* read through a volatile lvalue so the access is not optimised away */
-extern volatile u32 lbl_800922C0[];
+const char *const volatile lbl_800922C0 = "\nLSC/GC Ver.2.11 Build:May  9 2003 17:09:53\n";
 extern s32 lbl_8018AE10[];
 extern s32 lbl_8018AE14[];
 
@@ -63,7 +63,6 @@ extern void fn_8004ADF4(ADXStream *stream);
 extern u32 OSRestoreInterrupts(u32);
 extern u32 OSDisableInterrupts(void);
 
-#pragma use_lmw_stmw off
 void fn_80057378(void) {
     u8 local[16];
     int i;
@@ -82,13 +81,12 @@ void fn_80057378(void) {
     }
     fn_800566F0(local);
 }
-#pragma use_lmw_stmw on
 
 void fn_8005741C(void) {
     f64 loc_8[1];
     u32 value;
 
-    (void)lbl_800922C0[0];
+    (void)lbl_800922C0;
     fn_80056710((u32 *)&loc_8);
     if ((s32)lbl_80188A88[0] == 0) {
         memset(&lbl_80188A8C, 0, 0x2380);

@@ -1,4 +1,5 @@
 #include "types.h"
+#include "ppc_intrinsics.h"
 
 
 /* --- dol/fn_80087C44.c --- */
@@ -12,7 +13,7 @@ static const double pio4lo = 3.06161699786838301793e-17;
 extern const double lbl_800955E0[];
 
 static inline double fabs(double x) {
-    return __fabs(x);
+    return PPC_FABS(x);
 }
 
 double fn_80087C44(double x, double y, int iy);
@@ -30,7 +31,6 @@ typedef union {
 f64 fn_80087E58(f64 a, f64 b);
 
 /* --- dol/fn_80087E80.c --- */
-extern const f64 lbl_801A78A8;
 extern f64 __kernel_cos(f64, f64);
 extern u32 __ieee754_rem_pio2(f64 *, f64);
 extern f64 fn_80087BA4(u32, f64, f64);
@@ -43,7 +43,7 @@ f64 fn_80087E80(f64 value) {
     bits = *(s32 *)&value;
     bits &= 0x7fffffff;
     if (bits <= 0x3fe921fb) {
-        return __kernel_cos(value, lbl_801A78A8);
+        return __kernel_cos(value, 0.0);
     }
     if (bits >= 0x7ff00000) {
         return value - value;

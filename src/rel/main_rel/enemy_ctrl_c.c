@@ -1,22 +1,22 @@
 #include "types.h"
+#include "ppc_intrinsics.h"
 #include "rel/main_rel/globals.h"
 
 #include "rel/main_rel/enemy_ctrl.h"
 #include "font.h"
 #include "dolphin/hw_regs.h"
+#include "dol/av_model_archive.h"
 #include "lc_mtx.h"
 
 /* _prologue */
 typedef signed short s16;
 
 /* _prologue */
-typedef unsigned long u32;
 
 /* _prologue */
 typedef unsigned short u16;
 
 /* _prologue */
-typedef signed long s32;
 
 /* _prologue */
 typedef unsigned char u8;
@@ -1008,8 +1008,6 @@ extern void DCInvalidateRange(void *, void *);
 extern u32 GXPeekZ(u32, u32, struct Sig_GXPeekZ_GXPeekZ_Arg2 *);
 extern void GXPokeAlphaRead(u32 arg0);
 extern void OSReport(const char *msg, ...);
-extern int __abs(int);
-extern f64 __fabs(f64);
 extern s32 camera_get_flags(void);
 extern s16 camera_get_mode(void);
 extern s32 camera_get_state(void);
@@ -1276,121 +1274,90 @@ Obj_1_data_3D648 lbl_1_data_3D648 = {
     0, 320, 240, 240, {0}, 25, 25, 6, 100, 100, {0}, 0xFF000000, 0, 0, 0, 0, {0}
 };
 
-/* fzgx:begin fn_1_D0D88 */
 u32 fn_1_D0D88(void) {
     return lbl_1_data_3D648.unk_0;
 }
-/* fzgx:end fn_1_D0D88 */
 
-/* fzgx:begin fn_1_D0D98 */
 u16* fn_1_D0D98(void) {
     return &lbl_1_data_3D648.unk_4;
 }
-/* fzgx:end fn_1_D0D98 */
 
-/* fzgx:begin fn_1_D0DA8 */
 // Return the address of the object's 16-bit field at offset 0x6.
 
 u8* fn_1_D0DA8(void) {
     return (u8*)&lbl_1_data_3D648.unk_6;
 }
-/* fzgx:end fn_1_D0DA8 */
 
-/* fzgx:begin fn_1_D0DB8 */
 // Returns the byte address of the object's field at offset 0x8.
 
 u8* fn_1_D0DB8(void) {
     return (u8*)&lbl_1_data_3D648.unk_8;
 }
-/* fzgx:end fn_1_D0DB8 */
 
-/* fzgx:begin fn_1_D0DC8 */
 u8* fn_1_D0DC8(void) {
     return (u8*)&lbl_1_data_3D648 + 0xc;
 }
-/* fzgx:end fn_1_D0DC8 */
 
-/* fzgx:begin fn_1_D0DD8 */
 // Return the address of the enemy-control value at offset 0x10.
 
 u8* fn_1_D0DD8(void) {
     return (u8*)&lbl_1_data_3D648.unk_10;
 }
-/* fzgx:end fn_1_D0DD8 */
 
-/* fzgx:begin fn_1_D0DE8 */
 // Return the address of the object's field at offset 0x12.
 
 u8* fn_1_D0DE8(void) {
     return (u8*)&lbl_1_data_3D648.unk_12;
 }
-/* fzgx:end fn_1_D0DE8 */
 
-/* fzgx:begin fn_1_D0DF8 */
 // Return the enemy-control field at offset 0x14.
 
 u16* fn_1_D0DF8(void) {
     return &lbl_1_data_3D648.unk_14;
 }
-/* fzgx:end fn_1_D0DF8 */
 
-/* fzgx:begin fn_1_D0E08 */
 // Return the address of the enemy-control field at offset 0x16.
 
 u8* fn_1_D0E08(void) {
     return (u8*)&lbl_1_data_3D648.unk_16;
 }
-/* fzgx:end fn_1_D0E08 */
 
-/* fzgx:begin fn_1_D0E18 */
 // Return the address of the enemy-control field at offset 0x18.
 
 u16* fn_1_D0E18(void) {
     return &lbl_1_data_3D648.unk_18;
 }
-/* fzgx:end fn_1_D0E18 */
 
-/* fzgx:begin fn_1_D0E28 */
 // Return the enemy-control data block.
 
 Obj_1_data_3D648* fn_1_D0E28(void) {
     return &lbl_1_data_3D648;
 }
-/* fzgx:end fn_1_D0E28 */
 
-/* fzgx:begin fn_1_D0E34 */
 // Returns the status-byte array beginning at the shared enemy data block.
 
 u8* fn_1_D0E34(void) {
     return &lbl_1_data_3D648.unk_20;
 }
-/* fzgx:end fn_1_D0E34 */
 
-/* fzgx:begin fn_1_D0E44 */
 // Return the address of the enemy controller's status byte.
 
 u8* fn_1_D0E44(void) {
     return &lbl_1_data_3D648.unk_21;
 }
-/* fzgx:end fn_1_D0E44 */
 
-/* fzgx:begin fn_1_D0E54 */
 // Returns the address of this object's byte flag.
 
 u8* fn_1_D0E54(void) {
     return &lbl_1_data_3D648.unk_22;
 }
-/* fzgx:end fn_1_D0E54 */
 
-/* fzgx:begin fn_1_D0E64 */
 // Returns the address of the enemy-control byte at offset 0x23.
 
 u8* fn_1_D0E64(void) {
     return &lbl_1_data_3D648.unk_23;
 }
-/* fzgx:end fn_1_D0E64 */
 
-/* fzgx:begin fn_1_D0E74 */
 void fn_1_D0E74(void) {
     GXPokeAlphaRead((2U));
     fn_8003432C(((*(struct fn_1_D0E74_lbl_1_data_3D648 *)&lbl_1_data_3D648).unk_4), ((*(struct fn_1_D0E74_lbl_1_data_3D648 *)&lbl_1_data_3D648).unk_6), (u32 *)((struct Sig_fn_8003432C_fn_8003432C_Arg2 *)((struct Sig_fn_8003432C_fn_8003432C_Arg2 *) (((u8 *)(&(*(struct fn_1_D0E74_lbl_1_data_3D648 *)&lbl_1_data_3D648)) + 28)))));
@@ -1401,9 +1368,7 @@ void fn_1_D0E74(void) {
     GXPeekZ(((*(struct fn_1_D0E74_lbl_1_data_3D648 *)&lbl_1_data_3D648).unk_4), ((*(struct fn_1_D0E74_lbl_1_data_3D648 *)&lbl_1_data_3D648).unk_6), (struct Sig_GXPeekZ_GXPeekZ_Arg2 *)((struct Sig_GXPeekZ_GXPeekZ_Arg2 *) (((u8 *)(&(*(struct fn_1_D0E74_lbl_1_data_3D648 *)&lbl_1_data_3D648)) + 12))));
     (*(struct fn_1_D0E74_lbl_1_data_3D648 *)&lbl_1_data_3D648).unk_8 = ((480.0f * (*(struct fn_1_D0E74_lbl_1_data_3D648 *)&lbl_1_data_3D648).unk_6) / fn_1_A5DB0());
 }
-/* fzgx:end fn_1_D0E74 */
 
-/* fzgx:begin fn_1_D0F60 */
 /* Debug EFB magnifier: reads the (cols+1) x (rows+1) framebuffer pixels around (unk_4, unk_6)
  * with GXPeekARGB (fn_8003432C) and draws each as a cell_w x cell_h square at (x0, y0), outlining
  * the centre cell and the sampled area in white. Off-screen pixels are skipped. */
@@ -1459,9 +1424,7 @@ void fn_1_D0F60(void) {
     }
     fn_1_AA538();
 }
-/* fzgx:end fn_1_D0F60 */
 
-/* fzgx:begin fn_1_D123C */
 extern u32 lbl_1_bss_7AC48[5];
 extern u32 lbl_1_bss_7AC54[4];
 extern u8 lbl_1_bss_7AC90[12];
@@ -1503,7 +1466,7 @@ s32 fn_1_D123C(u32 arg0) {
     u32 size;
     u32 *aligned2;
     u32 size2;
-    u32 *entry2;
+    AvModelArchive *entry2;
 
     fn_80006E10((u32)(base + 0x2BC));
     sid = (s8)arg0;
@@ -1560,8 +1523,8 @@ s32 fn_1_D123C(u32 arg0) {
     DCInvalidateRange(aligned, (void *)size);
     fn_1_458A0(&res, aligned, (void *)size, 0);
     entry[0] = aligned[0];
-    entry[1] = (u32)&aligned[1];
-    entry[2] = (u32)aligned;
+    ((u32 **)entry)[1] = &aligned[1];
+    ((u32 **)entry)[2] = aligned;
     entry[3] = 0;
     (*(u32 **)&lbl_1_bss_7ACE0)[(u8)arg0] = (u32)entry;
     sprintf(buf, (const char *)(base + 0x3C4), v4);
@@ -1592,9 +1555,9 @@ s32 fn_1_D123C(u32 arg0) {
     }
     size2 = fn_1_45B2C(&res);
     if ((*(u32 **)&lbl_1_bss_7ACDC)[(u8)arg0] != 0) {
-        entry2 = (u32 *)(*(u32 **)&lbl_1_bss_7ACDC)[(u8)arg0];
+        entry2 = (AvModelArchive *)(*(u32 **)&lbl_1_bss_7ACDC)[(u8)arg0];
     } else {
-        entry2 = (u32 *)fn_1_45D0(*(u32 *)&lbl_801A6410,
+        entry2 = (AvModelArchive *)fn_1_45D0(*(u32 *)&lbl_801A6410,
                              (((size2 + 0x1F) & ~0x1F) + 0x20),
                              base + 0x3BC, 0x121);
     }
@@ -1602,9 +1565,8 @@ s32 fn_1_D123C(u32 arg0) {
     DCInvalidateRange(aligned2, (void *)size2);
     fn_1_458A0(&res, aligned2, (void *)size2, 0);
     fn_80071100((u32)aligned2, (u32)entry2, (*(u32 **)&lbl_1_bss_7ACE0)[(u8)arg0]);
-    entry2[4] &= ~1;
+    entry2->flags &= ~AV_MODEL_ARCHIVE_CALLER_STORAGE;
     (*(u32 **)&lbl_1_bss_7ACDC)[(u8)arg0] = (u32)entry2;
     fn_80006E10((u32)(base + 0x3B8));
     return 1;
 }
-/* fzgx:end fn_1_D123C */

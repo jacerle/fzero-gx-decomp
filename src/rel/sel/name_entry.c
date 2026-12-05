@@ -1,4 +1,5 @@
 #include "types.h"
+#include "ppc_intrinsics.h"
 #include "font.h"
 
 typedef unsigned long size_t;
@@ -12,7 +13,7 @@ typedef struct {
     u8 unk_D;
     u8 unk_E;
     u8 unk_F;
-    u8 unk_10;
+    s8 unk_10;
     u8 unk_11;
     u16 unk_12;
     u8 unk_14;
@@ -62,7 +63,6 @@ extern char *strcat(char *, const char *);
 extern size_t strlen(const char *);
 extern int sprintf(char *, const char *, ...);
 extern void *memset(void *, int, u32);
-extern int __abs(int);
 extern void *fn_1_45D0(u32, u32, const char *, u32);
 extern s32 fn_1_3F8C(u32, u32, u32, u32);
 extern void fn_1_435C(u32);
@@ -157,7 +157,7 @@ return;
 }
 n2 = (p->unk_C + 1) & 0x1F;
 t = lbl_10_bss_55CD8->unk_20;
-if (__rlwnm(t, n2, 31, 31) != 0) {
+if (PPC_RLWNM(t, n2, 31, 31) != 0) {
 if (p->unk_0 != 1 || p->unk_1 != 0x18) {
 p->unk_0 = 4;
 p->unk_1 = 0x10;
@@ -631,7 +631,7 @@ v1 = (fn_10_23990_s8)v3;
 v26 = (fn_10_23990_f32)(fn_10_23990_s32)v2 * *(fn_10_23990_f32 *)((fn_10_23990_u8 *)arg0 + 8);
 v5 = (fn_10_23990_f32)(v1 + 320);
 *(fn_10_23990_f32 *)((fn_10_23990_u8 *)&loc_18 + 4) = v5 + v26;
-if (__abs((fn_10_23990_s32)v2) > 0) {
+if (PPC_ABS((fn_10_23990_s32)v2) > 0) {
 v3 = 1;
 if ((fn_10_23990_s32)v2 < 0) v3 = -1;
 state_value = (fn_10_23990_s32)v2 >> 31;
@@ -859,17 +859,17 @@ Obj_10_bss_55CD8_Target **ref = &lbl_10_bss_55CD8;
 Obj_10_bss_55CD8_Target *before = *(Obj_10_bss_55CD8_Target **)ref;
 Obj_10_bss_55CD8_Target *after;
 s32 prev;
-prev = *(s8 *)&before->unk_10;
+prev = before->unk_10;
 before->unk_10 = ((s8 *)lbl_1_bss_A48)[before->unk_C << 4] >> 2;
 after = *ref;
-if (*(s8 *)&after->unk_10 == 0) {
+if (after->unk_10 == 0) {
 u8 t = lbl_1_bss_A48[after->unk_C << 4];
 if ((s8)t > 0) {
 after->unk_10 = 1;
 } else if ((s8)t < 0) {
-*(s8 *)&after->unk_10 = -1;
+after->unk_10 = -1;
 } else {
-*(s8 *)&after->unk_10 = prev < 0 ? -1 : 1;
+after->unk_10 = prev < 0 ? -1 : 1;
 }
 }
 }
@@ -1373,7 +1373,7 @@ fn_800793D4(lbl_10_bss_55CD8, 0, 0x40);
 lbl_10_bss_55CD8->unk_4 = arg0;
 lbl_10_bss_55CD8->unk_8 = arg1;
 fn_1_435C(arg0);
-lbl_10_bss_55CD8->unk_18 = fn_1_3F8C((u32)"name_entry_main", (u32)&fn_10_2406C, 0, 0xa);
+lbl_10_bss_55CD8->unk_18 = fn_1_3F8C((u32)"name_entry_main", (u32)fn_10_2406C, 0, 0xa);
 fn_1_47F74(0x8f);
 if (lbl_1_bss_960 != 1) {
 fn_1_47F74(0x9a);
@@ -1381,7 +1381,7 @@ fn_1_47F74(0x9e);
 fn_1_411A4(1);
 }
 fn_1_435C(arg1);
-lbl_10_bss_55CD8->unk_1C = fn_1_3F8C((u32)"name_entry_disp_main", (u32)&fn_10_24BD0, 0, 0xa);
+lbl_10_bss_55CD8->unk_1C = fn_1_3F8C((u32)"name_entry_disp_main", (u32)fn_10_24BD0, 0, 0xa);
 if (lbl_801A66B4 == 5) {
 lbl_10_bss_55CD8->unk_3C = (u32)lbl_10_data_68E0;
 lbl_10_bss_55CD8->unk_3B = 4;
@@ -1412,7 +1412,7 @@ n->unk_4 = 0x54;
 n->unk_8.f = (24.0f);
 break;
 }
-fn_1_3F8C((u32)"name_entry_line", (u32)&fn_10_23990, (u32)n, 0xb);
+fn_1_3F8C((u32)"name_entry_line", (u32)fn_10_23990, (u32)n, 0xb);
 i++;
 }
 lbl_10_bss_55CD8->unk_C = arg2;

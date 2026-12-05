@@ -19,16 +19,15 @@ struct FSTEntry {
 
 vu32 __DIRegs[16] : FZGX_ADDR___DIRegs;
 
-extern OSBootInfo *BootInfo_801A68A0;
-extern FSTEntry *FstStart;
-extern char *FstStringStart;
-extern u32 MaxEntryNum;
-extern u32 lbl_801A68B0;
-extern u32 __DVDLongFileNameFlag;
 extern OSThreadQueue __DVDThreadQueue;
 extern u32 lbl_801A68B4;
-extern char lbl_801A6470[8];
-extern char lbl_80123F28[];
+static char invalidShortName[] __attribute__((aligned(8))) =
+    "DVDConvertEntrynumToPath(possibly DVDOpen or DVDChangeDir or DVDOpenDir): "
+    "specified directory or file (%s) doesn't match standard 8.3 format. This "
+    "is a temporary restriction and will be removed soon\n";
+static char fileNotFound[] __attribute__((aligned(8))) = "Warning: DVDOpen(): file '%s' was not found under %s.\n";
+static char readAsyncOutOfRange[] __attribute__((aligned(4))) = "DVDReadAsync(): specified area is out of the file  ";
+static char readOutOfRange[] __attribute__((aligned(4))) = "DVDRead(): specified area is out of the file  ";
 
 void OSReport(const char *msg, ...);
 void OSPanic(const char *file, int line, const char *message, ...);
@@ -45,6 +44,12 @@ BOOL DVDGetCurrentDir(char *path, u32 maxlen);
 void fn_80017590(s32 result, DVDCommandBlock *block);
 void fn_800176D8(s32 result, DVDCommandBlock *block);
 
+u32 __DVDLongFileNameFlag;
+u32 lbl_801A68B0;
+u32 MaxEntryNum;
+char *FstStringStart;
+FSTEntry *FstStart;
+OSBootInfo *BootInfo_801A68A0;
 
 void __DVDFSInit(void) {
     BootInfo_801A68A0 = (OSBootInfo *)0x80000000; /* fzgx-allow: A1,A2 unnamed OS/hardware memory */
@@ -122,9 +127,7 @@ s32 DVDConvertPathToEntrynum(const char *pathPtr) {
             }
             if (illegal) {
                 OSPanic("dvdfs.c", 379,
-                        "DVDConvertEntrynumToPath(possibly DVDOpen or DVDChangeDir or DVDOpenDir): "
-                        "specified directory or file (%s) doesn't match standard 8.3 format. This "
-                        "is a temporary restriction and will be removed soon\n",
+                        invalidShortName,
                         origPathPtr);
             }
         } else {
@@ -175,7 +178,7 @@ BOOL DVDOpen(const char *fileName, DVDFileInfo *fileInfo) {
     entry = DVDConvertPathToEntrynum(fileName);
     if (0 > entry) {
         DVDGetCurrentDir(currentDir, 128);
-        OSReport("Warning: DVDOpen(): file '%s' was not found under %s.\n", fileName, currentDir);
+        OSReport(fileNotFound, fileName, currentDir);
         return 0;
     }
     if ((((FstStart[entry].isDirAndStringOff & 0xff000000) == 0) ? 0 : 1)) {
@@ -254,10 +257,10 @@ BOOL DVDChangeDir(char *dirName) {
 BOOL DVDReadAsyncPrio(DVDFileInfo *fileInfo, void *addr, int length, int offset,
                       DVDCallback callback, s32 prio) {
     if (offset < 0 || (u32)offset >= fileInfo->length) {
-        OSPanic(lbl_801A6470, 0x2e6, lbl_80123F28);
+        OSPanic("dvdfs.c", 0x2e6, readAsyncOutOfRange);
     }
     if (offset + length < 0 || (u32)(offset + length) >= fileInfo->length + 0x20) {
-        OSPanic(lbl_801A6470, 0x2ec, lbl_80123F28);
+        OSPanic("dvdfs.c", 0x2ec, readAsyncOutOfRange);
     }
     fileInfo->callback = callback;
     DVDReadAbsAsyncPrio(&fileInfo->cb, addr, length, (s32)(fileInfo->startAddr + offset),
@@ -280,10 +283,10 @@ s32 DVDReadPrio(DVDFileInfo *fileInfo, void *addr, s32 length, s32 offset, s32 p
     BOOL enabled;
     s32 retVal;
     if (!((0 <= offset) && (offset < fileInfo->length))) {
-        OSPanic("dvdfs.c", 812, "DVDRead(): specified area is out of the file  ");
+        OSPanic("dvdfs.c", 812, readOutOfRange);
     }
     if (!((0 <= offset + length) && (offset + length < fileInfo->length + 32))) {
-        OSPanic("dvdfs.c", 818, "DVDRead(): specified area is out of the file  ");
+        OSPanic("dvdfs.c", 818, readOutOfRange);
     }
     block = &fileInfo->cb;
     result =

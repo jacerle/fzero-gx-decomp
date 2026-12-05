@@ -40,8 +40,8 @@ extern u32 lbl_80188A88[];
 extern LSCObject lbl_80188A8C[16];
 /* read through a volatile lvalue so the access is not optimised away */
 extern volatile u32 lbl_800922C0[];
-extern s32 lbl_8018AE10[];
-extern s32 lbl_8018AE14[];
+s32 lbl_8018AE10[1];
+s32 lbl_8018AE14;
 
 extern void fn_80056710(void *);
 extern void fn_80057114(void *);
@@ -63,9 +63,7 @@ extern void fn_8004ADF4(ADXStream *stream);
 extern u32 OSRestoreInterrupts(u32);
 extern u32 OSDisableInterrupts(void);
 
-#pragma use_lmw_stmw off
 void fn_80057378(void);
-#pragma use_lmw_stmw on
 
 void fn_8005741C(void);
 
@@ -153,20 +151,18 @@ void fn_800576DC(void) {
     volatile s32 *counter = (volatile s32 *)&lbl_8018AE10;
     *counter = *counter - 1;
     if (*counter == 0) {
-        OSRestoreInterrupts(lbl_8018AE14[0]);
+        OSRestoreInterrupts(lbl_8018AE14);
     }
 }
 
 u32 fn_80057728(void) {
-    u32 v0;
     u32 v1;
     u32 t0;
     if ((s32)lbl_8018AE10[0] == 0) {
         t0 = OSDisableInterrupts();
-        lbl_8018AE14[0] = t0;
+        lbl_8018AE14 = t0;
     }
-    v0 = (u32)&lbl_8018AE10;
-    v1 = *(u32 *)(v0);
-    *(u32 *)((u8 *)v0 + 0) = (v1 + 1);
+    v1 = lbl_8018AE10[0];
+    lbl_8018AE10[0] = v1 + 1;
     return v1;
 }

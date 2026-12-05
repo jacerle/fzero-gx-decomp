@@ -14,8 +14,7 @@ typedef struct SISteeringControl {
     void (*proc)(s32);
 } SISteeringControl;
 
-extern SISteeringControl lbl_8015CC10[4];
-extern s32 lbl_801A6828;
+SISteeringControl lbl_8015CC10[4];
 extern u32 lbl_801A6834;
 
 extern OSContext *fn_8000BE5C(void);
@@ -26,6 +25,8 @@ extern void SISetCommand(s32 chan, u32 command);
 
 u32 fn_800136E8(u32 channel, u32 outputBytes, u32 inputBytes, void (*proc)(s32));
 void fn_8001375C(u32 channel);
+
+s32 lbl_801A6828;
 
 void fn_800133DC(void) {
 }

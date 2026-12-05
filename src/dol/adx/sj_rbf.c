@@ -6,7 +6,10 @@ extern void *memset(void *dst, int val, u32 n);
 extern u32 lbl_8018B2A0[];
 extern u32 lbl_8018B2A4[];
 extern u8 lbl_80132300[];
-extern u8 lbl_80092330[];
+const u8 lbl_80092330[16] __attribute__((aligned(16))) = {
+    0x3BU, 0x9AU, 0x9EU, 0x81U, 0x0DU, 0xBBU, 0x11U, 0xD2U,
+    0xA6U, 0xBFU, 0x44U, 0x45U, 0x53U, 0x54U, 0x00U, 0x00U
+};
 extern const f32 lbl_8009232C[];
 
 
@@ -453,20 +456,16 @@ void fn_80058680(void) {
     v1 = 0;
     v2 = 0;
     if ((s32)lbl_8018B2A0[0] == 0) {
-        v1 = 0;
-        v0 = (u32)&lbl_8018B2A4;
-        v2 = 16384;
-        t1 = (u32)memset((void *)v0, v1, v2);
-        v0 = t1;
+        memset(lbl_8018B2A4, 0, 16384);
     }
     v3 = lbl_8018B2A0[0];
     lbl_8018B2A0[0] = (v3 + 1);
     fn_800576DC();
 }
 
-extern u32 fn_80058A20(u32);
+extern u32 fn_80058A20(const void *);
 extern u32 lbl_80092340[];
 
 void fn_800586E4(void) {
-    fn_80058A20((u32)&lbl_80092340);
+    fn_80058A20(lbl_80092340);
 }

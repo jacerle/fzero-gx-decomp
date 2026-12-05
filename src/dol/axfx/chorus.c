@@ -38,7 +38,7 @@ extern void *(*lbl_801A64F8)(u32);
 extern u32 (*lbl_801A64FC)(void *);
 extern BOOL OSDisableInterrupts(void);
 extern BOOL OSRestoreInterrupts(BOOL);
-extern const f64 lbl_801A6FF8;
+const f64 lbl_801A6FF8 = 4503601774854144.0;
 extern f32 lbl_80128190[];
 
 /* Dolphin SDK axfx/chorus.c: the two delay-line resampling kernels are CodeWarrior asm
@@ -336,7 +336,6 @@ s32 fn_800253F0(AXFXChorus *arg0) {
     return 1;
 }
 
-#pragma peephole off
 u32 fn_80025440(AXFXChorus *arg0) {
     u32 t0;
 
@@ -422,4 +421,3 @@ void fn_80025504(AXFXChorusSrc *arg0, AXFXChorus *arg1) {
     arg1->currentLast = v5;
 }
 #pragma opt_dead_assignments reset
-#pragma peephole reset

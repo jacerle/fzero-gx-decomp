@@ -467,3 +467,1898 @@ earlier block's declarations, so tutruth sees no old declaration to adapt its ca
 longer compiles. Next: split those units into one function per unit before tutruth (each block
 then carries its own declarations, the model tutruth verifies), or teach tutruth to read a
 block's inherited declarations from its unit.
+
+### REL TU pipeline on the older game TUs (2026-11-27)
+
+`rel_unit_split.py` -> `fzgx tutruth` -> `relmerge.py` collapsed 15 Sofdec TUs, but over 25 of the
+39 multi-unit TU files in `main_rel`, `customize`, `title` and `option` it merged none (every
+attempt was rolled back; the 14 largest files were not tried). The failures point at three
+limits, none of them a matter of more attempts:
+
+- `tutruth` verifies each rewritten block in USA only. These TU files also feed Japan and PAL,
+  and a USA-identical rewrite changed PAL `main_rel.rel` in three of them. Its oracle needs the
+  regional builds before its rewrites can be trusted here.
+- TU files that define data under their prologue (`option/_prolog.c`) end up defining the same
+  objects in several units (`multiply-defined: lbl_4_data_*`). Definitions must stay with one
+  unit until the TU is one unit.
+- Where blocks disagree beyond what call-site casts and renames fix, `tutruth` restores them
+  self-contained: the result has no fewer `noprologue` blocks, and the driver discards it.
+
+`relmerge.py` now retains Japan/PAL units as regional fragments when a merge is USA-only, so
+once `tutruth` passes in all regions these files can merge without losing regional source.
+
+### Regional reconciliation and native REL data ownership
+
+`tutruth` checks each complete generated unit against its production object in every region
+the unit already builds for. Run `tools/consolidate/gate.sh` first to populate the regional
+profiles and production objects. Reconciliation compares the emitted sections, symbol layout,
+alignment and relocations after applying the existing pool bindings. Numbered private names
+can change only when the same relocation sites and full object comparison prove the new map.
+Failed groups restore their old source, including exactly one copy of their original prologue.
+Simple named prologue storage stays with the unit whose split already owns it; other units
+see declarations only. These checks supplement, not replace, the three-region linked hashes.
+
+The first measured collapse after this change is Sofdec `mpv_err.c`: four functions in
+`.text` `0xA660..0xA7B0`, one GC/1.3.2 object, no pool map and no isolated blocks. The
+shared declarations retain the TU's private inline helper instead of making it an extern.
+All three regions retain source coverage for the four functions.
+
+For `mwsfdfrm.c`, the split-first candidate did not recombine: the loader's standalone error
+call declares a different variadic ABI. Reconcile the original grouped units instead when
+their combined objects verify: four units stay four while isolated blocks fall from ten to
+two. The unit containing that call keeps its original source and compiler profile.
+
+The same grouped retry retired all thirteen isolated blocks in `sfd_con.c`. The next pass
+resolved the whole-file declaration conflict: both callers now declare `fn_12_6B28` with
+the opaque `MovieEntry` return pointee used by its reconstructed definition. GC/1.3.2 with
+`-use_lmw_stmw on` compiles the thirteen functions at `.text` `0x22FBC..0x23F00` as one unit
+instead of six. All thirteen functions match the freshly split retail objects in USA, PAL,
+and Japan, and all three linked hash gates pass. No pool map or regional fragments are needed.
+
+The smallest-first sweep also reconciled `sfx_cnv.c`: 16 to 2 isolated blocks with fourteen
+compile units both before and after. The candidate did not collapse to a single object;
+only the declaration sharing is retained, with all three hash and lint gates passing.
+
+Two more declaration-only changes preserve the existing splits. `dct_ac.c` uses the existing
+typed transform and inverse-table declarations and retires two isolated blocks. Its proposed
+three-to-one merge failed the PAL build because the pool retargeter could not empty a private
+section; the original splits remain. A follow-up compiled the same merged source under the
+three production region profiles. All three derived the same two literal bindings and the
+same `.bss` section-base binding. After applying them, `.rodata` and `.fzgxpool` were empty,
+but `.bss` still contained `0x404` bytes: the wrapper now refers directly to the in-object
+definition of `lbl_12_bss_798`, whereas the initializer uses the section base. The actual
+blocker is the local storage that cannot be discarded, not PAL-only literal numbering.
+Replacing the transform's zero literal with an extern changes its relocation layout and
+does not solve this. The successful follow-up moved the `0x798..0xBA0` BSS split into the
+single `dct_ac.c` unit, removed the now-obsolete BSS retargeting and retired the standalone
+import. The existing table definitions occupy `0x404` bytes, with the next split starting
+at the original aligned boundary. The initializer's `...bss.0` relocations resolve to the
+same address as `lbl_12_bss_798`; the raw objdiff score does not recognize that equivalence.
+All three regions build the merged unit from source and match the linked retail hashes.
+`bg_for.c` drops from thirteen to five isolated blocks
+at the original twelve units. Its split-first candidate had fourteen units, and combining
+the original groups still hits the duplicate `Fn183D28Vec3` typedef. The accepted rewrite
+rebinds two renumbered MWCC literals without changing their retail targets.
+
+Reconciliation against the original twelve `mwsfdsfx.c` units retires 23 isolated blocks
+(32 to 9). The split-first variant leaves more units and was rejected. The whole-file compile
+still exposes incompatible `MWSFSVM_Error` declarations between groups; no split or compiler
+profile changes are part of the retained result. All three region builds and hashes pass.
+
+`main_rel/driver.c` shares four more isolated blocks (12 to 8) across its existing eight
+units. A whole-file build still rejects the conflicting private declarations of
+`lbl_1_bss_6F648`; the original splits and compiler settings remain in place.
+
+For large TUs, `fzgx tutruth TU --repair-budget N` limits optional declaration-repair trials.
+Zero skips the search after the initial reconciliation; it does not skip the initial or
+final regional object checks. The JSON reports `repair_trials` and `repair_budget_reached`.
+Use this mode for a first sweep and revisit useful failures with a higher budget. The split
+`interview.c` replay finished in 60 seconds at budget zero, with all 60 intermediate units
+verified under their matching regional profiles, but all 79 blocks remained isolated. That
+result is not a merge or a reason to retain the intermediate splits.
+
+At its original fourteen units, `movie_module/sfd_tim.c` drops from 37 to 15 isolated
+blocks using three repair trials. All three regional hash and lint gates pass at the
+existing splits. Whole-file probes still reject the duplicate `MovieModule_u2` tag.
+
+The smallest-first sweep now has a terminal result for all 63 multi-unit REL files from
+the `df39b67f1` inventory. The unbounded driver recorded results through index 55; a
+separate, zero-repair-budget replay covered indices 56–62. The split-first path retained
+three candidates: `mpv_err.c` collapsed to one unit, while `sfx_cnv.c` and `driver.c`
+reduced isolation at their original unit counts. The other sixty split-first candidates
+were discarded. This does not count the separate grouped and manual passes, including the
+verified `sfd_con.c` collapse. Interview and the last six files did not qualify for
+retention. A completed sweep is not equivalent to completing R1: 61 of 145 mapped REL
+source files still build as multiple units. Use the rejected object or compiler diagnostics
+to select the next repair rather than repeating the same split-first pass unchanged.
+
+`movie_module/sfd_see.c` now builds as one unit instead of two. The analysis and
+estimation helpers had duplicate private names despite taking different reconstructed
+views of the handle. Naming the estimation helpers separately removes that collision
+without changing their bodies or compiler settings. The merged USA text range is
+`0x2D008..0x2D500`; all five functions match their freshly extracted retail objects
+in USA, Japan and PAL. No new pool bindings were needed.
+
+`movie_module/cftfx.c` now builds as one unit instead of two. The conversion
+routines shared eight identical BSS definitions, each duplicated with its own
+ordering primer in the old split. The merged file keeps one copy and uses the
+second group's existing GC/1.3.2 `-use_lmw_stmw on` profile. All 12 functions
+match fresh retail objects in USA, Japan and PAL. The BSS and constant pool
+still link through existing retail data splits; the merge is not a transfer
+of data ownership.
+
+The subsequent `cftfx.c` ownership transfer assigns `.bss` `0x1E088..0x1E3DC`
+to its existing code unit. In the old split, the `0x354`-byte opaque import
+provided storage for the section-base remap; the conversion routines were its
+only recorded consumers. The source already defines the two matrices, three
+pointers and three conversion tables. Fresh MWCC objects in all three regions
+emit them at offsets `0x0`, `0x24`, `0x48`, `0x4C`, `0x50`, `0x54`, `0x154`
+and `0x254` respectively, filling the whole range. Retire the opaque import and
+BSS retarget only; the constant pool and existing ordering primer remain.
+
+Two more Sofdec code units now own their BSS. `mwsfdsvm.c` owns the error buffer
+and server state at `0x1B8A0..0x1B9B0`, formerly three standalone imports.
+`DCT_FsriInitSparseTbl.c` owns the `float[64][64]` table at `0xDB0..0x4DB0`;
+the neighboring `0xBA8..0xDB0` import was left alone. Both use ordinary BSS
+definitions with the existing alignment requirements, without the importer's
+section overrides. The compiled objects filled the transferred ranges, and
+every function in the two units matched retail in USA, Japan and PAL.
+
+In `movie_module/mpv_hdec.c`, `MPV_MoveChunk` now uses the shared Sofdec
+stream declarations in `sofdec/sj.h`. Removing its obsolete isolation marker
+leaves the existing group intact: both `MPV_MoveChunk` and `fn_12_ABDC` match
+retail in all three regional objects.
+
+The two `customize/emblem.c` groups share `EmbColor` without duplicating the
+editor's help table or BSS. The storage stays in the first group's block;
+eight canvas blocks use the shared prologue. Both USA objects are byte-identical
+to their pre-change builds, and Japan/PAL coverage is unchanged. A single
+object still changes four instruction words in `fn_3_14778` and was not kept.
+
+Four `movie_module/sfd_buf.c` blocks (`fn_12_21D40`, `fn_12_224FC`,
+`fn_12_22FB4`, and `fn_12_22FB8`) now include the shared prologue. The three
+affected compile units are byte-identical to their baseline objects in every
+region. The whole-file probe still stops at conflicting `fn_12_2F210`
+declarations; the compile-unit count is unchanged.
+
+`tools/consolidate/rel_own_data.py` transfers whole adjacent import units into a specified
+one-unit REL TU. It checks contiguity and matching regional coverage, carries over the existing
+typed definitions in retail order, and verifies the moved symbols against fresh compiled and
+retail split objects in addition to the three-region link gate. For a private string already
+emitted by the TU, `--native-literal` retires the duplicate import and pool binding without
+changing the source spelling that produces the retail code.
+
+- `sample/_prolog.c` takes `.rodata` `0x0..0x5` in USA and PAL. `_prolog` is the import's
+  only consumer, and the existing GC/1.3.2 literal (`@33`) emits the five bytes at offset zero
+  without the pool fixup. The attempted named-array spelling shortened PAL `_prolog` by one
+  instruction and was rejected. NTSC-J continues to use its prior fallback.
+- `main_rel/burner.c` extends USA `.data` from `0x27DE0..0x27E08` to `0x27DE0..0x27E20`.
+  Its filename anchor `lbl_1_data_27E08` (9 bytes) and `lbl_1_data_27E14` (12 bytes of existing
+  zero-initialized storage) follow the 40-byte object already in the TU. GC/1.3.2 emits the
+  moved objects at section offsets `0x28` and `0x34`. This preserves the imported C types and
+  layout, without claiming to recover the zero object's purpose; regional fallback is unchanged.
+
+### Partial contiguous REL TU collapses (`tutruth` + `relmerge --keep`, 2026-11-27)
+
+`tools/fzgx/tutruth.py` now parses function-pointer parameter lists in prototypes (nested
+parentheses in `PROTO_RE`) and prefixes colliding block-private `static`/`inline` helpers and
+pool primers with `<block>_` so merged compiles do not fail on duplicate local helper names.
+Pairing `tutruth` with `relmerge.py --keep` over the longest contiguous non-reverted run
+collapsed four additional multi-unit REL TUs (`code_units` 1407 -> 1395, `noprologue` 603 -> 601),
+all verified across `GFZP01`, `GFZJ01`, `GFZE01`, and `fzgx lint` (0 findings):
+
+- `rel/main_rel/bg_cas_b.c`: 3 -> 2 units (merged 2 contiguous units; remaining unit `fn_1_FB870`
+  owns `.rodata`/`.bss` and defines `lbl_1_bss_84454[5]` against an extern struct view).
+- `rel/movie_module/sfd_lib.c`: 5 -> 2 units (merged 7 split units into one).
+- `rel/movie_module/mwsfdsl.c`: 10 -> 6 units (merged 8 split units into one).
+- `rel/movie_module/sfd_mps.c`: 12 -> 8 units (merged 5 split units into one).
+
+Remaining blockers logged on the unmerged small/medium game and Sofdec TUs: `emblem.c`
+(`fn_3_14778` 4 words differ), `option/_prolog.c` (`fn_4_ABB0`/`fn_4_AC58` 14/3 words differ
+under GC/2.5; `fn_4_0` kept self-contained), `screen_effect.c` (`fn_1_76A94` redeclared),
+`screen_effect_b.c` (`Sig_fn_1_556F8_Fn1_556F8Object` redeclared + regional mismatch),
+`driver.c` (`static lbl_1_bss_6F648` vs extern), `enemy_ctrl.c` (`lbl_1_bss_7AC48` + regional
+mismatch), `sfd_hds.c`/`sfx_cnv.c` (reloc layout differs), `sfd_trn.c` (function size/padding
+mismatch), and `mwsfdfrm.c`/`mwsfdsfx.c` (`MWSFSVM_Error` signature conflict).
+
+### Full `sfd_trn.c` collapse and ready contiguous-run sweep (2026-11-27)
+
+Closing the leaked `#pragma opt_propagation off` after `fn_12_2F63C` in `rel/movie_module/sfd_trn.c`
+restored the 1-instruction diff in `fn_12_2F730`/`fn_12_2F7AC` and collapsed `sfd_trn.c` from
+4 units to 1 unit (`rel_tu_files_one_unit` 87 -> 88). Sweeping all 36 remaining multi-unit REL TUs
+for existing contiguous non-`noprologue` runs with `relmerge.py --keep` eliminated 39 total code
+units (`code_units` 1395 -> 1356, `pool_remapped_units` 592 -> 590), all verified across `GFZP01`,
+`GFZJ01`, `GFZE01`, and `fzgx lint` (0 findings):
+
+- `rel/movie_module/sfd_trn.c`: 4 -> 1 unit (full 1-unit collapse)
+- `rel/movie_module/sfx_cnv.c`: 14 -> 4 units
+- `rel/movie_module/mwsfdsfx.c`: 12 -> 4 units
+- `rel/movie_module/sfd_mps.c`: 8 -> 4 units
+- `rel/movie_module/mwsfdfrm.c`: 4 -> 2 units
+- `rel/movie_module/mwsfdlib.c`: 4 -> 3 units
+- `rel/movie_module/sfd_tim.c`: 14 -> 13 units
+- `rel/main_rel/ghost.c`: 46 -> 42 units (Japan/PAL retained in `ghost_regional.c`)
+- `rel/main_rel/sound.c`: 39 -> 37 units (Japan/PAL retained in `sound_regional.c`)
+- `rel/main_rel/camera.c`: 20 -> 19 units (Japan/PAL retained in `camera_regional.c`)
+- `rel/main_rel/bg_for.c`: 12 -> 11 units (Japan/PAL retained in `bg_for_regional.c`)
+- `rel/main_rel/bg_win.c`: 17 -> 16 units (Japan/PAL retained in `bg_win_regional.c`)
+- `rel/main_rel/sel_static_disp_c.c`: 53 -> 52 units (Japan/PAL retained in `sel_static_disp_c_regional.c`)
+
+A follow-up greedy maximal-sub-run sweep (plus canonicalizing all `STB_LOCAL` symbol names by
+`(section, offset)` in `tools/fzgx/tutruth_build.py`'s `link_signature`) eliminated 6 more code
+units (`code_units` 1356 -> 1350, `pool_remapped_units` 590 -> 588) across `GFZP01`/`GFZJ01`/`GFZE01`
+and `fzgx lint` (0 findings):
+
+- `rel/customize/_prolog.c`: 53 -> 51 units (Japan/PAL retained in `customize/_prolog_regional.c`)
+- `rel/main_rel/driver.c`: 8 -> 6 units (Japan/PAL retained in `driver_regional.c`)
+- `rel/main_rel/bg_common.c`: 14 -> 13 units (Japan/PAL retained in `bg_common_regional.c`)
+- `rel/interview/interview.c`: 52 -> 51 units
+
+### Static-helper deduplication and `main_rel` collapse batch (2026-11-27)
+
+Prefixing colliding block-private `static`/`inline` helpers and pool primers across 21 multi-unit
+REL TUs followed by `fzgx tutruth --repair-budget 0` + greedy `relmerge.py --keep` eliminated
+10 more `main_rel` code units (`code_units` 1350 -> 1340, `pool_remapped_units` 588 -> 587),
+verified across `GFZP01`, `GFZJ01`, `GFZE01`, and `fzgx lint` (0 findings):
+
+- `rel/main_rel/camera_c.c`: 16 -> 14 units
+- `rel/main_rel/screen_effect_b.c`: 12 -> 10 units
+- `rel/main_rel/background.c`: 17 -> 15 units
+- `rel/main_rel/ghost.c`: 42 -> 40 units
+- `rel/main_rel/camera.c`: 19 -> 18 units
+- `rel/main_rel/sound.c`: 37 -> 36 units
+
+### Full `mwsfdfrm.c` collapse and adjacent REL data ownership (2026-11-27)
+
+Retiring the remaining two isolated blocks (`fn_12_3379C`, `fn_12_33874`) in
+`rel/movie_module/mwsfdfrm.c` (removing duplicate `Sig_fn_12_2D470_MovieModuleState` and dead
+`MWSFSVM_Error` return capture) collapsed `mwsfdfrm.c` from 2 units to 1 unit
+(`rel_tu_files_one_unit` 88 -> 89, `code_units` 1340 -> 1339). In the same verified batch,
+`tools/consolidate/rel_own_data.py` transferred two adjacent standalone data imports into their
+owning one-unit REL TUs (`data_units` 3444 -> 3442), verified across `GFZP01`/`GFZJ01`/`GFZE01`,
+exact compiled/retail symbol extents, and `fzgx lint` (0 findings):
+
+- `rel/main_rel/accessory_b.c` absorbed `rel/main_rel/data/lbl_1_bss_897A0.c` (`.bss 0x89760..`, 2 symbols).
+- `rel/title/title.c` absorbed `rel/title/data/lbl_8_data_7E50.c` (`.data 0x0..0x7E60`, 2 symbols).
+
+A follow-up exclusive-consumer `rel_own_data.py` batch transferred seven more standalone `.bss`/`.data`
+imports into their owning one-unit REL TUs (`data_units` 3442 -> 3435), verified across
+`GFZP01`/`GFZJ01`/`GFZE01`, compiled/retail symbol extents, and `fzgx lint` (0 findings):
+
+- `rel/movie_module/mpv_err.c` <- `lbl_12_bss_4E60.c`
+- `rel/movie_module/fn_12_4F3C.c` <- `lbl_12_data_0.c`
+- `rel/movie_module/fn_12_A374.c` <- `lbl_12_data_68.c`
+- `rel/movie_module/sfd_con.c` <- `lbl_12_bss_69B0.c`
+- `rel/main_rel/background_c.c` <- `lbl_1_bss_6EA80.c`
+- `rel/main_rel/bitmap.c` <- `lbl_1_bss_3E000.c`
+- `rel/main_rel/ranking_d.c` <- `lbl_1_bss_8F588.c`
+
+Five additional exclusive `.bss`/`.data` imports transferred into their owning one-unit REL TUs
+(`data_units` 3435 -> 3430), verified across `GFZP01`/`GFZJ01`/`GFZE01`, compiled/retail symbol
+extents, and `fzgx lint` (0 findings):
+
+- `rel/sel/record.c` <- `lbl_10_data_6BD0.c`
+- `rel/movie_module/sfd_con.c` <- `lbl_12_bss_7250.c`
+- `rel/main_rel/ptclput.c` <- `lbl_1_bss_6EA88.c`
+- `rel/main_rel/custom_memcard.c` <- `lbl_1_data_41930.c`
+- `rel/main_rel/ranking_d.c` <- `lbl_1_bss_8F878.c`
+
+### `profile.c` block-format migration and initial merge (2026-11-27)
+
+`tools/consolidate/rel_tu_migrate.py profile --apply` migrated all 20 standalone `src/rel/profile/*.c`
+units (41 functions) into the canonical block-format TU `src/rel/profile/profile.c` (`rel_tu_files`
+145 -> 146). Running `fzgx tutruth rel/profile/profile.c --repair-budget 10` (prefixing 40 colliding
+static helpers) and `relmerge.py --keep` merged 2 contiguous units (`profile`: 20 -> 19 units,
+`code_units` 1339 -> 1338), verified across `GFZP01`, `GFZJ01`, `GFZE01`, and `fzgx lint` (0 findings).
+
+### Partial `movie_module` TU migration and 26-unit collapse batch (2026-11-27)
+
+Added `--partial` mode to `tools/consolidate/rel_tu_migrate.py` so non-crossing, non-`asm` C units
+of mapped REL TUs can migrate into block-format TU files without waiting on a single crossing/asm
+neighbor. Migrating 13 remaining `movie_module` TUs (75 standalone C files -> 13 TU files,
+`rel_tu_files` 146 -> 159) and running `fzgx tutruth --repair-budget 10` + greedy `relmerge.py --keep`
+eliminated 26 `movie_module` code units (`code_units` 1338 -> 1312, `rel_tu_files_one_unit` 89 -> 93),
+verified across `GFZP01`, `GFZJ01`, `GFZE01`, and `fzgx lint` (0 findings):
+
+- `rel/movie_module/mps_get.c`: 3 -> 1 unit (full 1-unit collapse)
+- `rel/movie_module/mpv_cdec.c`: 5 -> 1 unit (full 1-unit collapse)
+- `rel/movie_module/mwsfdply.c`: 5 -> 1 unit (full 1-unit collapse)
+- `rel/movie_module/mwsfdsst.c`: 3 -> 1 unit (full 1-unit collapse)
+- `rel/movie_module/sfd_mpv.c`: 17 -> 13 units
+- `rel/movie_module/mwsfdset.c`: 7 -> 3 units
+- `rel/movie_module/mps_lib.c`: 4 -> 2 units
+- `rel/movie_module/mpv_lib.c`: 4 -> 2 units
+- `rel/movie_module/mps_dec.c`: 4 -> 3 units
+- `rel/movie_module/sfh_main.c`: 3 -> 2 units
+
+Follow-up Sofdec collapses + DOL pragma cleanup (`code_units` 1312 -> 1306, `rel_tu_files_one_unit`
+93 -> 94, `devices` 523 -> 521, `pragma_setters` 626 -> 620), verified across `GFZP01`, `GFZJ01`,
+`GFZE01`, and `fzgx lint` (0 findings):
+
+- `rel/movie_module/mps_lib.c`: 2 -> 1 unit (full 1-unit collapse after renaming colliding `static inline fn_12_6C78`)
+- `rel/movie_module/dct_fsri.c`: 3 -> 2 units (under `GC/2.7`)
+- `rel/movie_module/mpv_umc.c`: 7 -> 5 units (forward-declared `MovieModule` in prologue)
+- `rel/movie_module/sfd_adxt.c`: 10 -> 8 units (forward-declared Sofdec handle structs in prologue)
+- `dol/gx/GXInit.c`: removed three redundant `#pragma peephole off` / `reset` pairs (`devprobe.py`: `SAME`)
+
+Breaking below 1,300 code units (`code_units` 1306 -> 1299, `rel_tu_files_one_unit` 94 -> 95),
+verified across `GFZP01`, `GFZJ01`, `GFZE01`, and `fzgx lint` (0 findings):
+
+- `rel/movie_module/mps_dec.c`: 3 -> 1 unit (full 1-unit collapse under `GC/1.3.2 -use_lmw_stmw on` after `#undef`-guarding per-block `READ_BITS`/`READ_BIT`/`SKIP_BITS` macros)
+- `rel/movie_module/sfd_ply.c`: 14 -> 9 units (forward-declared Sofdec handle structs in prologue + `tutruth` + greedy `relmerge --keep`)
+
+### `tutruth` / `relmerge` fixes and 20-unit REL collapse batch (2026-11-28)
+
+Three targeted fixes in `tools/fzgx/tutruth.py` (recursive `#include` scanning for `hdecl`, collision-free `fresh_type_name()` when renaming colliding block typedefs, and preserving `prologue_storage` types over conflicting externs) plus three fixes in `tools/consolidate/relmerge.py` (appending new fragments into existing `*_regional.c` containers, validating non-empty pool maps with `poolfix.py` before accepting a merge, and rejecting local `@N` pool targets) eliminated 20 REL code units (`code_units` 1262 -> 1242, `pool_remapped_units` 584 -> 580, `noprologue` 859 -> 857), verified across `GFZP01`, `GFZJ01`, `GFZE01` (`16 files OK`), and `fzgx lint` (0 findings):
+
+- `rel/main_rel/sel_static_disp.c`: 46 -> 40 units (appended Japan/PAL fragments to `sel_static_disp_regional.c`)
+- `rel/customize/emb_paste_editor.c`: 18 -> 13 units (`tutruth` `noprologue` 14 -> 10 + 2-unit and 5-unit merges; Japan/PAL retained in `emb_paste_editor_regional.c`)
+- `rel/movie_module/sfd_ply.c`: 9 -> 6 units (4-unit merge `fn_12_2C640..fn_12_2CD44`)
+- `rel/main_rel/load.c`: 19 -> 17 units (appended Japan/PAL fragments to `load_regional.c`)
+- `rel/main_rel/bg_for.c`: 11 -> 10 units (appended Japan/PAL fragments to `bg_for_regional.c`)
+- `rel/main_rel/camera_b.c`: 7 -> 6 units (appended Japan/PAL fragments to `camera_b_regional.c`)
+- `rel/main_rel/get_line.c`: 3 -> 2 units (`fn_1_1071E8..fn_1_10780C`)
+- `rel/customize/toolkit.c`: 13 -> 12 units (`fn_3_1BA20..fn_3_1BF08`)
+
+Follow-up declaration reconciliation (`fn_1_F5D94`, `fn_1_4270C`, `fn_1_4300C`, `fn_1_12F118`, `fn_1_36AD0`, `fn_80008BA8`, `fn_1_4D0D4`) + greedy `relmerge.py --keep` eliminated 6 more REL code units (`code_units` 1242 -> 1236, `pool_remapped_units` 580 -> 578), verified across `GFZP01`, `GFZJ01`, `GFZE01` (`16 files OK`), and `fzgx lint` (0 findings):
+
+- `rel/main_rel/archive.c`: 35 -> 31 units (3-unit merge `fn_1_12C5E4..fn_1_12CB04` + 2-unit merges `fn_1_12CCB0..fn_1_12CEA8`, `fn_1_12E424..fn_1_12ECA8`)
+- `rel/main_rel/spline.c`: 16 -> 15 units (`fn_1_F4F08..fn_1_F5D94`)
+- `rel/main_rel/motasglist_b.c`: 11 -> 9 units (`fn_1_4270C..fn_1_42AD0..fn_1_4300C`)
+- `rel/main_rel/live_camera.c`: 21 -> 20 units (`fn_1_10AF0..fn_1_1138C`)
+- `rel/title/operation.c`: 31 -> 30 units (`fn_8_988C..fn_8_9B04`)
+
+### DOL `ax_rna.c` 6->1 collapse, 6 REL collapses, and 42 R5 `addr_to_int` removals (2026-11-28)
+
+Verified across `GFZP01`, `GFZJ01`, `GFZE01` (`16 files OK`), and `fzgx lint` (0 findings) — `code_units` 1233 -> 1222 (`main` 287 -> 282, `main_rel` 526 -> 520), `dol_tus_one_unit` 255 -> 256 / 259, `pool_remapped_units` 577 -> 573, `addr_to_int` 322 -> 280:
+
+- `dol/adx/ax_rna.c`: collapsed all 6 contiguous C units (`dol/AXRNA_SetAdjsfreqFlg.c`, `dol/axrna_end_trans.c`, `dol/AXRNA_Destroy.c`, `dol/AXRNA_Create.c`, `dol/axrna_voice_drop.c`, `dol/AXRNA_Init.c`, `0x8005A668..0x8005BE68`, 23 functions) into 1 TU under `GC/1.3.2` (`-sdata 0 -sdata2 0 -str reuse,readonly -use_lmw_stmw on -inline on,noauto`), reducing pool-remapped units by 2.
+- `dol/av/avsystem.c` (blocker documented): retail `.text` disassembly proves `avsystem.c` (`...data.0` = `0x8015A860`), `fn_80070AC0.c` (`...data.0` = `0x8015AA78`), and `fn_80070E1C.c` (`...data.0` = `0x8015AB70`) were 3 separate retail TUs with distinct `.data` string-pool bases (superseded 2026-11-30: two of the three cuts were misplaced, see below); `THPDec.c` and `avdisp.c` remain split by interleaved asm units.
+- `rel/main_rel/` (6 units collapsed): `archive.c` 31 -> 29 (`fn_1_12A8A4..fn_1_12A9BC`, `fn_1_12BF7C..fn_1_12C0EC`), `motasglist_b.c` 9 -> 7 (`fn_1_442D8..fn_1_44A74`), `live_camera.c` 20 -> 19 (`fn_1_11ABC..fn_1_11C08`), `bg_common.c` 13 -> 12 (`fn_1_105BD8..fn_1_105CC8`).
+- R5 `addr_to_int` cleanup (-42): removed 16 redundant `(T *)(u32)&x` casts across 9 REL files and typed `DVDClose`, `fn_1_6DD68`, `fn_1_53FE4`, `fn_1_F7870`, and `fn_1_53C9C` call sites across `memcard.c`, `effect_car.c`, `sel_b.c`, `sel_static_disp_b.c`, `custom_memcard.c`, and `profile.c`.
+
+### Breaking below 1,200 code units: 32 REL units collapsed, 48 `noprologue` retired, 16 `addr_to_int` removed (2026-11-28)
+
+Verified across `GFZP01`, `GFZJ01`, `GFZE01` (`16 files OK`), and `fzgx lint` (0 findings) — `code_units` 1222 -> 1190 (`main_rel` 520 -> 502, `movie_module` 177 -> 163), `pool_remapped_units` 573 -> 568, `noprologue` 857 -> 809, `addr_to_int` 280 -> 264:
+
+- `rel/main_rel/bg_cas_b.c`: 2 -> 1 unit (full 1-unit TU collapse after dropping unused `bg_cas.h` include and reconciling `fn_800734A8`/`fn_80073A58`/`fn_800745A4` externs)
+- `rel/main_rel/sound.c`: 36 -> 26 units (`tutruth` `noprologue` 53 -> 23 + two 4->1 merges and four 2->1 merges)
+- `rel/main_rel/camera.c`: 18 -> 12 units (`tutruth` `noprologue` 38 -> 17 + 6->1 and 2->1 merges)
+- `rel/main_rel/background.c`: 15 -> 14 units (`tutruth` `noprologue` 26 -> 19 + 2->1 merge)
+- `rel/movie_module/mwsfdsvr.c`: 7 -> 3 units (`tutruth` + reconciled `fn_12_3AB00`/`fn_8004E580`/`fn_12_34CC8`/`fn_12_38DBC` + 5->1 merge)
+- `rel/movie_module/sfd_mpv.c`: 13 -> 9 units (`tutruth` + 4->1 and 2->1 merges)
+- `rel/movie_module/mpv_dec.c`: 5 -> 3 units (`tutruth` + 3->1 merge)
+- `rel/movie_module/sfd_tim.c`: 13 -> 11 units (`tutruth` + 3->1 merge)
+- `rel/movie_module/mwsfdsl.c`: 6 -> 5 units (`tutruth` + reconciled `MWSFSVM_Error`/`fn_80056730`/`fn_12_3A36C` + 2->1 merge)
+- `rel/movie_module/mwsfdcre.c`: 6 -> 5 units (`tutruth` + 2->1 merge)
+- Additional `tutruth` `noprologue` retirements in `screen_effect.c`, `screen_effect_b.c`, `phys.c`, `mpv_hdec.c`, `sfd_adxt.c`.
+- R5 `addr_to_int` cleanup (-16): eliminated all 14 `addr_to_int` casts in `rel/main_rel/live_camera.c` (14 -> 0) and 2 in `rel/option/_prolog.c` (`fn_1_B9DE8`/`fn_1_C0510`).
+
+### `tutruth`/`relmerge` fixes + 34-unit collapse in `bg_cas_c`, `bg_cas_d`, `sel_static_disp_c` (2026-11-28)
+
+Two tooling fixes unlocked 34 more REL code-unit collapses (`code_units` 1190 -> 1156, `main_rel` 502 -> 468, `pool_remapped_units` 568 -> 564, `noprologue` 809 -> 768), verified across `GFZP01`, `GFZJ01`, `GFZE01` (`16 files OK`), and `fzgx lint` (0 findings):
+
+- `tools/fzgx/tutruth.py`: `prologue_storage()` now converts non-`extern` prologue data definitions owned by another split unit (e.g., `lbl_1_bss_84428`, `lbl_1_data_3EED0`, `lbl_1_data_3EF30` owned by `bg_cas/fn_1_FA6C0.c`) into `extern` declarations instead of leaving them in the shared prologue.
+- `tools/consolidate/relmerge.py`: `regional()` now skips fragments whose symbols are already retained in `*_regional.c`, enabling multi-pass merges without duplicate-definition errors.
+- `rel/main_rel/bg_cas_c.c`: 23 -> 6 units (`tutruth` `noprologue` 23 -> 3 + 4->1, 7->1, 9->1 merges)
+- `rel/main_rel/bg_cas_d.c`: 16 -> 3 units (`tutruth` `noprologue` 32 -> 0 + 8 pair merges + middle 6->1 merge)
+- `rel/main_rel/sel_static_disp_c.c`: 46 -> 42 units (`tutruth` `noprologue` 75 -> 59 + four 2->1 merges)
+
+### Breaking below 1,150 code units: 9 more REL collapses + 14 R5 `addr_to_int` removals (2026-11-28)
+
+Verified across `GFZP01`, `GFZJ01`, `GFZE01` (`16 files OK`), and `fzgx lint` (0 findings) — `code_units` 1156 -> 1147 (`main_rel` 468 -> 459), `pool_remapped_units` 564 -> 561, `addr_to_int` 264 -> 250:
+
+- `rel/main_rel/archive.c`: 29 -> 23 units (two 3->1 merges + two 2->1 merges)
+- `rel/main_rel/live_camera.c`: 19 -> 17 units (two 2->1 merges)
+- `rel/main_rel/bg_win.c`: 16 -> 15 units (2->1 merge)
+- R5 `addr_to_int` cleanup (-14): converted all 7 field-address getters in `rel/main_rel/car.c` from `u32` to `void *` (7 -> 0), replaced 4 `.fzgxpool` primer `(u32)&` touches in `rel/customize/emb_memcard.c`, and typed `lbl_8006D5A4`'s 2nd parameter as `void *` in `rel/main_rel/coli_b.c` (-3).
+
+### Breaking below 200 `addr_to_int` casts (-51) + 3 second-pass REL collapses (2026-11-28)
+
+Verified across `GFZP01`, `GFZJ01`, `GFZE01` (`16 files OK`), and `fzgx lint` (0 findings) — `code_units` 1147 -> 1144 (`main_rel` 459 -> 456), `pool_remapped_units` 561 -> 560, `addr_to_int` 250 -> 199:
+
+- Second-pass greedy merges: `rel/main_rel/sel_static_disp_c.c` 42 -> 40 (-2), `rel/main_rel/sound.c` 26 -> 25 (-1).
+- R5 `addr_to_int` cleanup (-51): removed 26 redundant `(u32)&fn_*` casts across 7 REL files (and fixed 4 misdeclared `extern s32 fn_*;` function symbols in `option/_prolog.c` and `title/operation.c` to `extern void fn_*(void);`), plus 25 deref-load `v = (u32)&sym; v = *(u32 *)v;` collapses across `customize/_prolog.c` (-10), `memcard.c` (-10), `profile.c` (-4), and `sel_static_disp_c.c` (-1).
+
+### `tutruth` nested-struct-member fix + `movie_module` collapses (2026-11-28)
+
+Fixed a bug in `tools/fzgx/tutruth.py` where `\}\s*(\w+)\s*;` matched nested struct/union field names (e.g., `fields` / `view_video_frames` inside `SfdHandle_u0`) as top-level typedefs and renamed member accesses to `fn_..._fields`. Verified across `GFZP01`, `GFZJ01`, `GFZE01` (`16 files OK`), and `fzgx lint` (0 findings) — `code_units` 1144 -> 1142 (`movie_module` 163 -> 161), `noprologue` 818 -> 808, `pragma_setters` 612 -> 611:
+
+- `rel/movie_module/sfd_buf.c`: 3 -> 2 units (`noprologue` 3 -> 0)
+- `rel/movie_module/sfd_ply.c`: 6 -> 5 units (`noprologue` 4 -> 2)
+- `rel/movie_module/mpv_hdec.c`: `noprologue` 9 -> 4
+- `rel/main_rel/sound.c`: pruned 1 redundant `#pragma opt_propagation` setter via `pragma_prune.py`
+
+## DOL data ownership, 2026-11-29
+
+`tools/consolidate/tu_define.py UNIT SECTION LO HI [--apply]` is the source half of `tu_own_data.py`: it turns a TU's `extern` data
+into definitions (type from the TU, extent from `symbols.txt`, initializer from the import unit), tries declaration order,
+`static`/`const` and `-sdata 0`, and keeps the edit only if code, relocation targets, layout and bytes are unchanged. Measured:
+
+- `mathutil.c` was three retail files. Its `.sdata2` pools start at 0x801A73B8, 0x801A73D0 and 0x801A73F0 and repeat FLT_EPSILON, 0.0f
+  and 1.0f. With native literals per file no unit needs a pool map, and `lbl_801A73B4` was one 4-byte float.
+- MWCC prints `x / 2.0f` as `fmuls x, 0.5f` (variable first); `x * 0.5f` puts the literal first.
+- A matched body can name its own literal: `strtold.c` has a `double` zero and a `long double` zero, so the type of a compared value
+  decides which literal it loads.
+- An oversized import hides the next object's alignment: `DriveInfo` is 32-byte aligned (`ATTRIBUTE_ALIGN(32)` in the SDK).
+- dtk's link-order check is ownership evidence: giving `lbl_801A66A0` to `render_util.c` is a cycle, because it lies before
+  `game_main.c`'s `.sbss`.
+- A private string copy left in `.data` after a `.rodata` transfer means the TU is compiled `-str readonly` (`rna_res.c`).
+
+### Adopting private pools (2026-11-29)
+
+A one-unit TU emits its own literal pool, strings and layout-ordered `.bss`; the pool map then threw those copies away and
+bound the code to import units. `tools/consolidate/adopt_pool.py [--apply]` keeps the copies when every binding of a section
+agrees on one retail base and bytes, relocation targets and outside names check out, cutting import units at object
+boundaries (28 ranges; pool-mapped units 530 -> 506). Run it repeatedly: a cut unit must be rebuilt first.
+
+- `BASES` in its report means the literal order differs from retail (a hidden TU boundary or a helper, as in `mathutil.c`);
+  `SELF` means the body still names its own datum as `extern`; `EXTREF` means another unit names it.
+- `poolfix.py` requires an empty `.rodata` only when a binding points into it, and `rel_strip_check.py` ignores `.fzgxpool`.
+- `tools/consolidate/sync_symbols.py UNIT:SECTION...` makes `symbols.txt` describe the objects the TU really defines and
+  renames `OWNER__fzgx_offset_HEX` objects to their address names. objdiff matched data 5,003,581 -> 5,065,849 bytes.
+
+## The AV display block is six files, 2026-11-30
+
+The draft map called 0x80071C04..0x80079654 one `avdisp.c`; the tree had it as six C units, five standalone `.s` units and 22 data
+imports, and every internal cut was at the wrong place. Retail data settles the boundaries:
+
+| File | `.text` | Evidence |
+| --- | --- | --- |
+| `avsupport.c` | 80071C04..80071D30 | `.bss` `DVDFileInfo` ends at 8019E24C; the next object starts at 8019E250 |
+| `gxutil.c` | 80071D30..80072778 | pool 801A7448..7464; `fn_800725DC`..`fn_800726C0` use its `.bss` |
+| `gxcache.c` | 80072778..800749B0 | pool 801A7468..7480 repeats 0.0f; the 0xCA0-byte cache at `lbl_801A6D38` |
+| `avmaterial.c` | 800749B0..800777D4 | pool 801A7480..74A4 repeats 0.0f and the unsigned conversion constant; `.bss` addressed off 8019F040 |
+| `avdisp.c` | 800777D4..800791A4 | pool 801A74A8 repeats 1.0f, 0.0f; its `.data` holds `"avdisp.c"` |
+| `avcopy.c` | 800791A4..80079654 | `.sbss` restarts 8-aligned at 801A6DB0 (801A6DAC is a gap, not a variable) |
+
+Only `avdisp.c` is a retail name. Compiler GC/2.5 (`fn_800736C0` and `fn_800744F8` rule out earlier versions) with `-inline on,noauto`
+(`-inline auto` inlines `fn_800747D0` into itself).
+
+Closed: 11 code units -> 6, each one whole file; 20 data-import units removed and 2 trimmed; pool maps of `avdisp_mtx`, `avdisp_mat` and
+`avdisp_state` replaced by one (`avmaterial.c`); the 15-object `.bss` primer cut to 6 and marked; optimizer devices gone from
+`fn_80073E8C`, `fn_80075908`, `fn_80076790` and `fn_80078360` (two). The state cache, materials, models and archives are typed in
+`include/dol/gx_state_cache.h` and `include/dol/av_material.h`; strings are literals, and the `lbl_8015AD38` address arithmetic is gone.
+The five paired-single/DMA routines are CodeWarrior `asm` functions in their files, bytes unchanged. `gxcache`, `avmaterial`, `avdisp`,
+`avcopy` and `avsupport` now build from source in all three regions (PAL polls `PPCMfwpar() & 1` around FIFO work and asserts on line 2424),
+`gxutil` in USA and Japan.
+
+Laws measured here:
+
+- A conditional assigned to an **enum** local keeps the branch and a register copy (`li r4,0; beq; li r4,6; mr r29,r4`); the same expression
+  in an `s32` becomes branchless. Two compared values that are both enums also order their temporaries differently
+  (`fn_80075908`): with `int` fields only `opt_common_subs off` matched.
+- A callback declared to return `s32` whose result is returned through a `u8` inline gives `clrlwi r0,r3,24 ... clrlwi. r0,r0,24`.
+- `a[(s32)(i - 1)]` with unsigned `i` keeps `addi r0,i,-1; slwi; stwx`; `a[i - 1]` folds to `stw -4(...)`.
+- A trailing word in a dtk `.sbss` symbol may be alignment between files. Defining it links in USA only because the symbol is
+  `force_active`; PAL strips it and every later address moves. That mismatch found the `avcopy.c` boundary.
+
+Open:
+
+- `avmaterial.c` still binds its literals to imports. Retail's pool starts 0.0f, 255.0f, 1.0f and `.bss` starts with `lbl_8019F040`, but no
+  surviving function uses them in that order, and `lbl_801A6D54`, `lbl_801A6D50`, `lbl_801A6D4C`, `lbl_801A6D48` are read and never set: the
+  linker removed setters. Their source is not recoverable from GX, so the order stays a marked primer rather than an invented function.
+- `fn_80074D88` and `fn_80075240` store three floats through an unfolded base. Several hundred C spellings, compilers 1.2.5n to 2.7 and the
+  optimizer pragmas do not give retail's float registers; an inline-assembly `stfs x,0(p); stfs y,4(p); stfs z,8(p)` helper gives
+  `fn_80074D88` and leaves only the image-base carrier in `fn_80075240` (relocation-masked comparison, not linked). An allocation match is not proof of original assembly
+  (`docs/ASM_POLICY.md`), so the existing devices stay; a second independent site of the same helper would be evidence.
+- The start of `avsupport.c`, the place of `fn_80077654`/`fn_80077714`, and the owner of `.sbss` 801A6D30 have no data evidence.
+  `gxutil.c` keeps its four older devices, and PAL keeps retail code there (it polls the pipe inside the fog and matrix routines).
+
+## Game entry, boot picture, disc messages and avfile, 2026-11-30
+
+The same two signals (a pool that repeats a value, a section that restarts 8-aligned) move three more DOL boundaries:
+
+- `game_main.c` ends at 80005A08: its pool 801A6E40..6E58 is followed by one that repeats 480.0f and 0.0f, `.sdata` leaves a gap at 801A63CC,
+  and PAL inserts functions there. `fn_80005A08`..`fn_80005E0C` draw the boot picture (`boot_picture.c`, a placeholder name).
+- `game_main_disc.c` ends at 80006AFC: `fn_80006AFC` and `fn_80006B30` use `avfile.c`'s buffer, `"/"` literal and read callback.
+- `avload.c` takes `fn_80070E1C`, which shares the string at 8015AB70 with three `avload.c` functions (its start moved again, below).
+
+Closed: 40 data-import units removed (all of `.sdata` 801A63C0..6418, `.sbss` 801A66A0..6710 and `.sbss2` 801A7900..7928 is owned), the
+pool maps of `game_main`, `game_main_disc`, `heap` and `fn_80070E1C` retired, `fp_contract` pragma device of `fn_8000659C` replaced by the
+file's `-fp_contract off`, disc messages written as string tables, and the hard-coded FIFO address in both files replaced by
+`GX_WRITE_F32`. `mmu.c`, `render_clear.c`, `heap.c`, `render_util.c` and `avsystem.c` take their strings and colours. Source coverage:
+`boot_picture` in three regions (was USA), `game_main` in USA and Japan; PAL's `game_main` and the non-USA disc messages stay retail.
+
+- A constant stored through a `volatile` FIFO is reloaded every time. A plain-pointer store hides that and forces named `extern` constants;
+  the `volatile` port with ordinary literals reproduces retail.
+- A struct literal passed by value (`f((GXColor){0, 0, 0, 0})`, or a block-scope local) is one load from `.sbss2`; a function-scope local is
+  copied to the stack first.
+- A regional auto object inherits its alignment from the symbol: Japan's picture after `fz.sample.rel` needs `align:32` in `symbols.txt`.
+
+Open: `avload.c` still maps four literals (retail creates 10.0f after the unsigned conversion constant). The `OSDumpHeap` strings in
+`heap.c` and `FileReadAsync Buffer Over.` in `avfile.c` belong to functions the linker removed and are named objects. The `GXDraw` and
+`GXTransform` pools start with a constant no surviving function uses first (consistent with removed SDK functions), so they stay mapped;
+`GXTexture` and `perfdraw` change code under native literals and were not pursued.
+
+## Frame loop, avsystem, avload and single-owner `.sbss` words, 2026-11-30
+
+`avsystem.c` was cut in the wrong place in both the tree and this document. Which function uses which word settles it:
+
+| File | `.text` | Evidence |
+| --- | --- | --- |
+| `avframe.c` (placeholder) | 8006FCB4..80070158 | only these use `.sbss` 801A6CB0..6CDC and `.data` 8015A860..AA72 |
+| `avsystem.c` | 80070158..80070D60 | `fn_800702E4`, `fn_80070620` and `fn_80070AC0` share one `"avsystem.c"` literal; `.data` 8015AA78, `.sbss` 801A6CE0, `.bss` 8019E140 |
+| `avload.c` | 80070D60..80071C04 | `fn_80070D60`..`fn_80070E00` set the callbacks at `.sbss` 801A6D08..6D28 that the loaders call |
+
+A literal shared by two units is proof that they are one file. An `...data.0`-looking base address is not proof of a boundary: MWCC also bases
+several string literals of one function on the first of them.
+
+Other ownership: `arq.c` takes `fn_800206FC`/`fn_8002071C` (chunk size at 801A6A20; the rest of that unit is now `dol/ax/AX.c`); `dsp_task.c` owns
+the task list 801A6BA8..6BC0 that `dsp.c` defined, and `dsp.c` its init flag; `SISamplingRate`, `SISteering`, `fn_800137C4`, EXIBios, `EXIUart`,
+`SIBios`, `dvdfs`, `Pad`, `OSArena`, `OSFont` and TRK `exi2` own their `.sbss`; `arc`, `perf`, `msg`, `lsc`, `lsc_crs`, `adx_mgc` and `targimpl`
+spell their strings and constant tables. MWCC 1.2.5 to 2.5 lay `.sbss` out in reverse declaration order, so declaring a file's whole section once
+in descending address order is enough.
+
+Open: `gcci.c` must not define `lbl_80188870` (the code changes), `adx_dcd.c` must not use literals for its filter constants, and the `.bss` of
+`ahx_decode`, `ahx_synthobj`, `ahx_player`, `adx_fs` and `ADXT_InsertHdrSfa` is in first-access order of code that is not there. The second
+`.sdata` word of TRK `exi2` and the `Pad` version strings were not pursued. `tu_own_data.py` now refuses a range whose last symbol the unit
+does not define.
+
+## Sofdec has one compiler profile; nine TUs own their data, 2026-12-01
+
+The CRI version strings of movie_module's DCT, MPV, SFD and MWSFD libraries carry `Append: MW2407 GC05Sep2002Patch3`. MWCC's
+`__MWERKS__` is 0x2407 for GC/1.3.2 to 2.7 and not for 1.2.5 (0x2301) or 1.3 (0x2406), so every Sofdec unit held on GC/1.2.5 or GC/1.3 had the
+wrong profile. Measured over the 784 functions compiled from the current sources: GC/1.3.2 with `-use_lmw_stmw on` reproduces 779. The
+per-function settings (`-use_lmw_stmw` off, `-sdata 8`, `-O4,s`, GC/1.2.5, GC/1.3, GC/2.7) were artefacts of untyped source. 86 units took the
+single profile with identical objects in all three regions; `fn_12_21C00`, `fn_12_2E7C8`, the REL's own `_prolog.c` and `dct_fsri.c` (GC/2.7) stay.
+
+| File | `.text` | Was | Owns now |
+| --- | --- | --- | --- |
+| `sfx_lib.c` | 307C..34A8 | 2 units, primer, map | `.rodata` 448..4E8, `.bss` 8..4C0 |
+| `sfx_alp.c` | 34A8..3630 | parts of 2 crossing units | `.bss` 4C0..568 |
+| `sfx_zmv.c` | 3630..4980 | parts of 2 units, primer, map | `.rodata` 4E8..590, `.bss` 568..798 |
+| `dct_ver.c` | 4E14..4E28 | 1 unit, BSS only | `.rodata` 5B8..610, `.bss` BA0..BA8 |
+| `dct_fsri.c` | 4E28..57F0 | 2 units and a `.s` unit, 2 maps | `.rodata` 610..668, `.data` 0..30, `.bss` BA8..4DB0 |
+| `sfd_hds.c` | 23F00..24950 | 2 units (GC/1.2.5 and 1.3.2) | `.bss` 7A50..7C58 |
+| `sfd_lib.c` | 24950..24D78 | 2 units, primer, map | `.rodata` B00..B58, `.bss` 7C58..7E88 |
+| `sfh_main.c` | 30BF8..332DC | 2 units and part of a crossing unit, primer, map | `.rodata` 10A8..1100, `.data` D10..D38, `.bss` 1B758..1B770 |
+| `mpv_cmc.c` | 8AEC..8BD8 | 2 units (GC/1.2.5 and 1.3.2) | no data |
+
+`mpv_dec.c`, `mwsfdsvr.c` and `mpv_lib.c`'s C half then merged unchanged except for `mpv_lib.c`'s two cache loops, which are plain 256- and
+91-iteration loops that MWCC unrolls. Three partial runs merged in `mwsfdsl.c`, `sfd_tim.c` and `sfx_cnv.c`. Closed: code units 1139 -> 1123,
+one-unit REL TU files 95 -> 107 (of 158 -> 161), pool-mapped units 494 -> 486, primer files 86 -> 82, data units 605 -> 599, standalone assembly
+units 14 -> 13 (`fn_12_52E8` is an `asm` function of `dct_fsri.c`, bytes unchanged), and the `opt_dead_assignments` device of `fn_12_3570`, the
+`PPC_CNTLZW` in `sfh_main.c` and 15 redundant `use_lmw_stmw` pragmas are gone. The nine files share `sofdec/sfx.h`, `sfh.h` and `sfd_header.h`.
+Matched data is unchanged (5,065,905 bytes) and source coverage per region is unchanged (2,796 PAL, 3,247 Japan, 7,351 USA functions).
+Shapes and field names come from the CC0 MK Deception Sofdec sources; layouts, calls and bytes are GX's.
+
+Laws measured here:
+
+- **`= 0` decides `.bss` order.** MWCC emits a scalar initialized to zero at its definition, in definition order, ahead of the tentative
+  definitions, which follow in first-access order. `s32 a = 0; s32 b = 0; Work w; const char *v;` gives retail's `a, b, w, v` with no primer.
+  An aggregate with `= {0}` goes to `.data` instead.
+- **A removed static function leaves its order behind.** MWCC inlines a small or once-called `static` function and still emits it; mwld strips it
+  (`-strip_partial`), but its literals and `.bss` objects keep the place its position gave them. `sfxz_MakeZ32Tbl` before its caller puts the doubles
+  ahead of the caller's strings; `dctFsriInitTbl` before `DCT_FsriInitSparseTbl` puts `BB0` ahead of `DB0`. `config/GFZE01/movie_module/strip_allow.txt`
+  names the four. Earlier notes ("first-access order of code that is not there") describe the same thing.
+- **`const` on a pointer parameter moves loads past stores.** `fn_12_365C` looked GC/1.3.2-only; without `const` every version matches.
+  `DCT_FsriInitScanTbl` keeps `const` and needs GC/2.5 or later, so the Sofdec compiler may be 2.5 to 2.7 throughout; no other function decides it.
+- Typed members replace compiler overrides: `&header->video` in `fn_12_23F00`, `output->blocks` in `fn_12_8B0C` and a single `result` in `fn_12_2ED74`
+  were the three functions that only matched GC/1.2.5 or (lmw off) single-function settings.
+- `return object;` in an early exit (`fn_12_3570`) keeps the store scheduling that needed `opt_dead_assignments off`.
+
+Failed or open:
+
+- (Superseded for MWPLY and the SFD core by the next two sections: the files were tested in `.text` order.) `-inline deferred` was tested for Sofdec because `Init` is the last function and first in `.bss`; it puts the version pointer before the work
+  area (`sfx_lib`) and fails. Forward order with `-inline auto` matches. `sfd_hds.c` and `mwsfdsvr.c` still need `-inline on,noauto`: retail calls
+  `fn_12_24570` and `fn_12_24670`, which `auto` inlines. No single inline mode is proven for the library.
+- `DCT_FsriInitSparseTbl` keeps `opt_loop_invariants off`, now marked as a device: nine spellings, four inline modes and eight compilers fail.
+- `dct_ac.c`: a static `dctac_Cos` and a removed `DCT_AcFdctDouble` give retail's literal and `.bss` order exactly, but MWCC then pools the doubles
+  off one base (it does so from three distinct doubles; retail loads four separately). Same shape in `fn_12_2FE60`. Not changed.
+- `sfd_buf.c` is one word short as one unit (`fn_12_21C00`, `li r29,0` against `mr r29,r31`); 19 spellings. `sfd_tst.c` stays two units.
+- The other multi-unit Sofdec files now fail only on duplicate struct tags and prototypes, not on flags.
+- The extent of `lbl_12_bss_7A50` (0x204 to 0x208 bytes; 32 handles use 0x200) and the names of `stride_250`/`stride_252` are not recovered.
+
+## CRI MWPLY uses deferred inlining; all 14 files own their data, 2026-12-01
+
+movie_module 3379C..3B65C is CRI's player library (MWPLY, "MWSFD/GC Ver.2.73"). Retail evidence for `-inline auto,deferred`:
+
+- CRI numbered its messages in source order (E1122601 StartFname, 602 Stop, 603 GetTime, 604 Pause, 605 SetOutVol, ...). The functions and the
+  strings are in descending order in every file: deferred inlining compiles the last function of a file first.
+- `fn_12_39CF8` contains `mwPlyGetSfdHn` (`fn_12_3A7D8`), which is after it in `.text`; `fn_12_39A68` contains four such functions.
+- Messages of public calls that retail does not have (`mwPlyAttachM2v`, `mwPlySetFloatSpeed`, `mwPlyFxGetOutZscale`, ...) are in `.rodata` exactly
+  where the compile order puts their definitions, so the retail link removed global functions of the library that nothing called.
+
+Each file was written whole, in the opposite order, with one `MwsPlayer` (0x228 bytes) and one `MwsLibraryWork` in `sofdec/mwply.h`. The first compile
+gave retail's `.rodata`, `.data` and `.bss` of every file that has them, byte for byte.
+
+| File | `.text` | Was | Owns |
+| --- | --- | --- | --- |
+| `mwsfdfrm.c` | 3379C..3412C | 1 unit, map | `.rodata` 1118..12E0 |
+| `mwsfdrna.c`, `mwsfdrsc.c`, `mwstm.c`, `mwsfdsee.c` | 3412C..341E4, 34E90..35018 | 4 units | no data |
+| `mwsfdsl.c` | 341E4..34B64 | 4 units, 3 maps, primer | `.rodata` 12E0..15D0, `.bss` 1B780..1B8A0 |
+| `mwsfdsvm.c` | 34B64..34E90 | 1 unit, aligned BSS views | `.bss` 1B8A0..1B9B0 |
+| `mwsfdsfx.c` | 35018..35E34 | 4 units and part of another, map, primer | `.rodata` 15D0..1D88 |
+| `mwsfdcre.c` | 35E34..388C4 | 5 units, 2 maps, 2 primers | `.rodata` 1D88..2270, `.data` D38..E90, `.bss` 1B9B0..1B9D8 |
+| `mwsfdlib.c` | 388C4..38DC8 | 3 units, map, primer | `.rodata` 2270..2480, `.bss` 1B9D8..1CC58 |
+| `mwsfdply.c` | 38DC8..39A68 | 1 unit and part of another, map | `.rodata` 2480..2718 |
+| `mwsfdset.c` | 39A68..3A888 | 3 units and part of another, 2 maps | `.rodata` 2718..2D28 |
+| `mwsfdsvr.c` | 3A888..3B15C | 1 unit | `.rodata` 2D28..2E10, `.bss` 1CC58..1CC64 |
+| `mwsfdsst.c` | 3B15C..3B65C | 1 unit and part of another | `.data` E90..E98 |
+
+Boundaries resolved: `fn_12_35018` and `fn_12_3503C` are `mwsfdsfx.c`, not `mwsfdsee.c` (donor order, before `MWSFSFX_SetPicUsrDat`); `fn_12_39678..39A18`
+are `mwsfdply.c` and `fn_12_39A68` is `mwPlyGetPlyInf` of `mwsfdset.c` (the old unit crossed the boundary); `MWSST_StartSj` is `mwsfdsst.c` (same
+manager object), and the rest of its old unit is `cftyp422_ppc.c`. The CFT tables at `.bss` 1CC80 are 32-byte aligned: `mwsfdsvr.c` ends at 1CC64.
+
+Closed: code units 1123 -> 1108 (movie_module 145 -> 130), pool-mapped units 486 -> 476, primer files 82 -> 78, data units 599 -> 593. The
+optimizer pragmas of `fn_12_3A598`, `fn_12_33C78`, `fn_12_36208`, `fn_12_3A9A0`, `fn_12_3AB00` and `fn_12_3ACD0` are gone, with the volatile view of
+`fn_12_3AE84`, the one-field carriers of `fn_12_33A44` and `fn_12_36208`, and the `PPC_CNTLZW` of `mwsfdsl.c`, `mwsfdsfx.c` and `mwstm.c`. Matched data is
+unchanged (5,065,905 bytes), and so is source coverage (2,796 PAL, 3,247 Japan, 7,351 USA functions).
+
+Build rule: `strip_allow.txt` may name a global function. Such a name is not a root of the dead-stripping link (`tools/rel_forceactive.py`), and
+`tools/rel_strip_check.py` now compares global symbols too, so a removal that is not listed still stops the build. The check found a guessed
+`.bss` object (`mwsfd_svr_bdr_cnt`, from the later CRI version) on its first run; it is not in the source.
+
+Devices that remain, all marked: `dont_inline` on `fn_12_39678`, `mwsftag_GetAinfFromSj` and `fn_12_38340` (retail calls them once each and `-inline auto`
+expands them), `opt_propagation off` on `fn_12_35B08` and `fn_12_38704`, `opt_dead_assignments off` on `fn_12_3763C`. Except for the three `dont_inline`
+they were there before, unmarked.
+
+Uncertain:
+
+- Seventeen library functions are in the source only because their messages are in `.rodata`. Their names and messages are retail's; their bodies
+  are the smallest that give the literals, and the conversion calls that the six `CnvFrm`/`MakeTbl` calls made are not recovered. The comment
+  "Not in the retail code" marks them (and `MWSFCRE_DestroySfd`, whose body is known from its inlined copy in `mwSfdDestroy`). The four `E21105x` messages name one function twice; the second name is a guess (`HighHalf`).
+- Retail calls `fn_12_3A9A0`, `fn_12_3AA58` and `fn_12_3AB00` where `-inline auto` expands them, and no spelling, level or compiler from 1.3.2 to 2.7 changes it.
+  `mwsfdsvr.c` is therefore `-inline on,noauto,deferred` with `inline` helpers, the other files are `-inline auto,deferred`.
+- `fn_12_3B65C` is placed in `cftyp422_ppc.c` by elimination. The names of the static helpers are not retail's.
+- The compiler stays GC/1.3.2. GC/2.0 gives the same functions for all 14 files; 2.0p1 does not (`fn_12_38DC8`), nor do 1.3 (five files) and 1.2.5. 2.5
+  to 2.7 differ only in `fn_12_3763C`, with its device (9 words); without devices the same three functions differ from retail in all of them.
+
+## The SFD core uses deferred inlining too; 11 files build whole, 2026-12-01
+
+CRI numbers its error codes (`0xFF000xxx`) in source order. In the SFD core (movie_module 2166C..2FD9C) they fall as addresses rise, as the MWPLY
+messages do: `sfd_aoap` 1A4 to 1A1, `sfd_pl2` 146 to 141, `sfd_ply` 139 to 131, `sfd_set` 11C to 111. Each file was written whole in the opposite order of
+`.text` with `-inline auto,deferred`, on one typed player handle (`sofdec/sfd_handle.h`, `SfdHandle`, 0x29D8 bytes; its offsets come from retail).
+The earlier test of deferred inlining failed because it kept the source in `.text` order.
+
+| File | `.text` | Was | Owns |
+| --- | --- | --- | --- |
+| `sfd_aoap.c` | 2166C..21C00 | 1 unit | `.rodata` A80..AB8 |
+| `sfd_mem.c` | 24D78..24E94 | 1 unit | `.rodata` B58..B90 |
+| `sfd_pl2.c` | 2ACA8..2B188 | 1 unit and part of another | no data |
+| `sfd_ply.c` | 2B188..2CDD0 | 5 units and part of another | `.rodata` C78..E10, `.data` CF0..D0C |
+| `sfd_pts.c` | 2CDD0..2D008 | part of 1 unit | no data |
+| `sfd_see.c` | 2D008..2D470 | 1 unit (with a function of `sfd_set.c`) | no data |
+| `sfd_set.c` | 2D470..2DAB4 | 1 unit | no data |
+| `sfd_tim.c` | 2DAB4..2F1B4 | 9 units, map | `.rodata` E10..E90, `.bss` 1B730..1B740 |
+| `sfd_trn.c` | 2F1B4..2F8A0 | 1 unit | no data |
+| `sfd_uo.c`, `sfd_vom.c` | 2F8A0..2FD9C | 2 units | `.rodata` E90..F00 |
+
+Boundaries resolved: `fn_12_2B138` is `SFD_GetPaStat` of `sfd_pl2.c` (code 141, after 142 and 143); `fn_12_2CD8C` is `SFPLY_Init` of `sfd_ply.c` (it checks
+the last word, 0x5A5A5A5A, of that file's condition table); `fn_12_2D470` has code 11C, of the `sfd_set.c` group (`sfd_see.c` uses 15x).
+
+`.bss` 1B730..1B740 is four words of `sfd_tim.c` that were two data imports. The four timer fields that the retail code reads again after a call
+(`frame_clock`, `previous_external_sample`, `current_clock_sample`, `clock_sample_scale`) are `volatile` members, which closed `fn_12_2E490` and `fn_12_2EAC4`
+without `opt_propagation off`. `sfd_see.c` loses both volatile views: the header byte rate needed no view once the layout was `SfdHeaderState`, and the last
+fallback takes the work from the handle again.
+
+Closed: code units 1108 -> 1095 (movie_module 130 -> 117), pool-mapped 476 -> 475, `opt_* off` pragmas 553 -> 548, marked devices 538 -> 537 (with the
+unmarked carriers and pragmas of `sfd_ply.c`, `sfd_tim.c`, `sfd_trn.c` and `sfd_uo.c`). No block of the 11 files has a private view of the handle any more. Data units stay
+593 (three imports gone, three left by splitting two of them). Matched data (5,065,905 bytes) and source coverage (2,796 PAL, 3,247 Japan, 7,351 USA functions) are unchanged.
+
+Devices that remain, all marked:
+
+- `sfd_tim.c`: `opt_common_subs off`, a carrier and the written-out `fn_12_2E714` in `fn_12_2DBD4` (44 register words without them), and `dont_inline` on
+  `fn_12_2DEB0` (retail calls it, `-inline auto` expands it).
+- `sfd_pts.c`: three one-field carriers in `fn_12_2CDD0` (17 to 24 words each). `fn_12_2CF20` needs none.
+
+Uncertain: the meaning of handle fields that keep an offset as name; the size of `SfdSeeWork` past what `sfd_see.c` reads; `sftim_ToFloat`, which gives the
+conversion constant its place before 10000.0f, is inferred from that place only. The names of the static helpers are not retail's. `sfd_adxt`, `sfd_mpv`, `sfd_mps` and
+`sfd_buf` still have their old units; `sfd_mpv`'s codes fall too (F1B to F01), so the same method is the next thing to try there.
+
+## sfd_buf, sfd_con and sfd_mps build whole, 2026-12-01
+
+Three more SFD core files are whole `-inline auto,deferred` units in the opposite order of `.text`, on the same `SfdHandle`. 64 functions.
+
+| File | `.text` | Was | Owns now |
+| --- | --- | --- | --- |
+| `sfd_buf.c` | 21C00..22FBC | 2 units (one on `-opt speed,level=2,peephole,schedule`) | no data |
+| `sfd_con.c` | 22FBC..23F00 | 1 unit | `.rodata` AB8..B00, `.bss` 69B0..7A50 (the old unit had the `.bss` as three aligned arrays in an explicit section) |
+| `sfd_mps.c` | 24E94..267C0 | 4 units (13 `noprologue` blocks) | `.rodata` B90..BD8, `.bss` 7E88..96A0 |
+
+Evidence for the mode: `sfd_mps`'s codes fall as addresses rise (D0D, D0B, D0A, D08/D09, D06, D03/D05, D01, with D0E and D0C added later out of order),
+`Init` is the last function of `sfd_buf` and `sfd_mps` as in the other files, and the first whole-file compile gave retail's `.rodata` (transport
+table, then packet table) and `.bss` (`copy_sj_error`, then the MPS work). `sfd_buf`'s own codes (401, 40B, 408, 409, 40A) do not fall and decide nothing; the file
+compiles exactly under the mode, and the old `fn_12_21C00` word (`li r29,0` against `mr r29,r31`), open since the 1.852 profile was fixed, is closed by it.
+
+`fn_12_2396C` (two optimizer pragmas and two one-field carriers before) is plain C. Retired with them: the per-unit `-opt` override, the `opt_dead_assignments off` of
+`fn_12_25DA8` and `fn_12_26734`, `inline_max_size`/`inline_max_total_size`, the carrier of `fn_12_250F0`, and an unmarked `opt_propagation off` that had no `reset` and ran from
+`fn_12_26664` to the end of its unit. The MPS decoder's structures are in `sofdec/mps.h`; `SfdHeaderInf` (0x40 bytes: retail clears 0x40) is one type in
+`sofdec/sfd_header_inf.h`, used by `sfd_con.c` and by `mwPlyGetHdrInf` in `mwsfdcre.c`, whose private copy was 0x48 bytes and had pointers as `u32`.
+`SfdSeeWork.system` is the seek record of `sfd_mps.c`, and the handle has `video_frames[16]` and `mps_work[0x80]`.
+
+Closed: code units 1095 -> 1091 (movie_module 117 -> 113), `noprologue` blocks 754 -> 741, data units 593 -> 591, pragma setters 581 -> 577. Matched data
+(5,065,905 bytes) and source coverage (2,796 PAL, 3,247 Japan, 7,351 USA functions) are unchanged. Marked devices go up, 534 -> 538: the four below were there before
+without a mark or under another device.
+
+Devices that remain in `sfd_mps.c`, all marked:
+
+- `fn_12_266A8` (Init): `opt_propagation off`. Retail keeps `li r0,360; cmpwi r0,512`. 42 spellings (seven forms of the endless loop, six of the test) all fold it.
+- `fn_12_26534`: `dont_inline` (retail calls it, `-inline auto` expands it in `fn_12_26664`, also when it is written out in full), and a copy of the handle in its loop helper.
+- `fn_12_26218`: the size is an unsigned parameter with a signed copy (2 words), and the zero test and the search use `goto`, as in the old body.
+
+Uncertain:
+
+- `sfd_con.c` may be two files. 22FBC..232DC is exactly the donor's `sfd_con.c`; 232DC..23F00 is `SFD_GetHdrInf` (`fn_12_23E0C`) and its callees, which the donor does not
+  link. The two halves share no data and do not call each other, and they compile to retail's bytes as one file or as two, so nothing in the code decides it. They are not part of
+  `sfd_hds.c`: `fn_12_2396C` calls `fn_12_24760`, a one-line wrapper that `auto` would expand. The old map (one file) is kept.
+- `sfd_hds.c` stays `-inline on,noauto` in `.text` order. In deferred order `auto` expands `fn_12_24570` and `fn_12_24670`, which retail calls; 9 of its 12 functions match. It is the same
+  open question as `fn_12_2DEB0`, `fn_12_26534` and the three of MWPLY.
+- The names of the static helpers are not retail's. `sfmps_work` storage is taken as 0x200 bytes from the size test. The meaning of `SfdBufferTransfer.total` and of the last 0x1C bytes of the
+  MPS work is not recovered.
+
+Next: `sfd_adxt` (8 units) and `sfd_mpv` (9 units, codes F1B to F01).
+
+## sfd_adxt, sfd_tst and dct_ac build whole; unpooled literals mean `<math.h>`, 2026-12-02
+
+Retail loads the `.rodata` literals of `fn_12_214B0`, `fn_12_4D14` and `fn_12_2FE60` one by one; MWCC addressed ours off one base, in every compiler, level and spelling
+(open since the Sofdec profile batch). The cause is a header. MSL's `math.h` defines `sqrtf` as an `extern inline` function with two function-local `static const` doubles. MWCC
+emits them as weak objects at the start of the file's `.rodata`, whether or not anything uses them, and then does not address that section off a base. `.data`
+and `.bss` are still pooled. The three files are the ones that call `cos` (`dct_ac`), `log` (`sfd_adxt`) or an inlined `floor` (`sfd_tst`); all other Sofdec functions with three or more
+float literals pool them (`fn_12_3710`, `fn_12_3A64`, `DCT_FsriInit`, `fn_12_38AF0`, `cftyp422_ppc`, `cftfx`) and call no math function. The link strips the weak constants
+(`strip_allow.txt`). The header is `include/msl/math.h`.
+
+| File | `.text` | Was | Owns now |
+| --- | --- | --- | --- |
+| `mpv_mcy.c` | 1EF80..20168 | part of a crossing unit | `.rodata` A08..A18, `.data` CD0..CF0 |
+| `mpv_m2v.c` | 20168..2018C | part of it | no data |
+| `sfd_adxt.c` | 2018C..2166C | 8 units and part of it, 26 `noprologue` blocks, map | `.rodata` A18..A80, `.bss` 6988..69B0 |
+| `sfd_tst.c` | 2FE60..30BF8 | 2 units | `.rodata` F00..10A8, `.bss` 1B740..1B758 |
+| `dct_ac.c` | 4A38..4E14 | 1 unit, map, `.bss` primer | `.rodata` 590..5B8, `.bss` 798..BA0 |
+
+`sfd_adxt.c` and `sfd_tst.c` are `-inline auto,deferred` in the opposite order of `.text`, like the rest of the SFD core: `sfd_tst`'s first literal is the string of its last function.
+`dct_ac.c` stays in `.text` order. Retired: `opt_propagation off` and two carriers (`fn_12_208C4`), `opt_common_subs off` and a `(void)` use (`fn_12_2105C`), `PPC_CNTLZW` (`fn_12_215F4`),
+the explicit `__div2i` calls and pointer views of `fn_12_2FE60`, and a loop-variable split in `fn_12_4A38`. `fn_80079D74` is MWCC's `__cvt_sll_dbl`, which a conversion from `s64` calls; it has
+that name now (the reviewed assembly body is unchanged: the old digest is that of the same tokens under the old name). `SFTST_Work` is a member of `SfdTimerState`, and `SfdSeeAudio` is the seek
+record of `sfd_adxt.c`. No marked device is in any of the five files.
+
+Closed: code units 1091 -> 1084 (movie_module 113 -> 106), data units 591 -> 585, pool-mapped units 475 -> 473, `noprologue` 741 -> 715, primer files 78 -> 77, pragma setters 577 -> 575. Marked devices
+538, unchanged. Source coverage is unchanged (2,796 PAL, 3,247 Japan, 7,351 USA functions).
+
+objdiff's matched data falls from 5,065,905 to 5,065,337 bytes: it compares sections of objects, and the `.rodata` of the three files has the 16 bytes that the link removes. The linked `.rodata`
+is retail's (16/16 hashes in three regions). This is a limit of that measure, not a difference in the data.
+
+Uncertain: the PAL and Japanese builds compile the five files under the same declarations, but their data is verified by the hash only. `fn_12_215F4` ("(c)CRI") is compiled last and its string is the last
+literal, which fits `sfd_adxt.c`, but a file of its own would fit too. `DCT_AcFdctDouble` is in the source because the order of `.bss` shows it, and its body is the donor's.
+`sfd_tst`'s names for the `.bss` words are the donor's.
+
+Next: `sfd_mpv` (9 units); then every file outside Sofdec where retail does not pool `.rodata` (see `docs/MWCC_IDIOMS.md`).
+
+### The patched compiler `GC/1.3.2r` stands for `<math.h>` (main_rel, 2026-12-02)
+
+`GC/1.3.2r` is Animal Crossing's patched 1.3.2 (`.rodata` pooling off), not a CodeWarrior release. `enemy_ctrl_b.c` (47 functions, one unit) needed it: stock GC/1.3.2 matches 16. With `msl/math.h` stock
+GC/1.3.2, 2.0 and 2.5 match 47, so the unit is now GC/1.3.2. The other unit on 1.3.2r, `sel_static_disp.c` `fn_1_139D60..13A848`, also matches with the stock compiler and the header (6 of 6); it keeps 1.3.2r
+until that file is collapsed, because the header would go in the prologue of its 40 units.
+
+Survey of the RELs: for each function that uses three or more `.rodata` floats, whether retail loads them one by one or off a base (retail REL relocations). Files that load them one by one
+throughout, and so include `<math.h>`:
+
+| File | Units | Pool-mapped | State |
+| --- | ---: | ---: | --- |
+| `enemy_ctrl_b.c` | 1 | 0 | done here |
+| `sel_static_disp.c` | 40 | 30 | `fn_1_133A8C`, `fn_1_133BD8` and `fn_1_13DA0C` load from one base (arrays, or another file: not checked) |
+| `ghost.c` | 40 | 30 | all of the measured functions |
+| `sound.c` | 25 | 18 | all |
+| `motasglist.c`, `motasglist_b.c` | 1, 1 | 0, 0 | `motasglist_b.c` done below |
+| `camera.c` | 1 | 0 | done below (`GC/2.5`, 61 functions) |
+
+`accessory.c`, `effect.c`, `interview.c`, `sel_b.c`, `pilotpoint.c`, `font.c`, `phys.c` and `memcard.c` pool. The measure is a heuristic (a load from the first object of a base counts as
+pooled); it selects files to test, and the proof is the compile. In these files external float constants and literal maps are not needed once a file builds whole.
+
+objdiff's matched data falls again, to 5,063,617 bytes (the `.rodata` of `enemy_ctrl_b.c`, 0x6B8 bytes, has the 16 weak bytes in front).
+
+### sfd_mpvf builds whole (2026-12-02)
+
+`sfd_mpvf.c` (2A85C..2ACA8, 12 functions) is one `-inline auto,deferred` unit in the opposite order of `.text`, on `sofdec/sfd_mpv.h` (the frame pool of transport 2). It was the second
+half of `fn_12_2A6FC.c` (which crossed into `sfd_mpv.c`) and all of `fn_12_2A9DC.c`. GX's version is older than the donor's: frames are compared by one time value, there is no
+reference count, and `SFMPVF_IsNextFrmReady` holds the whole decision and returns `int` (there is no `sfmpvf_ReferNextFrmReady`). No device. Code units 1084 -> 1083.
+
+`sfd_mpv.c` (267C0..2A85C, 34 functions, 16 KB) is deferred too: in retail's transport table `SFMPV_Seek` has the lowest address and `SFMPV_Init` the highest but one, the opposite of the
+donor's source order. It is the last multi-unit file of the SFD core.
+
+### `motasglist_b.c` builds whole and realigns `fn_1_4502C`–`fn_1_451D4` into `load.c` (2026-12-01)
+
+Retail `.rodata` and `.bss` ownership resolves the `motasglist_b.c` / `load.c` boundary and collapses `motasglist_b.c` into one direct unit (`src/rel/main_rel/motasglist_b.c`):
+
+- **Boundary (`tus.json`, `splits.txt`, `units.json`)**: `fn_1_4502C` initializes `load.c`'s entire `.bss` (`0x384C0..0x3DD30`) and calls `fn_1_46EB4`, and `fn_1_451D4` is the ARQ callback clearing `lbl_1_bss_384CC` polled by `fn_1_451E4`. Neither references `motasglist_b.c`'s `.rodata`. Both were moved from `motasglist_b.c` (`0x4247C..0x4502C`, 20 functions) to the start of `load.c` (`0x4502C..0x47AD4`, as `rel/main_rel/load/fn_1_4502C.c`, retaining its `.bss` pool map and primer until `load.c` owns its `.bss`).
+- **Whole-TU collapse and native `.rodata`**: With `#include "msl/math.h"`, stock `GC/1.3.2` emits `motasglist_b.c`'s entire `.rodata` literal table (`0xF50..0xF88`, 56 bytes: `1.0f`, `0.0f`, unsigned/signed int-to-float constants, `182.044449f`, `90.0f`, `3.0f`, `2.0f`, `-2.0f`, `0.0333333351f`, `1.1920929e-07f`) in exact retail order and matches all 20 functions (`11,184 / 11,184` bytes, 319/319 relocations) across USA (`GFZE01`), Japan (`GFZJ01`), and PAL (`GFZP01`).
+- **Retired**: 5 code units (`1,084 -> 1,079`; `main_rel` `456 -> 451`), 4 pool-mapped units (`473 -> 469`), 2 `noprologue` blocks (`715 -> 713`), 2 pragma setters (`575 -> 573`), 1 primer file (`77 -> 76`), 11 external `.rodata` data-import entries (`lbl_1_rodata_F50..F80`; `lbl_1_rodata_F88` stays in `rel/main_rel/data/lbl_1_rodata_F50.c` at `0xF88..0xFD0`), the `volatile` load-order cast in `fn_1_438AC`, and `src/rel/main_rel/motasglist_b_regional.c` (2 regional fragments). Regional source coverage rose from `3,247 -> 3,249` functions in `GFZJ01` and `2,796 -> 2,798` in `GFZP01`.
+- **Verification**: All three regions pass `16 files OK` (`dtk shasum -c`), `fzgx lint` reports `0 finding(s)`, USA matches `7,351 / 7,351` functions. objdiff's USA matched data is `5,063,561` (was `5,063,617`: the 56-byte `.rodata` section of `motasglist_b.o` has the 16 weak `msl/math.h` bytes in front that the linker strips).
+- **Remaining / uncertain**: `motasglist_b.c` still keeps four `#pragma opt_propagation off` blocks (`fn_1_4247C`, `fn_1_433E0..fn_1_43E08`, `fn_1_44884`, `fn_1_44A74`) and `#pragma opt_lifetimes off` on `fn_1_44A74` (removing them drops `motasglist_b.c` to `5,036 / 11,184`; `-O4,p` is required by `fn_1_442D8`). `fn_1_4502C`/`fn_1_451D4` still wait on `load.c` `.bss` ownership to retire their `.bss` primer and pool map, and `motasglist_b.c`'s internal skeleton/keyframe struct types can be further unified with `motasglist.c`.
+
+### `alloc.c` / `alloc_b.c` / `camera.c` boundary resolved and `camera.c` builds whole (2026-12-01)
+
+Retail `.rodata`, `.data`, and `.bss` ownership resolves the `alloc.c` / `alloc_b.c` / `camera.c` TU boundary, retires `alloc_b.c`, and collapses `camera.c` into one direct unit (`src/rel/main_rel/camera.c`) owning its entire `.rodata`, `.data`, and `.bss`:
+
+- **Boundary (`tus.json`, `splits.txt`, `units.json`)**: `alloc.c` ends at `0x5124` (16 functions, `0x4928..0x5124`, 2,044 code bytes, `.rodata 0x160..0x178`, `.bss 0xF60..0xF68`, no `.data`). `camera.c` begins at `fn_1_5124` (which embeds `"camera.c"` `OSPanic` strings) and spans `0x5124..0x8B10` (61 functions: 9 moved from `alloc.c`'s tail, all 4 from retired `alloc_b.c`, and all 48 from `camera.c`, totaling 14,828 code bytes). `camera_b.c` (`0x8B10`) starts a fresh `.rodata` pool at `0x200` repeating `0.0f`/`1.0f`/`55.0f`.
+- **Whole-TU collapse and native data ownership**: Compiled with `GC/2.5` and `#include "msl/math.h"`, `src/rel/main_rel/camera.c` natively emits `.rodata 0x178..0x200` (136 bytes after the 16 weak `msl/math.h` bytes stripped at link), `.data 0x32A8..0x3678` (976 bytes: `"OVERTAKE"`..`"LAP"`, `lbl_1_data_32F0`, `lbl_1_data_3310`, `lbl_1_data_3314`, `"camera.c"` strings, jump tables, and `lbl_1_data_35C8[8]`), and `.bss 0xF68..0x1008` (160 bytes: `lbl_1_bss_F68`, `game_camera_entries`, `live_camera`, `lbl_1_bss_F74..F76`, `lbl_1_bss_F78`, `lbl_1_bss_F7C`, `lbl_1_bss_F7D[136]`), matching all 61/61 functions, 733/733 `.text` relocations (`0x225C`), and 55/55 `.data` relocations (`0x294`). `alloc.c` (`rel/main_rel/alloc/fn_1_4928.c`) matches 16/16 functions (2,044/2,044 bytes), 133/133 `.text` relocations (`0x63C`), and 32/32 data bytes.
+- **Separate `.bss` symbol `lbl_1_bss_6EAC6`**: Retail `fn_1_727C` folds `+0x12` into `lbl_1_bss_6EAB4+0x12@ha/@l` because `0x6EAC6` is a distinct `.bss` object (`size:0xA`) following `Obj_1_bss_6EAB4` (`size:0x12`). Split `lbl_1_bss_6EAB4` / `lbl_1_bss_6EAC6` in `config/GFZE01/main_rel/symbols.txt` and `src/rel/main_rel/data/lbl_1_bss_6EAB0.c` and updated `sound.c`'s pool-map targets in `units.json`, eliminating `fn_1_727C`'s offset-symbol pool map cleanly.
+- **Retired**: `src/rel/main_rel/alloc_b.c`, 7 data-import files (`lbl_1_data_32A8.c`, `lbl_1_data_35B0.c`, `lbl_1_data_35E8.c`, `lbl_1_data_3630.c`, `lbl_1_bss_F68.c`, `live_camera.c`, `lbl_1_bss_F78.c`), 41 entries in `state/dataimports/GFZE01.json` (trimmed `lbl_1_rodata_188.c` to `0x200..0x6B0`), 24 code units (`1,091 -> 1,067` vs `e8d94533e`; `main_rel` `463 -> 439`), 14 pool-mapped units (`477 -> 463`), 5 `noprologue` blocks (`718 -> 713`), 1 primer file (`76 -> 75`, 5 primer lines), and `fn_1_847C`'s `#pragma opt_propagation off` (`580 -> 579` pragma setters). `rel_tu_files_one_unit` rose `88 -> 90`.
+- **Verification**: All three regions pass `16 files OK` (`dtk shasum -c`), `fzgx lint` reports `0 finding(s)`, USA matches `7,351 / 7,351` functions, and regional source coverage is preserved (`GFZJ01`: `3,249 / 7,376` functions; `GFZP01`: `2,798 / 7,421` functions; `camera_regional.c` + `regional_fragments.json` retain the 10 pre-existing regional units until whole-TU `camera.c` is proven for JP/PAL). objdiff's USA matched data is `5,063,233` (the 136-byte `.rodata` of `camera.o` has the 16 weak `msl/math.h` bytes in front that the linker strips).
+- **Remaining / uncertain**: `camera.c` still keeps 8 pragma pairs (`opt_propagation off` on `fn_1_5948` and `fn_1_6BC0`, `opt_common_subs off` on `fn_1_627C`, `peephole off` on `fn_1_681C`/`fn_1_6898`/`fn_1_6914`/`fn_1_6990`, and `opt_dead_assignments off` on `fn_1_6D2C`; each was individually tested and is still required under `GC/2.5`). `camera.c` compiles with `GC/2.5` (matching `fn_1_56B8`, `live_camera_set_shake`, and `game_camera_set_shake` together when `delta` is non-`const` `f32 *`), whereas stock `GC/1.3.2` still hoists `saved` stack loads in `fn_1_56B8`. The 136-byte tail `lbl_1_bss_F7D[136]` (`0xF80..0x1008`) has no observed direct references inside `camera.c` and stays typed as trailing `.bss` storage until its consumers in neighboring TUs are unified.
+
+
+
+### `camera_b.c`: data boundaries corrected; the whole file matches 11 of 13 functions (2026-12-02)
+
+**Boundaries.** Retail `.data` relocations fix where the three camera files meet:
+
+| `.data` | Read by | File |
+| --- | --- | --- |
+| 0x3678..0x3BD0 | `fn_1_8B10`, `fn_1_8D08`, `fn_1_90E0` | `camera_b.c` |
+| 0x3BD0..0x4068 (the 14-entry preset table) | `fn_1_AEB8`, `fn_1_AFC8` | `camera_b.c` |
+| 0x4068..0x43B8 (a word and five `printf` formats) | `fn_1_BD54`, `fn_1_C178`, `fn_1_C268`, `fn_1_C304`, `camera_report_position`, ... | `camera_c.c` |
+| 0x43B8..0x4420 (`"OVERTAKE"`..`"LAP"` again and their table `lbl_1_data_4400`) | live-camera functions | `live_camera.c` |
+
+The second copy of the OVERTAKE..LAP strings is the start of another file, as in `camera.c` and `camera_b.c` (0x3684). `tus.json` had `camera_b.c` up to 0x4420 and
+`camera_c.c` empty; it now has 0x3678..0x4068, 0x4068..0x43B8 and 0x43B8..0x5188. The data import `lbl_1_data_3BD0.c` crossed all three files; `data_split.py` (now also for
+REL modules) cut it at 0x4068 and 0x43B8, so each data unit lies in one file (data units 578 -> 580). No code or other data moved; 16/16 hashes in three regions, lint clean.
+
+**Collapse attempt (not installed).** One clean source for the whole file, compiled once (GC/1.3.2, main_rel flags), matches 11 of the 13 functions, and its `.rodata` (0x200..0x400, all
+literals and aggregate initializers at retail's offsets), `.data` (0x3678..0x4068) and `.bss` (`camera_transition_count`) have retail's layout. Installed, it would retire the 21 pool primers of
+`fn_1_AFC8`, the pool maps of four units, the `fzgx_pool_*` constants and the `noprologue` blocks. Findings on the way:
+
+- `fn_1_90E0` needs no `opt_propagation off` inside the whole file (aligned instruction diff 667 -> 112 without it, and `fn_1_A888` becomes exact).
+- `fn_1_58C4` returns `u32` and `fn_1_86678` returns `u16` (the callers' extensions show it).
+- `fn_1_90E0` compares the double `0.05 - 4e-5f * t` with a float bound held in an `f32` (`lfs` of 0.01f); the literal `0.01f` written in the comparison is promoted to a double constant.
+- Retail `.rodata` 0x3B0..0x3E0 (0.02, 64.0f, 135.0 and 24 zero bytes) is read by no function in the USA or PAL builds: it belongs to code that the link removed. The shape
+  `r = 0.02 * v; if (r > 64.0f) r = 64.0f; return r + 135.0;` puts the three literals in retail order, and a 24-byte zero `const` object defined after it fills the rest. The body is unknown, so this
+  would be a marked device.
+
+`fn_1_8D08` (39 differing instructions in an aligned diff) and `fn_1_90E0` (60) still differ, both only in the floating-point registers of literal constants: the look distance `-10.0f` of the
+matrix-column sequence (three sites), the `0.5` of the angle blend and the constants of the NaN-reset block. Retail colors these constants after the values computed with them, as it colors a
+declared local; ours are propagated constants that are colored first. A `volatile` read of a named `const` restores the registers at the look-distance site, which shows the cause, but it takes
+the literal out of the pool. Nothing else tested reproduces it: every compiler in `build/compilers/GC` (1.3.2, 2.0, 2.5, 2.6 and 2.7 give identical output), `-O4,s`, `-O3`, `-inline on`/`deferred`,
+`-opt nopeephole`/`nocse`, `-use_lmw_stmw on`, `-fp_contract off` for the file, the per-function pragmas `opt_propagation`, `opt_common_subs`, `opt_loop_invariants`, `opt_dead_assignments`,
+`scheduling`, `optimization_level 2/3` and `opt_lifetimes`, and ten inline-helper spellings of the matrix column (locals, expressions, parameter order, `__fmadds`).
+
+Uncertain: which source form makes MWCC treat a literal as a variable here; whether `fn_1_8D08`/`fn_1_90E0` were compiled with different settings from the rest of the file. The candidate, its
+pieces and the probe scripts are kept locally in `.fzgx/tu_collapse/camera_b_1202/` (not committed). Next: find that form in a small probe that reproduces `fn_1_8D08`'s first site, then install
+the file with the dead-code literals as a marked device.
+
+Later the same day: in `fn_1_8D08`, `#pragma opt_propagation off` (before `opt_lifetimes off`) together with `static const Vec fwd = {0.0f, 0.0f, -1.0f}; cam->unk_98 = fwd;`
+matches all three look-distance sites (39 -> 35 differing instructions). What remains is the scheduling of the `fwd` copy (retail copies after the `sth` and reuses `r3`/`r0` from `li r3,0`/`li r0,-1`)
+and swapped `f3`/`f4` in the angle blend. Under the same pragma `fn_1_90E0` gets worse (60 -> 357), so the pragma is per function. Still not installed.
+
+### `camera_c.c` builds whole and owns its `.rodata`, `.data` and `.bss` (2026-12-02)
+
+`camera_c.c` (`.text` 0xB724..0xDA34, 30 functions: the free debug camera, its two-key editor and the key playback) is now one source file and one unit,
+GC/1.3.2 with `-inline on,noauto`, matching in GFZE01, GFZJ01 and GFZP01. It defines its retail `.rodata` 0x400..0x4E0 (literals and the editor's colour table), `.data`
+0x4068..0x43B8 (pitch, screen position and selected item, then the formats and menu strings as string literals) and `.bss` 0x1010..0x1148 natively.
+Retired: 14 code units (1067 -> 1054; 9 of them pool-mapped, 463 -> 454), 7 data units plus the middle piece of `lbl_1_rodata_188.c` (split at 0x400 and 0x4E0 by `data_split.py`;
+580 -> 574), the `.fzgxpool` primers, the `fzgx_obj_*`/`fzgx_pool_*` layout objects (204 references) and 21 of 25 pragma lines. 16/16 hashes in all three regions, lint clean.
+
+What decided it:
+
+- **Same-file calls.** Under the module's `-inline auto`, `fn_1_C770` absorbs `camera_save_slot`, `camera_snapshot`, `fn_1_C10C`, `fn_1_C178`... (0x918 bytes against retail's 0x4EC).
+  Retail calls them: the unit carries `-inline on,noauto`, as `ax_rna.c` and `avdisp.c` do.
+- **`.bss` order.** Uninitialised objects are emitted in first-access order, which put `camera_state` (first written by `fn_1_B724`) at 0x1010. Writing `= 0` on the first three
+  scalars (`lbl_1_bss_1010`, `lbl_1_bss_1014`, `lbl_1_bss_1015`) emits them first in definition order; first access then gives exactly retail's order for the rest. Aggregates with
+  `= {0}` go to `.data` instead, so only scalars can take the initializer.
+- **Objects that dtk merged.** Retail stores the key saved for playback at base+0x110 (0x1120), not through `lbl_1_bss_10D8`: the 0x70-byte `lbl_1_bss_10D8` is two keys (0x48), the saved key
+  `lbl_1_bss_1120` (0x24) and a word `lbl_1_bss_1144`. `fn_1_CC5C` compares each item's value address with `&lbl_1_bss_1144`, an item without a value. `lbl_1_bss_104C` (0x40) is the playback
+  state (0x10) and a 0x30 matrix `lbl_1_bss_105C`. `lbl_1_data_4068` is a `u16` pitch (`lhz`/`extsh`) followed by two bytes. `sync_symbols.py` wrote these sizes and names.
+- **Parameter order.** `fn_1_C770` evaluates the floats before the frame count, so `fn_1_C038` is `(f32 start, f32 end, s32 frames)`; the registers are the same in either order.
+- **No `opt_common_subs off`** in `fn_1_CC5C` inside the whole file. `opt_lifetimes off` (`fn_1_B870`) and `fp_contract off` (`fn_1_BD54`) are still needed; `-fp_contract off` for the
+  whole file breaks `fn_1_B724` and `fn_1_B870`.
+
+Marked devices (3, all `WARNING: compiler-diff device`):
+
+- `PAD0`, a cast of the pad array `lbl_1_bss_9F8` to its own element pointer. MWCC then reads the held buttons as an indirect access: it re-reads them after the stores to the stick offsets and
+  keeps the pad's address in a register, as retail `fn_1_B870` does. A plain element access, `&lbl_1_bss_9F8[0]`, a const pointer local, `volatile` and an incomplete array all keep one read
+  (11 -> 24..134 differing instructions). The stick array `lbl_1_bss_A48` needs no cast.
+- `camera_c_stripped_pers` and `camera_c_stripped_half`: retail `.rodata` holds 55.0f at 0x40C (after `fn_1_B724`'s literals, before `fn_1_B870`'s zero aggregates) and 0.5f at 0x4A0
+  (after `fn_1_C038`'s 0.0f, before `fn_1_C268`'s 55.0), but their first users are later functions. MWCC creates aggregate initializers when it parses a function and scalar literals when
+  it generates code (a store's literal before its condition's), so no form inside `fn_1_B870` or `fn_1_C3B8` comes earlier; a file-scope `const` lands at 0xC but its uses still take a
+  propagated literal. Only code compiled in between creates them there, and the link strips it (both are in `strip_allow.txt`, like `game_debug_scenario`). F-Zero AX (`-sdata2`, reverse
+  function order) uses the same literals in the same functions and shows no extra function either.
+
+Uncertain: what the original pad access was, and what the two stripped functions contained. `fn_1_CC5C`'s doubled `p == END` test (`PRINT_VALUE2`) and the editor's byte-pointer `ADVANCE`
+come from the matched block unchanged. The Shift-JIS menu strings are hex escapes with English glosses.
+
+### `get_line.c` builds whole with the module's own flags; an auto-inlined helper explains its first literal (2026-12-02)
+
+`get_line.c` (`.text` 0x106EB0..0x107900, 4 functions: the course-line debug probe and its sample buffer `il`) is one source file and one unit, GC/1.3.2 with main_rel's
+default flags (`-inline auto`). It defines `.rodata` 0x7A48..0x7AB8 (cut from `lbl_1_rodata_77F8.c` with `data_split.py`), `.data` 0x3F428..0x3F510 (the `s16` -1 and the
+`OSPanic`/`printf` strings as string literals) and `.bss` 0x86EC0..0x86ED0 natively. Retired: 2 pool-mapped code units (1054 -> 1053, pool 454 -> 452), 4 data units (574 -> 570),
+the `.bss` layout primer, the `.fzgxpool` literal primer and every `fzgx_obj_*`/`fzgx_pad_*` object (36 references). No compiler-diff device is added.
+
+- **The first literal.** Retail `.rodata` starts with the int-to-double constant 0x4330000080000000, before `fn_1_106EB0`'s 256.0 and 0.0f. Inside one function MWCC
+  creates conversion constants after the function's float literals (retail `fn_1_1071E8` converts `u32` in its first statement, and its 2^52 constant is the last
+  literal of the file), so something compiled before `fn_1_106EB0` converts an `int`. A small static helper `get_line_pos` (the floored position, used by the init
+  block and the main body) does it: under `-inline auto` MWCC inlines it at both uses and still emits its own copy first, which the link strips. A probe confirms
+  that `-inline auto` both inlines a small static function and emits it. The helper is in `strip_allow.txt` as a compiler artefact, not a device. An explicit `inline`
+  helper, a non-static or `extern inline` definition, an `inline` definition after a plain prototype, `-inline all`/`smart`/`level=8` and deferred inlining all fail
+  (an out-of-line copy is either not emitted, or it is called instead of inlined).
+- **`.bss` order.** `u8 *lbl_1_bss_86EC0 = NULL;` emits the buffer pointer first; first access gives the rest (`86EC4` flag, `86EC5`..`86EC7`, `86EC8` last position, `86ECC`
+  sample index, `86ECE` last sample). dtk's 8-byte `lbl_1_bss_86EC4` is five objects; `sync_symbols.py` wrote them.
+- **Kept from the matched blocks:** the init stays a `static inline` helper (written directly in `fn_1_106EB0` it costs 4 instructions); `fn_1_1071E8` still needs
+  `opt_lifetimes off`, `opt_dead_assignments off` and its existing `volatile` first load (34, 77 and 6 differing instructions without them). The first two sample reads are
+  spelled `base + (i + row * 512)` and the later ones `base + i + row * 512`, as in retail.
+
+Regions: the file matches GFZJ01 and GFZP01 too (all four functions, relocations masked), but `region_config.py` does not pair USA `lbl_1_bss_7AC88` (an external
+read by `fn_1_1071E8`; JP 0x7AC48 is `rgn_lbl_1_bss_7AC48`, PAL 0x7B9A8 is unnamed) and refuses the unit ("1 of 4 functions differ"). The unit is GFZE01-only, the same
+regional coverage as the units it replaces. Next: teach the pairing about `lbl_1_bss_7AC88` (also read by `coli.c`, `coli_b.c`, `enemy_ctrl.c` and `stcoli.c`).
+
+### `car_test_b.c` builds whole and owns its `.rodata` and `.bss` (2026-12-02)
+
+`car_test_b.c` (`.text` 0x7E8F4..0x7EB8C, 4 functions: course fog state update) is now one direct source file and unit (`rel/main_rel/car_test_b.c`), GC/1.3.2 with `main_rel`'s default flags (`-inline auto`). It defines `.rodata` 0x3500..0x3508 (`0.0f` and `100.0f` as ordinary float literals) and `.bss` 0x6D7F0..0x6D820 (`lbl_1_bss_6D7F0` and `lbl_1_bss_6D7F4`, emitted in retail order by first access) natively, while referencing external `lbl_1_bss_6D620[13]` as a typed array.
+
+- **Cleaner C, zero pragmas.** Writing `(lbl_1_bss_6D620[0].enabled != 0 || lbl_1_bss_6D620[0].unk_10 < 0x20) != 0` in `fn_1_7E8F4` and `fn_1_7E9C4` matches retail without `#pragma opt_propagation off`, without `fzgx_obj_*` layout scaffolding, and without the byte-pointer casts in `fn_1_7E9C4`.
+- **Retired:** 1 pool-mapped unit (`452 -> 451`), 2 data units (`570 -> 568`: `lbl_1_rodata_3500.c` and `lbl_1_bss_6D7F0.c`, 4 `state/dataimports/GFZE01.json` entries), 24 `fzgx_obj_*` references, and 2 pragma lines. Zero devices added.
+- **Regions:** `GFZE01`-only, matching the unit it replaces (`fn_80072014` is not paired in `GFZP01`). All three regions pass 16/16 (`dtk shasum -c`), `fzgx lint` reports `0 finding(s)`.
+
+### `bg_lig_b.c` builds whole without `.fzgxpool` primers (2026-12-02)
+
+`bg_lig_b.c` (`.text` 0xD6748..0xD720C, 2 functions: `fn_1_D6748` and `fn_1_D6C10`, owning `.rodata` 0x6360..0x6490) is now one direct source file and unit (`rel/main_rel/bg_lig_b.c`), GC/1.3.2 with `main_rel`'s default flags (`-inline auto`). Both functions share the unified `ParticleDesc` and `Vec3` layouts.
+
+- **Retired:** all 70 `.fzgxpool` primer/table/sink references (1 primer file), every `fzgx-allow:` lint suppression, the `fzgx_pool_f32_*` locals, and the two `fzgx:begin` blocks.
+- **Marked devices (3, all `WARNING: compiler-diff device`, listed in `strip_allow.txt`):** `bg_lig_b_stripped_spawner_a` and `bg_lig_b_stripped_spawner_b` emit the dead-stripped particle spawner's `.rodata` (`0x63C8..0x643B`, from which `fn_1_D6C10` reuses `800.0f`, `60.0f` and `182.04444885253906`); `bg_lig_b_stripped_tail_order` shares `zero_vec` (`0x643C`) and places `0.05` (`0x6480`) before `fn_1_D6C10`'s `0.02` (`0x6488`), because under MWCC GC/1.3.2 writing `0.05 + (f64)(0.02 * ...)` swaps `f31` and `0x160(r1)` while `v1 = 0.02 * ...; 0.05 + v1` swaps the two `.rodata` slots.
+- **Regions:** `GFZE01`-only, matching the unit it replaces. All three regions pass 16/16 (`dtk shasum -c`), `fzgx lint` reports `0 finding(s)`.
+
+### `accessory_b.c` builds whole without a pool map (2026-12-02)
+
+`accessory_b.c` (`.text` 0x128F10..0x12A290, 8 functions: rear-view danger indicator and overhead name/marker tags) is now one direct source file and unit (`rel/main_rel/accessory_b.c`), GC/1.3.2 with `main_rel`'s default flags (`-inline auto`), keeping its native `.rodata` (0x8068..0x8160), `.data` (0x405C8..0x40600) and `.bss` (0x89760..0x897A8).
+
+- **Retired:** 1 `mwcc_pool` unit (`451 -> 450`; calling `mathutil_mtxA_rotate_z_s_c` directly instead of `mathutil_mtxA_rotate_z__fzgx_offset_C`, and dropping the unneeded `color$180 -> lbl_1_rodata_8070` remap since `lbl_1_rodata_8070` is local), ~4,100 lines of unused `accessory.c` prologue, the `lbl_1_bss_9C` macro cast, and all 8 `fzgx:begin` blocks. Zero devices added.
+- **Regions:** `GFZE01`-only, matching the unit it replaces. All three regions pass 16/16 (`dtk shasum -c`), `fzgx lint` reports `0 finding(s)`.
+
+### `ranking_c.c` builds whole and owns its `.rodata`; an auto-inlined helper explains its head pool (2026-12-02)
+
+`ranking_c.c` (`.text` 0x1586A8..0x159440, 9 functions: background floating-object grid update) is now one direct source file and unit (`rel/main_rel/ranking_c.c`), GC/1.3.2 with `main_rel`'s default flags (`-inline auto`). It defines `.rodata` 0xD958..0xDA20 natively (cut from `lbl_1_rodata_D958.c` at `lbl_1_rodata_DA20` with `data_split.py`).
+
+- **The head literals (`0xD958..0xD977`).** Retail `.rodata` opens with `10.0f`, `100.0f`, `20.0f`, `1000.0f`, `2000.0f` and the signed int-to-double constant `0x4330000080000000` before `fn_1_1586AC`'s zero vectors (`0xD978`, `0xD984`). All six belong to `snap_to_grid`, a `static` helper auto-inlined into `fn_1_15906C`: under `-inline auto` MWCC emits its out-of-line copy first (creating the head literals in exact retail order) and the linker strips the uncalled copy (`strip_allow.txt`, compiler artefact, not a device).
+- **Native aggregates and literals.** `fn_1_1586AC` copies two block-scoped zero vectors (`0xD978`, `0xD984`), `fn_1_158984` uses a local `RankingColor` `{100, 100, 100, 0}` (`0xD990`) and ordinary literals (`0xD994..0xD9CF`), and `fn_1_15906C` emits its four zero vectors and five literals (`0xD9D0..0xDA1F`) natively.
+- **Retired:** 1 `mwcc_pool` unit (`450 -> 449`), all `.fzgxpool` primers and `fzgx_pool_table_*` copies (1 primer file, 10 primer refs), `lbl_1_rodata_D958.c` (3 `state/dataimports/GFZE01.json` entries; `lbl_1_rodata_DA20.c` holds the remaining `0xDA20..0xDAE8`), and all 9 `fzgx:begin` blocks. Zero compiler-diff devices added.
+- **Regions:** `GFZE01`-only, matching the unit it replaces. All three regions pass 16/16 (`dtk shasum -c`), `fzgx lint` reports `0 finding(s)`.
+
+### `bg_cas.c` builds whole without its `.fzgxpool` primer or pool map (2026-12-02)
+
+`bg_cas.c` (`.text` 0xFA6C0..0xFB870, 15 functions, owning `.rodata` 0x7480..0x7590, `.data` 0x3EED0..0x3EFA8 and `.bss` 0x84428..0x84450) is now one direct source file and unit (`rel/main_rel/bg_cas.c`), GC/1.3.2 with `main_rel`'s default flags (`-inline auto`).
+
+- **Retired the `.fzgxpool` device.** Extracting the spawn position and rotation/scale setup of `spline_spawn_loop` into two small `static` helpers (`spline_set_spawn_pos` and `spline_set_spawn_rot_scale`) lets `-inline auto` inline both into `fn_1_FB18C` while emitting their out-of-line copies first, placing `presets[3]` (`0x74E4`) and `-0.5f`, `32767.0f`, `0.05235988f`, `216.0` (`0x755C..0x756F`) in exact retail order before `fn_1_FB18C`'s `up` initializer (`0x7570`). The uncalled copies are stripped by the linker (`strip_allow.txt`, compiler artefact, not a device).
+- **Retired:** 1 `mwcc_pool` unit (`449 -> 448`; `lbl_1_data_3EF90` `"bg_cas.c"` is local in `symbols.txt`), 1 `.fzgxpool` primer file and marked compiler-diff device (`fzgx_pool_primer3`), and all 15 `fzgx:begin` blocks.
+- **Regions:** `GFZE01`-only, matching the unit it replaces. All three regions pass 16/16 (`dtk shasum -c`), `fzgx lint` reports `0 finding(s)`.
+
+### `background_c.c` split into its two retail TUs (`background_c.c` + `background_d.c`) owning `.rodata` and `.bss` (2026-12-02)
+
+Retail `.rodata` proves `background_c.c` (`0x9E14C..0x9F7DC`, 14 functions) is two adjacent TUs: `fn_1_9E29C`/`fn_1_9E514` pool `0.5f`, `1.0f`, `0.0f`, `16777216.0f` at `0x42C0..0x42D0`, and `fn_1_9E608..fn_1_9F4B4` emit fresh `0.0f`, `1.0f` at `0x42D0..0x42D8`.
+
+- **`background_c.c`** (`.text` 0x9E14C..0x9E608, 9 functions, `-fp_contract off`): owns `.rodata` 0x42C0..0x42D0 and `.bss` 0x6EA80..0x6EA88 (`lbl_1_bss_6EA80`, `lbl_1_bss_6EA84` as plain `.bss` globals without `__declspec(section ".data")`). `fn_1_9E514` uses float literals directly and `(u32)value`.
+- **`background_d.c`** (`.text` 0x9E608..0x9F7DC, 5 functions, default `main_rel` flags): owns `.rodata` 0x42D0..0x42D8 natively (`0.0f`, `1.0f` as literals; `fn_1_9F4B4` uses `volatile f32 *` for its GX FIFO writes).
+- **Retired:** 1 `mwcc_pool` unit (`448 -> 447`), 1 data unit (`lbl_1_rodata_42C0.c`, 3 `state/dataimports/GFZE01.json` entries), and all 14 `fzgx:begin` blocks. Zero compiler-diff devices added.
+- **Regions:** `GFZE01`-only, matching the unit replaced. All three regions pass 16/16 (`dtk shasum -c`), `fzgx lint` reports `0 finding(s)`.
+
+### `replay.c` builds whole and owns its `.rodata`, `.data` and `.bss` (2026-12-02)
+
+`replay.c` (`.text` 0xF2780..0xF4E3C, 29 functions) is now one direct source file and unit (`rel/main_rel/replay.c`), GC/1.3.2 with `main_rel`'s default flags (`-inline auto`). `fn_1_F4E3C` (0xF4E3C..0xF4F08) uses `spline.c`'s `.rodata` (`0x6D68..`) and moved to `src/rel/main_rel/spline.c`.
+
+- **Native data ownership:** `.rodata` 0x6D60..0x6D68 (`25.0f`, `5.0f`, split from `lbl_1_rodata_6780.c` via `data_split.py`), `.data` 0x3E8C8..0x3E8E0 (`"replay.c"`, `"%x %x %d\n"`, split from `lbl_1_data_3E198.c` via `data_split.py`), and `.bss` 0x7EFD0..0x7F028 (`u16 lbl_1_bss_7EFD0 = 0; u8 lbl_1_bss_7EFD4 __attribute__((aligned(4))) = 0; Obj_1_bss_7EFD8 lbl_1_bss_7EFD8; u16 lbl_1_bss_7F01C; u32 lbl_1_bss_7F020;`).
+- **Retired:** 1 `mwcc_pool` unit (`447 -> 446`), 5 data-import units (`lbl_1_rodata_6D60.c`, `lbl_1_data_3E8C8.c`, `lbl_1_bss_7EFD0.c`, `lbl_1_bss_7EFD8.c`, `lbl_1_bss_7F020.c`; 9 `state/dataimports/GFZE01.json` entries, net -3 data files after splitting `lbl_1_rodata_6D68.c` and `lbl_1_data_3E8E0.c`), and all 29 `fzgx:begin` blocks in `replay.c`. Zero compiler-diff devices added.
+- **Regions:** `GFZE01`-only, matching the unit replaced. All three regions pass 16/16 (`dtk shasum -c`), `fzgx lint` reports `0 finding(s)`.
+
+### `enemy_ctrl.c` collapses 5 units -> 1 direct TU, retiring its 63-literal `.fzgxpool` device and `.bss` primer (2026-12-02)
+
+`enemy_ctrl.c` (`.text` 0xC39FC..0xC6F8C, 11 functions: CPU route-slot setup, per-frame rival/lane update, and AI steering) is now one direct source file and unit (`rel/main_rel/enemy_ctrl.c`), GC/1.3.2 with `-fp_contract off`. It owns `.rodata` 0x5168..0x59C0, `.data` 0x3D138..0x3D288 (`lbl_1_data_3D180[8]`, `lbl_1_data_3D1A0[36]`, `lbl_1_data_3D230`, all string literals and the `fn_1_C4ABC` jump table), and `.bss` 0x7AC48..0x7ACA0 natively.
+
+- **Retired the entire `.fzgxpool` and `.bss` primer device.** The four literals previously thought unread (`0.00390625`, `1.2`, `1.05`, `1.025`) come naturally from `fn_1_C3A0C` and `fn_1_C40A0`. Making three existing `fn_1_C4ABC` helpers (`cpu_line_scan`, `cpu_outside_ranges`, `cpu_deal_slots`) plain `static` functions at the top of the file lets `-inline auto` inline all three into `fn_1_C4ABC` while emitting their out-of-line copies first, placing `0.0f`, `0.0`, `32767.0f`, `0.01`, `4503599627370496.0` and `lbl_1_bss_7AC64` in exact retail order before `fn_1_C3A0C`. The uncalled copies are stripped by the linker (`strip_allow.txt`, compiler artefacts, not devices). Only `cpu_madd`'s existing `__fmadds` device remains.
+- **Retired:** 4 code units (`5 -> 1`), 4 `mwcc_pool` units (`446 -> 442`), 11 `.fzgxpool` primers (1 primer file), `lbl_1_data_3D138.c` + `lbl_1_data_3D180.h` (8 `state/dataimports/GFZE01.json` entries), 4 `noprologue` blocks, and all 11 `fzgx:begin` blocks. `sync_symbols.py` updated `lbl_1_data_3D180`/`lbl_1_data_3D1A0` in `symbols.txt`.
+- **Regions:** `GFZE01`-only (matching existing regional coverage). All three regions pass 16/16 (`dtk shasum -c`), `fzgx lint` reports `0 finding(s)`.
+
+### `bg_cas_d.c` and `cloth.c` boundaries settled; both build whole and own their data (2026-12-02)
+
+Retail `.rodata`, `.data` and `.bss` boundaries settle the exact cuts between `bg_cas_d.c`, `cloth.c` and `bg_common.c`:
+
+- **`bg_cas_d.c`** (`.text` 0xFE5E0..0x1014B4, 29 functions, default `main_rel` flags): owns `.rodata` 0x76A8..0x77F8 natively (no `.data`, no `.bss`). Collapsed from 3 units (`fn_1_1011CC.c`, `fn_1_101348.c`, `fn_1_10161C.c`) after moving `fn_1_1014B4` (`"ClothCalc"`/`"ClothDisp"` init), `fn_1_10161C` and `fn_1_1018BC` into `cloth.c`.
+- **`cloth.c`** (`.text` 0x1014B4..0x102FD0, 10 functions, default `main_rel` flags): owns `.rodata` 0x77F8..0x78D0 (split from `lbl_1_rodata_77F8.c` at `lbl_1_rodata_78D0`), `.data` 0x3EFB8..0x3F188 (`"m_fut2"`, the three Shift-JIS mode strings, `"test_model/..."`, `"ClothCalc"`, `"ClothDisp"`, `"%s"`, `"Cloth Test [%s] %d\n"`, `"cloth.c"`, split from `lbl_1_data_3EFA8.c` at `lbl_1_data_3EFB8` and `lbl_1_data_3F188`), and `.bss` 0x85250..0x85280 (`lbl_1_bss_85250`) natively.
+- **`bg_common/fn_1_102FD0.c`** (`.text` 0x102FD0..0x103264, 8 functions): uses `bg_common`'s `.data` `0x3F244`, `.bss` `0x85288`, and `.rodata` `0x78D0..0x78D8`, moved out of `cloth.c` into `bg_common/`.
+- **Retired:** 2 `mwcc_pool` units net (`442 -> 440`; `bg_cas_d.c` and `cloth.c` both have zero pool maps), 2 `.fzgxpool` primer files (8 primers), 3 data-import units (`lbl_1_rodata_77F8.c`, `lbl_1_data_3EFB8.c`, `lbl_1_bss_85250.c`; `lbl_1_data_3F0F8.h`; 9 `state/dataimports/GFZE01.json` entries), and all `fzgx:begin` blocks in `bg_cas_d.c` and `cloth.c`. `sync_symbols.py` updated `cloth.c:.data` in `symbols.txt`. Zero compiler-diff devices added.
+- **Regions:** `GFZE01`-only (matching existing regional coverage). All three regions pass 16/16 (`dtk shasum -c`), `fzgx lint` reports `0 finding(s)`.
+
+### `_prolog.c` and `mode.c` split along retail TU boundaries; both build whole and own their data (2026-12-02)
+
+`_prolog.c` (previously 4 sliced units, 3 `mwcc_pool` maps, 7 `.fzgxpool` primers) was two retail TUs, evidenced by disjoint `.data` (`0x0..0x460` vs `0x460..0x2A40`) and `.bss` (`0x0..0xA8` vs `0x960..0x970`) section bases:
+
+- **`_prolog.c`** (`.text` 0x0..0xE9C, 16 functions, GC/1.3.2 `-inline on,noauto` so `_prolog` does not auto-inline `fn_1_668`): owns `.rodata` 0x0..0x70 (`lbl_1_rodata_0`, `lbl_1_rodata_28`, and `_prolog`'s 8 float literals, split from `lbl_1_rodata_0.c` at `lbl_1_rodata_70`), `.data` 0x0..0x460 (`lbl_1_data_0`, `lbl_1_data_4`, `lbl_1_data_8`, `lbl_1_data_218[45]`, `lbl_1_data_370[41]`, `lbl_1_data_414`, and string literals, split from `lbl_1_data_0.c` at `lbl_1_data_2A40`), and `.bss` 0x0..0xA8 (`lbl_1_bss_0`, `lbl_1_bss_4`, `s_bss_8` with `= 0`, followed by first-access order `lbl_1_bss_C`..`lbl_1_bss_9C`). One marked compiler-diff device (`prolog_stripped_file_name`, `strip_allow.txt`) places the unread `"main.c"` string at `.data` 0x418.
+- **`mode.c`** (`.text` 0xE9C..0x1304, 7 functions: `fn_1_E9C`, `fn_1_ECC`, `fn_1_1280`, `fn_1_128C`, `fn_1_12B4`, `fn_1_12FC`, `fn_1_1300`, GC/1.3.2 `-inline on,noauto`): owns `.data` 0x460..0x2A40 (`T30 lbl_1_data_460[18]`, `T28 lbl_1_data_7C0[200]`, `"sub  mode: error %d:%s.\n"`) and `.bss` 0x960..0x970 (`lbl_1_bss_960`..`lbl_1_bss_96C`) natively.
+- **Retired:** 3 `mwcc_pool` units (`440 -> 437`), 4 sliced code units -> 2 direct TUs, 7 `.fzgxpool` primers, 6 data-import units (`lbl_1_rodata_0.c`, `lbl_1_data_0.c`, `lbl_1_bss_0.c`, `lbl_1_bss_58.c`, `lbl_1_bss_960.c`, `lbl_1_bss_968.c`; 26 `state/dataimports/GFZE01.json` entries; 5 generated headers `lbl_1_data_{8,218,370,460,7C0}.h`), and all `fzgx:begin` / `noprologue` blocks. `sync_symbols.py` updated 5 symbol sizes in `symbols.txt`.
+- **Regions:** `GFZE01`-only (matching existing regional coverage). All three regions pass 16/16 (`dtk shasum -c`), `fzgx lint` reports `0 finding(s)`.
+
+### `bg_lig.c`: direct TU owns its menu label and byte table
+
+The 14-function span (`.text` 0xD5C70..0xD6748) now builds directly as `rel/main_rel/bg_lig.c` with the existing GC/1.3.2 flags. The span starts with the retail `bg_lig.c` panic filename and ends at the independently recovered `bg_lig_b.c` boundary. Its last two data references extend the native `.rodata` split to 0x6328..0x6360 and the `.data` split to 0x3DBE8..0x3DC50.
+
+- `fn_1_D66F8` loads one word from 0x6358 and indexes its bytes on the stack. A local `u8[4]` initializer emits the same instructions and the four retail bytes (`06 02 05 04`) at `.rodata+0x30`; the following four zero bytes are alignment padding, not a second table element.
+- `fn_1_D66BC` copies the 16 Shift-JIS bytes at 0x3DC38. A bare string literal preserved `.text` but emitted the string at `.data+0x4C`, four bytes early, immediately after the switch table. An 8-aligned block-local `char[]` places the 17-byte NUL-terminated string at `.data+0x50`; making that array `const` instead puts it in `.rodata`. The seven trailing zero bytes are section padding, not part of the array.
+- MWCC objects match all 14 function extents and 2,776 raw `.text` bytes in GFZE01 and GFZJ01. In each, all 70 `.text` and 11 `.data` relocations match by offset, type and target (defining section + offset for local targets), as do both local extents and the data bytes including alignment padding. GFZP01 still selects retail for this group. All three builds and explicit `dtk shasum -c` checks passed 16/16; `fzgx lint` reported zero findings.
+- Retired the generated code path, 14 TU block wrappers, and two standalone data imports. No pool map or primer remained in the input group. The existing heap debug renderer's FIFO and address arithmetic are outside this ownership change. The source-level names and meaning of the four byte values are not known.
+
+### `live_camera.c` / `som.c`: recover the initialized stream-data boundary
+
+The previous map began `som.c` data at its filename (0x5188). The preceding live-camera preset array at 0x4AA0 ends exactly at 0x5180; the retail `.text` relocations to 0x5180 and 0x5184 are all in the four-function `som.c` group. The next unit, `stcoli.c`, starts its data at 0x5190. MWCC emits the two size words and filename in order under the existing GC/1.3.2 flags. The `som.c` data range now starts at 0x5180 and the code range remains 0x1304C..0x1384C. Four generated block wrappers, the header symbol-renaming macro and three import records were removed; the remaining live-camera import is not claimed as native data.
+
+GFZE01 selects the direct `som.c` source: four function extents, all 2,048 text bytes, all 104 text relocations and all three data extents match retail. The 14 bytes of initialized data plus two bytes of zero tail padding match the 16-byte retail split. The shortened import `lbl_1_data_4440.c` still matches all 3,392 bytes, 13 extents and 21 relocations. GFZJ01 and GFZP01 keep the existing retail selection. All three region builds and explicit `dtk shasum -c` checks pass 16/16; `fzgx lint` reports zero findings. Shared BSS is unchanged: `live_camera.c` also resets 0x3B28 and 0x3B2C, so `som.c`'s use alone does not determine their original owner. The existing volatile access order and the `fn_1_1304C` return of a local address were not changed.
+
+### `custom_memcard.c` owns two adjacent diagnostic strings
+
+GFZE01 retail has exactly two HA/LO pairs into `.data` 0x41928..0x41940: `fn_1_13198C` references the six-byte `NULL\n` string at 0x41928, and `fn_1_132774` references the 16-byte Shift-JIS format string at 0x41930. The two bytes between them are zero alignment padding. Two aligned character arrays emit all 24 bytes in retail order, replacing the standalone `lbl_1_data_41928.c` import and the raw byte initializer and section pragma for `lbl_1_data_41930`. The neighboring imports are unchanged.
+
+The USA MWCC object matches all 16 function extents, 8,204 text bytes, 24 linked data bytes, both string extents and all 567 text relocations. Japan and PAL retain retail selection; all three regions pass 16/16 hashes and `fzgx lint` reports zero findings. The existing pool fixups and BSS layout primer remain: removing the primer in a separate probe moved the 6,144-byte entry array from BSS offset 0x140 to 0, changed 23 text bytes and renumbered both double literals. Equal BSS size alone does not preserve the interior bindings; the probe was not integrated.
+
+### `ord_tbl.c` and `frustum.c` build directly as separate TUs
+
+The existing USA split boundary at text 0x549F4 is also a boundary in `.rodata` (0x2880) and `.bss` (0x6C710). Kept both TUs separate and retained their GC/2.5 profile. Each already owned its constants and typed BSS; the change removes two generated source paths and 20 block wrappers without editing any function body or changing ownership ranges.
+
+The direct USA objects match retail: `ord_tbl.c` has 13 function extents, 1,840 text bytes, 16 read-only bytes and 53 text relocations; `frustum.c` has seven function extents, 1,828 text bytes, 40 read-only bytes and 58 text relocations. The 32 KiB ordering-table array and the 132-byte saved frustum match their retail symbol extents; the frustum split includes four additional bytes of BSS alignment padding. Japan and PAL retain retail selection. All three regions pass 16/16 hashes and `fzgx lint` reports zero findings. This does not resolve the shared work-block type, which both sources still describe through partial views.
+
+### `shadowmap.c` builds directly with its original section ranges
+
+Retail allocation and release paths reference the `shadowmap.c` filename at `.data` 0x1C660. The direct GC/1.3.2 object keeps the existing text range 0x5672C..0x57714, all 160 read-only bytes at 0x28B0..0x2950, and the 12-byte filename plus four alignment bytes at 0x1C660..0x1C670. All seven USA function extents, 4,072 text bytes, and 157 text relocations match retail. Retired seven block wrappers and the generated source path without changing function bodies. Japan and PAL still select retail; all three regions pass 16/16 hashes and `fzgx lint` reports zero findings.
+
+The `fn_1_5745C` devices remain. Removing only the `opt_common_subs` pragma pair changes 13 text bytes. Replacing only the forced camera-pointer read with an ordinary read changes six text bytes; using a natural local pointer or passing the global pointer directly to the inline vector setter each changes two instruction words. These are separate failed probes, not evidence of original `volatile` or per-function compiler settings.
+
+### `driver_b.c` builds directly and keeps its debug draw type private
+
+Preserved the existing boundaries between `driver.c`, `driver_b.c`, and `memcard.c`. All 22 USA retail relocation records targeting the 48-byte debug draw object at `.bss` 0x71690 originate within `driver_b.c`'s text range (0xA9868..0xAA590). Removed the unused, incompatible declaration from `driver.h`; `driver_b.c` retains its typed definition and the existing symbol binding. The source now compiles directly, without seven generated block wrappers.
+
+The direct GC/2.5 object matches seven function extents, 3,368 text bytes, 64 read-only bytes, the full 48-byte BSS object, and 113 text relocations. A probe removing both same-type casts from the debug draw accesses makes the text eight bytes shorter and shifts later functions, so those expressions are unchanged; the probe does not establish the original spelling. Japan and PAL still select retail. All three builds pass 16/16 hashes and `fzgx lint` reports zero findings.
+
+### `emblem.c` and `emblem_canvas.c` build directly at 0x146C0
+
+The USA `customize` REL's `emblem.c` filename is at `.data` 0x3574; all 12 HA/LO pairs that refer to it are in the editor range 0x1307C..0x146C0. The eight canvas functions at 0x146C0..0x1552C refer to a separate BSS group starting at 0xA23D8; neither range directly references the other's BSS. The one-object GC/1.3.2 probe (with stock inline settings and again with automatic inlining disabled) used the earlier BSS base in `fn_3_14778`: four store displacements changed and the first canvas object started four bytes earlier than retail. This supports keeping the existing object boundary. `emblem_canvas.c` is a descriptive name; the original canvas filename is not known.
+
+The two objects now compile directly with the same GC/1.3.2 flags, sharing only the color type. Removed all 32 block wrappers and both generated source paths without introducing pool remaps. The compiled objects match all 32 function extents, 9,392 text bytes, 418 text and 60 data relocations, initialized sections and BSS extents after retail alignment padding. Both match their pre-change compiler objects as well. Japan and PAL retain retail selection. All three regional builds and explicit hash checks pass 16/16; `fzgx lint` reports zero findings.
+
+### The four `bg_san` TUs build directly
+
+The four independently emitted float pools discussed above start at `.rodata` 0x6490, 0x6628, 0x6638 and 0x66D0. Kept their existing text and data boundaries and GC/1.3.2 settings. `bg_san.c`, `bg_san_b.c`, `bg_san_c.c` and `bg_san_d.c` now compile directly, without 73 generated block wrappers or four generated source paths. No function bodies, pool bindings, or existing optimizer workarounds were changed.
+
+USA MWCC objects match all 73 function extents, 665 text relocations, initialized section bytes, and BSS extents against retail, accounting only for the measured zero tail alignment. All four objects also matched their previous generated compiler inputs in a scratch probe. Japan and PAL retain retail selection. All three regions build and pass 16/16 hashes; `fzgx lint` reports zero findings.
+
+Three separate whole-file probes stopped before object comparison: `emb_memcard.c` has conflicting struct and array declarations of `lbl_3_bss_7ED58`; `mpv_vlc.c` disagrees on the signedness of `lbl_12_bss_63B0`; `option/_prolog.c` declares `lbl_1_bss_9F8` through distinct pad types. These probes did not change those sources or close their boundaries.
+
+### `background_b.c` builds directly as mixed C and assembly
+
+The C curve evaluator and evidenced CodeWarrior assembly function now build directly from `background_b.c` under the existing GC/1.3.2 profile. The existing text range 0x9DDA8..0x9E14C and read-only range 0x42A0..0x42C0 are unchanged. Both function extents, all 932 text bytes and both relocations match retail; the 28 emitted read-only bytes plus four zero alignment bytes also match. No assembly or approval changed. Japan and PAL keep retail selection. All three regions pass 16/16 hashes and `fzgx lint` reports zero findings.
+
+An `mpv_vlc.c` follow-up in scratch reconciled the table declarations and scoped the propagation pragma. The full source then compiled, but stock inlining expanded `fn_12_10F3C` from 556 to 4,180 bytes. Disabling automatic inlining restored the length and all other function bytes but left that initializer different. The probe still used the BSS primer and did not transfer data ownership, so it was not integrated.
+
+### `avline.c` builds directly in USA and Japan
+
+Kept the existing `avline.c` boundaries and compiler profile, removing 15 block wrappers and the generated input path. Both USA and Japan select and link the direct source object. Both objects match all 15 function extents, 3,480 text bytes, 139 text relocations and the initialized and zero-fill data, including three bytes of `.data` tail padding and two bytes of `.bss` tail padding. PAL retains retail selection. All three regions pass 16/16 hashes and `fzgx lint` reports zero findings.
+
+The adjacent `car_test.c` probe was not retained. Its direct object matched the existing generated compiler object in USA and Japan, but both compiler objects have 11,124 text bytes and 463 text relocations versus 10,584 bytes and 442 relocations in the retail split. The prior full hash results therefore do not demonstrate whole-object fidelity for this TU; investigate the extra text before removing the generated path.
+
+Follow-up at base `b301dd55e`: the difference is entirely in the existing out-of-line copies of `disp_model_info` (360 bytes) and `disp_tex_info` (180 bytes). No surviving relocation targets their ranges. In USA and Japan, direct GC/1.3.2 builds now replace the generated path, preserving every allocated section and relocation of the old object. The retail comparison verifies nine function extents, 10,584 instruction bytes, and 468 resolved relocations (442 text, 14 read-only data, 12 initialized data) per region. The `.rodata`, `.data`, and `.bss` split tails are four, two, and four bytes, respectively. The TU ranges, source, assembly and compiler settings are unchanged. PAL retains retail selection; all 48 regional DTK hash checks passed and lint reported zero findings.
+
+### `editor.c` and `editor_b.c` build directly in USA
+
+Kept the existing object boundary at text 0x17098, `.rodata` 0x5F0, `.data` 0x35C0 and `.bss` 0xA2410. The first object contains the `editor.c` allocation/free filename, and each direct GC/2.5 object independently matches its retail range. Removed two generated source paths and 18 block wrappers without changing function bodies or adding pool remaps. The descriptive `editor_b.c` name and the existing `editor.c` optimization override are unchanged; this does not establish the original name or flags of either range beyond the filename evidence.
+
+USA matches all 18 function extents, 12,368 text bytes, 443 text relocations, and the read-only, initialized, and BSS layouts including retail tail alignment. Both direct objects equal the corresponding previous compiler objects after normalizing compiler-local names. Japan and PAL retain retail selection. All three builds and explicit retail hash checks passed 16/16; `fzgx lint` reported zero findings.
+
+### Sofdec `mps_dec.c`, `mps_get.c`, and `mps_lib.c` build directly
+
+Removed three generated source paths and 17 block wrappers without changing function bodies, compiler flags, or section ownership. The direct GC/1.3.2 objects match the previous compiler objects and retail in USA, Japan, and PAL: 17 function extents and 39 text relocations per region, with the existing eight-byte `mps_lib.c` BSS range intact. All three regional builds and explicit hash checks passed 16/16; `fzgx lint` reported zero findings.
+
+This closes the generated inputs, not the inferred TU map. The neighboring direct object beginning at 0x670C crosses the map's provisional decoder/getter boundary at 0x67A4. The object beginning at 0x6ECC also contains functions after the map's `mps_lib.c` boundary at 0x6FEC. Neither neighbor was split or reassigned without independent ownership evidence.
+
+### Four Sofdec MPV sources build directly in all regions
+
+`mpv_dec.c`, `mpv_err.c`, `mpv_get.c`, and `mpv_lib.c` replace four generated source paths and 23 block wrappers. Their existing text ranges and the 24-byte `mpv_err.c` BSS range are unchanged. The direct MWCC objects match their previous compiler objects and retail in USA, Japan, and PAL: 23 function extents and 119 text relocations per region, with matching section payloads and BSS extents. All three regions passed 16/16 retail hashes and `fzgx lint` reported zero findings.
+
+The `mpv_lib.c` conversion covers its existing 0xCAB4..0xD0B8 split, not the inferred TU map's full range through 0xD42C. Existing optimizer overrides in `mpv_dec.c` are unchanged; direct compilation does not establish their original provenance.
+
+### Three more Sofdec sources build directly in all regions
+
+`sfx_alp.c`, `mpv_cmc.c`, and `uty_tmr.c` replace three generated source paths and 15 block wrappers, retaining their GC/1.3.2 settings and existing splits. The previous compiler objects and retail agree with the direct objects in USA, Japan, and PAL: 15 function extents, 820 text bytes, 21 text relocations, and the 168-byte `sfx_alp.c` BSS range per region. All three builds passed 16/16 retail hashes, with zero `fzgx lint` findings.
+
+Two additional USA probes reproduced the generated objects but not the retail text extents: `sfx_zmv.c` emits 6,156 bytes against 4,944 retail, and `dct_fsri.c` emits 2,840 against 2,504. Neither was converted. These are pre-existing differences, not proof that deleting the wrappers changed code generation.
+
+### `sfx_zmv.c` and `dct_fsri.c` build directly in all regions
+
+The follow-up at base `da14c6576` resolves the raw-object size concern above. The extra `.text` is precisely three local out-of-line helpers already emitted by the generated builds: `sfxz_MakeZ32Tbl` (604 bytes), `sfxz_MakeZ16Tbl` (608 bytes), and `dctFsriInitTbl` (336 bytes). They have no references from the retail functions and do not survive the retail link. Comparing by surviving function and normalizing relocations to retail section coordinates verifies all 21 function extents, 7,448 text bytes, and 91 text relocations per region. The direct objects also match the prior generated objects in all allocated sections and all relocations. The `sfx_zmv` retail split includes one read-only tail byte and four BSS tail bytes beyond its native object.
+
+Both source paths now bypass generation using the existing Sofdec TU map and unchanged split ranges and compiler settings (GC/1.3.2 and GC/2.7 respectively). The now-unused block comments remain in source. Existing compiler directives, data ownership and the evidenced `fn_12_52E8` assembly are unchanged; this verifies direct builds, not device-free source. USA, PAL and Japan each passed 16 independent DTK hashes, and `fzgx lint` reported zero findings.
+
+### The 35-function Sofdec header parser builds directly in all regions
+
+At base `04f978d80`, the existing CRI Sofdec TU map places `sfh_main.c` at movie-module `.text 0x30BF8..0x332DC`, with `.rodata 0x10A8..0x1100`, `.data 0xD10..0xD38`, and `.bss 0x1B758..0x1B770`. Build the existing file directly instead of generating `sfh_main/fn_12_30BF8.c`, retaining those ranges, the GC/1.3.2 compiler profile, and all source bodies.
+
+In USA, PAL and Japan the direct object matches all allocated sections and relocations of the generated object. Against each retail split, the 35 surviving functions match all 9,956 instruction bytes, 27 resolved text relocations, and nine initialized-data relocations. The 16-byte local MWCC copy of `sfh_is_free` is unreferenced and absent from retail; the read-only, initialized-data and BSS tails are three, four and four bytes respectively. All 48 independent DTK checks passed, with zero lint findings. This removes a generated build input; it does not move ownership, change assembly, or retire compiler devices.
+
+### `light.c`, `enemy_ctrl_c.c`, and `ranking_b.c` build directly in USA
+
+Removed three generated source paths and 34 block wrappers, retaining all existing GC/1.3.2 settings, storage ownership and split boundaries. The direct compiler objects match both their previous generated builds and the corresponding retail splits: 34 function extents, 7,780 text bytes, 315 text relocations, 103 initialized-data relocations, and section bytes and BSS extents with the measured tail alignment. Japan and PAL still select retail. All three builds and explicit retail hash checks passed 16/16; `fzgx lint` reported zero findings.
+
+These conversions do not establish the original filenames for `enemy_ctrl_c.c` and `ranking_b.c` or resolve the discrepancy between the wider heuristic `ranking_b.c` data range and its verified split. `alloc.c` also passed a USA direct-object baseline probe but was left untouched because another worktree contains changes to the file.
+
+### Four more `main_rel` translation units build directly
+
+Converted `game_b.c`, `bg_tow.c`, `prog.c`, and `prog_b.c` without moving any split boundaries or changing code, assembly, compiler settings, or data ownership. Removed four generated source paths and 55 block wrappers. The USA objects match their previous generated objects and retail: 55 function extents, 510 text relocations and 68 data/read-only relocations, including the pointer-rich `prog.c` literal pool. Section contents and BSS extents agree after the measured tail alignment. Japan and PAL both retain and match the eight-function `prog_b.c` source object; the other three remain USA-only. All three regional builds and hash sets passed 16/16; `fzgx lint` reported zero findings.
+
+This pass does not establish original filenames for the descriptive `_b` units. `motasglist.c` was skipped because upstream PR #22 touches its source and adds a unit mapped to it.
+
+### Six more sources bypass generated TU inputs
+
+`sud_lib.c`, `mpv_cdec.c`, `sfd_hds.c`, `sfd_lib.c`, and `relocation.c` compile directly in USA, Japan and PAL, with 41 function extents and 154 text relocations verified per region. `story_mode_b.c` compiles directly in USA only, with seven function extents, 249 text relocations, and 60 initialized-data relocations verified. In each matching region, the GC/1.3.2 objects match their previous generated builds and their extracted retail sections, including the four zero tail bytes in the `sfd_lib.c` read-only split.
+
+Removed six generated source paths and 48 block wrappers without changing ownership, code, or compiler flags. Japan and PAL retain retail selection for `story_mode_b.c`; its original filename is still unknown. All three builds and retail hash sets passed 16/16; `fzgx lint` reported zero findings. `cftfx.c` and `operation_b.c` were excluded because other worktrees contain changes to them.
+
+### `burner.c`, `mdlload.c`, and `rep_memcard.c` build directly in USA
+
+Removed three generated inputs and 79 block wrappers without moving split boundaries or changing bodies, section ownership, or GC/1.3.2 flags. The direct objects match both their previous compiler objects and the extracted retail splits: 79 function extents, 21,640 text bytes, 735 text relocations, and 27 initialized-data relocations. Initialized bytes and BSS extents agree, including the measured tail alignment. Japan and PAL still select retail; all three builds and retail hash sets passed 16/16, with zero `fzgx lint` findings.
+
+Three other direct-source probes reproduced their generated objects, but their text exceeded the retail extents: option `name_entry.c` by 396 bytes, sel `name_entry.c` by 608 bytes, and `replay_mode.c` by 132 bytes. They were not integrated; the extra code needs to be identified before those units count as whole-object matches.
+
+### `objput.c` builds directly in USA without losing regional source
+
+Removed the generated path and 43 block wrappers for the USA GC/2.5 object, without changing its text or data boundaries. The direct object matches its previous compiler object and the retail split: 43 function extents, 5,652 text bytes, 362 text relocations, and the read-only, initialized, and BSS sections (including seven zero tail bytes in the initialized split). Japan and PAL still select `regional/objput.c` for their existing five-function range; both objects match retail, including all 15 relocations each. All three regions passed 16/16 retail hashes; `fzgx lint` reported zero findings.
+
+Direct probes for `enemy_ctrl_b.c` and `rob.c` reproduced their previous compiler objects but exceeded the USA retail text extents by 204 and 416 bytes respectively. Neither was converted. `ranking_d.c` was excluded because another worktree has changes to it.
+
+Follow-up at base `93ed515da`: both units now compile directly in USA. The extra text is entirely unreferenced out-of-line copies: `fn_1_D0428_course_name` (204 bytes) in `enemy_ctrl_b.c`, and `rob_open_lip` (132), `rob_set_blink_wait` (120), and `rob_load_coin_models` (164) in `rob.c`. The direct objects reproduce the generated objects' allocated sections and relocations. Against retail, all 105 function extents, 80,668 text bytes, 3,570 text relocations, 20 read-only-data relocations and 1,485 initialized-data relocations match after translating to retail coordinates. The two unreferenced weak `sqrtf` constants account for the 16-byte `enemy_ctrl_b.c` read-only prefix; section tails and native BSS were checked separately.
+
+The existing TU map, split extents, MWCC profiles, source and assembly are unchanged. PAL and Japan retain retail selection. All three builds and 48 independent DTK hash checks passed; lint reported zero findings. No pool remaps, primers, or compiler directives were retired.
+
+### The 246-function `car.c` builds directly in USA
+
+At base `e4c749373`, the retail TU map and accepted split agree on `.text 0x7EB8C..0x8E4A4` and `.data 0x1F1D8..0x209C0`. The build now compiles `car.c` directly with the same GC/1.3.2 settings, including `-inline on,noauto`, and retains the existing `.rodata` and `.bss` ranges. The generated input `car/fn_1_7EB8C.c` is no longer needed.
+
+The direct and previous generated MWCC objects have identical allocated sections and relocations. The USA retail comparison verifies 246 function extents, 63,768 text bytes, 2,077 text relocations, 260 read-only-data relocations, and 299 initialized-data relocations. The four literal-order helpers and `depth_fade_far` account for 156 extra unreferenced text bytes in both MWCC objects. The source bodies, compiler devices, assembly and data ownership are unchanged; in particular, the literal-order devices remain open. PAL and Japan retain retail selection, all 48 regional DTK hashes passed, and lint reported zero findings.
+
+### `effect.c` and `game.c` build directly in USA
+
+At base `e181f86f5`, the existing TU map and retail split agree on the two text ranges: `effect.c` at `0x584AC..0x680F8` (190 functions), and `game.c` at `0x2C768..0x40F54` (158 functions). Both now build from their tracked sources with unchanged GC/1.3.2 profiles and unchanged text, read-only data, initialized data, and BSS ownership. PAL and Japan still select retail for these units.
+
+The direct MWCC objects match the generated baselines in every allocated section and relocation. After accounting for 4,480 bytes in 19 out-of-line `game.c` helpers absent from retail, all 348 retail function extents, 148,536 instruction bytes, and 5,366 resolved relocations match. Section comparison also accounted for four read-only and four BSS tail bytes in `effect.c` and seven initialized-data tail bytes in `game.c`. All three regional builds, 48 independent DTK hashes, and lint passed. No assembly or compiler-device changes were made. The effect TU's candidate data anchor in the TU map is not its verified owned data range; this build change does not resolve that discrepancy.
+
+### `sprite.c` and `sel_static_disp_b.c` build directly in USA
+
+At base `37de97c18`, the two TUs now build directly with their existing GC/2.5 profile (`-fp_contract off`). Both retain the accepted split ranges and ownership. The map's `sprite.c` data observation stops at `0x1C650`; its start (`0x1C500`) and the neighboring range remain as previously verified, not reassigned. PAL and Japan retain retail coverage.
+
+The direct objects match the generated baselines in every allocated section and relocation. All 133 surviving retail functions, 58,684 instruction bytes and 2,329 resolved relocations match. Six out-of-line local helpers account for all 980 extra MWCC text bytes; none is a surviving relocation target. Section checks account for the eight-byte `sprite.c` BSS tail (`gap_05_00064708_bss`) and the verified zero tails in initialized sections. All three regional builds and 48 independent DTK checks passed, with zero lint findings. No source bodies, assembly, pool maps, primers or compiler devices changed; the original filename of `sel_static_disp_b.c` was not established by this conversion.
+
+### The two collision TUs build from their tracked sources in USA
+
+At base `6bc1c2a9a`, `coli.c` and `coli_b.c` replace two generated inputs at the existing USA text boundary `0x2277C`. GC/1.3.2, split extents, source bodies, and the three existing literal bindings remain unchanged. The direct objects reproduce the previous pooled objects in every allocated section and relocation. Normalized retail comparison verifies 112 function extents and 1,802 relocations (1,715 text and 87 data), including the definitions of the aliases exported by the pool step. PAL and Japan retain retail selection. The three regional builds, all 48 independent DTK hashes, and lint passed.
+
+The attempted retirement of `coli_b.c`'s `@60` binding did not land. Plain `0.0f` resolves to the correct local literal but changes register selection and scheduling around the vector reset in `fn_1_25A14`; putting the initializer before the immediately preceding loop also failed the USA `main.rel` hash. The matched source and binding remain. Direct compilation here removes source generation, not the post-compile pool step.
+
+### `bg_aur.c` takes its retail boundary and builds whole in all regions
+
+`bg_aur.c` now spans `.text` 0x150500..0x151AF0 (19 functions), `.rodata` 0xCF40..0xD048 and `.data` 0x463C8..0x46408, as one direct GC/1.3.2 unit with `-fp_contract off`. Previously this file held 0x15176C..0x153988. Eight functions came from `sel_static_disp_c.c`'s 0x14FDAC unit, and eleven came from its 0x1507C4, 0x150D3C, 0x150ED0, 0x151054 and 0x151668 units. Most of that code sat behind pool maps and `.fzgxpool` primers.
+
+Evidence for the boundary:
+- The retail background handler table `lbl_1_data_2A9B8` (.data 0x2ADEC..0x2AE0C) lists 150500, 150518, 150570, 1505B4, 150574, 150608, 150650, 151764 and 15176C.
+- The decoded `bl` graph shows that 150654..151668 are called only from those functions.
+- 15176C's assert strings name `bg_aur.c` in `.data` 0x463C8.
+- The unit reproduces the pool and strings that the removed `lbl_1_rodata_9828`/`lbl_1_data_46300` data units used to own.
+- fn_1_150464, called from fn_1_7F3AC/7F658, stays in `sel_static_disp_c.c`.
+
+The previous `bg_aur.c` keeps its blocks as `bg_aur_b.c` (0x151AF0..0x153988; name unknown).
+
+Retired:
+- Three pool-mapped code units (1,605 -> 1,604 units; pool maps 437 -> 434).
+- Five `.fzgxpool` primer functions.
+- The 15176C unit's pool map.
+- The CF40..D048 and 463C8..46408 slices of two data units.
+- 36 ledger unit paths, now pointing at `bg_aur.c`/`bg_aur_b/`.
+
+The bodies are hand-typed: work, light, elevator and point structs instead of byte-offset views. The levers that matched them were:
+- indexed `elevs[i]` and `timer[i]` instead of pointer walks;
+- a ternary clamp;
+- a float tested as a flag;
+- an unrolled three-axis loop.
+
+Added one marked device: `bg_aur_stripped`, listed in `strip_allow.txt`. It holds the 22 literals at `.rodata` 0xCFC8..0xD028 that no function reads in USA or PAL; these come from code retail stripped. Its double must be exactly `307.199951171875`. A nearby `307.19999694824219` changed one byte of the REL.
+
+Regional coverage grew. Japan and PAL had matched 7 of these functions through the old 0x150D3C unit; they now link `bg_aur.o` for all 19. `tools/region_config.py` refused the unit because it never places 4-byte `blr` functions (`.text: 2 unnamed functions and bytes differ`). fn_1_150570 and fn_1_150650 were therefore added to `config/{GFZJ01,GFZP01}/main_rel/symbols.txt` by hand, after checking both regions hold `blr` at the neighbour-derived addresses. A rerun of `region_config.py` without `--units` would drop them.
+
+Verification:
+- The direct object matched retail per function in USA, Japan and PAL.
+- All three builds and `dtk shasum` passed 16/16. The REL hash covers relocations: the USA object has 97 text relocations, 95 of which match the retail split; the other 2 load the stripped stub's literals.
+- `fzgx lint` reported zero findings.
+
+Uncertain:
+- fn_1_151AF0 has no data references and is called from bg_common's fn_1_106CAC. It could be the last function of `bg_aur.c` instead of the first of `bg_aur_b.c`.
+- The stripped code's body is unknown.
+- The field names are descriptive (`type45`, `range6_min`, ...), not original.
+
+### `effect_car.c` builds whole and owns its literal pool
+
+`effect_car.c` (`fn_1_680F8`..`fn_1_723E0`, 37 functions) is now one direct GC/1.3.2 unit with the module's default flags (`fp_contract` on, `-inline auto`). It owns `.text 0x680F8..0x72648`, `.rodata 0x2D70..0x3180`, `.data 0x1D8A8..0x1D960` and `.bss 0x6C878..0x6C8D8`. Before this change it was 18 block units. Every one carried a pool map, and the file held 70 `.fzgxpool` primer functions and 76 `fzgx_pool_table` objects. Its literals came from the data unit `lbl_1_rodata_2D70` (0x2D70..0x33A8).
+
+Evidence for the ranges:
+- `.text` is the existing 37-function mapping and is unchanged.
+- `.rodata`: every slot from 0x2D70 to 0x317C is read only by these functions or is unread. Reader lists come from following each function's pool base register.
+- The whole-TU compile reproduces those 0x40C bytes in retail order with native float literals.
+- 0x317C..0x3180 is zero alignment for the next unit, which `data_split.py` now starts at `lbl_1_rodata_3180` (align 8).
+- `.data` ends at 0x1D960, where the matched `screen_effect` unit (`fn_1_727BC`) begins. `tus.json` had both files meeting at 0x1DAC0; both are corrected.
+
+Retired:
+- 18 pool maps (434 -> 416). Units fell 1,604 -> 1,587.
+- Every primer, pool table and `fzgx_` name in the file. This includes the `fzgx_obj_lbl_1_bss_38458` copy: the unit now references the real `lbl_1_bss_38458`, which belongs to another TU.
+- The `lbl_1_rodata_2D70` import records `lbl_1_rodata_2D70` and `lbl_1_rodata_314C`.
+- 37 ledger unit paths, which now point at `effect_car.c`.
+
+Source changes that matched the remaining bodies:
+- Native literals replace pool reads. The lifter's byte-offset `F(0xNN)`/`D(0xNN)` macros are expanded into literals.
+- A repeated value in the retail pool means an aggregate initializer, because MWCC deduplicates scalars within a TU but not aggregate initializers:
+  - `fn_1_6C87C`, `fn_1_7099C` and `fn_1_6DD68` use block-local `{0.0f, 0.1f, …}` vectors.
+  - `fn_1_6ED40` uses a local `static const` initializer.
+  - `fn_1_6F404` uses `{0.0f, 0.4f, 1.0f}`.
+  - `fn_1_72318` uses an `EffectWorkVec` with `{0.0f, 5.0f, 0.0f}`. A `Vec3` struct copy grew the frame by 12 bytes.
+- `fn_1_6DD68` and `fn_1_6F404` use a ternary clamp that repeats its argument. It creates the bounds before the argument's constants; an inline clamp or an if-chain creates the argument first.
+- `fn_1_7099C` keeps 0.4f in an `f32` local. Mixed with a double, a literal is folded to `(f64)0.4f` in the pool, but retail loads an `f32` and widens it.
+
+Unchanged: the per-block pragma devices of `fn_1_6E62C` (5 functions) and `fn_1_71768` (2 functions) still cover their whole former unit. A `reset` now ends each one before the next unit's first function (`fn_1_6F90C`, `fn_1_71D0C`), as the per-block build implied. Each of the 14 pragma devices was removed individually at TU scope, and each removal still breaks its function (4 to 287 differing rows).
+
+Literal-order laws measured with GC/1.3.2 probes:
+- `+` and `*` create the right operand's constants first.
+- `-` creates them left to right.
+- Separate statements create them in source order.
+- A fused `a*b+c` still creates the addend first.
+- A `(f32)` cast on a product blocks fusion.
+- Named file-scope `static const` objects are emitted where they are defined. Local initializers are emitted at their first use.
+
+Added 10 marked devices, all listed in `strip_allow.txt`:
+- `effect_car_stripped_0` to `effect_car_stripped_7` hold the unread literals of eight `.rodata` runs in retail order. Each sits at the source position that the retail pool order implies.
+- `effect_car_order_6AF70` and `effect_car_order_6B8A4` create the first new literals of those two functions in retail order. In both functions retail creates the add constant first but numbers or homes the multiply constant first, without fusion. No spelling reproduced both:
+  - single expressions;
+  - split statements;
+  - all operand orders and cast barriers (96 variants of the `fn_1_6AF70` timer expression);
+  - inline helpers;
+  - constant-holding locals;
+  - per-function or TU-wide `fp_contract off`.
+- The file's device count goes from 19 to 29.
+
+Regions: the unit stays USA-only, as its 18 predecessors were. `region_config.py --units rel/main_rel/effect_car.c` refuses it for Japan (`.text: symbols move apart`), so Japan and PAL keep their retail objects.
+
+Verification:
+- The whole-TU object matched retail per function and in `.rodata`.
+- All three builds and explicit `dtk shasum -c` passed 16/16. The link uses `build/GFZE01/src/rel/main_rel/effect_car.o`, and the REL hash covers every relocation.
+- The strip check lists exactly the 10 devices.
+- `fzgx lint` reported zero findings.
+
+Uncertain:
+- The bodies of the eight stripped functions are unknown.
+- The source shape that gives the coupled order in `fn_1_6AF70`/`fn_1_6B8A4` is unknown; possibly a macro or a different expression tree.
+- Why Japan's `.text` diverges was not traced.
+- Field and helper names are descriptive.
+
+### `bg_for.c` is the spotlight group; its other functions belong to `phys.c`
+
+`bg_for.c` now holds only `fn_1_DCBF4`, `fn_1_DCE60`, `fn_1_DCED0` and `fn_1_DCF54` (`.text 0xDCBF4..0xDCFA4`). It is a direct GC/1.3.2 unit owning:
+- `.rodata 0x6750..0x6780`;
+- `.data 0x3DC78..0x3DC98`: the `"bg_for.c"` / `"SPOT LIGHT OVER!"` strings of `fn_1_DCBF4`'s `OSPanic` calls;
+- `.bss 0x7ADE8..0x7AE88`: the camera that `fn_1_DCF54` writes.
+
+The file is 126 lines of plain C, with no blocks, pool map or primer. The other 15 functions of the old mapping (`fn_1_DCFA4`..`fn_1_E1A00`, `.text 0xDCFA4..0xE1C10`) moved to the head of `phys.c`. The phys TU now spans `.text 0xDCFA4..0xE9680` (82 functions) and starts its `.data` at 0x3DC98.
+
+Evidence:
+- **Pool base.** MWCC addresses a TU's pooled literals through one base: the TU's `.rodata` start. This was checked on `effect_car.c`, `bg_aur.c`, `camera_c.c`, `get_line.c`, `replay.c` and `enemy_ctrl.c`, whose lowest in-range HA target is always their split start.
+  - `fn_1_DCE60` loads from base 0x6750.
+  - Every pool reader from `fn_1_DCFA4` to `fn_1_E95B4` uses base 0x6780. That covers the old `bg_for.c` functions and all of `phys.c`.
+  - The next TU (`fn_1_EA314`..) uses base 0x6B60.
+  - phys functions read slots that the old bg_for functions created first: -1 at 0x6780, 0.25, 5.0 at 0x67A4, and 1.0 at 0x67A8.
+  - Repeated values in the pool are aggregate initializers within single functions, or distinct doubles.
+- **Data.** The PYLON/FLAG0/ROCK/SROCK/COIN/ETANK name table at 0x3DC98 is read by `fn_1_E1E9C`, `fn_1_E4A38`, `fn_1_E7524` and `fn_1_E8938`. `fn_1_E1A00`'s `.data` (0x3DCE0..0x3DDA8) lies between that table and the phys data at 0x3DDA8, which `fn_1_E3324` reads.
+
+Method:
+- The 6-function `fn_1_DCBF4` unit was cut at `fn_1_DCFA4`.
+- Each moved multi-block unit first became `noprologue`, with only the old `bg_for.c` declarations its blocks name. Each pruned unit compiled to an identical object.
+- `fzgx tutruth rel/main_rel/phys.c` then reconciled 7 of those units with the phys prologue. It also re-keyed renumbered `@N` pool keys in `fn_1_E4A38`, `fn_1_E5430` and `fn_1_E7F88`.
+- `tutruth` left `fn_1_E2DCC` self-contained because its object differed. The only difference was `@N` numbering: its 43 pool keys were re-keyed by (section, offset, size), and its block is back under the prologue.
+
+Totals:
+- `noprologue` blocks of the two files: 22 before, 22 after. `fn_1_DD890`, `fn_1_DE9C4` and `fn_1_DF2A4` keep the flags they had.
+- Pool maps are unchanged at 416. Units go 1,587 -> 1,588: the old unit became `bg_for.c` plus `phys/fn_1_DCFA4.c`.
+
+Regions: all of these units were and remain USA-only; Japan and PAL coverage is unchanged.
+
+Verification:
+- All three builds and explicit `dtk shasum -c` passed 16/16.
+- `fzgx lint` reported zero findings.
+
+Uncertain:
+- The phys TU's end at `fn_1_E9680` rests on ghost.c's `.data` references and the 0x6B60 pool, not on a filename string.
+- Whether `phys.c` is the original name of the whole 82-function file is not proven. `"phys.c"` sits at `.data 0x3DDB4`, after `fn_1_E1A00`'s table.
+- The `phys.c` collapse itself (28 units, 21 pool maps) remains open.
+
+### `spline.c` was three TUs: `spline.c`, `spline_b.c`, `spline_c.c`
+
+The 133-function mapping `fn_1_F4F08`..`fn_1_FA69C` is now three files. `fn_1_F4E3C`, previously listed under `replay.c` in `tus.json` though already linked in a spline unit, joins `spline.c`.
+
+| File | `.text` | Functions | `.rodata` | `.data` | `.bss` |
+| --- | --- | --- | --- | --- | --- |
+| `spline.c` | `0xF4E3C..0xF5B88` | 15 | `0x6D68..0x6D88` | `0x3E8E0..0x3E8F0` | — |
+| `spline_b.c` (name unknown) | `0xF5B88..0xF75D8` | 13 | pool `0x6D88..0x6E20` | `0x3E8F0..0x3E910` | `0x7F028..0x7F050` |
+| `spline_c.c` (name unknown) | `0xF75D8..0xFA6C0` | 106 | pool from `0x6E20` | `0x3E910..0x3EF90` | from `0x7F050` |
+
+Evidence for each file:
+- **`spline.c`:**
+  - `fn_1_F4F08` passes the `"spline.c"` string at 0x3E8E0.
+  - `fn_1_F4E3C`, `fn_1_F4F08` and `fn_1_F5458` share the single deduplicated 2.0 at 0x6D6C.
+- **`spline_b.c`:**
+  - `fn_1_F5B88`, `fn_1_F5D94` and `fn_1_F65A0` address their literals through base 0x6D88.
+  - `fn_1_F70D0`..`fn_1_F7578` use `.bss` 0x7F028..0x7F03C and `.data` 0x3E8F0.
+- **`spline_c.c`:**
+  - `fn_1_F75D8` addresses base 0x6E20.
+  - `fn_1_F75D8` and later use `.bss` 0x7F050/0x7F0A0/0x7F0C0.
+  - `fn_1_FA1D8` reads `.data` 0x3E910 (the story/course/ghost/sound menu strings follow).
+
+Both pool starts are preceded by a zero alignment word (0x6D84, 0x6E1C): a new section starting on its own 8-byte alignment.
+
+Method:
+- `unit_split.py` cut the `fn_1_F4F08` unit (it spanned `fn_1_F4E3C`..`fn_1_F5D94`) at `fn_1_F5B88`, deriving each half's pool map from relocations.
+- `tu_split_file.py` then moved whole units into `spline_c.c` and `spline_b.c`.
+- Prologues were copied unchanged and `noprologue` flags kept (6 in `spline_c.c`).
+- Units go 1,588 -> 1,589 and pool maps are unchanged.
+- Data ownership is unchanged: the `lbl_1_rodata_6D68`, `lbl_1_data_3E8E0`/`3E910` and `lbl_1_bss_7F028`/`7F050`/`7F0A0`/`7F0C0` imports still own those bytes.
+
+Per-function regional coverage is identical for all 163 replay/spline functions. Japan and PAL still build 6 and 9 `spline_c` units from source.
+
+Verification:
+- All three builds and `dtk shasum -c` passed 16/16.
+- `fzgx lint` reported zero findings.
+
+Uncertain:
+- The original names of `spline_b.c` and `spline_c.c` are unknown.
+- Each copied prologue still carries the other files' externs.
+- `spline_c.c` is the largest of the three (106 functions, many small accessors on `lbl_1_bss_7F0C0`/`lbl_1_bss_84420`). It could hide a further cut that only a data-free scan can't see.
+
+### `spline.c`, `spline_b.c` and `rumble.c` build whole at their retail boundaries
+
+Handler-table, pool-base, `.data` and `.bss` evidence split the 28-function range `0xF4E3C..0xF75D8` into three direct USA `GC/1.3.2` translation units that own all of their `.rodata`, `.data` and `.bss`:
+
+| File | `.text` | Functions | `.rodata` | `.data` | `.bss` | Flags |
+| --- | --- | ---: | --- | --- | --- | --- |
+| `spline.c` | `0xF4E3C..0xF5AAC` | 8 | `0x6D68..0x6D88` | `0x3E8E0..0x3E8F0` | — | `-fp_contract off -pool off` |
+| `spline_b.c` (name unknown) | `0xF5AAC..0xF70D0` | 12 | `0x6D88..0x6E20` | — | — | default |
+| `rumble.c` (name unproven; `"RumbleMain"` in `game.c`) | `0xF70D0..0xF75D8` | 8 | — | `0x3E8F0..0x3E910` | `0x7F028..0x7F050` | default |
+
+Boundary evidence:
+- **`spline.c`** (`fn_1_F4E3C`..`fn_1_F5A2C`): cubic spline and quaternion math, emitting `"spline.c"` at `.data 0x3E8E0` and its 7 float literals (`3.0f, 2.0f, 0.0f, 1.0f, -4.0f, -0.95f, 0.95f`) at `.rodata 0x6D68..0x6D88` natively. Retires `#pragma fp_contract off` in `fn_1_F588C` (whole TU compiles with `-fp_contract off -pool off`), retires `lbl_1_data_3E8E0.c`, and moves `fn_1_F5AAC`..`fn_1_F5B84` into `spline_b.c`.
+- **`spline_b.c`** (`fn_1_F5AAC`..`fn_1_F70C8`): `lbl_1_data_2AA24.c` places all 9 callbacks (`fn_1_F5AAC`..`fn_1_F5B84`, `fn_1_F70C0`, `fn_1_F70C8`) together as one background handler entry, and `fn_1_F5AB0`/`fn_1_F5AF0`/`fn_1_F5B3C` dispatch to `fn_1_F5B88`/`fn_1_F5D94`/`fn_1_F65A0`, which share the 148-byte `.rodata 0x6D88..0x6E20` pool. Retires 2 `pool` maps (including 35 `@N` entries in `fn_1_F65A0`) and 2 `.fzgxpool` primers. Adds 2 marked devices (`spline_b_order_F5D94`, `spline_b_order_F65A0`, `strip_allow.txt`) for three coupled clamp literal-order pairs (`1.5f`/`2.0f`, `0.8f`/`0.049999997f`, `20.0f`/`3.8f`) where natural C spellings either swapped the pool pair or altered the branch/register schedule.
+- **`rumble.c`** (`fn_1_F70D0`..`fn_1_F7578`): controller rumble manager (`PADControlMotor`; `game.c` registers `fn_1_F7128` as `"RumbleMain"` in `lbl_1_bss_7F04C`). Compiles cleanly under stock `GC/1.3.2` (retiring `GC/1.3` on `fn_1_F73A8`..`fn_1_F7578`), owns `lbl_1_data_3E8F0` + `jumptable_1_data_3E8F4` and `.bss 0x7F028..0x7F050` (`lbl_1_bss_7F028`, `lbl_1_bss_7F02C`, `lbl_1_bss_7F03C`, `lbl_1_bss_7F04C`), retires `lbl_1_bss_7F028.c`, and replaces byte-offset pointer arithmetic in `fn_1_F70D0` with direct symbol references.
+
+Data imports:
+- Retired `lbl_1_data_3E8E0.c`, `lbl_1_bss_7F028.c`, and 10 records from `state/dataimports/GFZE01.json`.
+- Sliced `lbl_1_rodata_6D68.c` at `0x6E20` into `lbl_1_rodata_6E20.c` (`.rodata 0x6E20..0x7480`, 1,632 bytes exact).
+- `mwcc_pool` units drop `416 -> 414`; split objects drop `1,593 -> 1,590`.
+
+Regions: all three TUs stay USA-only (`matching_for: ["GFZE01"]`), preserving Japan and PAL coverage.
+
+Verification:
+- Object section sizes and relocations verified for `spline.o`, `spline_b.o`, `rumble.o`, and `lbl_1_rodata_6E20.o`.
+- All three regional builds (`GFZE01`, `GFZJ01`, `GFZP01`) and explicit `dtk shasum -q -c` passed 16/16.
+- `fzgx lint` reported zero findings.
+
+Uncertain:
+- Original filenames for `spline_b.c` and `rumble.c` are not proven by retail filename strings (`"RumbleMain"` is a task name in `game.c`).
+- `fn_1_F5458`'s existing `f64 lab_t3` device in `spline.c` and the two new coupled-order stubs (`spline_b_order_F5D94`, `spline_b_order_F65A0`) in `spline_b.c` remain open for natural-C recovery.
+- `spline_c.c` remains open for boundary review, data ownership, and collapse.
+
+### `custom_memcard.c` takes its retail boundary from `archive.c` and builds whole
+
+Assert-line, string-table, state-machine and `.bss` evidence put the 20 functions `fn_1_130EE8`..`fn_1_1318D4` (`.text 0x130EE8..0x13198C`) in one direct USA `GC/1.3.2` translation unit owning all of its `.data` and `.bss`, and separate the 7 trailing functions `fn_1_13198C`..`fn_1_132FB4` into `custom_memcard_b.c`:
+
+| File | `.text` | Functions | `.data` | `.bss` | Flags |
+| --- | --- | ---: | --- | --- | --- |
+| `custom_memcard.c` | `0x130EE8..0x13198C` | 20 | `0x40D50..0x40F58` | `0x8CA40..0x8E3C8` | default |
+| `custom_memcard_b.c` (name unknown) | `0x13198C..0x1332FC` | 7 | `0x41928..0x41940` | — | `-fp_contract off` |
+
+Boundary evidence:
+- **`custom_memcard.c`** (`fn_1_130EE8`..`fn_1_1318D4`): the 11 functions `fn_1_130EE8`..`fn_1_131194` previously mapped to the tail of `archive.c` share the `lbl_1_bss_8CA40` state machine, dispatch through `lbl_1_data_40D50` (`fn_1_1310FC`..`fn_1_131620`), register `"CustomMemcardMain"` / `"CustomMemcardDisp"`, and pass `"custom_memcard.c"` (`0x40EA4`) with monotonic line numbers (`0xF5` in `fn_1_131194` through `0x22b` in `fn_1_1318D4`).
+- **`custom_memcard.c` data ownership**: emits `.data 0x40D50..0x40F58` (dispatch table, state-name table, task names, `"custom_memcard.c"` and all error/format strings) and `.bss 0x8CA40..0x8E3C8` (`lbl_1_bss_8CA40`..`lbl_1_bss_8E384`) natively as typed globals. Retires 3 `archive.c` units (`fn_1_130EE8.c`, `fn_1_130F98.c`, `fn_1_131194.c`), 2 `noprologue` blocks, 5 data-import units (`lbl_1_data_40D50.c`, `lbl_1_data_40EF8.c`, `lbl_1_data_40F30.c`, `lbl_1_bss_8CA40.c`, `lbl_1_bss_8E380.c`; 13 records in `state/dataimports/GFZE01.json`), the `.fzgxpool` primer `fzgx_bss_layout`, and all 12 `fzgx_obj_*` / `__fzgx_offset_*` scaffolding globals. Adds 1 marked BSS-order stub (`custom_memcard_bss_order` in `strip_allow.txt`) to place `lbl_1_bss_8E380` before `lbl_1_bss_8E384` without altering `fn_1_1317C4`.
+- **`custom_memcard_b.c`** (`fn_1_13198C`..`fn_1_132FB4`): 3D/UI display helpers using `.data 0x41928..0x41940`, `.rodata 0x8600..0x86D4`, and `lbl_1_bss_8B3A0` / `lbl_1_bss_8E3C8`. Keeps only its 2 `@N` conversion-constant pool entries (`@197 -> lbl_1_rodata_8608`, `@326 -> lbl_1_rodata_8600`).
+- Split objects drop `1,590 -> 1,583`; `mwcc_pool` units stay at `414`.
+
+Regions: both units stay USA-only (`matching_for: ["GFZE01"]`), preserving Japan and PAL coverage.
+
+Verification:
+- All 20 functions, `.data` (514 bytes, 8-byte aligned to 520), and `.bss` (6,536 bytes, 32-byte aligned) of `custom_memcard.o` verified exact against retail.
+- All three regional builds (`GFZE01`, `GFZJ01`, `GFZP01`) and explicit `dtk shasum -q -c` passed 16/16.
+- `fzgx lint` reported zero findings.
+
+Uncertain:
+- Original filename of `custom_memcard_b.c` is unknown (its `.data` and `.rodata` sit right before `sel_static_disp.c`).
+- `fn_1_1310B8`'s existing `#pragma peephole off`, `fn_1_131620`'s existing one-field `i` carrier, and `custom_memcard_bss_order` remain open devices.
+- `custom_memcard_b.c` `.rodata` ownership (slicing `lbl_1_rodata_83C0.c`) remains open.
+
+#### `custom_memcard_b.c` owns the preview angle array
+
+In USA retail, `fn_1_131C08` materializes `.bss +0x8E3C8` five times. Its indexed stores (`sthx`) and unsigned loads (`lhzx`) scale the player index by two, and its final read sign-extends the halfword before calling `mathutil_mtxA_rotate_y`. The retail object is eight bytes, immediately after `custom_memcard.c`'s BSS and before the next object at `0x8E3D0`. Both update paths and the rotation read now use the same four-element `u16` array defined in `custom_memcard_b.c`. One standalone BSS import and its provenance record are retired; no function boundary or assembly source changed.
+
+With `GC/1.3.2 -fp_contract off`, the first typed-array probe preserved the 8-byte BSS layout but exchanged two registers in both inlined update paths (18 changed instruction words), failing the USA `main_rel` hash. Taking the address of the selected slot for the read-modify-write retained retail allocation without a cast or compiler directive. The compiler renumbered the two existing conversion constants (`@197` → `@195`, `@326` → `@324`); their payloads and all 26 raw-object references are unchanged. Both remaps remain: the data import containing their targets also serves other TUs, and this batch does not establish the `.rodata` boundary or original filename.
+
+After pool retargeting, all seven GFZE01 functions, the entire `.text`, all 458 relocations (sites, types, symbols and addends), the 24-byte `.data`, and the 8-byte `.bss` match the fresh retail split. The linked PLF retains the BSS object at `0x8E3C8` and its neighbor at `0x8E3D0`. Japan and PAL still use retail inputs for this group. All three full Ninja builds and independent DTK checks passed 16/16 each; `fzgx lint` reported zero findings.
+
+### `sel/name_entry_b.c` belongs to `sel/record.c`, which now builds whole with zero `sel` data units remaining
+
+Shared `.rodata`, `.data`, `.bss`, and cross-calls show `name_entry_b.c` (`fn_10_25E1C`..`fn_10_26434`, 6 functions) and `record.c` (`fn_10_26554`, `fn_10_266AC`) are one retail `GC/1.3.2` (`-inline on,noauto`) translation unit `rel/sel/record.c`:
+
+| File | `.text` | Functions | `.rodata` | `.data` | `.bss` |
+| --- | --- | ---: | --- | --- | --- |
+| `rel/sel/record.c` | `0x25E1C..0x269A4` | 8 | `0x1D70..0x1E28` | `0x6A48..0x6BEF` | `0x55CE0..0x55CE3` |
+
+Evidence and closures:
+- `fn_10_266AC` reads `lbl_10_rodata_1D70` (same pool as `fn_10_25E1C`/`fn_10_260D4`/`fn_10_261E4`), `lbl_10_data_6B2C` (`sEraseQuestion`, same `.data` block as `sEraseYes`/`sEraseNo` and immediately preceding `"record.c"` at `0x6BD0`), and `lbl_10_bss_55CE0`–`55CE2`; `fn_10_26000` calls `fn_10_26554` and `fn_10_266AC` calls `fn_10_261E4`.
+- Retires `src/rel/sel/name_entry_b.c`, the `.fzgxpool` primer `fzgx_pool_fn_10_261E4`, all 21 `fzgx_pool_sQuestionEn`..`fzgx_pool_sEraseNo` scaffolding globals, 1 `mwcc_pool` map (`414 -> 413`), all 3 remaining `sel` data-import units (`lbl_10_rodata_1D70.c`, `lbl_10_data_6A48.c`, `lbl_10_bss_55CE0.c`; 9 records in `state/dataimports/GFZE01.json`, leaving `sel` with 0 data units), and 12 raw GX FIFO address casts in `fn_10_266AC` (now `GXWGFifo.f32`).
+- Adds 1 marked stripped-code stub (`record_stripped_dialog_box` in `config/GFZE01/sel/strip_allow.txt`) for the 15 literals at `.rodata 0x1DA8..0x1DE8` that precede `fn_10_261E4`.
+- Split objects drop `1,583 -> 1,579`; regional source coverage is unchanged (`matching_for: ["GFZE01"]`).
+
+Verification:
+- All 8 functions and `.rodata` (184 bytes), `.data` (423 bytes), and `.bss` (3 bytes, align 32) of `record.o` verified exact against retail.
+- All three regional builds (`GFZE01`, `GFZJ01`, `GFZP01`) and explicit `dtk shasum -q -c` passed 16/16.
+- `fzgx lint` reported zero findings.
+
+Uncertain:
+- `record_stripped_dialog_box` remains open until the stripped dialog helper preceding `fn_10_261E4` is recovered.
+
+### `winning/winning.c`, `sel/sel.c`, and `sel/name_entry.c` build directly without `mwcc_pool` or `.fzgxpool`
+
+Three already-consolidated single-unit RELs (`winning/winning.c` = entire `winning` REL, `sel/sel.c`, and `sel/name_entry.c`) now compile directly as native `GC/1.3.2` translation units:
+
+| File | `.text` | Functions | `.rodata` | `.data` | `.bss` |
+| --- | --- | ---: | --- | --- | --- |
+| `rel/winning/winning.c` | `0x0..0x588C` | 48 | `0x0..0x1EC` | `0x0..0x1F7D` | `0x0..0x480` |
+| `rel/sel/sel.c` | `0x0..0xD044` | 116 | `0x0..0x154` | `0x0..0xCFC` | `0x0..0x55680` |
+| `rel/sel/name_entry.c` | `0x2325C..0x25E1C` | 8 | `0x1548..0x1D70` | `0x68E0..0x6A48` | `0x55CD8..0x55CE0` |
+
+Closures:
+- Retires 2 `mwcc_pool` maps (`413 -> 411`), 2 `.fzgxpool` primers (`fzgx_pool_prime_suffix` in `winning.c`, `fzgx_rodata_28` in `sel.c`), and 3 generated fragment paths (`rel/winning/winning/_prolog.c`, `rel/sel/sel/fn_10_0.c`, `rel/sel/name_entry/fn_10_2325C.c`).
+- Replaces the two `.fzgxpool` primers with plain marked stripped-code stubs (`winning_stripped_suffix` in new `config/GFZE01/winning/strip_allow.txt`, `sel_stripped_rodata_28` in `config/GFZE01/sel/strip_allow.txt`).
+- `winning` REL is now 100% direct-TU with 0 `mwcc_pool` maps, 0 `.fzgxpool` sections, and 0 data-import units; `sel` now has 3 of 4 TUs direct (`sel.c`, `name_entry.c`, `record.c`) with only `sel_b.c` remaining on `mwcc_pool` / `GC/2.5`.
+
+Verification:
+- All 172 functions and all `.rodata`/`.data`/`.bss` sections verified 100.0% exact in `report.json` and `STRIP CHECK`.
+- All three regional builds (`GFZE01`, `GFZJ01`, `GFZP01`) and explicit `dtk shasum -q -c` passed 16/16.
+- `fzgx lint` reported zero findings.
+
+Uncertain:
+- `winning_stripped_suffix` (`9.0f`/`1.04f` at `.rodata 0xFC..0x100`) and `sel_stripped_rodata_28` (`u32->f64` constant at `.rodata 0x28`) remain open marked devices until the stripped code that originally emitted them is recovered.
+- `sel_b.c` (`GC/2.5`, 11 `.fzgxpool` primers, `lbl_10_bss_51750__fzgx_offset_2`) remains open.
+
+### `sel_b.c` builds directly without a pool remap in USA
+
+At base `7609c1c5b`, the HA/LO pair in `fn_10_1772C` targets `.bss +0x51752`, which `sel.c` already owns as a two-byte countdown. Replace the out-of-bounds neighbor view (`0x51750 + 2`) and the competing 54-byte consumer declaration with the real `u16` object. The other map was a self-binding of the existing `.rodata +0x158` definition; ordinary MWCC production preserves the section without it. The 91-function unit now compiles from tracked `sel_b.c` without generation or `mwcc_pool`, and the split ranges and GC/2.5 flags are unchanged.
+
+The USA comparison verifies 90,648 instruction bytes and all 4,718 resolved retail relocations. The new object preserves the previous production payload and bindings outside the discarded primer section, after equating the old timer addend with the native symbol. The neighboring `sel.c` object is byte-identical. The linker still discards `.fzgxpool`; the 11 existing source primers were not removed, and their literal-layout dependencies remain open. PAL and Japan retain their existing selection. All three builds and 48 independent DTK hashes passed; lint reported zero findings.
+
+All 11 `sel_b.c` primers were also tested individually with GC/2.5 at `09cba6c71`. Removing nine changed surviving relocation bindings or sites. Removing `fzgx_pool_prime_4A0` or `fzgx_pool_keep_111C` left the text and normalized bindings intact, but changed the read-only payload (a reorder and a 144-byte loss respectively). No primer removal was retained; the zero-relocation-difference cases still need evidence for their data ownership.
+
+### Direct TU builds for `car_colchg`, `pilotpoint`, `replay`, `story`, and `option/name_entry`, plus `profile.rel` 2-TU boundary
+
+Five already-consolidated zero-pool, zero-data-unit TUs now compile directly from source (194 functions across 5 RELs):
+
+| File | `.text` | Functions | `.rodata` | `.data` | `.bss` |
+| --- | --- | ---: | --- | --- | --- |
+| `rel/car_colchg/car_colchg.c` | `0x0..0x1CB0` | 37 | `0x0..0x5C` | `0x0..0x344` | `0x0..0xE8` |
+| `rel/pilotpoint/pilotpoint.c` | `0x0..0xDFE8` | 68 | `0x0..0x54C` | `0x0..0x3534` | `0x0..0x9482` |
+| `rel/replay/replay_mode.c` | `0x0..0xFAC` | 19 | `0x0..0x1C` | `0x0..0xB0` | `0x0..0x5E` |
+| `rel/story/story_mode.c` | `0x0..0x4108` | 61 | `0x0..0x780` | `0x0..0x13FE0` | `0x0..0x1960` |
+| `rel/option/name_entry.c` | `0xADF4..0xD888` | 9 | `0x410..0xC34` | `0x2F78..0x30E0` | `0x5680..0x5686` |
+
+- `car_colchg`, `pilotpoint`, `replay`, and `story` (with existing direct `story_mode_b.c`) are now 100% direct-TU with 0 `mwcc_pool` maps and 0 data-import units.
+
+**`profile.rel` retail 2-TU boundary (`config/GFZE01/profile/tus.json`)**:
+- Retail `.rodata` pool-base addressing (`0x0` vs `0x58`), `.rodata` float literal duplication (`0.0f`, `0.5f`, `1.0f`, `0.625f`, `2.0f`, `240.0f`, `320.0f`, `480.0f` all duplicated across `0x58`), and `.data` pool-base addressing (`0x0` vs `0x82DB0`) prove `profile.rel` is two retail translation units:
+  - `profile.c` (`_prolog`..`fn_16_2528`, 26 fns): `.text 0x0..0x2560`, `.rodata 0x0..0x58`, `.data 0x0..0x82DB0`, `.bss 0x0..0x860C8` (all 13 `.bss` globals).
+  - `profile_b.c` (name unknown, `fn_16_2560`..`fn_16_6CD8`, 15 fns): `.text 0x2560..0x6D48`, `.rodata 0x58..0x23C`, `.data 0x82DB0..0x8353A`, no `.bss` of its own.
+- A whole-TU `GC/1.3.2` prototype of `profile.c` matched `.rodata` (`0x0..0x58`), `.data` (`0x0..0x82DB0`, 535,977 bytes), all 14 `.bss` symbol offsets (`0x0..0x860C8`), all 26 function sizes, and 22/26 functions byte-exact, with 4 register-allocation ties remaining (`fn_16_E20`, `fn_16_1038`, `fn_16_14D4`, `fn_16_20F4`). Build splits for `profile` remain unchanged until those 4 ties and `profile_b.c` are closed.
+
+Verification:
+- All 5 direct units verified 100.0% code/data match in `report.json` (194/194 functions).
+- All three regional builds (`GFZE01`, `GFZJ01`, `GFZP01`) and explicit `dtk shasum -q -c` passed 16/16.
+- `fzgx lint` reported zero findings.
+
+### `bg_cas_c.c` builds whole in all regions and owns its pool, `.data` and `.bss`
+
+`bg_cas_c.c` (`fn_1_FC414`..`fn_1_FE5C4`, 23 functions) is now one direct GC/1.3.2 unit with the module's default flags. It owns `.text 0xFC414..0xFE5E0`, `.rodata 0x7600..0x76A8`, `.data 0x3EFA8..0x3EFB8` and `.bss 0x850C0..0x85250`. USA, Japan and PAL all link the compiled object.
+
+Before this change, USA built it from 6 block units. Five of them carried pool maps (23 entries). Japan and PAL built it from 15 `noprologue` fragments in `bg_cas_c_regional.c`, and Japan also used the USA `fn_1_FD3A8` unit. Its data came from 10 data-import units: `lbl_1_rodata_7600/7608/7620/7638/7648/7650`, `lbl_1_data_3EFA8` and `lbl_1_bss_850C0/850D8/850E0`.
+
+Evidence for the ranges:
+- `.rodata`: the retail REL relocations into `0x7600..0x76A8` come only from these functions. `bg_cas_d.c`'s pool base is `0x76A8`.
+- The whole-TU compile reproduces all 0xA8 bytes in retail order, in all three regions.
+- `.data`: only `fn_1_FCA10`, `fn_1_FCF74`, `fn_1_FCFA4` and `fn_1_FD3A8` reference `0x3EFA8`/`0x3EFB0`. `bg_cas.c` (`fn_1_FB798`) owns `0x3EF90`/`0x3EF9C`, and `cloth.c` begins at `0x3EFB8`.
+- `tus.json` gave all four `bg_cas*` files an empty `.data` range at `0x3F17C`. Their ranges are corrected, and `cloth.c` now starts at `0x3EFB8`.
+- `.bss`: every relocation into `0x850C0..0x85250` comes from these functions.
+
+Retired:
+- 5 pool maps (pool-mapped units 411 -> 406). Code units fell 1,027 -> 1,022.
+- The 3 USA and 1 regional `.fzgxpool` primer sections.
+- 10 `fzgx_obj_*`/`__fzgx_offset_*` scaffolding names.
+- 17 `noprologue` blocks, `bg_cas_c_regional.c` and its 15 regional fragments.
+- 10 data-import units (41 import records), so data units fell 548 -> 538.
+- `fn_1_FD3A8`'s `opt_lifetimes off` pragma.
+- Every primer `volatile` sink, and `fn_1_FCFA4`'s `volatile` byte reload, which a plain `++lbl_1_data_3EFB0[i]` replaces. The one `volatile` left is the GX FIFO port, which no longer hardcodes `0xCC008000`.
+
+Source shapes that matched (GC/1.3.2 laws, measured with the whole-TU compile):
+- **`.bss` order:** `lbl_1_bss_850C0..850D0` are seven separate `= 0` file-scope objects, not one struct. `= 0` objects go first in `.bss`, ahead of the first-access-ordered rest. This also gives retail's by-name `lis; stb X@l` for the `850C6` flag.
+- **Unfolded `0.0f * x`:** a literal `0.0f * d` folds away, but retail keeps the multiply. `cas_depth(0.0f)`, a `static inline` lerp, keeps it.
+- **`fn_1_FD3A8`'s FPR coloring:** the remaining v9 f31/f27 coloring flip came from the `GXInitTexObjLOD` `0.0f` literal arguments. A reload through a pool pointer reproduced it, but no plain C spelling did. The existing locked-cache kernel `mathutil_mtxA_translate_z` (`include/mathutil_mtxA_translate_col.h`) replaces both open-coded translate blocks. With it the function matches with natural literals and no pragma. The header already recorded this function as a user.
+- **Retail `fn_1_FCFA4` reads `.rodata 0x7608`**, the first `0xFFFFFFFF` aggregate, created between `fn_1_FC414`'s literals and `fn_1_FC51C`'s. A `static inline cas_set_white` defined there gives exactly that reference. An aggregate written inside `fn_1_FCFA4` creates and reads its own copy instead. The relocation table caught this; the masked per-function compare did not. Check every relocation target (`.fzgx/t3/relchk.py`-style), not only code words.
+- `fn_1_FD844`'s `{0, 1, 0}` up vector is a `static inline` helper defined before `fn_1_FD3A8`. That is where retail's `0x763C` sits.
+- `fn_1_FDC00`'s callees take an `s32` argument (from their declarations elsewhere). Unprototyped calls promoted the float.
+- `fn_1_FD388` forwards both of its arguments to `fn_1_FD3A8`.
+
+Added 3 marked devices, all listed in `strip_allow.txt`:
+- `bg_cas_c_stripped_0` creates the unread `0xFFFFFFFF` aggregate at `0x7638`.
+- `bg_cas_c_stripped_1` and `_2` create `0x7660..0x76A8`, the unread literals of stripped code:
+  - `{0,0,5}` and `{0,0,0}`;
+  - 0.35f and 0.01f;
+  - the u32->float constant;
+  - `0xFFFFFFFF`;
+  - 28 zero bytes.
+- An aggregate created after scalars needs a second function, because aggregates are created before scalars within one function.
+
+Regions: the whole object matches every function and every relocation target in Japan and PAL. In those regions `cloth.c` is still a retail auto object, which dtk aligned to 8. That put the next `.bss` 8 bytes early, because retail's `cloth.o` `.bss` is 16-aligned (as its USA compile shows). The old import unit hid this by sizing `lbl_1_bss_85224` to 0x2C. `lbl_1_bss_85250` now carries `align:16` in `config/GFZJ01|GFZP01/main_rel/symbols.txt`, a hand edit like the `bg_aur` blr names, because `region_config.py` writes no object alignment.
+
+Verification:
+- Per function, all 23 functions match in USA, Japan and PAL.
+- Each region's relocation-target check covers 420 `.text` relocations, all equal to retail.
+- `.rodata` is byte-exact.
+- All three builds and `dtk shasum -c` pass 16/16.
+- `fzgx lint` reports zero findings.
+
+Uncertain:
+- The stripped bodies behind the three stubs are unknown.
+- Whether `0x7638` is a stripped function's literal or an unread aggregate inside `fn_1_FCFA4` is undecided.
+- The `cas_set_white`/`cas_depth`/`cas_up_vector` helper names and the `Cas*` field names are descriptive.
+- `region_config.py` should eventually carry object alignment, so the `align:16` hand edit survives a regeneration. A trial regeneration also rewrote 109 unrelated `matching_for` lists, so it was not used here.
+
+### `bg_aur_b.c` builds whole in all regions
+
+`bg_aur_b.c` (`fn_1_151AF0`..`fn_1_152FAC`, 17 functions) is now one direct GC/1.3.2 unit. It owns `.text 0x151AF0..0x153988`, `.rodata 0xD048..0xD508` and `.bss 0x8ED88..0x8ED90`. USA, Japan and PAL all link the compiled object. Before, it was 2 block units:
+- `fn_1_151AF0` alone, matching USA only, so Japan and PAL kept the retail object for it;
+- 16 `noprologue` blocks.
+
+Evidence for the ranges:
+- The retail REL relocations into `.rodata 0xD048..0xD508` and `.bss 0x8ED88..0x8ED90` come only from these functions.
+- `fn_1_151BE8` copies the 75x4 colour table; `fn_1_151C9C` uses the 1.0f and the u8->float constant.
+- `0x8ED90`/`0x8ED94` belong to `rep_memcard`.
+- `fzgx headers` had typed `lbl_1_bss_8ED88` as `u32` in `include/rel/main_rel/bg_aur_b.h`, which only this file included. The header is removed; the TU defines the real `MenuColorData *`.
+
+The blocks' own declarations become the file's, and the old prologue's conflicting copies are dropped:
+- `fn_1_151C9C(void)` against `(MenuModel *)`;
+- `u16` against `s16` for `lbl_1_bss_8ED8C`/`8ED8E`;
+- `int` against `s32` callee returns.
+
+All 17 functions matched on the first whole-file compile. There were no pool maps, primers or devices to retire. This change retires 1 unit and 16 `noprologue` blocks.
+
+Verification:
+- Per function, all 17 functions match in USA, Japan and PAL.
+- All 82 `.text` relocation targets equal retail in each region.
+- `.rodata` is byte-exact in each region.
+- All three builds and `dtk shasum -c` pass 16/16.
+- `fzgx lint` reports zero findings.
+
+Uncertain:
+- `fn_1_151AF0` has no reference anywhere: no caller in any module and no data relocation. It is the only caller of `fn_8003BE1C`/`C1A4`/`C6D0`/`CBB0`/`CE74`, so nothing decides whether it ends `bg_aur.c` or starts `bg_aur_b.c`. It stays where the TU map puts it.
+- The file name `bg_aur_b.c` is a placeholder. The library is used by `customize`, `sel` and `pilotpoint`, which call 12 of its functions.
+
+### `bitmap.c` is a direct TU in USA and Japan; PAL's source differences are recorded
+
+`bitmap.c` (`fn_1_47AD4`..`fn_1_48780`, 21 functions) was one collapsed TU-block unit, linked in USA only. It is now a direct GC/1.3.2 unit linked in USA and Japan. It owns `.text 0x47AD4..0x487EC`, `.data 0x1A368..0x1A3B8` and `.bss 0x3E000..0x3E058`, as before. Japan needed no source change: all 21 functions and all 177 `.text` relocation targets equal Japanese retail.
+
+PAL differs in source, not just in addresses. Retail PAL `fn_1_47AD4` is 0x3A0 bytes against USA's 0x380, and two additions account for the difference:
+1. **A fallback file lookup.** When `fn_1_45730` fails for `paths[lbl_801A66B4]`, PAL retries with `paths[0]` before returning 0.
+2. **An `arg3 != 0` guard** around rebuilding the texture header (`dst[0]`, `dst[1]`, and the `dst[3]` allocation).
+
+The `bitmap.c` line numbers passed to `OSPanic`/`fn_1_45D0` confirm both additions:
+- +4 after the lookup (307 against 0x12F, 346 against 0x156);
+- +5 inside the guard (365 against 0x168);
+- +6 for every later message.
+
+The source now carries these as `#if VERSION == VERSION_PAL` branches, `VERSION_SELECT` values and `BITMAP_LINE`.
+
+PAL still links retail. With the branches, PAL compiles 20/21 functions exact and all 178 `.text` relocation targets equal retail. `fn_1_47AD4` has the right size and instruction stream, but five webs take a different callee-saved order:
+- retail: `arg1` r31, `arg0` r30, `handle` r29, `arg3` r28, `arg2` r27;
+- ours: `handle`, `arg3`, `arg2`, `arg1`, `arg0` from r31 down.
+
+Things that did not change it:
+- moving any declaration to any position (14 locals);
+- local copies of `arg0`/`arg1`/`arg2`/`arg3`, with or without `opt_propagation off`;
+- the typed `BitmapResource *` parameter instead of the cast copy.
+
+Since the instructions are otherwise identical, the interference graph is the same. The order therefore comes from web numbering, which source order and copies did not reach.
+
+Verification:
+- USA and Japan: 21/21 functions; 177 relocation targets equal retail.
+- All three builds and `dtk shasum -c` pass 16/16.
+- `fzgx lint` reports 0 findings.
+
+### `spline_c.c` is two retail TUs: `spline_c.c` (E+J) and `spline_d.c` (USA) own their data
+
+The map's `spline_c.c` (`fn_1_F75D8`..`fn_1_FA69C`, 106 functions) was twelve USA TU-block units. There were also six data-import units for `.rodata 0x6E20..0x7480`, `.data 0x3E910..0x3EED0` and `.bss 0x7F050..0x84428`. It is now two direct GC/1.3.2 units built with the module's default flags.
+
+The boundary comes from the `.bss` section base:
+- Retail `fn_1_F7A20` hoists one `.bss` base whose relocation targets `0x7F0A0`, and then reaches `0x7F0A0+0`, `+0x20` and `+0x5380` from it.
+- MWCC addresses several TU-defined objects off the anonymous `...bss.0` symbol with addend 0. A hoisted base therefore marks the TU's `.bss` start.
+- So the TU that holds `fn_1_F7A20` begins its `.bss` at `0x7F0A0`.
+- `0x7F050..0x7F0A0` (five 16-byte override tables read by `fn_1_F75D8`) belongs to an earlier TU.
+
+`.bss` is laid out in first-access order. `fn_1_F75D8`..`fn_1_F79C8` therefore sit in front of that TU, and they own `.rodata 0x6E20..0x6E38`. The `.data` base relocation in `fn_1_FA1D8` targets `0x3E910`, which places the unreferenced `[Car   ]%s\n` debug strings `0x3E910..0x3E9B0` in the second TU.
+
+The two units:
+- **`spline_c.c`**: `.text 0xF75D8..0xF7A20` (7 functions), `.rodata 0x6E20..0x6E38`, `.bss 0x7F050..0x7F0A0`. Built from source in USA and Japan; Japan previously linked retail. Japan needed no source change: all 7 functions and all 55 relocation targets equal Japanese retail.
+- **`spline_d.c`**: `.text 0xF7A20..0xFA6C0` (99 functions), `.rodata 0x6E38..0x7480` (the 44×5 `s16` table, the `"Story"` menu strings and the 44×6 name table), `.data 0x3E910..0x3EED0` and `.bss 0x7F0A0..0x84428`. Built from source in USA.
+
+Japan and PAL keep exactly the from-source coverage of `spline_d.c` they had before: 9 fragments in `spline_d_regional.c` (6 for Japan, 9 for PAL). The other regional differences:
+- PAL `fn_1_FA61C` sets a bit that USA clears.
+- PAL's `.data` layout moves `fn_1_FA1D8`'s offsets.
+- Japan lacks `fn_1_F9F2C`/`FA1D8`/`FA61C`/`FA638`/`FA650`.
+
+Source shapes the whole-file compile required:
+- `fn_1_F75D8` takes a fourth parameter, because retail callers set r6.
+- `0x7F050` is five separate arrays; one struct changes `fn_1_F75D8`'s code.
+- The `fn_1_F9CA0`/`F9E80` bit tests index the two `u16` arrays.
+- `fn_1_FA69C` returns `u32`, and `fn_1_FA1A8` compares it with 0.
+- `fn_1_FA1D8` writes its `1.5` literal natively, instead of reading `lbl_1_rodata_7470`.
+
+Retired:
+- 12 USA block units and 6 data-import units (65 records); the units list goes from 1559 to 1543.
+- 3 `pool` maps (403 left).
+- The `.fzgxpool` primer and layout primer in `fn_1_F7A20`.
+- 9 `fzgx_obj`/`__fzgx_offset`/`fzgx_pool_init` names.
+- 6 `noprologue` blocks.
+
+Added: one marked stub, `spline_d_stripped_0` (in `strip_allow.txt`). It creates the 11 unread `.data` format strings in retail order. Kept: the `rlwnm` `WARNING`s, the `fn_1_F7F48` one-field flag, and `fn_1_FA1D8`'s `opt_common_subs off` (without it, 11 diffs remain).
+
+Symbols:
+- `sync_symbols.py` split `lbl_1_bss_7F050` into its five objects and trimmed `lbl_1_bss_84420` (to 4 bytes) and `lbl_1_data_3EE90` (to 0x3C).
+- Japan's `symbols.txt` gets the matching names, including `lbl_1_bss_7F0A0` at Japan's `0x7F080`. Without it, Japan's auto-named `0x7F080` object collides with the USA name `lbl_1_bss_7F080`.
+
+Verification:
+- USA: 106/106 functions. All 759 relocation targets (including same-section `bl` displacements) equal retail. `.rodata` (0x660 bytes) and `.data` (0x5BC bytes) are byte-exact. objdiff reports 100% data for both units.
+- Japan: `spline_c.c` 7/7 functions, 55 relocation targets.
+- All three builds and `dtk shasum -c` pass 16/16.
+- `fzgx lint` reports 0 findings.
+
+Uncertain:
+- The text cut between `fn_1_F79C8` and `fn_1_F7A20` follows from the `.bss` order, not from a direct reference.
+- Both file names are placeholders.
+- No code in retail writes the `0x7F050` override tables.
+
+#### PAL builds `spline_d.c` whole
+
+PAL `spline_d.c` differs from USA in two places in its source:
+1. **The four European columns.** The `"Story"`/`"Course"`/`"Ghost"`/`"Sound"` menu table (`lbl_1_rodata_6FF0`) and the 44×6 title table (`lbl_1_rodata_7050`) are the same pointer tables in both releases. PAL fills columns 1–4 with German, French, Spanish and Italian text, where USA has `""`. Columns 0 (English) and 5 (Japanese) are byte-identical, and so is the rest of `.data`. The source writes those columns as `EURO(de, fr, es, it)`, which expands to the text in PAL and to `"", "", "", ""` elsewhere, so USA preprocesses to the same tokens as before. `-str reuse` shares repeated strings exactly as retail does (the German `"Story"`, the French `"Course"`, the Italian `"Fantasma"`).
+2. **`fn_1_FA61C`.** PAL sets the flag bit with `|= 1`; USA clears it with `&= 0xfe`.
+
+With both written as version branches, PAL compiles all 99 functions exact. Its `.rodata` (0x648 bytes) and `.data` (0xCC4 bytes) are byte-exact, and every relocation target equals retail.
+
+`.data` grows by 0x708 bytes with no single owning object, because each translation sits next to its English string. `split_resize_for` names one resized object, so it cannot describe this. `configure.py` therefore gains `split_next_for`: the regional section ends where the USA object that directly follows it (`lbl_1_data_3EED0`) starts in that region. It applies only when both symbol tables place that object and the result is not shorter than the uniform move. PAL `symbols.txt` gets `lbl_1_data_3E910` and `lbl_1_data_3EED0` at their PAL addresses.
+
+Effect:
+- PAL links the compiled `spline_d.o`.
+- `spline_d_regional.c` keeps only Japan's 6 fragments (84 functions). The 3 PAL-only fragments are gone, and the rest no longer list PAL.
+
+#### Japan builds `spline_d.c` whole; `spline_d_regional.c` is retired
+
+Japan's `spline_d.c` is an earlier version of the same source. Its `fn_1_F9F2C` (at `0xF7210`) and `fn_1_FA1D8` (at `0xF748C`) were unnamed in Japan's `symbols.txt`; they are not missing. The differences, each written as a `VERSION_JPN` branch:
+- **No debug dump.** Japan's `.data` starts with `"Story"` at `0x3D6D8`, with no `[Car   ]%s` format strings, so the `spline_d_stripped_0` stub is USA/PAL only.
+- **Chapter 9's English title** is "Chapter 9 The Last Match: Enter the Supreme Creators" (`CHAPTER_9_TITLE`).
+- **Super Arrow comes before Mrs. Arrow** in both the byte table and the Japanese name table.
+- **No English name table** (`lbl_1_data_3EEA4`). `fn_1_FA1D8` copies the Japanese names unconditionally.
+- `fn_1_F9EE4` does not clear the 40-byte working buffer, and `fn_1_F9F2C` has no range checks.
+- `fn_1_FA1A8` returns `fn_1_FA69C`'s result as is.
+- `fn_1_FA61C`, `FA638` and `FA650` do not exist, and `fn_1_F7A20` does not call `fn_1_FA61C`.
+
+`fn_1_F9EE4` clears its slot flag through the `unk_66` array, the spelling of its sibling flag functions; the byte-offset form gives Japan different registers. All 96 Japanese functions are exact, `.rodata` (0x648 bytes) and `.data` (0x448 bytes) are byte-exact, and all 685 relocation targets equal retail.
+
+Placement: Japan's `.text` loses 0xEC bytes across several functions, so `split_next_for` now skips the uniform-move rule. A listed section runs from its first symbol both tables place to the regional address of the object that follows it, and the shared symbols must keep their order. Japan uses it for `.text` (`fn_1_FA6C0`) and `.data` (`lbl_1_data_3EED0`). Japan's `symbols.txt` gains `fn_1_F9F2C`, `fn_1_FA1D8`, `lbl_1_data_3E9B0` and `lbl_1_data_3EED0`.
+
+`spline_d.c` is now one unit for every region. `spline_d_regional.c` and its 6 Japan fragments (84 functions) are gone.
+
+#### PAL builds `spline_c.c` whole
+
+PAL keeps the menu language in the saved spline state; the other releases don't. Two additions, both `VERSION_PAL` branches:
+- `fn_1_F7954` stores `lbl_801A66B4` (the current language) in state byte `0x86` before saving.
+- `fn_1_F79C8`, after loading, calls a PAL-only function when that byte differs from the current language. The function, at PAL `.text 0xA08`, stores its argument in `lbl_801A66B4` and calls two helpers. It is named `rgn_fn_1_A08` in PAL's `symbols.txt`, like PAL's existing `rgn_fn_1_924`.
+
+All 7 functions and all 62 relocation targets equal PAL retail, and `.rodata` is byte-exact. PAL's `.text` is 0x30 bytes longer and is placed with `split_next_for` (`fn_1_F7A20`). PAL's `symbols.txt` gains the `spline_c.c` data names.
+
+Both `spline_c.c` and `spline_d.c` are now single units linked from source in USA, Japan and PAL.
+
+### title `name_entry.c` is the shared name-entry TU; `operation_c.c` was a map artifact
+
+`title`'s `fn_8_D630`..`fn_8_100B4` (9 functions, `.text 0xD630..0x100C4`) are the same source file as `sel/name_entry.c` (`fn_10_2325C`..) and `option/name_entry.c` (`fn_4_ADF4`..):
+- The first seven functions have identical sizes in all three modules (`0x734 0x6DC 0xB64 0xA40 0x278 0x340 0xE8`).
+- `fn_8_F9E4`/`fn_8_FC5C` pass `"name_entry.c"` to the allocator and free calls.
+- The TU's sections line up object for object: `.rodata 0x408..0xC2C` (sel `0x1548..0x1D70`), `.data 0xA1E8..0xA350` (sel `0x68E0..0x6A48`) and `.bss 0x550..0x556` (sel `0x55CD8..0x55CE0`).
+- Only the tail differs: title ends with `fn_8_10084` (copies the entered name out) and `fn_8_100B4` (sets the done flag), where sel has `fn_10_25CB0`.
+
+The map had cut `fn_8_D5F4`..`fn_8_FC5C` into a separate `operation_c.c` (5 block units, 4 `pool` maps, `.fzgxpool` primers and private font-type copies) and left `name_entry.c` with only its last 3 functions and no data. Both were wrong.
+
+`rel/title/name_entry.c` is now one direct `GC/1.3.2` (`-fp_contract off`) unit:
+- It is sel's device-free source with title's names and the two title tail functions.
+- It owns `.rodata 0x408..0xC2C` (the four character pages and the literal pool), `.data 0xA1E8..0xA350` (the 8-entry page table and strings) and `.bss 0x550..0x556`.
+- Its three inlined helpers are listed in new `config/GFZE01/title/strip_allow.txt`.
+- It is linked in USA and Japan.
+- Japan's earlier source is two `VERSION` branches:
+  - `fn_8_E440` does not clear `unk_F` before resetting the menu cursors; it is 8 bytes shorter, placed with `split_resize_for`.
+  - The allocator and free line numbers are `VERSION_SELECT(0x4EF, 0x553, 0x4ED)` and `VERSION_SELECT(0x562, 0x5CA, 0x560)`.
+
+`fn_8_D5F4` (3 sound calls, no data) has no counterpart in the shared TU, so it joins `operation_b.c` as a second block of that unit. This placement is inferred from the text range only: option's `fn_4_ADB0`/`fn_4_ADF0` and sel's `fn_10_2323C`/`fn_10_2324C` likewise sit at the end of the preceding TU. `tus.json` now records `operation_b.c` as `.text 0xD034..0xD630`, `.data 0xA0C0..0xA1E8` (the `fn_8_D034` base and the `.rodata 0x368` message table targets) and `name_entry.c` as `.text 0xD630..0x100C4`, `.data 0xA1E8..0xA350`.
+
+Closures:
+- Retires `src/rel/title/operation_c.c` (5 block units, 4 `mwcc_pool` maps, its `.fzgxpool` primers and scaffolding), the old 3-function `name_entry.c` unit, and 3 data-import units (`lbl_8_rodata_408.c`, `lbl_8_bss_550.c`, and the `lbl_8_data_A1E8.c` tail split from `lbl_8_data_8050.c`; 89 records).
+- `scope_metrics`:
+  - code units 1011 -> 1006, data units 532 -> 530;
+  - `pool` maps 403 -> 399, primer lines 2393 -> 2358, primer files 58 -> 57;
+  - scaffolding names 4464 -> 4450, pragma setters 574 -> 571, `noprologue` 659 -> 658;
+  - devices unchanged (561).
+
+Verification:
+- USA: all 9 functions, `.rodata`/`.data` bytes and all 483 relocation targets equal retail (`report.json` 9/9, 100% data).
+- Japan: all 9 functions and all 483 relocation targets equal retail at `.text 0xD534`, `.rodata 0x3C8`, `.data 0x8978`.
+- `GFZE01`, `GFZJ01` and `GFZP01` build 16/16, explicit `dtk shasum -q -c` passes in all three, and `fzgx lint` reports 0 findings.
+
+Open:
+- PAL keeps the retail object. Its `name_entry.c` is `0xCD4` bytes longer, and its symbol table has no names for most of the TU.
+- `operation_b.c` still carries its `.fzgxpool` primers and does not own `.data 0xA0C0..0xA1E8`.
+- `fn_8_D5F4`'s TU placement is inferred.
+- sel's unmarked `opt_*` pragmas come with the shared source.
+
+### title `operation_b.c` is the ranking-info scene `0xCF58..0xD630` and builds whole in all regions
+
+The call graph fixes the boundary:
+- `fn_8_D024`, `fn_8_D034` and `fn_8_D5F4` are one scene's init, main and exit. title.c calls them from `fn_8_55CC`, `fn_8_5608` and `fn_8_5810`.
+- `fn_8_D024` writes the scene's `.bss 0x544` countdown.
+- `fn_8_CF94` and `fn_8_D020` are referenced only by `fn_8_D034` (installed as callbacks).
+- `fn_8_CF58`, `CF60`, `CF68` and `CF70` are referenced only by `fn_8_CF94` (the screen task's handlers).
+- `fn_8_CC4C` and everything before it address `operation.c`'s `.rodata 0x160` pool.
+
+`rel/title/operation_b.c` is now one direct `GC/1.3.2` (`-fp_contract off`) unit of 9 functions:
+- It owns `.rodata 0x368..0x408`, `.data 0xA0C0..0xA1E8` and `.bss 0x540..0x550`, and is linked in USA, Japan and PAL.
+- The `.rodata` is the message table copy, the white color and the literal pool.
+- The `.data` is the attract counter `= 36` and the help text in English, the placeholders `GER`/`FRA`/`SPA`/`ITA`, and Japanese.
+- The help text is a natural local `const char *msgs[6]` initializer. The `.bss` order comes from `= 0` scalar definitions.
+- The 7 handler and init functions moved out of `operation.c`'s `fn_8_C7B0` unit (now `0xC7B0..0xCF58`, 4 functions).
+
+Closures:
+- Retires `operation_b.c`'s `.fzgxpool` primers (`.bss` layout sink, message table, color, padding table, 20-literal pool primer) and the `lbl_8_data_A0C0` data views.
+- Retires the `lbl_8_data_A0C0.c` slice of `lbl_8_data_8050.c` (7 data-import records).
+- `sync_symbols` records the real `.data` objects (`lbl_8_data_A184` 0x5E; `lbl_8_data_A1E8`/`A238`, the two halves of `name_entry.c`'s page table).
+- The inherited 9-bit field view of the pad word in `fn_8_D034` is now a marked device. Plain shifts, masks, a pointer local and an `s16` view all swap r3/r4. Devices 561 -> 562; the view was previously unmarked.
+- `opt_propagation off` on `fn_8_D034` stays (inherited pragma setter). Without it, 29 rows of literal loads are rescheduled.
+
+Verification:
+- In all three regions, all 9 functions, all 82 relocation targets and every `.rodata`/`.data` byte equal retail.
+- `GFZE01`, `GFZJ01` and `GFZP01` build 16/16, explicit `dtk shasum -q -c` passes, and `fzgx lint` reports 0 findings. objdiff reads 9/9 functions and 100% data.
+
+### Sofdec `mpv_umc.c` builds whole in all regions, with its GQR leaf as an approved `asm` function
+
+`rel/movie_module/mpv_umc.c` (`0x112D4..0x126B0`, 14 functions, CRI `sfdcore/mpv/mpv_umc.c` by the movie TU map) was 5 block units (5 `noprologue` blocks with private copies of the shared types) plus a standalone `.s` unit `fn_12_12564` that split the file between `fn_12_124A0` and `fn_12_1258C`.
+
+It is now one direct `GC/1.3.2` (`-use_lmw_stmw on`) unit:
+- It is linked in USA, Japan and PAL (all at the same addresses).
+- It owns `.rodata 0x9E8..0x9F0` (the `{1.0f, 0.0f}` paired-single bias that `fn_12_118E8` loads) and `.bss 0x6948..0x6988` (the two typed `MPVMCFunction [2][2][2]` motion-compensation tables that `fn_12_12624` fills and `fn_12_11F5C` reads).
+- `fn_12_12564` is a CodeWarrior `asm void` function in place. It sets GQR4/GQR3/GQR5 with `li; oris; mtspr`, the evidenced form in [the movie GQR audit](findings/gfze01-assembly-origin-audit.md#movie-gqr). It is registered in `config/original_assembly.json` like `dct_fsri.c`'s `fn_12_52E8`.
+- The blocks' two `MovieModule` views merge into one layout.
+- `fn_12_121BC`'s `opt_propagation off` had no reset, so it ended at the old unit boundary. The whole TU resets it before `fn_12_124A0`; without the reset, `fn_12_124A0` and `fn_12_12590` differ.
+
+Closures:
+- Retires 5 block units, 1 `asm` unit (`fn_12_12564.s`) and 5 `noprologue` blocks.
+- Retires 3 data-import units: `lbl_12_bss_6948.c`, `lbl_12_bss_6968.c`, and the `lbl_12_rodata_9E8.c` tail split from `lbl_12_rodata_768.c`.
+- `scope_metrics`: code units 1006 -> 1001, asm units 13 -> 12, data units 530 -> 528, `noprologue` 658 -> 653.
+
+Verification:
+- All 14 functions, all 35 relocation targets, the `.rodata` bytes and the `.bss` layout equal retail.
+- `GFZE01`, `GFZJ01` and `GFZP01` build 16/16, explicit `dtk shasum -q -c` passes, and `fzgx lint` reports 0 findings (the asm span is approved by hash). objdiff reads 14/14 functions and 100% data.
+
+Open:
+- The `opt_propagation off` pair in `fn_12_120E4`/`fn_12_121BC` is inherited.
+
+### Sofdec `mpv_vlc.c`, `mpv_hdec.c`, `sfx_cnv.c` and `sfd_mpv.c` build whole in all regions (0 multi-unit containers left in `movie_module`)
+
+The remaining four multi-unit containers in `movie_module` are now single direct `GC/1.3.2` TUs linked in USA, Japan and PAL, owning their retail `.rodata` and `.bss` sections:
+
+- **`rel/movie_module/mpv_vlc.c`** (`0xE0F4..0x112D4`, 18 functions): one direct `GC/1.3.2` (`-use_lmw_stmw on -inline on,noauto,deferred`) unit owning `.rodata 0x938..0x9E8` (run-level tables) and `.bss 0x52F0..0x6948` (all 16 backing VLC tables and 22 exported table pointers). `-inline deferred` emits both `.text` and `.bss` in reverse declaration order, matching retail without `.fzgxpool` primers or pool remaps. Retires 3 block units, 1 pool remap, 1 `.fzgxpool` primer, 2 `noprologue` blocks, 6 scaffolding names, and 26 standalone `.bss` data units (38 data-import records).
+- **`rel/movie_module/mpv_hdec.c`** (`0xABDC..0xCAB4`, 14 functions): one direct `GC/1.3.2` (`-use_lmw_stmw on -str reuse,readonly`) unit owning `.rodata 0x768..0x890` (8 typed function-pointer dispatch tables + `"IDCPREC"`/`"STCCODE"`). Replaces all 8 `fzgx_pool_init_*` union devices and 22 `fn_12_*__fzgx_offset_0` scaffolding names, and retires 4 block units, 1 pool remap, 4 `noprologue` blocks, and 5 data-import records from `lbl_12_rodata_768.c`.
+- **`rel/movie_module/sfx_cnv.c`** (`0x8E4..0x3074`, 16 functions): one direct `GC/1.3.2` (`-use_lmw_stmw on -str reuse,readonly -inline on,noauto`) unit owning `.rodata 0x60..0x448`. Replaces all `lbl_12_rodata_*` / `pool + offset` views with real string literals and records the 6 dead-stripped CRI library functions (`SFX_CnvFrmRgb888`, `SFX_MakeTblZ32`, `SFX_MakeTblZ16`, `sfxcnv_MakeTable`, `SFX_CnvFrmARGB8888Mb`, `SFX_CnvFrmMbARGB8888`) in `config/GFZE01/movie_module/strip_allow.txt`. Retires 3 block units, 3 pool remaps, all 6 `.fzgxpool` primers, and 5 data-import records from `lbl_12_rodata_0.c`.
+- **`rel/movie_module/sfd_mpv.c`** (`0x267C0..0x2A85C`, 34 functions, absorbing `fn_12_2A6FC.c`): one direct `GC/1.3.2` (`-use_lmw_stmw on -inline on,noauto,deferred`) unit owning `.rodata 0xBD8..0xC78` (`SFD_tr_vd_mpv` + `sfmpv_fps_round` + drop-frame tables) and `.bss 0x96A0..0x1B730`. Retires 10 code units (9 `sfd_mpv/*` blocks + `fn_12_2A6FC.c`), 1 pool remap, 2 `.fzgxpool` primers, 10 `noprologue` blocks, 3 scaffolding names, and 2 standalone data units (`lbl_12_rodata_BD8.c`, `lbl_12_bss_9710.c`).
+
+Closures (`scope_metrics`):
+- `code_units`: 1001 → 985 (`movie_module`: 101 → 85, 0 multi-unit containers remaining).
+- `data_units`: 528 → 500 (-28 standalone data units).
+- `pool_remapped_units`: 399 → 393 (-6).
+- `rel_tu_files_multi_unit`: 29 → 25 (-4).
+- `primer_files`: 56 → 52 (-4); `noprologue`: 653 → 637 (-16); `scaffolding_names`: 4450 → 4419 (-31); `devices`: 562 → 562; `pragma_setters`: 569 → 569.
+
+Verification:
+- `GFZE01`, `GFZJ01` and `GFZP01` all build 16/16 (`dtk shasum -c` OK in all three regions) and `fzgx lint` reports 0 findings.
+
+Open:
+- `fn_12_2814C` in `sfd_mpv.c` carries `#pragma pool_data off` / `reset` so `lbl_12_rodata_C10`/`C34`/`C54` keep retail's separate `lis/addi` loads under `-inline deferred`.
+- Inherited `opt_propagation`/`opt_lifetimes`/`opt_common_subs` pragmas in these four TUs remain unchanged.
+
+### `option/_prolog.c`, `customize/emb_memcard.c`, and `main_rel/{driver.c, print.c, rel_loader.c}` direct TUs (`option.rel` 0 split containers)
+
+Three multi-unit containers are now closed into clean direct TUs owning their retail `.rodata`, `.data`, and `.bss` sections:
+
+- **`option.rel` (`0` multi-unit containers left)**: split `rel/option/_prolog.c` (previously 3 block units) into 3 direct TUs — `rel/option/fn_4_0.c` (`0x0000..0x0250`, 1 fn, `GC/1.3.2`, all three regions), `rel/option/_prolog.c` (`0x0250..0xAB30`, 58 fns, `GC/2.5`, owning `.rodata 0x0..0x410`, `.data 0x0..0x2F00`, `.bss 0x0..0x5628`, USA), and `rel/option/option_b.c` (`0xAB30..0xADF4`, 10 fns, `GC/1.3.2`, owning `.data 0x2F00..0x2F78`, `.bss 0x5628..0x5680`, USA). `option.rel` now has 4 direct TUs, 0 `noprologue` blocks, and 0 pool remaps.
+- **`rel/customize/emb_memcard.c`**: retail section boundaries at `0xC400` separate `emb_memcard.c` (`0xBD98..0xC400`, 11 fns, direct `GC/1.3.2`, owning `.rodata 0x270..0x288`, `.data 0x1958..0x1A40`, `.bss 0x7ED58..0x7EDC0`) from `fn_3_C400..fn_3_F948` (`0xC400..0xF984`, 8 fns, sharing `.rodata 0x288`, `.data 0x1A40`, and `.bss 0x7EDC0..0x9F640` with `emb_paste_editor.c`), which moved into `rel/customize/emb_paste_editor.c`.
+- **`rel/main_rel/{driver.c, print.c, rel_loader.c}`**: retail `.bss` base (`0x6F648`) and `"[ERROR] print.c : ..."` debug strings split the old 6-unit `driver.c` container into 3 direct `GC/1.3.2` TUs in USA:
+  - `rel/main_rel/driver.c` (`0xA7294..0xA8FA0`, 29 fns): owns `.rodata 0x4A28..0x4A98`, `.data 0x34348..0x35990` (with `lbl_1_data_343C4..lbl_1_data_35864` defined at file tail so `fn_1_A8270` keeps retail separate `lis/addi` loads), `.bss 0x6F640..0x6F648`. Retires 2 pool remaps and `fzgx_pool_prime_a861c`.
+  - `rel/main_rel/print.c` (`0xA8FA0..0xA96FC`, 11 fns): owns `.rodata 0x4A98..0x4AA0`, `.data 0x35990..0x359D8`, `.bss 0x6F648..0x71670`. Retires 3 block units, 3 pool remaps, 2 `.fzgxpool` primers, 1 `noprologue` block, and 4 standalone data units (`lbl_1_data_35990.c`, `lbl_1_bss_6F648.c`, `lbl_1_bss_70658.c`, `lbl_1_bss_71658.c`).
+  - `rel/main_rel/rel_loader.c` (`0xA96FC..0xA9868`, 7 fns): owns `.data 0x359D8..0x35AC8` and `.bss 0x71670..0x71690`. Retires 7 `noprologue` blocks and `lbl_1_rodata_4A28.c`.
+
+Closures (`scope_metrics`):
+- `code_units`: 985 → 982 (-3); `data_units`: 500 → 495 (-5); `pool_remapped_units`: 393 → 388 (-5).
+- `rel_tu_files_multi_unit`: 25 → 22 (-3); `primer_files`: 52 → 50 (-2); `noprologue`: 637 → 626 (-11); `scaffolding_names`: 4419 → 4409 (-10).
+
+Verification:
+- `GFZE01`, `GFZJ01` and `GFZP01` all build 16/16 (`dtk shasum -c` OK in all three regions) and `fzgx lint` reports 0 findings.
+
+Open:
+- `customize/emb_paste_editor.c` still holds `fn_3_C400..fn_3_F948` as a separate unit until `emb_paste_editor.c` is collapsed.
+- Inherited optimizer pragmas in `driver.c` and `print.c` (`fn_1_A948C` `#pragma opt_lifetimes off`) remain unchanged.
+
+## `screen_effect.c` builds whole in all three regions; `screen_effect_b.c` owns `.data` 0x1DCF0, 2026-12-04
+
+`rel/main_rel/screen_effect.c` (`.text 0x72648..0x789E8`, 37 functions) is one direct `GC/2.5 -fp_contract off` unit. It owns
+`.rodata 0x3180..0x3278`, `.data 0x1D960..0x1DCF0` and `.bss 0x6C8D8..0x6D600`. Before this it was 7 code units on two compilers
+(GC/1.3.2 and GC/2.5), 30 `noprologue` blocks, 6 pool maps, 15 `.fzgxpool` primer functions and 4 data-import units. Japan and PAL
+now build all 37 functions from this source; before, they built 5 and 3 of the 7 units.
+
+Boundaries (retail evidence):
+- `.data` ends at 0x1DCF0, not 0x1EE44 as `tus.json` said. `screen_effect_b.c` addresses its `.data` from base 0x1DCF0
+  (`fn_1_7ACDC`: `addi r29, base`; `addi r26, r29, 692` reaches 0x1DFA4; `fn_1_7B098` uses +2000 and +2016). So 0x1DFA4 and
+  the link-state name table belong to `screen_effect_b.c`. This corrects the alignment-based claim in 8f852385b that 0x1DFA4 is
+  `screen_effect.c`'s. `tus.json` now records `screen_effect.c` `.data [0x1D960, 0x1DCF0]` and `screen_effect_b.c` `[0x1DCF0, 0x1E558]`.
+- `.rodata` ends where `screen_effect_b.c`'s pool begins (0x3278). `lbl_1_rodata_3180.c` is split: the tail
+  `0x3278..0x33A8` stays an import unit (`lbl_1_rodata_3278.c`, 27 records moved, 22 retired).
+- `.bss` is 0xD0C bytes (0x6C8D8..0x6D5E4); the 0x1C tail is padding before the 32-aligned `lbl_1_bss_6D600`.
+
+Source shapes the whole-TU compile needed:
+- Prototypes: `fn_1_727BC(u8, u8)` and `fn_1_76A94(..., u8)` (u8 parameters; `fn_1_7269C` passes them through without `clrlwi`);
+  real `GXInitTexObj`/`GXInitTexObjLOD` signatures; `lbl_8006D3D0` returns `s32` (no `extsh`); `PPC_ABS` from
+  `ppc_intrinsics.h` (the dropped include made `fn_1_77384` 0x40 bytes long).
+- Literals instead of `extern const` pool views (`40.0f`, `1.0f`, `480.0f`, `0.0f`, `0.5f`, `0.1422991f`). The externs
+  compiled and passed a relocation-name check, but nothing defines those names in a whole-TU link.
+- `.bss` objects: `= 0` scalars 0x6C8D8..0x6C8E8 first in definition order (0x6C8E0 is read by no retained code), then
+  `lbl_1_bss_6C8EC`, then statics in first-access order. `fn_1_729F8`'s old `p_bss` view over `&lbl_1_bss_6C8D8` was really
+  separate statics: a `u8` flag (0x6D14C), a `FontDrawPacket` (0x6D150, passed to `fn_1_4E220`; 0x6D150 + 0x58 = 0x6D1A8),
+  the texture pointer (0x6D1A8), three `u16` (0x6D1AC/AE/B0) and a `u8` (0x6D1B2). Retail folds every offset into the
+  displacement off the hoisted section base. Struct members or array elements add an `addi` (+12 bytes), so they are not the original shape.
+- Japan: `fn_1_729F8` is 0x40 shorter (case 29 has one `fn_800747D0(2, 0, 1, 1, 0, 0, 2)` instead of two calls; case 32 lacks
+  four `fn_80073C6C` calls), and every later assert line is 7 lower. Both are `VERSION_JPN` branches plus
+  `SCREEN_EFFECT_LINE(usa)`. `split_next_for` places Japan `.text` (ends at `fn_1_789E8`) and PAL `.bss` (ends at
+  `lbl_1_bss_6D600`, 0x18 shorter after padding).
+
+Measured MWCC law (GC/2.5, probe compiles): a function that touches three distinct objects of one section (globals
+included; two are not enough) makes MWCC create that section's anonymous base object (`...bss.0`). Section bases take
+virtual registers in creation order across the TU. Retail `fn_1_729F8` (`.bss` base r31 over `.rodata` r30, `lis` temporary
+r6) and `fn_1_77C5C` (`lis r6` `.bss`, `lis r7` `.rodata`) need `...bss.0` created before `fn_1_727BC` creates `...data.0`. No
+retained function does that. One marked device remains: `screen_effect_fzgx_bss_base` in `.fzgxpool` reads the three leading
+`= 0` words. It replaces the old 15 primers. The unread word 0x6C8E0 suggests a function the link stripped, but nothing
+recovers its body, so it is not reconstructed.
+
+Region symbol edits (hand, like `bg_aur`/`cloth`): Japan names its 0x1DC80 and 0x1DD18 objects `lbl_1_data_1DD18` and
+`lbl_1_data_1DDB0`; PAL names 0x1DAB0/0x1DABC `lbl_1_data_1D0B0`/`lbl_1_data_1D0BC`. Bytes were checked against USA.
+Without these names, dtk auto-names them by address and they collide with this TU's USA-named globals. Both regions get
+`align:32` on `lbl_1_bss_6D600` (Japan placed it 0x18 early). USA `symbols.txt`: `sync_symbols.py` sized
+`lbl_1_bss_6C8DC`, added `lbl_1_bss_6C8E0` and trimmed `lbl_1_rodata_323C`; the eleven statics 0x6D14C..0x6D4DC are
+listed as `scope:local` objects with their real sizes.
+
+Closures (`scope_metrics`, HEAD `22a6df3ce` -> this change): `code_units` 977 -> 971, `data_units` 492 -> 489,
+`pool_remapped_units` 386 -> 380, `rel_tu_files_multi_unit` 22 -> 21, `noprologue` 633 -> 603, `primer` 2339 -> 2322,
+`devices` 562 -> 563 (the one marked device above).
+
+Verification: all 37 functions match the retail `.text` of USA, PAL and Japan (normalized compare). `.rodata`, `.data` and
+`.bss` layouts are byte- and offset-exact. All 832 relocations into the TU's own sections bind correctly (827 in Japan).
+`GFZE01`, `GFZP01` and `GFZJ01` each build 16/16 under `dtk shasum -c`, and `fzgx lint` reports 0 findings.
+
+Open:
+- The `.bss` base device stands until the stripped code (or another creation-order cause) is recovered.
+- `include/rel/main_rel/screen_effect.h` (generated) still declares `lbl_1_bss_6D14C` with the old 0x5C layout. Regenerate
+  headers rather than editing them. `screen_effect_b.c` blocks still carry unused externs for this TU's old names.
+- Names: the two packet statics are `sPacketActive`/`sPacket`; the other new statics keep address names.
+- `tus.json` data ranges for `light.c` and `car_test` also disagree with `splits.txt` (`light.c` `.data` starts 0x1E558);
+  this change does not correct them.

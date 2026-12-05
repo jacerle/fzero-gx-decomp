@@ -1,4 +1,5 @@
 #include "types.h"
+#include "ppc_intrinsics.h"
 #include "rel/main_rel/globals.h"
 #include "rel/main_rel/ranking.h"
 
@@ -59,10 +60,10 @@ void fn_1_15555C(void) {
 
 /* fzgx:begin fn_1_1555B0 */
 s32 fn_1_1555B0(s32 value) {
-    u32 state = (u32)&lbl_1_bss_8EF20;
+    u8 *state = (u8 *)&lbl_1_bss_8EF20;
     s16 index_0;
     s16 index_1;
-    u32 table;
+    u8 *table;
     u32 i;
     s32 j;
     u8 *dst;
@@ -73,14 +74,14 @@ s32 fn_1_1555B0(s32 value) {
 
     *(u32 *)(state + 0x40) = value;
     fn_1_12EF80(value, &index_0, &index_1);
-    table = (u32)&lbl_1_bss_7F0C0 + (index_1 + index_0 * 6) * 0x180;
+    table = (u8 *)&lbl_1_bss_7F0C0 + (index_1 + index_0 * 6) * 0x180;
 
     for (i = 0; i < 10; i++) {
-        fn_80008BA8((void *)(*(u32 *)state + i * 0x38), (void *)(table + i * 0x20 + 0xf8), 0x20);
+        fn_80008BA8((void *)(*(u32 *)state + i * 0x38), table + i * 0x20 + 0xf8, 0x20);
     }
 
-    fn_80008BEC((void *)(state + 0x48), 0, 0x230);
-    dst = (u8 *)state + 0x48;
+    fn_80008BEC(state + 0x48, 0, 0x230);
+    dst = state + 0x48;
 
     for (j = 0; j < 10; j++, dst += 0x38) {
         fn_80008BA8(dst, (void *)(*(u32 *)state + j * 0x38), 0x38);
@@ -175,7 +176,7 @@ static void fzgx_bss_layout(void) {
 static inline s32 fn_1_1555B0_local(s32 value) {
     s16 index_0;
     s16 index_1;
-    u32 table;
+    u8 *table;
     u32 i;
     s32 j;
 
@@ -185,10 +186,10 @@ static inline s32 fn_1_1555B0_local(s32 value) {
 
     lbl_1_bss_8EF20__fzgx_offset_40 = value;
     fn_1_12EF80(value, &index_0, &index_1);
-    table = (u32)&lbl_1_bss_7F0C0 + (index_1 + index_0 * 6) * 0x180;
+    table = (u8 *)&lbl_1_bss_7F0C0 + (index_1 + index_0 * 6) * 0x180;
 
     for (i = 0; i < 10; i++) {
-        fn_80008BA8((void *)((u32)fzgx_obj_lbl_1_bss_8EF20 + i * 0x38), (void *)(table + i * 0x20 + 0xf8), 0x20);
+        fn_80008BA8((void *)((u32)fzgx_obj_lbl_1_bss_8EF20 + i * 0x38), table + i * 0x20 + 0xf8, 0x20);
     }
 
     fn_80008BEC(fzgx_obj_lbl_1_bss_8EF68, 0, 0x230);
@@ -413,11 +414,9 @@ void fn_1_155FA8(u32 value) {
 /* fzgx:end fn_1_155FA8 */
 
 /* fzgx:begin fn_1_155FB4 */
-typedef signed long s32;
 
 typedef unsigned char u8;
 typedef unsigned short u16;
-typedef unsigned long u32;
 
 typedef float f32;
 typedef double f64;
@@ -532,7 +531,7 @@ break;
 
 /* fzgx:begin fn_1_156198 */
 u32 *fn_1_156198(u32 arg0) {
-    u32 v0;
+    u32 *v0;
     u32 v1;
     u32 v2;
     u32 v3;
@@ -545,7 +544,6 @@ u32 *fn_1_156198(u32 arg0) {
     /* frame */
     u32 t0;
     t0 = fn_1_156218(arg0, &loc_78, &loc_40, &loc_8);
-    v0 = t0;
     if ((s32)t0 == 0) {
         v0 = 0;
     } else {
@@ -563,9 +561,9 @@ u32 *fn_1_156198(u32 arg0) {
         lbl_1_bss_8F3FC[5] = v4;
         lbl_1_bss_8F3FC[6] = v5;
         lbl_1_bss_8F3FC[7] = v6;
-        v0 = (u32)&lbl_1_bss_8F3FC;
+        v0 = lbl_1_bss_8F3FC;
     }
-    return (u32 *)v0;
+    return v0;
 }
 /* fzgx:end fn_1_156198 */
 
@@ -1136,7 +1134,6 @@ typedef struct Sig_fn_8006B55C_Fn8006B55CData {
     u8 flags_pad[4]; Sig_fn_8006B55C_Fn8006B55CFlags flags; u8 _pad0[3];
     u16 value; u8 _pad1[0x44]; u8 payload[1];
 } Sig_fn_8006B55C_Fn8006B55CData;
-extern f64 __fabs(f64);
 extern f32 lbl_1_rodata_D8C8[18];
 typedef struct {
     u32 flags; Sig_fn_8006B55C_Fn8006B55CData *data; u32 pad8; u32 handle;
@@ -1157,7 +1154,7 @@ void fn_1_156C08(void *arg0_p) {
     else if (v1 < -25.0f) v1 = -25.0f;
     v1 += arg0->value;
     negative = v1 < 0.0f;
-    v7 = __fabs(v1);
+    v7 = PPC_FABS(v1);
     if (v7 > 30.0f) {
         v7 = (f32)(1.5f * (v7 - 30.0f)) + 30.0f;
         if (v7 > 170.0f) {

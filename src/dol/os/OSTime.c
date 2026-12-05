@@ -3,7 +3,6 @@
 #include <dolphin/os.h>
 #include <dolphin/os/OSTime.h>
 
-#pragma peephole off
 
 /* Original SDK assembly, not a C reconstruction: retail 8001140C..8001142C are the
  * time-base leaves (OSGetTime rereads the upper half until it is stable). The
@@ -46,8 +45,12 @@ OSTime __OSTimeToSystemTime(OSTime time) {
     return result;
 }
 
-extern s32 lbl_80123AF0[12];
-extern s32 lbl_80123B20[12];
+s32 lbl_80123AF0[12] __attribute__((aligned(16))) = {
+    0, 31, 59, 90, 120, 151, 181, 212, 243, 273, 304, 334
+};
+s32 lbl_80123B20[12] = {
+    0, 31, 60, 91, 121, 152, 182, 213, 244, 274, 305, 335
+};
 
 static inline BOOL IsLeapYear(s32 year) {
     return (year % 4 == 0 && year % 100 != 0) || (year % 400 == 0);

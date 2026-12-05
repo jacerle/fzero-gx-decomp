@@ -1,4 +1,5 @@
 #include "types.h"
+#include "ppc_intrinsics.h"
 #include "font.h"
 
 /* winning.c: the winning run and the award scene (fze.winning.rel, one translation unit) */
@@ -286,7 +287,6 @@ extern const FontDrawPacket lbl_1_rodata_26F8;
 extern void *memset(void *, int, u32);
 extern void *memcpy(void *, const void *, u32);
 extern int sprintf(char *, const char *, ...);
-extern f64 __fabs(f64);
 extern void *fn_1_4630(u32, u32, const char *, s32);
 extern u32 fn_1_45D0(u32, u32, const char *, s32);
 extern void fn_1_46B4(u32, u32, const char *, int);
@@ -367,7 +367,7 @@ extern void fn_1_8E728(WinRob *, u8);
 extern void fn_1_8F198(WinRob *, s32, u32, u32);
 extern void fn_1_8F45C(WinRob *, s32, u32, u32);
 extern void fn_1_8F494(void *);
-extern void fn_1_8F62C(WinRob *);
+extern void fn_1_8F62C(void *context);
 extern void fn_1_92530(WinRob *);
 extern void fn_1_934CC(WinRob *, RobAnim *, const char *);
 extern void fn_1_981C4(void);
@@ -1587,7 +1587,7 @@ void fn_15_2458(s16 id, s16 slot, s16 index, u32 kind) {
     u32 color;
     WinRob *rob;
 
-    switch ((31 - __cntlzw(lbl_15_bss_2C->racers[index].color)) & 3) {
+    switch ((31 - PPC_CNTLZW(lbl_15_bss_2C->racers[index].color)) & 3) {
     case 0:
         color = 0x80000000;
         break;
@@ -1665,7 +1665,7 @@ void fn_15_2620(WinRob *rob) {
     } else {
         rob->flags |= 0x20000000;
     }
-    switch ((31 - __cntlzw(lbl_15_bss_2C->racers[rob->unk_4C4].color)) & 3) {
+    switch ((31 - PPC_CNTLZW(lbl_15_bss_2C->racers[rob->unk_4C4].color)) & 3) {
     case 0:
         color = 0;
         break;
@@ -2125,18 +2125,15 @@ void fn_15_3B00(void) {
 /* fzgx:end fn_15_3B00 */
 
 /* fzgx:begin fn_15_3B24 */
-/* WARNING: compiler-diff device, not original code (carried from main: the .fzgxpool literal primer
-   of these two .rodata words, fzgx_pool_prime11 in main). Retail has 9.0f at .rodata 0xFC and 1.04f
-   at 0x100 here, before the literals of fn_15_3B24. No retail code reads 9.0f, and fn_15_4578 reads
-   1.04f again (a deduplicated literal). No function with a retail inlined copy makes these two words.
-   The unit has a one-entry pool map (units.json) only so that the build drops the .fzgxpool section. */
-#pragma section code_type ".fzgxpool"
-__declspec(section ".fzgxpool") static void fzgx_pool_prime_suffix(void) {
-    volatile f32 s;  /* fzgx-allow: S2 pool primer sink */
-    s = 9.0f;
-    s = 1.04f;
+/* WARNING: compiler-diff device, not original code (replaces the earlier .fzgxpool primer
+   fzgx_pool_prime_suffix). Retail has 9.0f at .rodata 0xFC and 1.04f at 0x100 here, before the
+   literals of fn_15_3B24. No retail code reads 9.0f, and fn_15_4578 reads 1.04f again (a
+   deduplicated literal). No function with a retail inlined copy makes these two words.
+   Dead-stripped by the link (config/GFZE01/winning/strip_allow.txt). */
+static void winning_stripped_suffix(f32 *f) {
+    f[0] = 9.0f;
+    f[1] = 1.04f;
 }
-#pragma section code_type ".text"
 
 /* WARNING: compiler-diff device, not original code (carried from main: opt_propagation off) */
 #pragma opt_propagation off
@@ -2188,7 +2185,7 @@ void fn_15_3B24(void) {
         src = &racers[slot];
         entry->id = src->id;
         entry->color = src->color;
-        switch ((31 - __cntlzw(entry->color)) & 3) {
+        switch ((31 - PPC_CNTLZW(entry->color)) & 3) {
         case 0:
             entry->color = 0x10;
             break;
@@ -2869,7 +2866,7 @@ void fn_15_4578(void) {
                 packet.z = 20.0f;
                 packet.flags = 10;
                 packet.image = 2;
-                alpha = __fabs(lbl_15_bss_158[0].anim.x - 320.0f) / 320.0;
+                alpha = PPC_FABS(lbl_15_bss_158[0].anim.x - 320.0f) / 320.0;
                 backdrop_t = 1.0f - alpha;
                 alpha = winning_clamp(backdrop_t,0.0f,1.0f);
                 packet.alpha = alpha;

@@ -45,9 +45,7 @@ void AISetStreamVolRight(u8 vol);
 
 ApploaderHeader lbl_8015BFA0 __attribute__((aligned(32)));
 
-extern void *lbl_801A67C0;
 
-extern void *lbl_801A67C4;
 
 extern u32 UNK_817FFFF8 : FZGX_ADDR_UNK_817FFFF8;
 
@@ -59,7 +57,9 @@ extern u32 BOOT_REGION_END : FZGX_ADDR_BOOT_REGION_END;
 
 extern u8 OS_REBOOT_BOOL : FZGX_ADDR_OS_REBOOT_BOOL;
 
-extern BOOL lbl_801A67C8;
+BOOL lbl_801A67C8;
+void *lbl_801A67C4;
+void *lbl_801A67C0;
 
 void __OSDoHotReset(int);
 
@@ -88,7 +88,6 @@ asm void Run(register void *entryPoint) {
     blr
 }
 
-#pragma peephole off
 void fn_8000EB04(s32 result, DVDCommandBlock *block) {
     lbl_801A67C8 = 1;
 }
@@ -151,7 +150,6 @@ void __OSReboot(u16 resetCode, u32 bootDol) {
     ICFlashInvalidate();
     Run((void *)FZGX_ADDR___OSRebootBuffer);
 }
-#pragma peephole reset
 
 
 void OSSetSaveRegion(void *start, void *end) {

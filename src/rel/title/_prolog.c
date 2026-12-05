@@ -54,8 +54,8 @@ typedef enum Sig_GXInitTexObj__GXTexWrapMode {
 } Sig_GXInitTexObj_GXTexWrapMode;
 extern struct fn_8_0_lbl_801A6D00 lbl_801A6D00;
 extern void GXInitTexObj(Sig_GXInitTexObj_GXTexObj *, void *, u16, u16, Sig_GXInitTexObj_GXTexFmt, Sig_GXInitTexObj_GXTexWrapMode, Sig_GXInitTexObj_GXTexWrapMode, u8);
-extern u32 lbl_8_bss_228;
-extern struct fn_8_784_lbl_8_bss_22C lbl_8_bss_22C;
+u32 lbl_8_bss_228;
+struct fn_8_784_lbl_8_bss_22C lbl_8_bss_22C;
 extern f32 lbl_8_rodata_0[];
 extern u8 lbl_1_bss_9C8[];
 extern u8 lbl_1_bss_9F8[];
@@ -192,7 +192,6 @@ extern void lbl_8006E15C(f32, f32, f32);
 extern u8 lbl_8_bss_C;
 extern u8 lbl_8_bss_20[];
 
-/* fzgx:begin fn_8_0 */
 /* fzgx:begin fn_8_0 */
 #pragma section code_type ".fzgxpool"
 __declspec(section ".fzgxpool") static void fzgx_pool_prime1(void) {

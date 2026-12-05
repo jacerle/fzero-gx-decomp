@@ -11,13 +11,11 @@ u32 __OSBusClock : FZGX_ADDR___OSBusClock;
 
 vu32 __PIRegs[12] : FZGX_ADDR___PIRegs;
 
-extern OSResetCallback lbl_801A67D8;
-
-extern BOOL lbl_801A67DC;
-
-extern BOOL lbl_801A67E0;
-
-extern OSTime lbl_801A67F0;
+OSTime lbl_801A67F0;
+OSTime lbl_801A67E8;
+BOOL lbl_801A67E0;
+BOOL lbl_801A67DC;
+OSResetCallback lbl_801A67D8;
 
 void __OSResetSWInterruptHandler(__OSInterrupt interrupt, OSContext *context) {
     OSResetCallback callback;
@@ -42,10 +40,6 @@ void __OSResetSWInterruptHandler(__OSInterrupt interrupt, OSContext *context) {
 extern OSTime __OSStartTime;
 
 u8 GameChoice : FZGX_ADDR_GameChoice;
-
-
-
-extern OSTime lbl_801A67E8;
 
 
 BOOL OSGetResetButtonState(void) {

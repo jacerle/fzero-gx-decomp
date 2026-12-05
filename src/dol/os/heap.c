@@ -33,15 +33,15 @@ typedef struct HeapContext {
 
 extern void OSReport(const char *msg, ...);
 
-extern int lbl_801A6410;            /* __OSCurrHeap */
-extern HeapContext lbl_8015BE40[8]; /* saved heap contexts */
-extern HeapContext lbl_8015BEE0;    /* the state a context switch displaced */
-extern int lbl_801A6730;            /* active context, -1 for none */
-extern int lbl_801A6734;
-extern void *lbl_801A6738;          /* ArenaEnd */
-extern void *lbl_801A673C;          /* ArenaStart */
-extern int lbl_801A6740;            /* NumHeaps */
-extern HeapDesc *lbl_801A6744;      /* HeapArray */
+int lbl_801A6410 = -1;               /* __OSCurrHeap */
+HeapContext lbl_8015BE40[8]; /* saved heap contexts */
+HeapContext lbl_8015BEE0;    /* the state a context switch displaced */
+HeapDesc *lbl_801A6744;
+int lbl_801A6740;
+void *lbl_801A673C;
+void *lbl_801A6738;
+int lbl_801A6734;
+int lbl_801A6730;
 
 #define CurrHeap lbl_801A6410
 #define HeapArray lbl_801A6744
@@ -109,7 +109,6 @@ int fn_80008F88(void *start, void *end) {
     return fn_80008FB0(start, end);
 }
 
-#pragma opt_propagation off
 int fn_80008FB0(void *start, void *end) {
     int heap;
     HeapDesc *hd;
@@ -138,7 +137,6 @@ int fn_80008FB0(void *start, void *end) {
     fn_800095A4();
     return -1;
 }
-#pragma opt_propagation reset
 
 void fn_80009064(int heap) {
     fn_8000951C(heap);
@@ -523,3 +521,12 @@ long fn_80009FA4(int heap) {
 long fn_80009FB4(void *ptr) {
     return ((Cell *)((u8 *)ptr - HEADERSIZE))->size;
 }
+
+/* Messages of functions the linker removed (OSDumpHeap and an allocation check). */
+char lbl_80122518[] = "\nOSDumpHeap(%d):\n";
+char lbl_8012252C[] = "--------Inactive\n";
+char lbl_80122540[] = "addr\tsize\t\tend\tprev\tnext\n";
+char lbl_8012255C[] = "--------Allocated\n";
+char lbl_80122570[] = "%x\t%d\t%x\t%x\t%x\n";
+char lbl_80122580[] = "--------Free\n";
+char lbl_80122590[] = "Not allocate heap block.";

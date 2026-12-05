@@ -128,13 +128,17 @@ static asm void RealMode(register u32 addr) {
     rfi
 }
 
-#pragma peephole off
 
 __OSInterruptHandler __OSSetInterruptHandler(__OSInterrupt interrupt, __OSInterruptHandler handler);
 
 void OSRegisterResetFunction(OSResetFunctionInfo *func);
 
-extern OSResetFunctionInfo ResetFunctionInfo;
+OSResetFunctionInfo ResetFunctionInfo = {
+    OnReset,
+    0x7F,
+    NULL,
+    NULL,
+};
 
 void __OSInitMemoryProtection() {
     u32 padding[8];

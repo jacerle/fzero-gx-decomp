@@ -20,9 +20,10 @@ u32 __OSBusClock : FZGX_ADDR___OSBusClock;
 
 vu32 __SIRegs[64] : FZGX_ADDR___SIRegs;
 
-extern u32 lbl_801A6818;
+u32 lbl_801A6818;
 
-const char *__SIVersion = "<< Dolphin SDK - SI\trelease build: Sep  5 2002 05:33:08 (0x2301) >>";
+extern const char *__SIVersion;
+char lbl_80123B50[] = "<< Dolphin SDK - SI\trelease build: Sep  5 2002 05:33:08 (0x2301) >>";
 
 static SIControl Si = {
     -1, 0, 0, ((void *)0), ((void *)0),

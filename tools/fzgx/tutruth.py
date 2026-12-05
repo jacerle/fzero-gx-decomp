@@ -16,11 +16,27 @@ from collections import Counter, OrderedDict
 from typing import Dict, List, Optional, Tuple
 
 from . import oracle, reconcile, tufile, tutidy
-from .project import ROOT, STATE_DIR, Project
+from .original_assembly import masked
+from .project import ROOT, STATE_DIR, Project, dump_units, load_json_retry
+from .tutruth_build import RegionalVerifier
 
 SCALAR = {'void', 'int', 'char', 'short', 'long', 'unsigned', 'signed', 'float', 'double',
           's8', 'u8', 's16', 'u16', 's32', 'u32', 's64', 'u64', 'f32', 'f64', 'BOOL', 'size_t'}
-PROTO_RE = re.compile(r'^\s*(?:extern\s+)?(.*?)\b([A-Za-z_]\w*)\s*\(([^()]*)\)\s*(?:,|;)')
+PROTO_RE = re.compile(r'^\s*(?:extern\s+)?(.*?)\b([A-Za-z_]\w*)\s*\(((?:[^()]|\([^()]*\))*)\)\s*(?:,|;)')
+
+
+def _split_top_commas(s: str) -> List[str]:
+    parts, depth, start = [], 0, 0
+    for i, c in enumerate(s):
+        if c == '(':
+            depth += 1
+        elif c == ')':
+            depth -= 1
+        elif c == ',' and depth == 0:
+            parts.append(s[start:i])
+            start = i + 1
+    parts.append(s[start:])
+    return parts
 
 
 def _sig(decl: str) -> Optional[Tuple[str, str, List[str]]]:
@@ -32,7 +48,7 @@ def _sig(decl: str) -> Optional[Tuple[str, str, List[str]]]:
     params = []
     inner = m.group(3).strip()
     if inner and inner != 'void':
-        for part in inner.split(','):
+        for part in _split_top_commas(inner):
             part = part.strip()
             if part == '...':
                 params.append('...')
@@ -48,17 +64,20 @@ def _same(a: str, b: str) -> bool:
     return n(a) == n(b)
 
 
-def project_definition(p: Project, name: str) -> Optional[str]:
-    """`extern <signature>;` of the project's matched definition of `name`, if any."""
-    pat = re.compile(r'^((?:[A-Za-z_][\w\s\*]*?)\b' + re.escape(name) + r'\s*\(([^;{}()]*)\))\s*\{', re.M)
-    for f in sorted((ROOT / 'src').rglob('*.c')):
-        text = f.read_text()
-        if name not in text:
-            continue
-        m = pat.search(text)
-        if m:
-            return 'extern ' + re.sub(r'\s+', ' ', m.group(1)).strip() + ';'
-    return None
+def project_definitions(sources: List[str], names: set) -> Dict[str, str]:
+    """Index the first eligible file-scope signature spelling in source order."""
+    # The return type must fit on the signature's first line. Let parameters
+    # wrap, but never scan through a prototype, nested declarator or body.
+    pat = re.compile(r'^([A-Za-z_][\w \t*]*?[ \t*])([A-Za-z_]\w*)[ \t]*'
+                     r'\([^;{}()]*\)\s*\{', re.M)
+    result: Dict[str, str] = {}
+    for text in sources:
+        for m in pat.finditer(text):
+            name = m[2]
+            if name not in names or name in result or re.match(r'(?:static|return|if|while|switch|else)\b', m[1]):
+                continue
+            result[name] = 'extern ' + re.sub(r'\s+', ' ', m[0][:-1]).strip() + ';'
+    return result
 
 
 def split_args(text: str, start: int) -> Optional[Tuple[List[Tuple[int, int]], int]]:
@@ -300,14 +319,20 @@ def hoist_private_types(tf: tufile.TuFile, truths: Dict[str, str], report: Dict[
             return
         text = b.body[span[0]:span[1]]
         for inner in dict.fromkeys(re.findall(r'[A-Za-z_]\w*', text)):
-            if inner != t and inner in private:
+            if inner == t:
+                continue
+            if inner in stack and re.search(r'\b' + re.escape(inner) + r'\s*\*', text):
+                # mutually recursive struct pointers (e.g. SJ <-> SJInterface): emit forward typedef
+                if not re.search(r'^typedef\s+struct\s+' + re.escape(inner) + r'\s+' + re.escape(inner) + r'\s*;', tf.prologue, re.M):
+                    tf.prologue = tf.prologue.rstrip('\n') + f'\n\ntypedef struct {inner} {inner};\n'
+            elif inner in private:
                 hoist(inner, stack + (t,))
-            elif inner != t:
-                # a forward typedef (`typedef struct X X;`) the definition relies on
-                fwd_ = re.search(r'^typedef\s+struct\s+' + re.escape(inner) + r'\s+' + re.escape(inner) + r'\s*;\s*\n?', b.body, re.M)
-                if fwd_ and not re.search(r'^typedef\s+struct\s+' + re.escape(inner) + r'\s+' + re.escape(inner) + r'\s*;', tf.prologue, re.M):
+            # a forward typedef (`typedef struct X X;`) the definition relies on
+            fwd_ = re.search(r'^typedef\s+struct\s+' + re.escape(inner) + r'\s+' + re.escape(inner) + r'\s*;\s*\n?', b.body, re.M)
+            if fwd_:
+                if not re.search(r'^typedef\s+struct\s+' + re.escape(inner) + r'\s+' + re.escape(inner) + r'\s*;', tf.prologue, re.M):
                     tf.prologue = tf.prologue.rstrip('\n') + '\n\n' + fwd_.group(0).strip() + '\n'
-                    b.body = b.body[:fwd_.start()] + b.body[fwd_.end():]
+                b.body = b.body[:fwd_.start()] + b.body[fwd_.end():]
         span = type_definition_span(b.body, t)  # offsets may have moved with an inner hoist
         text = b.body[span[0]:span[1]]
         b.body = b.body[:span[0]] + b.body[span[1]:]
@@ -401,7 +426,7 @@ def adapt(body: str, n: str, old_decl: Optional[str], truth: str, report_bad: Li
     """The block's body under `truth` for symbol n, given the declaration it was written
     against (`old_decl`: its private line, or the old prologue line, or None). Returns None
     when no mechanical adaptation exists (a data view whose declaration cannot be parsed)."""
-    lines = [x for x in body.splitlines() if not (tutidy.DECL_LINE_RE.match(x) and tutidy._decl_name(x) == n)]
+    lines = [x for x in body.splitlines() if not (n in x and tutidy.DECL_LINE_RE.match(x) and tutidy._decl_name(x) == n)]
     body = '\n'.join(lines) + ('\n' if body.endswith('\n') else '')
     if old_decl is None or old_decl.strip() == truth.strip():
         return body
@@ -493,14 +518,71 @@ def drop_leading_args(body: str, name: str, k: int) -> str:
     return out
 
 
-def resolve(p: Project, tu_source: str, v, apply: bool = True,
-            extra_blocks: Optional[Dict[str, str]] = None) -> Dict[str, object]:
+def prologue_storage(p: Project, module: str, tf: tufile.TuFile, units: dict) -> Tuple[Dict[str, str], Dict[str, str]]:
+    """Keep named object definitions with their split owner, not in shared text."""
+    code = masked(tf.prologue)
+    # Do not move storage across a conditional or a scoped pragma.
+    if re.search(r'^\s*#\s*(?:if\w*|pragma)\b', code, re.M):
+        return {}, {}
+    code = re.sub(r'^[ \t]*#[^\n]*', lambda m: ' ' * len(m[0]), code, flags=re.M)
+    objects = p.symbols(module)
+    owners = {u['source']: n for n, u in units.items()}
+    decl = re.compile(r'(?P<head>(?:\w+[ \t]+)+\**[ \t]*(?P<name>\w+)'
+                      r'(?:[ \t]*\[[^\[\]\n]*\])*)[ \t\n]*(?:=|;)')
+    start = depth = 0
+    edits = []
+    storage: Dict[str, str] = {}
+    storage_decls: Dict[str, str] = {}
+    for m in re.finditer(r'[{};]', code):
+        depth += (m[0] == '{') - (m[0] == '}')
+        if depth or m[0] != ';':
+            continue
+        a = start
+        start = m.end()
+        while a < start and code[a].isspace():
+            a += 1
+        d = decl.match(code, a, start)
+        if not d or set(d['head'].split()) & {'extern', 'typedef', 'static'}:
+            continue
+        sym = objects.get(d['name'])
+        unit = p.unit_of(sym) if sym and sym.kind == 'object' else None
+        owner = owners.get(unit) if unit else None
+        if owner is not None:
+            storage[owner] = storage.get(owner, '') + tf.prologue[a:start] + '\n'
+        elif unit is None:
+            continue
+        ext_decl = 'extern ' + tf.prologue[a:d.end('head')] + ';'
+        storage_decls[d['name']] = ext_decl
+        edits.append((a, start, ext_decl))
+    for a, b, text in reversed(edits):
+        tf.prologue = tf.prologue[:a] + text + tf.prologue[b:]
+    return storage, storage_decls
+
+
+def resolve(p: Project, tu_source: str, apply: bool = True,
+            extra_blocks: Optional[Dict[str, str]] = None, *,
+            repair_budget: Optional[int] = None) -> Dict[str, object]:
     """`extra_blocks` ({name: body}) join the TU as unverified members (unmatched functions'
     best bodies): their declarations are reconciled and adapted like everyone else's, they
     are never restored, and the result is only reported, never written."""
+    # The CLI's --version selects the view used by most commands, but a shared
+    # source edit must not filter out any unit before collecting its coverage.
+    if not p.is_canonical:
+        p = Project()
     module = tu_source.split('/')[1] if tu_source.startswith('rel/') else 'main'
     units = {u['symbols'][0]: u for u in p.load_units() if u.get('tu') == tu_source}
-    tf = tufile.load(p, tu_source)
+    fragments_path = p.units_path.with_name('regional_fragments.json')
+    if fragments_path.exists() and any(u.get('tu') == tu_source for u in load_json_retry(fragments_path) or []):
+        return {'tu': tu_source, 'final_failing': [tu_source],
+                'final_errors': {tu_source: 'the regional fragment container must be kept independent'}}
+    if not units and not extra_blocks:
+        return {'tu': tu_source, 'final_failing': [tu_source],
+                'final_errors': {tu_source: 'no canonical block units use this TU'}}
+    source = tufile.tu_path(p, tu_source)
+    old_text = source.read_text()
+    tf = tufile.parse(old_text)
+    pristine = tufile.parse(old_text)
+    storage, storage_decls = prologue_storage(p, module, tf, units) if len(units) > 1 else ({}, {})
     extra_names = set()
     if extra_blocks:
         apply = False
@@ -527,20 +609,43 @@ def resolve(p: Project, tu_source: str, v, apply: bool = True,
         report['promoted_includes'] = block_includes
     header_names, header_typedefs = tutidy._header_names(p, tf.prologue)
     hdecl: Dict[str, str] = {}
-    for ln in tf.prologue.splitlines():
-        m = re.search(r'#include\s+"([^"]+)"', ln)
-        if m and (ROOT / 'include' / m.group(1)).exists():
-            for hl in (ROOT / 'include' / m.group(1)).read_text().splitlines():
-                hl = re.sub(r'\s*//.*$', '', hl)  # generated headers annotate declarations
-                if tutidy.DECL_LINE_RE.match(hl):
-                    n = tutidy._decl_name(hl)
-                    if n:
-                        hdecl.setdefault(n, hl.strip())
+    seen_inc: set = set()
+    inc_queue = [m.group(1) for ln in tf.prologue.splitlines() if (m := re.search(r'#include\s+"([^"]+)"', ln))]
+    while inc_queue:
+        inc_name = inc_queue.pop(0)
+        if inc_name in seen_inc:
+            continue
+        seen_inc.add(inc_name)
+        inc_path = ROOT / 'include' / inc_name
+        if not inc_path.exists():
+            continue
+        for hl in inc_path.read_text().splitlines():
+            im = re.search(r'#include\s+"([^"]+)"', hl)
+            if im and im.group(1) not in seen_inc:
+                inc_queue.append(im.group(1))
+            hl = re.sub(r'\s*//.*$', '', hl)  # generated headers annotate declarations
+            if tutidy.DECL_LINE_RE.match(hl):
+                n = tutidy._decl_name(hl)
+                if n:
+                    hdecl.setdefault(n, hl.strip())
     # block typedefs that collide with a header or prologue typedef: an identical definition
     # is dropped (the prologue carries it), a different one gets the block's prefix
-    # block -> private type names it renamed to `<block>_<name>`: a prologue declaration the block
-    # relied on must follow the rename (fn_9_454's view cast named the unrenamed, incomplete tag)
-    block_renames: Dict[str, set] = {}
+    # block -> {old_type: new_type}: a prologue declaration the block relied on must follow
+    # the rename (fn_9_454's view cast named the unrenamed, incomplete tag)
+    block_renames: Dict[str, Dict[str, str]] = {}
+    used_type_names: set = set(header_typedefs) | private_type_names(tf.prologue)
+    for b in tf.blocks:
+        used_type_names |= private_type_names(b.body)
+
+    def fresh_type_name(bname: str, t: str) -> str:
+        cand = f'{bname}_{t}'
+        k = 2
+        while cand in used_type_names:
+            cand = f'{bname}_{k}_{t}'
+            k += 1
+        used_type_names.add(cand)
+        return cand
+
     # blocks of one multi-block unit compile joined: a later block uses the types an earlier
     # block of its unit defines, so a rename of such a type follows into those blocks
     unit_rest: Dict[str, List[str]] = {}
@@ -549,42 +654,66 @@ def resolve(p: Project, tu_source: str, v, apply: bool = True,
         for k, s in enumerate(syms):
             unit_rest[s] = syms[k + 1:]
 
-    def rename_in_unit(bname: str, t: str) -> None:
+    def rename_in_unit(bname: str, t: str, new_name: Optional[str] = None) -> None:
+        repl = new_name or f'{bname}_{t}'
         for s in unit_rest.get(bname, []):
             ob = tf.get(s)
             if type_definition_span(ob.body, t):
                 break   # this block defines its own
-            ob.body = re.sub(r'\b' + re.escape(t) + r'\b', f'{bname}_{t}', ob.body)
-    prologue_typedefs = set(re.findall(r'\}\s*([A-Za-z_]\w*)\s*;', tf.prologue, re.M)) | set(re.findall(r'^(?:typedef\s+)?struct\s+([A-Za-z_]\w*)\s*\{', tf.prologue, re.M))
+            ob.body = re.sub(r'\b' + re.escape(t) + r'\b', repl, ob.body)
+    prologue_typedefs = set(re.findall(r'^\}\s*([A-Za-z_]\w*)\s*;', tf.prologue, re.M)) | set(re.findall(r'^(?:typedef\s+)?struct\s+([A-Za-z_]\w*)\s*\{', tf.prologue, re.M))
     for b in tf.blocks:
-        for t in sorted((set(re.findall(r'\}\s*([A-Za-z_]\w*)\s*;', b.body, re.M)) | set(re.findall(r'^(?:typedef\s+)?struct\s+([A-Za-z_]\w*)\s*\{', b.body, re.M))) & (set(header_typedefs) | prologue_typedefs)):
+        for t in sorted((set(re.findall(r'^\}\s*([A-Za-z_]\w*)\s*;', b.body, re.M)) | set(re.findall(r'^(?:typedef\s+)?struct\s+([A-Za-z_]\w*)\s*\{', b.body, re.M))) & (set(header_typedefs) | prologue_typedefs)):
             span = type_definition_span(b.body, t)
+            if not span:
+                continue
             pspan = type_definition_span(tf.prologue, t)
-            if span and pspan and re.sub(r'\s+', ' ', b.body[span[0]:span[1]]).strip() == re.sub(r'\s+', ' ', tf.prologue[pspan[0]:pspan[1]]).strip():
+            if pspan and re.sub(r'\s+', ' ', b.body[span[0]:span[1]]).strip() == re.sub(r'\s+', ' ', tf.prologue[pspan[0]:pspan[1]]).strip():
                 b.body = b.body[:span[0]] + b.body[span[1]:]
                 report.setdefault('dropped_typedefs', []).append((b.name, t))
             else:
-                b.body = re.sub(r'\b' + re.escape(t) + r'\b', f'{b.name}_{t}', b.body)
-                rename_in_unit(b.name, t)
+                new_t = fresh_type_name(b.name, t)
+                b.body = re.sub(r'\b' + re.escape(t) + r'\b', new_t, b.body)
+                rename_in_unit(b.name, t, new_t)
                 report.setdefault('renamed_typedefs', []).append((b.name, t))
-                block_renames.setdefault(b.name, set()).add(t)
+                block_renames.setdefault(b.name, {})[t] = new_t
     # the same private type defined by several blocks: identical text is hoisted once and
     # dropped from the blocks, differing definitions get each block's prefix
     defs_by_type: Dict[str, List[Tuple[str, str]]] = {}
     for b in tf.blocks:
         one_line = set(re.findall(r'^typedef\s+[^;{}]*?\(\s*\*\s*([A-Za-z_]\w*)\s*\)\s*\([^;]*\)\s*;', b.body, re.M))
         one_line |= {m for m in re.findall(r'^typedef\s+(?!struct\b|union\b|enum\b)[^;{}()\[]*?\b([A-Za-z_]\w*)\s*(?:\[[^\]]*\]\s*)*;', b.body, re.M)}
-        for t in set(re.findall(r'\}\s*([A-Za-z_]\w*)\s*;', b.body, re.M)) | set(re.findall(r'^(?:typedef\s+)?(?:struct|union)\s+([A-Za-z_]\w*)\s*\{', b.body, re.M)) | one_line:
+        for t in set(re.findall(r'^\}\s*([A-Za-z_]\w*)\s*;', b.body, re.M)) | set(re.findall(r'^(?:typedef\s+)?(?:struct|union)\s+([A-Za-z_]\w*)\s*\{', b.body, re.M)) | one_line:
             span = type_definition_span(b.body, t)
             if span:
                 defs_by_type.setdefault(t, []).append((b.name, re.sub(r'\s+', ' ', b.body[span[0]:span[1]]).strip()))
+    colliding: set = {t for ts in block_renames.values() for t in ts}
+    shared_candidates: Dict[str, Tuple[str, List[Tuple[str, str]]]] = {}
+    for t, owners in defs_by_type.items():
+        if type_definition_span(tf.prologue, t) or len(owners) < 2:
+            continue
+        texts = {text for _, text in owners}
+        if len(texts) == 1:
+            shared_candidates[t] = (next(iter(texts)), owners)
+        else:
+            colliding.add(t)
+    # A shared type that mentions a colliding (per-block renamed) type cannot live in the
+    # shared prologue: each block's copy sees a different definition of that inner type.
+    changed = True
+    while changed:
+        changed = False
+        for t in list(shared_candidates):
+            text, _ = shared_candidates[t]
+            if (set(re.findall(r'[A-Za-z_]\w*', text)) - {t}) & colliding:
+                colliding.add(t)
+                del shared_candidates[t]
+                changed = True
     for t, owners in defs_by_type.items():
         if type_definition_span(tf.prologue, t):
             continue  # the prologue defines it: the block-vs-prologue rule above handled the copies
         if len(owners) < 2:
             continue
-        texts = {text for _, text in owners}
-        if len(texts) == 1:
+        if t in shared_candidates:
             first = True
             fwd_re = re.compile(r'^typedef\s+struct\s+' + re.escape(t) + r'\s+' + re.escape(t) + r'\s*;\s*\n?', re.M)
             for bname, _ in owners:
@@ -593,11 +722,19 @@ def resolve(p: Project, tu_source: str, v, apply: bool = True,
                 if not span:
                     continue
                 if first:
+                    def_text = b.body[span[0]:span[1]]
+                    # Hoist any forward typedef (`typedef struct X X;`) that this definition uses.
+                    for inner in dict.fromkeys(re.findall(r'[A-Za-z_]\w*', def_text)):
+                        if inner == t:
+                            continue
+                        ifwd_re = re.compile(r'^typedef\s+struct\s+' + re.escape(inner) + r'\s+' + re.escape(inner) + r'\s*;\s*\n?', re.M)
+                        if ifwd_re.search(b.body) and not ifwd_re.search(tf.prologue):
+                            tf.prologue = tf.prologue.rstrip('\n') + f'\n\ntypedef struct {inner} {inner};\n'
                     # the blocks' forward typedef (`typedef struct T T;`) moves with the definition:
                     # other hoisted types name `T *` (effect_car.c: Fn195158Data.unk_08)
                     if fwd_re.search(b.body) and not fwd_re.search(tf.prologue):
                         tf.prologue = tf.prologue.rstrip('\n') + f'\n\ntypedef struct {t} {t};\n'
-                    tf.prologue = tf.prologue.rstrip('\n') + '\n\n' + b.body[span[0]:span[1]].rstrip('\n') + '\n'
+                    tf.prologue = tf.prologue.rstrip('\n') + '\n\n' + def_text.rstrip('\n') + '\n'
                     first = False
                 b.body = b.body[:span[0]] + b.body[span[1]:]
                 b.body = fwd_re.sub('', b.body) if fwd_re.search(tf.prologue) else b.body
@@ -605,10 +742,33 @@ def resolve(p: Project, tu_source: str, v, apply: bool = True,
         else:
             for bname, _ in owners:
                 b = tf.get(bname)
-                b.body = re.sub(r'\b' + re.escape(t) + r'\b', f'{bname}_{t}', b.body)
-                rename_in_unit(bname, t)
-                block_renames.setdefault(bname, set()).add(t)
+                new_t = fresh_type_name(bname, t)
+                b.body = re.sub(r'\b' + re.escape(t) + r'\b', new_t, b.body)
+                rename_in_unit(bname, t, new_t)
+                block_renames.setdefault(bname, {})[t] = new_t
             report.setdefault('renamed_typedefs', []).append(('*', t))
+    # block-private static/inline helpers and pool primers that collide across blocks:
+    # prefix with `<block>_` so whole-TU compilation never hits redeclaration errors
+    static_re = re.compile(
+        r'^(?:__declspec\s*\([^)]*\)\s*)?(?:static\s+(?:inline\s+)?|inline\s+)'
+        r'(?:const\s+|volatile\s+)*(?:(?:unsigned|signed|struct|union|enum)\s+)*'
+        r'[A-Za-z_]\w*(?:\s*\*+\s*|\s+)([A-Za-z_]\w*)\s*(?:\(|\[|=|;)',
+        re.M,
+    )
+    statics_by_name: Dict[str, List[str]] = {}
+    for b in tf.blocks:
+        for nm in dict.fromkeys(static_re.findall(b.body)):
+            if not nm.startswith(('lbl_', 'fn_')):
+                statics_by_name.setdefault(nm, []).append(b.name)
+    pro_statics = set(static_re.findall(tf.prologue))
+    for nm, owners in statics_by_name.items():
+        if len(set(owners)) < 2 and nm not in pro_statics:
+            continue
+        for bname in dict.fromkeys(owners):
+            b = tf.get(bname)
+            b.body = re.sub(r'\b' + re.escape(nm) + r'\b', f'{bname}_{nm}', b.body)
+            rename_in_unit(bname, nm)
+        report.setdefault('renamed_statics', []).append(nm)
     pdecl: Dict[str, str] = {}
     kept_pro = []
     for ln in tf.prologue.splitlines():
@@ -622,7 +782,9 @@ def resolve(p: Project, tu_source: str, v, apply: bool = True,
     definitions: Dict[str, str] = {}
     for b in tf.blocks:
         for m in reconcile.DEF_RE.finditer(b.body):
-            definitions[m.group(2)] = 'extern ' + re.sub(r'\s+', ' ', m.group(1)).strip() + ';'
+            signature = re.sub(r'\s+', ' ', m.group(1)).strip()
+            if not signature.startswith('static '):
+                definitions[m.group(2)] = 'extern ' + signature + ';'
     variants: Dict[str, Counter] = OrderedDict()
     where: Dict[str, Dict[str, str]] = {}
     for b in tf.blocks:
@@ -644,11 +806,13 @@ def resolve(p: Project, tu_source: str, v, apply: bool = True,
         return all(w in known_types or w == '...' for w in words)
 
     candidates: Dict[str, List[Tuple[str, str]]] = {}
+    external_defs = project_definitions([f.read_text() for f in sorted((ROOT / 'src').rglob('*.c'))],
+                                        set(symbols) - definitions.keys())
     for n in symbols:
         c: List[Tuple[str, str]] = []
         if n in hdecl:
             c.append(('header', hdecl[n]))
-        d = definitions.get(n) or project_definition(p, n)
+        d = definitions.get(n) or external_defs.get(n)
         if d:
             c.append(('definition', d))
         if n in pdecl:
@@ -701,6 +865,9 @@ def resolve(p: Project, tu_source: str, v, apply: bool = True,
         if n in definitions:
             # the definer must agree with the prologue: only its own signature or a retyping of it
             c = [(src, t) for src, t in c if src in ('header', 'definition', 'definition-retyped')] or c[:1]
+        if n in storage_decls and n not in hdecl and admissible(storage_decls[n]):
+            # prologue storage moved to its owning unit: the prologue extern must match its definition
+            c = [('storage', storage_decls[n])]
         if n in hdecl and admissible(hdecl[n]):
             # a header declaration is the file's truth for everyone, definers included
             c = [('header', hdecl[n])]
@@ -714,14 +881,23 @@ def resolve(p: Project, tu_source: str, v, apply: bool = True,
     symbols = [n for n in symbols if candidates.get(n)]
     choice: Dict[str, int] = {n: 0 for n in symbols}
 
+    inherited = {}
+    for unit in units.values():
+        visible = {}
+        for name in unit['symbols']:
+            block = tf.get(name)
+            if block:
+                visible.update(reconcile._decls(block.body))
+                inherited[name] = visible.copy()
+
     def old_decl_for(bname: str, n: str) -> Optional[str]:
-        own = where.get(n, {}).get(bname)
+        own = inherited.get(bname, {}).get(n) or where.get(n, {}).get(bname)
         if own:
             return own
         decl = pdecl.get(n)
-        for tname in block_renames.get(bname, ()):
+        for tname, new_t in block_renames.get(bname, {}).items():
             if decl:
-                decl = re.sub(r'\b' + re.escape(tname) + r'\b', f'{bname}_{tname}', decl)
+                decl = re.sub(r'\b' + re.escape(tname) + r'\b', new_t, decl)
         return decl
 
     forced: set = set()
@@ -742,15 +918,16 @@ def resolve(p: Project, tu_source: str, v, apply: bool = True,
     definer_of = {n: next((bn for bn, ob in original.items() if re.search(r'\b' + re.escape(n) + r'\s*\([^;{}()]*\)\s*\{', ob)), None)
                   for n in symbols if n in definitions}
 
+    block_symbols = {b.name: tuple(n for n in symbols if b.name in users[n]) for b in tf.blocks}
+    derived = {}
+
     def derive(bname: str) -> Optional[str]:
         body = original[bname]
-        for n in symbols:
-            if bname not in users[n]:
-                continue
+        for n in block_symbols[bname]:
             truth = candidates[n][choice[n]][1]
             if n in definitions and bname == definer_of.get(n):
                 # the definer: its own private declaration goes, its signature is the truth
-                body = '\n'.join(x for x in body.splitlines() if not (tutidy.DECL_LINE_RE.match(x) and tutidy._decl_name(x) == n)) + '\n'
+                body = '\n'.join(x for x in body.splitlines() if not (n in x and tutidy.DECL_LINE_RE.match(x) and tutidy._decl_name(x) == n)) + '\n'
                 if n in knr_defs:
                     body = knr_definition(body, n)
                 if candidates[n][choice[n]][0] == 'definition-retyped':
@@ -798,38 +975,32 @@ def resolve(p: Project, tu_source: str, v, apply: bool = True,
     base_prologue = base_prologue.rstrip('\n') + '\n' + tf.prologue[len(before_hoist):]  # the hoisted types
     original = {b.name: b.body for b in tf.blocks}
 
-    scratch = STATE_DIR / 'work' / 'tutruth' / Path(tu_source).stem
+    scratch = STATE_DIR / 'work' / 'tutruth' / module / Path(tu_source).stem
     scratch.mkdir(parents=True, exist_ok=True)
-
-    memo: Dict[Tuple[str, str], bool] = {}
+    regional = RegionalVerifier(units, scratch, {n: tufile.units_gen_text(pristine, u['symbols'])
+                                                for n, u in units.items()})
+    errors: Dict[str, str] = {}
+    roots = {s: n for n, u in units.items() for s in u['symbols']}
 
     def verify(names_: List[str]) -> Dict[str, bool]:
-        """Direct oracle verdicts on the current state: prologue + block per unit, memoised by
-        the generated text within this run (no persistent cache)."""
-        out: Dict[str, bool] = {}
-        items = []
-        for n_ in names_:
-            text = tufile.gen_text(tf, n_)
-            if (n_, text) in memo:
-                out[n_] = memo[(n_, text)]
-                continue
-            path = scratch / f'{n_}.c'
-            path.write_text(text)
-            items.append((f'{module}:{n_}', path, text))
-        if items:
-            res = oracle.check_many(p, [(k, path) for k, path, _ in items], 20)
-            for k, path, text in items:
-                r_ = res.get(k)
-                ok = bool(r_ and r_.ok and (r_.matched or r_.matched_pool) and oracle.unit_fully_matches(r_) is None)
-                n_ = k.split(':', 1)[1]
-                memo[(n_, text)] = ok
-                out[n_] = ok
+        """A change to any block must preserve the entire generated unit."""
+        out = {}
+        for n_ in dict.fromkeys(roots[n] for n in names_ if n in roots):
+            err = regional.check(n_, tufile.units_gen_text(tf, units[n_]['symbols']))
+            if err:
+                errors[n_] = err
+            out[n_] = err is None
         return out
 
     def rebuild() -> None:
         for b in tf.blocks:
-            nb = derive(b.name)
-            b.body = nb if nb is not None else original[b.name]
+            key = (b.name in forced, tuple(choice[n] for n in block_symbols[b.name]))
+            prev = derived.get(b.name)
+            if prev is None or prev[0] != key:
+                prev = key, derive(b.name)
+                derived[b.name] = prev
+            nb = prev[1]
+            b.body = storage.get(b.name, '') + (nb if nb is not None else original[b.name])
         tf.prologue = render_prologue()
 
     rebuild()
@@ -838,28 +1009,40 @@ def resolve(p: Project, tu_source: str, v, apply: bool = True,
     if names and sum(1 for n_ in names if not verdict.get(n_)) > len(names) // 2:
         # the prologue itself is likely broken: keep the first compiler message for the report
         first = next(n_ for n_ in names if not verdict.get(n_))
-        res0 = oracle.check(p, f'{module}:{first}', 20, source=scratch / f'{first}.c')
-        report['first_round_error'] = res0.error[-900:] if not res0.ok else f'{first}: {res0.percent}'
+        report['first_round_error'] = errors[first]
         report['first_round_prologue'] = tf.prologue
     failing = [n for n in names if not verdict.get(n)]
+    trials = 0
     for bname in list(failing):
+        if verdict.get(bname):
+            continue
+        if repair_budget is not None and trials >= repair_budget:
+            break
         fixed = False
+        trials += 1
         forced.add(bname)
         rebuild()
         if verify([bname]).get(bname):
             fixed = True
         else:
             forced.discard(bname)
-        differing = [n for n in symbols if not fixed and bname in users[n] and len(candidates[n]) > 1
-                     and (old_decl_for(bname, n) or '').strip() != candidates[n][choice[n]][1].strip()]
+        members = units[bname]['symbols']
+        differing = [n for n in symbols if not fixed and len(candidates[n]) > 1
+                     and any(s in users[n] and (old_decl_for(s, n) or '').strip() !=
+                             candidates[n][choice[n]][1].strip() for s in members)]
         for n in differing:
+            if repair_budget is not None and trials >= repair_budget:
+                break
             prev = choice[n]
             for k in range(len(candidates[n])):
                 if k == prev:
                     continue
+                if repair_budget is not None and trials >= repair_budget:
+                    break
+                trials += 1
                 choice[n] = k
                 rebuild()
-                affected = sorted(set(users[n]) | {bname})
+                affected = sorted({roots[x] for x in users[n] if x in roots} | {bname})
                 vd = verify(affected)
                 if vd.get(bname) and all(vd.get(x) for x in affected if verdict.get(x)):
                     fixed = True  # the block matches and no other user regressed
@@ -871,97 +1054,71 @@ def resolve(p: Project, tu_source: str, v, apply: bool = True,
             rebuild()
             verdict = verify(names)
             failing = [n for n in names if not verdict.get(n)]
+    # A rejected trial may have left generated bodies from a tentative choice.
+    # Restore the accepted choices before computing fallback units.
+    rebuild()
+    verdict = verify(names)
+    failing = [n for n in names if not verdict.get(n)]
+    report['repair_trials'] = trials
+    report['repair_budget_reached'] = repair_budget is not None and trials >= repair_budget and bool(failing)
     for n in symbols:
         report['truth'][n] = candidates[n][choice[n]]
     report['rewritten'] = [n for n in names if verdict.get(n)]
     report['reverted'] = failing
     # a block that cannot be adapted keeps its committed, self-contained form (still contested)
-    pristine = tufile.load(p, tu_source)
-
     def restore(bname: str) -> None:
-        """The committed block, self-contained: under the committed prologue when it was not
-        self-contained before (its declarations are what it matched against)."""
-        b = tf.get(bname)
-        pb = pristine.get(bname)
-        b.flags = list(pb.flags)
-        if 'noprologue' in pb.flags:
-            b.body = pb.body
-        else:
-            # includes and type definitions always; declarations only when the block names them
-            keep = []
-            idents = set(re.findall(r'[A-Za-z_]\w*', pb.body))
-            for ln in pristine.prologue.splitlines():
-                if tutidy.DECL_LINE_RE.match(ln):
-                    n_ = tutidy._decl_name(ln)
-                    if n_ and n_ not in idents:
-                        continue
-                keep.append(ln)
-            b.body = '\n'.join(keep).rstrip('\n') + '\n\n' + pb.body
-            b.flags.append('noprologue')
+        """Restore a whole unit with exactly one copy of its old prologue."""
+        blocks = [pristine.get(s) for s in units[bname]['symbols']]
+        head = pristine.prologue if any('noprologue' not in b.flags for b in blocks) else ''
+        for pb in blocks:
+            b = tf.get(pb.name)
+            b.body = head + ('\n' if head else '') + pb.body
+            b.flags = list(dict.fromkeys(pb.flags + ['noprologue']))
+            head = ''
 
     report['prologue'] = tf.prologue
     for bname in failing:
         report.setdefault('adapted', {})[bname] = tf.get(bname).body
-        res_ = oracle.check(p, f'{module}:{bname}', 12, source=scratch / f'{bname}.c')
-        report.setdefault('why', {})[bname] = (res_.error[-500:] if not res_.ok else
-                                              f'{res_.percent:.2f} ' + ' | '.join(l for l in res_.diff if l[0] in '?<>')[:600])
+        report.setdefault('why', {})[bname] = errors[bname]
         restore(bname)
     final = verify(names)
     for n in [n for n, ok in final.items() if not ok]:
         restore(n)
     final.update(verify([n for n, ok in final.items() if not ok]))
-    # a unit of several blocks compiles them joined: half self-contained, half under the prologue
-    # declares the self-contained block's names twice. Such a unit goes back to its committed
-    # blocks (its matched text); those are not verified one block at a time.
-    for u in units.values():
-        syms = [s for s in u['symbols'] if tf.get(s)]
-        if len(syms) > 1 and any('noprologue' in tf.get(s).flags for s in syms) \
-                and not all('noprologue' in tf.get(s).flags and tf.get(s).body == pristine.get(s).body for s in syms):
-            for s in syms:
-                restore(s)
-                final.pop(s, None)
-            report.setdefault('units_restored', []).append(u['symbols'][0])
     report['final_matching'] = sum(1 for x in final.values() if x)
     report['final_failing'] = [n for n, ok in final.items() if not ok]
+    report['final_errors'] = {n: errors[n] for n in report['final_failing']}
+    report['verified_regions'] = sorted({region for (region, n) in regional.profiles if final.get(n)})
     report['self_contained'] = [b.name for b in tf.blocks if 'noprologue' in b.flags]
     if extra_names:
-        report['extra_verdicts'] = verify(sorted(extra_names))
         compiles = {}
         for n_ in sorted(extra_names):
-            res_ = oracle.check(p, f'{module}:{n_}', 0, source=scratch / f'{n_}.c')
+            path = scratch / f'{n_}.c'
+            path.write_text(tufile.gen_text(tf, n_))
+            res_ = oracle.check(p, f'{module}:{n_}', 0, source=path)
             compiles[n_] = bool(res_.ok)
             if not res_.ok:
                 report.setdefault('extra_errors', {})[n_] = res_.error[-300:]
         report['extra_compiles'] = compiles
         report['tu_text'] = tf.render()
     if apply and not report['final_failing']:
-        tufile._write_atomic(tufile.tu_path(p, tu_source), tf.render())
-        for u in units.values():
-            tufile.write_gen(p, u, tf)
-        # a rewritten block may renumber its private literals: keep pool mappings current
-        for u in list(units.values()):
-            if isinstance(u.get('pool'), dict):
-                res = oracle.check(p, f"{module}:{u['symbols'][0]}", 20)
-                new_map = res.pool_map if res.ok and (res.matched or res.matched_pool) else None
-                if not new_map:
-                    # an empty map means the recorded one was already applied: never wipe it (finish.py's
-                    # guard), unless the recorded private names no longer exist in the compiled object
-                    # (a new prologue renumbers the block's @N literals): then bind them again
-                    from . import collapse, poolfix
-                    obj = scratch / f"{u['symbols'][0]}.pool.o"
-                    cp_ = oracle.compile_unit(p, p.objdiff_unit_name(module, u['source']), u['source'], None, output=obj)
-                    if cp_.returncode == 0:
-                        names_ = {s['name'] for s in poolfix.Elf(obj.read_bytes()).symbols()}
-                        if any(k not in names_ for k in u['pool']):
-                            new_map = collapse._pool_map(p, module, u['symbols'], obj)
-                if new_map and new_map != u['pool']:
-                    with oracle.build_lock('units.lock'):
-                        all_units = p.load_units()
-                        for x in all_units:
-                            if x['source'] == u['source']:
-                                x['pool'] = dict(new_map)
-                        p.save_units(all_units)
-                    report.setdefault('pool_remapped', []).append(u['symbols'][0])
-        for u in units.values():
-            tufile.write_gen(p, u, tf)
+        updates = {}
+        for n, u in units.items():
+            text = tufile.units_gen_text(tf, u['symbols'])
+            maps = {region: regional.maps[(region, n), text] for region, root in regional.profiles if root == n}
+            if any(m != (u.get('pool_for', {}).get(region, u.get('pool')) or {}) for region, m in maps.items()):
+                maps = {**(u.get('pool_for') or {}), **maps}
+                default = maps.pop('GFZE01', u.get('pool') or {})
+                u = {k: v for k, v in u.items() if k not in ('pool', 'pool_for')}
+                if default:
+                    u['pool'] = default
+                regional_maps = {region: m for region, m in maps.items() if m != default}
+                if regional_maps:
+                    u['pool_for'] = regional_maps
+                updates[u['source']] = u
+        if updates:
+            with oracle.build_lock('units.lock'):
+                tufile._write_atomic(p.units_path, dump_units([updates.get(u['source'], u) for u in Project().load_units()]))
+            report['pool_remapped'] = sorted(updates)
+        tufile._write_atomic(source, tf.render())
     return report

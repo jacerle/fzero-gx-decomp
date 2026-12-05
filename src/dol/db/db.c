@@ -12,8 +12,8 @@ typedef struct DBInterface {
     void *exceptionReturn;
 } DBInterface;
 
-extern DBInterface *__DBInterface;
-extern BOOL DBVerbose;
+static DBInterface *__DBInterface;
+static BOOL DBVerbose;
 
 void __DBExceptionDestination(void);
 
@@ -30,7 +30,7 @@ void DBInit(void) {
     DBVerbose = 1;
 }
 
-extern char lbl_80123E10[24];
+static char lbl_80123E10[] __attribute__((aligned(16))) = "DBExceptionDestination\n";
 extern void PPCHalt(void);
 void OSReport(const char *msg, ...);
 

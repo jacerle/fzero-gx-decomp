@@ -1,4 +1,4 @@
-#include "types.h"
+#include "dol/cri_cvfs.h"
 int sprintf(char* s, const char* format, ...);
 char* strcpy(char* dst, const char* src);
 int strncmp(const char* s1, const char* s2, unsigned long n);
@@ -6,47 +6,7 @@ unsigned long strlen(const char* s);
 void* memcpy(void* dst, const void* src, unsigned long n);
 
 
-typedef enum CvFsStatus {
-    CVFS_STATUS_IDLE = 0,
-    CVFS_STATUS_COMPLETE = 1,
-    CVFS_STATUS_TRANSFERRING = 2,
-    CVFS_STATUS_ERROR = 3
-} CvFsStatus;
-
-typedef struct CvFsInterface CvFsInterface;
 typedef struct CvFsObject CvFsObject;
-typedef void (*CvFsErrorCallback)(void* object, const char* message,
-                                  void* handle);
-typedef CvFsInterface* (*CvFsInterfaceFactory)(void);
-
-struct CvFsInterface {
-    void (*ExecServer)(void);
-    void (*EntryErrFunc)(CvFsErrorCallback callback, void* object);
-    int (*GetFileSize)(const char* filename);
-    int (*GetFreeSize)(void);
-    void* (*Open)(const char* filename, void* parameter, int mode);
-    void (*Close)(void* object);
-    int (*Seek)(void* object, int offset, int origin);
-    int (*Tell)(void* object);
-    int (*ReqRd)(void* object, int sectors, void* buffer);
-    int (*ReqWr)(void* object, int sectors, void* buffer);
-    void (*StopTr)(void* object);
-    CvFsStatus (*GetStat)(void* object);
-    int (*GetSctLen)(void* object);
-    void (*SetSctLen)(void* object, int sector_length);
-    int (*GetNumTr)(void* object);
-    int (*ChangeDir)(const char* dirname);
-    int (*IsExistFile)(const char* filename);
-    int (*GetNumFiles)(void);
-    int (*LoadDirInfo)(const char* dirname, void* info, int count);
-    int (*GetMaxByteRate)(void* object);
-    int (*MakeDir)(const char* dirname);
-    int (*RemoveDir)(const char* dirname);
-    int (*DeleteFile)(const char* filename);
-    int (*GetFileSizeEx)(const char* filename, void* parameter);
-    int (*OptFn1)(void* object, int operation, int arg2, int arg3);
-    int (*OptFn2)(void* object, int arg1, int arg2, int arg3);
-};
 
 struct CvFsObject {
     CvFsInterface* interface;
@@ -217,7 +177,7 @@ static const char fzgx_pool_add_device_failed[36] =
 
 static CvFsErrorCallback lbl_80187430 = NULL;
 static void* lbl_80187434 = NULL;
-int lbl_80187434__fzgx_offset_4 = 0;
+int lbl_80187438 = 0;
 static char lbl_80187434__fzgx_offset_8[297];
 static char lbl_80187434__fzgx_offset_134[9];
 static CvFsDevice lbl_80187574[32];
@@ -226,7 +186,7 @@ static CvFsObject lbl_80187574__fzgx_offset_200[40];
 #define cvfs_build lbl_80091390__fzgx_offset_30
 #define cvfs_errfn lbl_80187430
 #define cvfs_errobj lbl_80187434
-#define cvfs_init_cnt lbl_80187434__fzgx_offset_4
+#define cvfs_init_cnt lbl_80187438
 #define add_dev_tmp lbl_80187434__fzgx_offset_8
 #define cvfs_defdev lbl_80187434__fzgx_offset_134
 #define cvfs_tbl lbl_80187574
@@ -258,8 +218,6 @@ static inline void cvfs_add_dev_inline(char* file, const char* device)
     strcpy(add_dev_tmp, file);
     sprintf(file, fzgx_pool_path_format, device, add_dev_tmp);
 }
-#pragma push
-#pragma force_active on
 __declspec(section ".fzgxpool") static void fzgx_pool_primer(void)
 {
     cvfs_errfn = NULL;
@@ -268,7 +226,6 @@ __declspec(section ".fzgxpool") static void fzgx_pool_primer(void)
     cvfs_tbl[0].interface = NULL;
     cvfs_obj[0].object = NULL;
 }
-#pragma pop
 
 static inline CvFsInterface* getDevice(const char* name)
 {
@@ -484,17 +441,8 @@ static inline CvFsInterface* addDevice(char* name,
 
 
 extern void *memset(void *, int, unsigned long);
-extern char lbl_80091C80[];
-extern char lbl_80091C9C[];
-extern u32 lbl_80091D54[];
-extern u32 lbl_80091D70[];
-extern u32 lbl_80091D88[];
-extern u32 lbl_80091DA4[];
-extern char lbl_80091E70[37];
-extern char lbl_80091E98[184];
 
 
-extern char lbl_80091CEC[], lbl_80091D08[], lbl_80091D20[], lbl_80091D3C[];
 void fn_8005466C(u32 arg0, u32 arg1) {
     if (arg0 == 0) {
         cvfs_errfn = 0;
@@ -513,21 +461,19 @@ struct fn_800546A0_Object {
     u32 value;
 };
 
-extern char lbl_80091C48[28];
-extern char lbl_80091C64[26];
 
 s32 fn_800546A0(struct fn_800546A0_Object *arg0) {
     s32 result = 3;
 
     if (arg0 == 0) {
         if (cvfs_errfn != 0) {
-            ((fn_800546A0_Fn0)cvfs_errfn)(((u32)cvfs_errobj), (u32)&lbl_80091C48, 0);
+            ((fn_800546A0_Fn0)cvfs_errfn)(((u32)cvfs_errobj), (u32)fzgx_pool_status_bad_handle, 0);
         }
         return 3;
     } else if (*(u32 *)((u8 *)arg0->vtable + 44) != 0) {
         result = ((fn_800546A0_Fn1)*(u32 *)((u8 *)arg0->vtable + 44))(arg0->value);
     } else if (cvfs_errfn != 0) {
-        ((fn_800546A0_Fn0)cvfs_errfn)(((u32)cvfs_errobj), (u32)&lbl_80091C64, 0);
+        ((fn_800546A0_Fn0)cvfs_errfn)(((u32)cvfs_errobj), (u32)fzgx_pool_status_bad_interface, 0);
     }
 
     return result;
@@ -552,14 +498,14 @@ typedef u32 (*fn_800547C8_Fn1)(u32);
 void fn_800547C8(u32 arg0) {
     if (arg0 == 0) {
         if (((u32)cvfs_errfn) != 0) {
-            ((fn_800547C8_Fn0)((u32)cvfs_errfn))(((u32)cvfs_errobj), (u32)&lbl_80091C80, 0);
+            ((fn_800547C8_Fn0)((u32)cvfs_errfn))(((u32)cvfs_errobj), (u32)fzgx_pool_stop_bad_handle, 0);
         }
     } else {
         if (*(u32 *)((u8 *)*(u32 *)(arg0) + 40) != 0) {
             ((fn_800547C8_Fn1)*(u32 *)((u8 *)*(u32 *)(arg0) + 40))(*(u32 *)(arg0 + 4));
         } else {
             if (((u32)cvfs_errfn) != 0) {
-                ((fn_800547C8_Fn0)((u32)cvfs_errfn))(((u32)cvfs_errobj), (u32)&lbl_80091C9C, 0);
+                ((fn_800547C8_Fn0)((u32)cvfs_errfn))(((u32)cvfs_errobj), (u32)fzgx_pool_stop_bad_interface, 0);
             }
         }
     }
@@ -568,7 +514,7 @@ void fn_800547C8(u32 arg0) {
 int fn_80054870(CvFsObject *handle, int offset, int origin) {
     int result;
     if (handle == ((void *)0)) {
-        cvFsError(lbl_80091CEC);
+        cvFsError(fzgx_pool_read_bad_handle);
         return 0;
     }
     if (handle->interface->ReqRd != ((void *)0)) {
@@ -576,7 +522,7 @@ int fn_80054870(CvFsObject *handle, int offset, int origin) {
             handle->object, offset, (void *)origin);
     } else {
         result = 0;
-        cvFsError(lbl_80091D08);
+        cvFsError(fzgx_pool_read_bad_interface);
     }
     return result;
 }
@@ -584,14 +530,14 @@ int fn_80054870(CvFsObject *handle, int offset, int origin) {
 int fn_80054930(CvFsObject *handle, int offset, int origin) {
     int result;
     if (handle == ((void *)0)) {
-        cvFsError(lbl_80091D20);
+        cvFsError(fzgx_pool_seek_bad_handle);
         return 0;
     }
     if (handle->interface->Seek != ((void *)0)) {
         result = handle->interface->Seek(handle->object, offset, origin);
     } else {
         result = 0;
-        cvFsError(lbl_80091D3C);
+        cvFsError(fzgx_pool_seek_bad_interface);
     }
     return result;
 }
@@ -611,7 +557,7 @@ s32 fn_800549F0(u32 arg0, u32 arg1, u32 arg2) {
     v2 = arg2;
     if (((u32)cvfs_errfn) != 0) {
     v2 = (u32)&lbl_80187434;
-    v1 = (u32)&lbl_80091D54;
+    v1 = (u32)fzgx_pool_tell_bad_handle;
     v0 = *(u32 *)(v2);
     v2 = 0;
     t0 = ((fn_800549F0_Fn0)((u32)cvfs_errfn))(v0, v1, v2);
@@ -630,7 +576,7 @@ s32 fn_800549F0(u32 arg0, u32 arg1, u32 arg2) {
     v3 = 0;
     if (((u32)cvfs_errfn) != 0) {
     v0 = ((u32)cvfs_errobj);
-    t2 = ((fn_800549F0_Fn2)((u32)cvfs_errfn))(v0, (u32)&lbl_80091D70, 0);
+    t2 = ((fn_800549F0_Fn2)((u32)cvfs_errfn))(v0, (u32)fzgx_pool_tell_bad_interface, 0);
     v0 = t2;
     }
     }
@@ -647,7 +593,7 @@ void fn_80054AB0(void *arg0) {
 
     if (arg0 == NULL) {
         if (((u32)cvfs_errfn) != 0) {
-            ((s32 (*)(u32, u32 *, s32))(((u32)cvfs_errfn)))(((u32)cvfs_errobj), lbl_80091D88, 0);
+            ((s32 (*)(u32, u32 *, s32))(((u32)cvfs_errfn)))(((u32)cvfs_errobj), (u32 *)fzgx_pool_close_bad_handle, 0);
         }
     } else {
         temp_r12 = (s32 (*)(s32))(*(s32 (**)(s32))((u8 *)((*(void **)((u8 *)(arg0)))) + 20));
@@ -658,7 +604,7 @@ void fn_80054AB0(void *arg0) {
             return;
         }
         if (((u32)cvfs_errfn) != 0) {
-            ((s32 (*)(u32, u32 *, s32))(((u32)cvfs_errfn)))(((u32)cvfs_errobj), lbl_80091DA4, 0);
+            ((s32 (*)(u32, u32 *, s32))(((u32)cvfs_errfn)))(((u32)cvfs_errobj), (u32 *)fzgx_pool_close_bad_interface, 0);
         }
     }
 }
@@ -748,7 +694,7 @@ void fn_800551D0(char *arg0) {
     state = ((struct fn_800551D0_state *)&lbl_80187430);
     if (arg0 == 0) {
         if (state->callback != 0) {
-            state->callback(state->callback_arg, (u32)&lbl_80091E70, 0);
+            state->callback(state->callback_arg, (u32)fzgx_pool_set_default_bad_device, 0);
         }
         return;
     }
@@ -768,7 +714,7 @@ void fn_800551D0(char *arg0) {
         return;
     }
     if (state->callback != 0) {
-        state->callback(state->callback_arg, (u32)&lbl_80091E98, 0);
+        state->callback(state->callback_arg, (u32)fzgx_pool_set_default_unknown_device, 0);
     }
 }
 

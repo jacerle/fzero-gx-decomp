@@ -1,0 +1,266 @@
+#include "sofdec/mwply.h"
+
+/* mwsfdply.c (CRI MWPLY): start, stop and pause. The library is compiled with deferred inlining,
+ * so this file is in the opposite order of the retail code. */
+
+extern u32 strlen(const char *string);
+extern char *strcpy(char *destination, const char *source);
+extern char *strncpy(char *destination, const char *source, u32 size);
+extern int fn_8004F818(int partition, int file, char *filename, int *offset, int *length, int *end_position); /* ADXF_GetFnameRangeEx */
+extern void fn_80056CD0(LSC *loader);                                /* LSC_Stop */
+extern SJ *fn_80057B9C(void *buffer, int size);                      /* SJMEM_Create */
+extern int fn_12_2AD88(SfdHandle *sfd);                              /* SFD_Standby */
+extern int fn_12_2AF5C(SfdHandle *sfd, int paused);                  /* SFD_Pause */
+extern int fn_12_2B138(SfdHandle *sfd);                              /* SFD_GetPaStat */
+extern int fn_12_2B358(SfdHandle *sfd);                              /* SFD_Stop */
+extern int fn_12_2B634(SfdHandle *sfd);                              /* SFD_Start */
+extern int fn_12_2D74C(SfdHandle *sfd, int condition, int *value);   /* SFD_GetCond */
+extern void fn_12_33A14(MwsPlayer *player);                          /* MWSFFRM_InitSfhInfTable */
+extern void fn_12_341E4(MwsPlayer *player, int link);                /* mwPlyLinkStm */
+extern void fn_12_34EB0(ADXStream *stream);                          /* MWSTM_ReqStop */
+extern void fn_12_35010(MwsPlayer *player, int offset, int length);  /* MWSFSEE_StartFnameSub2 */
+extern void fn_12_35014(MwsPlayer *player, int offset, int length);  /* MWSFSEE_StartFnameSub1 */
+extern void fn_12_353C4(MwsPlayer *player);                          /* MWSFTAG_ResetAinfSj */
+extern void fn_12_353FC(MwsPlayer *player);                          /* MWSFTAG_InitTagInf */
+extern int fn_12_35418(MwsPlayer *player);                           /* MWSFTAG_SetAinfSj */
+extern int MWSFCRE_ResetSfdHn(MwsPlayer *player);
+extern void fn_12_3858C(MwsPlayer *player);                          /* MWSFCRE_SetSupplySj */
+extern int fn_12_38AD0(void);                                        /* MWSFD_GetPauseBdr */
+extern SJ *fn_12_39CA4(MwsPlayer *player);                           /* mwPlyGetInputSj */
+extern void fn_12_3A384(MwsPlayer *player, int limit, int maximum);  /* MWSFD_SetFlowLimit */
+extern void fn_12_3A888(MwsPlayer *player);                          /* mwlSfdSleepDecSvr */
+extern void fn_12_3B2EC(MwsPlayer *player);                          /* MWSST_Reset */
+extern void fn_12_3B540(MwsStHandle *sound);                         /* MWSST_Stop */
+
+void fn_12_39678(MwsPlayer *player, const char *filename, int offset, int length);
+void fn_12_390E4(MwsPlayer *player);
+void mwSfdPause(MwsPlayer *player, int paused);
+static void mwsfply_RecordFname(MwsPlayer *player, const char *filename);
+static void mwsfply_RecordAfs(MwsPlayer *player, int partition, int file);
+
+/* mwPlySfdStart */
+int fn_12_39A18(MwsPlayer *player) {
+    if (fn_12_2B634(player->sfd) != 0) {
+        fn_12_38A0C(-0x133);
+        MWSFSVM_Error("E20010703G mwPlySfdStart: ");
+        return -0x133;
+    }
+    return 0;
+}
+
+int fn_12_399B4(MwsPlayer *player) {
+    int status = fn_12_2B138(player->sfd);
+
+    switch (status) {
+    case 1:
+        return 1;
+    case 0:
+        return 0;
+    default:
+        MWSFSVM_Error("E10821A : Invalid value of SFD_GetPaStat : %d", status);
+        return 0;
+    }
+}
+
+/* mwSfdStartFname */
+void fn_12_39930(MwsPlayer *player, const char *filename) {
+    if (fn_12_3A36C(player) == 0) {
+        MWSFSVM_Error("E1122601: mwPlyStartFname: handle is invalid.");
+        return;
+    }
+    if (filename == 0) {
+        MWSFSVM_Error("E10915C: mwPlyStartFname: fname is NULL.");
+        return;
+    }
+    fn_12_39678(player, filename, 0, -1);
+}
+
+static int mwPlySfdStandby(MwsPlayer *player) {
+    if (fn_12_2AD88(player->sfd) != 0) {
+        fn_12_38A0C(-0x137);
+        MWSFSVM_Error("E20010703F mwPlySfdStandby: ");
+        return -0x137;
+    }
+    return 0;
+}
+
+static void mw_sfd_start_ex(MwsPlayer *player) {
+    MwsLibraryWork *work = fn_12_38DBC();
+
+    if (player->sfd != 0) {
+        if (MWSFCRE_ResetSfdHn(player) != 0) {
+            MWSFSVM_Error("E0203263: mw_sfd_start_ex: RESET failed.");
+            return;
+        }
+        fn_12_3B2EC(player);
+        fn_12_33A14(player);
+        fn_12_353C4(player);
+        if (fn_12_35418(player) != 0) {
+            MWSFSVM_Error("E201213 mw_sfd_start_ex: can't set AddInfSJ");
+            return;
+        }
+        fn_12_353FC(player);
+    }
+    player->frames_obtained = 0;
+    player->frames_released = 0;
+    mwPlySfdStandby(player);
+    mwSfdPause(player, player->paused);
+    MWSST_Pause(&player->sound, 1);
+    MWSST_StartSj(&player->sound);
+    player->frames_skipped_display = 0;
+    player->terminating_supply = 0;
+    player->status = 1;
+}
+
+/* WARNING: compiler-diff device, not original code: retail calls this function; without the pragma
+ * -inline auto expands this reconstruction of it in fn_12_39930. */
+#pragma dont_inline on
+/* mwSfdStartFnameSub */
+void fn_12_39678(MwsPlayer *player, const char *filename, int offset, int length) {
+    player->supply_sj = player->input_sj;
+    fn_12_390E4(player);
+    mw_sfd_start_ex(player);
+    mwsfply_RecordFname(player, filename);
+    player->file_offset = 0;
+    player->file_length = 0;
+    player->file_end_position = 0xFFFFF;
+    player->start_requested = 1;
+    fn_12_35014(player, offset, length);
+    fn_12_35010(player, offset, length);
+}
+
+#pragma dont_inline reset
+
+/* mwSfdStartMem */
+void fn_12_393F0(MwsPlayer *player, void *buffer, int size) {
+    if (fn_12_3A36C(player) == 0) {
+        MWSFSVM_Error("E1122610 mwSfdStartMem: handle is invalid.");
+        return;
+    }
+    fn_12_390E4(player);
+    player->memory_sj->interface->destroy(player->memory_sj);
+    player->memory_sj = fn_80057B9C(buffer, size);
+    player->supply_sj = player->memory_sj;
+    player->memory_buffer = buffer;
+    player->memory_buffer_size = size;
+    mw_sfd_start_ex(player);
+    fn_12_3858C(player);
+}
+
+/* mwSfdStartSj */
+void fn_12_3916C(MwsPlayer *player, SJ *sj) {
+    if (fn_12_3A36C(player) == 0) {
+        MWSFSVM_Error("E1122609 mwSfdStartSj: handle is invalid.");
+        return;
+    }
+    fn_12_390E4(player);
+    player->supply_sj = sj;
+    player->supply_mode = 2;
+    player->supply_buffer = 0;
+    player->supply_buffer_size = 0;
+    player->supply_buffer_extra_size = 0;
+    mw_sfd_start_ex(player);
+    fn_12_3858C(player);
+}
+
+/* mwSfdStopDec */
+void fn_12_390E4(MwsPlayer *player) {
+    SfdHandle *sfd = player->sfd;
+
+    if (sfd != 0) {
+        fn_12_3A888(player);
+        player->status = 0;
+        if (fn_12_2B358(sfd) != 0) {
+            fn_12_38A0C(-0x134);
+            MWSFSVM_Error("E2003 mwSfdStop:can't stop SFD");
+        }
+        fn_12_3B540(&player->sound);
+        if (player->stream != 0) {
+            fn_12_34EB0(player->stream);
+        }
+    }
+}
+
+/* mwSfdStop */
+void fn_12_3901C(MwsPlayer *player) {
+    if (fn_12_3A36C(player) == 0) {
+        MWSFSVM_Error("E1122602 mwSfdStop: handle is invalid.");
+        return;
+    }
+    fn_12_390E4(player);
+    fn_12_341E4(player, 0);
+    player->entry_count = 0;
+    fn_80056CD0(player->loader);
+}
+
+void mwSfdPause(MwsPlayer *player, int paused) {
+    SfdHandle *sfd;
+    int pause_status;
+
+    if (fn_12_3A36C(player) == 0) {
+        MWSFSVM_Error("E1122604 mwSfdPause; handle is invalid.");
+        return;
+    }
+    sfd = player->sfd;
+    if (player->paused == 0 && paused == 0) {
+        return;
+    }
+    if (fn_12_38AD0() == 1 && player->create.file_type == 1) {
+        if (fn_12_2D74C(sfd, 6, &pause_status) == 0) {
+            if (pause_status == 1) {
+                fn_12_3A888(player);
+            }
+        } else {
+            fn_12_3A888(player);
+        }
+    }
+    if (fn_12_2AF5C(sfd, paused) != 0) {
+        fn_12_38A0C(-0x136);
+        MWSFSVM_Error("E2007 mwSfdPause; can't pause (%s)", paused == 1 ? "ON" : "OFF");
+    }
+    MWSST_Pause(&player->sound, paused);
+    player->paused = paused;
+}
+
+/* mwPlyStartAfs */
+void fn_12_38E24(MwsPlayer *player, int partition, int file) {
+    if (fn_12_3A36C(player) == 0) {
+        MWSFSVM_Error("E1122638: mwPlyStartAfs: handle is invalid.");
+        return;
+    }
+    player->interface->start_sj(player, fn_12_39CA4(player));
+    mwsfply_RecordAfs(player, partition, file);
+    player->start_requested = 1;
+}
+
+/* MWSFPLY_SetFlowLimit */
+void fn_12_38DC8(MwsPlayer *player) {
+    int size = player->input_buffer_size;
+    int limit = 0.8 * size;
+
+    fn_12_3A384(player, limit, size);
+}
+
+static void mwsfply_RecordFname(MwsPlayer *player, const char *filename) {
+    if ((int)strlen(filename) > player->filename_capacity) {
+        MWSFSVM_Error("E211121: filename is longer.");
+        strncpy(player->filename, filename, player->filename_capacity);
+    } else {
+        strcpy(player->filename, filename);
+    }
+}
+
+static void mwsfply_RecordAfs(MwsPlayer *player, int partition, int file) {
+    int length;
+    int end_position;
+    int offset;
+
+    if (fn_8004F818(partition, file, player->filename, &offset, &length, &end_position) == 0) {
+        player->file_offset = offset;
+        player->file_length = length;
+        player->file_end_position = end_position;
+        player->start_requested = 1;
+    } else {
+        MWSFSVM_Error("E211151: ADXF_GetFnameRangeEx() faild.");
+    }
+}

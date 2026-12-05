@@ -1,4 +1,5 @@
 #include "types.h"
+#include "ppc_intrinsics.h"
 #include "rel/main_rel/globals.h"
 #include "dolphin/types.h"
 #include "dolphin/hw_regs.h"
@@ -4434,7 +4435,6 @@ extern void GXInvalidateTexAll(void);
 extern void GXLoadPosMtxImm(const void *, u32);
 extern void OSReport(const char *, ...);
 extern s32 __cvt_fp2unsigned(f32);
-extern f64 __fabs(f64);
 extern void _restgpr_27(void);
 extern void _savegpr_27(void);
 extern s16 camera_get_entry_field_0xa4(u32);
@@ -4526,8 +4526,8 @@ extern u32 fn_1_4247C(void *, u32, void *);
 extern void fn_1_426AC(Sig_fn_1_426AC_Fn1426ACObject *, void *);
 extern void fn_1_426C(s32 value);
 extern void fn_1_426E4(void *arg0, void *arg1);
-extern void fn_1_4270C(void *arg0, s32 arg1, u32 arg2);
-extern void fn_1_42AD0(void *, s32, u16, s32, u16);
+extern void fn_1_4270C(void *arg0, const void *arg1, u32 arg2);
+extern void fn_1_42AD0(void *, const void *, u16, s32, u16);
 extern void fn_1_42E74(void *);
 extern void fn_1_43058(Fn8F62CModel *model, u32 arg1, u32 arg2, f32 value);
 extern void fn_1_43120(void *object, u32 index, Vec3 *vector);
@@ -5048,7 +5048,7 @@ void fn_1_8F198(Fn1_8F198_Object *obj, s32 idx, u32 mask, u32 mask2);
 void fn_1_8F45C(Fn1_8F45C_Object *obj, s32 idx, u32 mask, u32 mask2);
 void fn_1_8F494(Fn1_8F494_Object *obj);
 void fn_1_8F5A4(Fn1_8F5A4_Object *obj);
-void fn_1_8F62C(Fn8F62CCar *car);
+void fn_1_8F62C(void *context);
 void fn_1_8FE74(Fn8FE74Obj *arg0, Fn8FE74Entry *arg1, s32 arg2);
 u32 fn_1_900B4(void);
 void fn_1_900C4(void);
@@ -6060,7 +6060,7 @@ void fn_1_8E728(struct Unk_1_8E728 *p, u8 idx) {
         idx %= 4;
         /* WARNING: compiler-diff device, not original code: __rlwnm keeps retail's `rlwnm.` with the rotate amount in a
               register; `(m >> (31 - i)) & 1` gives subfic/srw/clrlwi. No natural spelling is known (lanes FT, DVcar). */
-        if ((__rlwnm(p->field_9c, ((idx + 1) & 31), 31, 31) != 0)) {
+        if ((PPC_RLWNM(p->field_9c, ((idx + 1) & 31), 31, 31) != 0)) {
             for (i = 0; i < 5; i++) {
                 u32 v0 = p->field_e4[i];
                 u32 v1 = p->field_f8[i][idx];
@@ -6339,7 +6339,7 @@ void fn_1_8F198(Fn1_8F198_Object *obj, s32 idx, u32 mask, u32 mask2) {
     for (i = 0; i < 5; i++) {
         /* WARNING: compiler-diff device, not original code: __rlwnm keeps retail's `rlwnm.` with the rotate amount in a
               register; `(m >> (31 - i)) & 1` gives subfic/srw/clrlwi. No natural spelling is known (lanes FT, DVcar). */
-        if (!__rlwnm(mask, (i + 1) & 0x1F, 31, 31)) {
+        if (!PPC_RLWNM(mask, (i + 1) & 0x1F, 31, 31)) {
             continue;
         }
         if (idx == 0x2C || i == 4) {
@@ -6380,7 +6380,7 @@ void fn_1_8F198(Fn1_8F198_Object *obj, s32 idx, u32 mask, u32 mask2) {
                 src = fn_1_12A6D8(buf);
                 size = fn_1_12AAC8(buf);
                 /* WARNING: compiler-diff device, not original code: __rlwnm (see above). */
-                if (!__rlwnm(mask2, (j + 1) & 0x1F, 31, 31)) {
+                if (!PPC_RLWNM(mask2, (j + 1) & 0x1F, 31, 31)) {
                     total -= size;
                 } else {
                     if (dst != src) {
@@ -6514,7 +6514,8 @@ static inline void fn_1_8F62C_part(Fn8F62CCar *car, Fn8F62CPart *part, u32 index
     }
 }
 
-void fn_1_8F62C(Fn8F62CCar *car) {
+void fn_1_8F62C(void *context) {
+    Fn8F62CCar *car = context;
     u8 match[20];
     Vec3 vec;
     u32 i;
@@ -6692,8 +6693,6 @@ void fn_1_900C4(void) {
 /* fzgx:end fn_1_900C4 */
 
 /* fzgx:begin fn_1_9012C */
-
-
 /* fn_1_8F494, inlined */
 
 /* WARNING: compiler-diff device, not original code: static inline copy of fn_1_8F494 (retail inlines it here and in
@@ -7116,7 +7115,6 @@ void fn_1_9012C(Fn9012CCar *car) {
 /* fzgx:end fn_1_9012C */
 
 /* fzgx:begin fn_1_913FC */
-
 /* WARNING: compiler-diff device, not original code: static inline copy of fn_1_8F494 (retail inlines it here and in
  * fn_1_9012C). Calling fn_1_8F494 is not auto-inlined (434 words); declaring it `inline` drops its out-of-line copy. */
 static inline void fn_1_913FC_unload(Fn1913FCCar *car) {
@@ -7511,6 +7509,7 @@ void fn_1_92530(void *arg0) {
 /* fzgx:end fn_1_92530 */
 
 /* fzgx:begin fn_1_92554 */
+#include "mathutil_lc.h"
 f32 lbl_1_data_27AB0[2] = {0};
 f32 lbl_1_data_27AB8[2] = {0};
 /* fzgx-allow: S2 pool primer sink */
@@ -7560,7 +7559,7 @@ static inline void fn_1_92554_items(Node92554 *node, Car92554 *car) {
  * local in its own register (retail r21) instead of a folded constant; no natural form found
  * (cardev/r3_92554: ~40 variants at 12 words). Replaces #pragma opt_dead_assignments off. */
 static inline void fn_1_92554_mtxA(u8 **mtx) {
-    *mtx = (u8 *)0xE0000000; /* fzgx-allow: A2 locked-cache current matrix address */
+    *mtx = (u8 *)mathutilData;
 }
 
 void fn_1_92554(Car92554 *car, s32 arg1) {
@@ -7851,7 +7850,6 @@ void fn_1_92554(Car92554 *car, s32 arg1) {
         }
     }
 }
-
 /* fzgx:end fn_1_92554 */
 
 /* fzgx:begin fn_1_933D8 */
@@ -8516,7 +8514,6 @@ void fn_1_956EC(s32 id, u32 mask) {
 /* fzgx:end fn_1_956EC */
 
 /* fzgx:begin fn_1_95950 */
-
 void fn_1_95950(u32 arg0) {
     Obj_1_bss_8B3A0 *p_lbl_1_bss_8B3A0;
     u32 *v0;
@@ -8743,7 +8740,7 @@ void fn_1_961F0(Fn1961F0Owner *owner) {
 /* bit n of a mask counted from the most significant bit */
 
 /* WARNING: compiler-diff device, not original code: __rlwnm (see fn_1_8E728). */
-#define MASK_BIT(mask, n) __rlwnm((mask), ((n) + 1) & 0x1F, 31, 31)
+#define MASK_BIT(mask, n) PPC_RLWNM((mask), ((n) + 1) & 0x1F, 31, 31)
 
 void fn_1_96230(Fn196230Obj *obj, s32 idx, u32 mask1, u32 mask2, s32 flag) {
     char buf[0x40];
@@ -9283,7 +9280,7 @@ void fn_1_9724C(void *rob) {
 
 #define CHECK_OFFSET(T, field, offset) \
     typedef char LAYOUT_CHECK_JOIN(LAYOUT_CHECK_JOIN(layout_offset_, T), __LINE__) \
-        [((unsigned long)&((T *)0)->field == offset) ? 1 : -1]
+        [((size_t)&((T *)0)->field == offset) ? 1 : -1]
 
 void fn_1_97288(struct fn_1_97288_Arg0 *arg0) {
     char path[64];
@@ -9355,7 +9352,7 @@ void fn_1_97288(struct fn_1_97288_Arg0 *arg0) {
             blendIn.a[2] = 0xFFFF;
             blendIn.a[3] = rate;
             blendIn.a[1] = rate;
-            fn_1_4270C(arg0->obj, (s32)&blendIn, arg0->motion = id);
+            fn_1_4270C(arg0->obj, &blendIn, arg0->motion = id);
             fn_1_42E74(arg0->obj);
         }
         id = fn_1_41488(arg0->obj->names, lbl_1_data_26DC0[arg0->kind]);
@@ -9367,16 +9364,16 @@ void fn_1_97288(struct fn_1_97288_Arg0 *arg0) {
         current.a[3] = rate;
         current.a[1] = rate;
         if (arg0->blend <= 0.0f) {
-            fn_1_4270C(arg0->obj, (s32)&current, arg0->motion = id);
+            fn_1_4270C(arg0->obj, &current, arg0->motion = id);
         } else {
-            fn_1_42AD0(arg0->obj, (s32)&current, arg0->motion = id, 100, 84);
+            fn_1_42AD0(arg0->obj, &current, arg0->motion = id, 100, 84);
         }
         if (arg0->unk_1B0 != NULL && arg0->unk_1B4 != NULL) {
             rate = 100.0f * arg0->volume;
             sub.a[2] = 0xFFFF;
             sub.a[3] = rate;
             sub.a[1] = rate;
-            fn_1_4270C(arg0->unk_1B0, (s32)&sub, arg0->unk_1A8);
+            fn_1_4270C(arg0->unk_1B0, &sub, arg0->unk_1A8);
         }
     }
 }
@@ -9388,7 +9385,6 @@ void fn_1_97288(struct fn_1_97288_Arg0 *arg0) {
 #undef LAYOUT_CHECK_JOIN
 #undef CHECK_SIZE
 #undef CHECK_OFFSET
-
 /* fzgx:end fn_1_97288 */
 
 /* fzgx:begin fn_1_977BC */

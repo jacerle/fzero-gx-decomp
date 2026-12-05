@@ -9,7 +9,7 @@
 #include "sdk_addresses.h"
 
 extern CARDControl lbl_80177960[2];
-extern u16 lbl_801A6BC0;
+u16 lbl_801A6BC0 __attribute__((aligned(32)));
 extern u32 lbl_801A650C;
 
 void OSCancelAlarm(OSAlarm *alarm);
@@ -431,7 +431,15 @@ s32 __CARDEraseSector(s32 chan, u32 addr, CARDCallback callback) {
 }
 
 extern const char *lbl_801A6508;
-extern OSResetFunctionInfo lbl_8012AA50;
+char lbl_8012AA08[] = "<< Dolphin SDK - CARD\trelease build: Sep  5 2002 05:35:20 (0x2301) >>";
+
+s32 OnReset_CARDBios(u32 arg0);
+OSResetFunctionInfo lbl_8012AA50 = {
+    (BOOL (*)(BOOL))OnReset_CARDBios,
+    0x7F,
+    NULL,
+    NULL,
+};
 extern u16 OSGetFontEncode(void);
 extern void OSRegisterVersion(const char *);
 extern void DSPInit(void);

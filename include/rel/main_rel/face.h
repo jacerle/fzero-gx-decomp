@@ -24,7 +24,7 @@ typedef struct {
     u32 unk_38;  // 3 loads, 5 stores
     u32 unk_3C;  // 1 loads, 8 stores
     u8 pad_40[0x20];
-    u32 unk_60;  // 4 loads, 2 stores
+    void *texture;
 } Obj_1_bss_7ACD8_Target;
 extern Obj_1_bss_7ACD8_Target *lbl_1_bss_7ACD8;
 
@@ -42,6 +42,12 @@ extern u32 lbl_1_bss_7ACE8;
 
 // lbl_1_bss_7ACF0: .bss size 0x8, 2 refs from face.c
 extern u32 lbl_1_bss_7ACF0;
+
+typedef struct FaceWindowModule {
+    void *data;
+    void *aux;
+} FaceWindowModule;
+extern FaceWindowModule lbl_1_bss_7ACF8;
 
 // lbl_1_data_3DB58: .data size 0x33, 1 refs from face.c (own data block)
 extern u8 lbl_1_data_3DB58[0x33];
