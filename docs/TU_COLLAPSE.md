@@ -2390,18 +2390,25 @@ Ownership:
 - `SIBios.c` defines `__SIVersion` as the SDK does and owns `.sdata` 801A6448..6460.
 - `GXInit.c` defines `gx` and owns `.sdata2` 801A7058..7080.
 
-Laws measured here (GC/1.2.5n):
+Laws measured here (probe compiles):
 
-- `static` `.bss`/`.sbss` objects are laid out in declaration order; globals in `.sbss` come out in reverse. Four static
-  tables declared in retail order reproduce AXVPB's layout, so the `.fzgxpool` primer that forced the order is not needed.
-  Primers that order `.bss` objects that no other TU names are candidates for the same change.
+- `.bss` layout, GC/1.3.2 to 2.7, globals and statics alike: objects the TU references come first, in TU-wide
+  first-reference order (code generation order, so operand evaluation order counts). Unreferenced objects follow in
+  reverse declaration order. GC/1.1 and 1.2.5n do the same for globals, but lay out `static` objects in declaration
+  order. So four static tables declared in retail order reproduce AXVPB's layout (1.2.5n) without its `.fzgxpool`
+  primer. That lever does not exist for 1.3.2 and later, which compile every remaining primer file. There a primer is
+  needed only when retail's first reference came from code the source does not have.
+- Primer removal, measured: each `.fzgxpool` block was removed on its own and every unit of its file recompiled, comparing
+  sections, relocations and symbols with `@N` names canonicalised. 34 blocks in 18 files changed no object and are gone
+  (`pool_renumber.py` re-keys the pool maps whose `@N` names shifted). The primers in `*_regional.c` files are not built
+  for USA and were not tested.
 - A TU whose compiled `.bss` ends short of the next object leaves a gap. The next unit then needs its first object's real
   alignment: the AX studio block at 80164D20 is 32-byte aligned. An oversized import symbol used to hide this.
 
 Tooling: `tu_own_data.py` cuts a range out of the middle of an import unit (it used to trim only the head or the tail).
 
 Closures (`scope_metrics`, `88144bb69` -> this batch): `pool_remapped_units` 380 -> 372, `data_units` 489 -> 486,
-`primer_files` 50 -> 49, `scaffolding_names` 4408 -> 4402.
+`primer_files` 50 -> 49, `primer` 2322 -> 2287, `scaffolding_names` 4408 -> 4402.
 
 Verification: `GFZE01` builds 16/16 after every step and `fzgx lint` reports 0 findings. PAL and Japan were not built (no
 disc). Every touched unit is `matching_for: ["GFZE01"]` except `nubinit.c`, whose region symbol names were changed the
