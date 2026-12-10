@@ -106,7 +106,6 @@ static inline u32 __GXReadMEMCounterU32(u32 low, u32 high) {
 }
 
 // Hardware or OS state can change asynchronously.
-volatile u32 __PIRegs[] : FZGX_ADDR___PIRegs;
 
 static inline void __GXAbortWait(u32 clocks) {
     OSTime time0;
@@ -159,16 +158,15 @@ void fn_8003401C(u16 token) {
 
 
 void GXSetDrawDone(void) {
-    u8 padding[8];
-    BOOL restore = OSDisableInterrupts();
-    do {
-        GXWGFifo.u8 = (u8)(0x61);
-        GXWGFifo.u32 = (u32)(0x45000002);
-        ;
-    } while (0);
+    u32 reg;
+    BOOL enabled;
+
+    enabled = OSDisableInterrupts();
+    reg = 0x45000002;
+    GX_WRITE_RAS_REG(reg);
     GXFlush();
     lbl_801A6C18 = 0;
-    OSRestoreInterrupts(restore);
+    OSRestoreInterrupts(enabled);
 }
 
 
@@ -182,10 +180,6 @@ static inline void GXWaitDrawDone(void) {
 }
 
 void GXDrawDone(void) {
-    /* WARNING: compiler-diff device, not original code: reserves the 8 bytes of retail's frame
-       that the inlined GXSetDrawDone/GXWaitDrawDone do not account for. */
-    u8 padding[8];
-
     GXSetDrawDone();
     GXWaitDrawDone();
 }

@@ -1,5 +1,6 @@
 #include <dolphin/gx.h>
 #include <dolphin/gx/GXPriv.h>
+#include <dolphin/hw_regs.h>
 #include <dolphin/os/OSReset.h>
 #include <dolphin/os/OSTime.h>
 
@@ -64,11 +65,7 @@ extern void PPCMtwpar(u32);
 extern void __GXFlushTextureState(void);
 extern void __GXPEInit(void);
 extern void __GXSetTmemConfig(u32);
-extern vu32 __MEMRegs[];
-extern vu32 __PIRegs[];
 extern vu32 __CPRegs[];
-#define GX_FIFO_U8 (*(volatile u8 *)0xCC008000) /* fzgx-allow: A1,A2 unnamed OS/hardware memory */
-#define GX_FIFO_U32 (*(volatile u32 *)0xCC008000) /* fzgx-allow: A1,A2 unnamed OS/hardware memory */
 extern OSTime OSGetTime(void);
 
 
@@ -78,47 +75,39 @@ extern u32 fn_80033EB0(void);
 extern u32 fn_80034378(u32);
 extern u32 fn_80034444(u32);
 
-/* WARNING: compiler-diff device, not original code: opt_propagation off around fn_8003086C: without it 16 diff lines */
-#pragma opt_propagation off
+/* volatile: each counter read must reach the memory-interface registers. */
+#define GX_GET_MEM_REG(reg) (*(volatile u16 *)(__memReg + (reg) * 2))
+
+static inline u32 __GXReadMEMCounterU32(u32 regAddrL, u32 regAddrH) {
+    u32 ctrH0;
+    u32 ctrH1;
+    u32 ctrL;
+
+    ctrH0 = GX_GET_MEM_REG(regAddrH);
+    do {
+        ctrH1 = ctrH0;
+        ctrH0 = GX_GET_MEM_REG(regAddrH);
+        ctrL = GX_GET_MEM_REG(regAddrL);
+    } while (ctrH0 != ctrH1);
+    return (ctrH0 << 16) | ctrL;
+}
+
 s32 fn_8003086C(s32 arg0) {
     static u32 peCount;
     static OSTime time;
     static u32 calledOnce;
-    u32 prev;
-    u32 hi;
-    u32 lo;
-    volatile u16 *p50;  /* fzgx-allow: S2 memory-mapped register */
-    volatile u16 *p46;  /* fzgx-allow: S2 memory-mapped register */
     OSTime now;
     u32 v;
-    s64 diff;
 
     if (arg0 == 0) {
         if (calledOnce == 0) {
-            p46 = (volatile u16 *)(__memReg + 0x4e);  /* fzgx-allow: S2 memory-mapped register */
-            p50 = (volatile u16 *)(__memReg + 0x50);  /* fzgx-allow: S2 memory-mapped register */
-            hi = *p46;
-            do {
-                prev = hi;
-                hi = *p46;
-                lo = *p50;
-            } while (hi != prev);
-            peCount = (hi << 16) | lo;
-            now = OSGetTime();
-            time = now;
+            peCount = __GXReadMEMCounterU32(0x28, 0x27);
+            time = OSGetTime();
             calledOnce = 1;
             return 0;
         }
         now = OSGetTime();
-        p46 = (volatile u16 *)(__memReg + 0x4e);  /* fzgx-allow: S2 memory-mapped register */
-        p50 = (volatile u16 *)(__memReg + 0x50);  /* fzgx-allow: S2 memory-mapped register */
-        hi = *p46;
-        do {
-            prev = hi;
-            hi = *p46;
-            lo = *p50;
-        } while (hi != prev);
-        v = (hi << 16) | lo;
+        v = __GXReadMEMCounterU32(0x28, 0x27);
         if ((now - time) < 10) {
             return 0;
         }
@@ -131,14 +120,14 @@ s32 fn_8003086C(s32 arg0) {
         fn_800321D8(0);
         fn_80034378(0);
         fn_80034444(0);
-        GX_FIFO_U32 = 0;
-        GX_FIFO_U32 = 0;
-        GX_FIFO_U32 = 0;
-        GX_FIFO_U32 = 0;
-        GX_FIFO_U32 = 0;
-        GX_FIFO_U32 = 0;
-        GX_FIFO_U32 = 0;
-        GX_FIFO_U32 = 0;
+        GXWGFifo.u32 = 0;
+        GXWGFifo.u32 = 0;
+        GXWGFifo.u32 = 0;
+        GXWGFifo.u32 = 0;
+        GXWGFifo.u32 = 0;
+        GXWGFifo.u32 = 0;
+        GXWGFifo.u32 = 0;
+        GXWGFifo.u32 = 0;
         PPCSync();
         *(volatile u16 *)((u32)__cpReg + 2) = 0; /* hardware register */  /* fzgx-allow: S2 memory-mapped register */
         *(volatile u16 *)((u32)__cpReg + 4) = 3; /* hardware register */  /* fzgx-allow: S2 memory-mapped register */
@@ -148,8 +137,6 @@ s32 fn_8003086C(s32 arg0) {
     return 1;
 }
 
-
-#pragma opt_propagation reset
 
 
 void * GXInit(u32 arg0, u32 arg1, u32 arg2) {
@@ -188,7 +175,7 @@ void * GXInit(u32 arg0, u32 arg1, u32 arg2) {
     __piReg = 0xCC003000; /* fzgx-allow: A1,A2 OSPhysicalToUncached(0x0C003000) */
     __cpReg = (volatile u16 *)0xCC000000; /* fzgx-allow: A1,A2 OSPhysicalToUncached(0x0C000000) */
     __peReg = 0xCC001000; /* fzgx-allow: A1,A2 OSPhysicalToUncached(0x0C001000) */
-    __memReg = 0xCC004000; /* fzgx-allow: A1,A2 OSPhysicalToUncached(0x0C004000) */
+    __memReg = FZGX_ADDR___MEMRegs;
     __GXFifoInit();
     GXInitFifoBase((struct __GXFifoObj *)(p_gxData_80177BA0 + 1272), arg0, arg1);
     GXSetCPUFifo((u32)p_gxData_80177BA0 + 1272);
@@ -239,28 +226,28 @@ void * GXInit(u32 arg0, u32 arg1, u32 arg2) {
     *(u32 *)v63 = *(u32 *)v63 & 0xFFFFFE7F;
     gx->dirtyState = 0;
     gx->dirtyVAT = 0;
-    v65 = *(u32 *)0x800000F8 / 500; /* fzgx-allow: A1,A2 __OSBusClock lowmem global */
+    v65 = OS_BUS_CLOCK / 500;
     __GXFlushTextureState();
-    GX_FIFO_U8 = 97;
-    GX_FIFO_U32 = (v65 >> 11) | 0x69000400;
+    GXWGFifo.u8 = 97;
+    GXWGFifo.u32 = (v65 >> 11) | 0x69000400;
     __GXFlushTextureState();
-    GX_FIFO_U8 = 97;
-    GX_FIFO_U32 = (v65 / 4224) | 0x46000200;
+    GXWGFifo.u8 = 97;
+    GXWGFifo.u32 = (v65 / 4224) | 0x46000200;
     for (v11 = 0; (u32)v11 < 8; v11++) {
         gx->vatA[v11] = (gx->vatA[v11] & 0xBFFFFFFF) | 0x40000000;
         gx->vatB[v11] = (gx->vatB[v11] & 0x7FFFFFFF) | 0x80000000;
-        GX_FIFO_U8 = 8;
-        GX_FIFO_U8 = v11 | 0x80;
-        GX_FIFO_U32 = gx->vatB[v11];
+        GXWGFifo.u8 = 8;
+        GXWGFifo.u8 = v11 | 0x80;
+        GXWGFifo.u32 = gx->vatB[v11];
     }
-    GX_FIFO_U8 = 16;
-    GX_FIFO_U32 = 4096;
-    GX_FIFO_U32 = 63;
-    GX_FIFO_U8 = 16;
-    GX_FIFO_U32 = 4114;
-    GX_FIFO_U32 = 1;
-    GX_FIFO_U8 = 97;
-    GX_FIFO_U32 = 0x5800000F;
+    GXWGFifo.u8 = 16;
+    GXWGFifo.u32 = 4096;
+    GXWGFifo.u32 = 63;
+    GXWGFifo.u8 = 16;
+    GXWGFifo.u32 = 4114;
+    GXWGFifo.u32 = 1;
+    GXWGFifo.u8 = 97;
+    GXWGFifo.u32 = 0x5800000F;
     for (v88 = 0; (u32)v88 < 8; v88++) {
         GXInitTexCacheRegion(&gx->TexRegions0[v88], 0, v88 << 15, 0, (v88 << 15) + 0x80000, 0);
     }
@@ -276,18 +263,18 @@ void * GXInit(u32 arg0, u32 arg1, u32 arg2) {
     __cpReg[3] = 0;
     v110 = (u32)gx + 1260;
     *(u32 *)v110 = *(u32 *)v110 & 0xFFFFFF0F;
-    GX_FIFO_U8 = 8;
-    GX_FIFO_U8 = 32;
-    GX_FIFO_U32 = gx->perfSel;
-    GX_FIFO_U8 = 16;
-    GX_FIFO_U32 = 4102;
-    GX_FIFO_U32 = 0;
-    GX_FIFO_U8 = 97;
-    GX_FIFO_U32 = 0x23000000;
-    GX_FIFO_U8 = 97;
-    GX_FIFO_U32 = 0x24000000;
-    GX_FIFO_U8 = 97;
-    GX_FIFO_U32 = 0x67000000;
+    GXWGFifo.u8 = 8;
+    GXWGFifo.u8 = 32;
+    GXWGFifo.u32 = gx->perfSel;
+    GXWGFifo.u8 = 16;
+    GXWGFifo.u32 = 4102;
+    GXWGFifo.u32 = 0;
+    GXWGFifo.u8 = 97;
+    GXWGFifo.u32 = 0x23000000;
+    GXWGFifo.u8 = 97;
+    GXWGFifo.u32 = 0x24000000;
+    GXWGFifo.u8 = 97;
+    GXWGFifo.u32 = 0x67000000;
     __GXSetTmemConfig(0);
     __GXInitGX();
     return ((u8 *)(u32)p_gxData_80177BA0 + 1272);

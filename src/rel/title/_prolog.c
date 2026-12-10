@@ -1,4 +1,5 @@
 #include "types.h"
+#include "game/pad.h"
 #include "rel/title/globals.h"
 
 struct fn_8_784_lbl_8_bss_22C {
@@ -58,7 +59,7 @@ u32 lbl_8_bss_228;
 struct fn_8_784_lbl_8_bss_22C lbl_8_bss_22C;
 extern f32 lbl_8_rodata_0[];
 extern u8 lbl_1_bss_9C8[];
-extern u8 lbl_1_bss_9F8[];
+extern GamePad lbl_1_bss_9F8[4];
 extern u8 lbl_1_bss_8B3A0[];
 extern void fn_1_49410(void);
 extern void fn_1_495C8(u8 value);
@@ -161,7 +162,6 @@ extern u8 lbl_8_data_E8__fzgx_offset_0[];
 extern u8 lbl_8_data_F0__fzgx_offset_0[];
 extern u8 lbl_8_data_FC__fzgx_offset_0[];
 extern void fn_1_D0790(void);
-extern u8 lbl_8_bss_230;
 extern struct fn_8_784_lbl_1_bss_6EAD0 lbl_1_bss_6EAD0;
 extern s8 fn_1_5370(s8 arg0, s32 arg1);
 extern void fn_1_A1588(void *h, u8 track);
@@ -192,8 +192,10 @@ extern void lbl_8006E15C(f32, f32, f32);
 extern u8 lbl_8_bss_C;
 extern u8 lbl_8_bss_20[];
 
-/* fzgx:begin fn_8_0 */
 #pragma section code_type ".fzgxpool"
+u8 lbl_8_bss_230;
+u32 lbl_8_bss_234;
+
 __declspec(section ".fzgxpool") static void fzgx_pool_prime1(void) {
     volatile f32 s;  /* fzgx-allow: S2 pool primer sinks */
     s = 320.0f;
@@ -357,9 +359,7 @@ void fn_8_0(void)
 }
 
 #pragma opt_loop_invariants reset
-/* fzgx:end fn_8_0 */
 
-/* fzgx:begin fn_8_4D8 */
 
 
 typedef struct {
@@ -377,9 +377,28 @@ typedef struct {
     char text5[12];     /* 0x41c */
 } TitleData;
 
+/* Controller status (PADStatus, 12 bytes) and processed pad record (20 bytes). */
+typedef struct {
+    u8 pad_0[0xA];
+    s8 err;
+    u8 pad_B;
+} TitlePadStatus;
 
-/* WARNING: compiler-diff device, not original code (stays off to the end of the file: fn_8_4D8 and fn_8_704 need it) */
-#pragma opt_propagation off
+/* Looks for a Start press on the first `count` connected pads and records that port
+ * as the active player. Retail keeps the port counter (li rN,0) and both table addresses
+ * live across the test, which only the loop's induction variables produce. */
+static inline s32 title_check_start(GamePad *pad, TitlePadStatus *status, s32 count) {
+    s32 port;
+    for (port = 0; port < count; port++, status++, pad++) {
+        if (status->err == 0 && (pad->pressed.buttons & 0x1000) != 0) {
+            lbl_1_bss_8B3A0[0x9e] = port;
+            return 1;
+        }
+    }
+    return 0;
+}
+
+
 static u32 fzgx_pool_data_lbl_8_data_0[246] = {  /* fzgx-allow: A1 retail data bytes and bindings */
     0x4E4F4E00, 0x4D415354, 0x45522052, 0x45435600, 0x4D415354, 0x45522053, 0x454E4400, 0x534C4156,
     0x45205345, 0x4E440000, 0x534C4156, 0x45205245, 0x43560000, 0x494E4954, 0x0, 0x54455354,
@@ -491,69 +510,32 @@ int fn_8_4D8(u32 *obj) {
         fn_1_49614();
     }
 
-    {
-        u8 *a = lbl_1_bss_9C8;
-        u8 *b = lbl_1_bss_9F8;
-        u8 zero = 0;  /* WARNING: compiler-diff device, not original code (constant held in a local under opt_propagation off) */
-
-        if ((s8)a[0xa] == 0 && (*(u16 *)(b + 8) & 0x1000)) {
-            lbl_1_bss_8B3A0[0x9e] = zero;
-        }
-    }
+    title_check_start(lbl_1_bss_9F8, (TitlePadStatus *)lbl_1_bss_9C8, 1);
     return 0;
 }
-/* fzgx:end fn_8_4D8 */
 
-/* fzgx:begin fn_8_6FC */
 // fn_8_6FC: returns a constant.
 int fn_8_6FC(void) {
     return 0;
 }
-/* fzgx:end fn_8_6FC */
 
 
-/* fzgx:begin fn_8_704 */
-
-struct fn_8_704_lbl_1_bss_9C8 {
-    u8 pad_0[2];
-    u8 fzgx_pad_before_unk_A[0x8];
-    s8 unk_A;
-};
-struct fn_8_704_lbl_1_bss_9F8 {
-    u8 pad_0[0x8];
-    u16 unk_8;
-};
-struct fn_8_704_lbl_1_bss_8B3A0 {
-    u8 pad_0[0x9E];
-    s8 unk_9E;
-};
 
 extern u8 lbl_8_bss_0;
 
 int fn_8_704(void) {
-    u8 zero = 0;  /* WARNING: compiler-diff device, not original code (constant held in a local under opt_propagation off) */
-    struct fn_8_704_lbl_1_bss_9F8 * g;
-    s8 v;
     lbl_8_bss_0 = 1;
-    v = ((struct fn_8_704_lbl_1_bss_9C8 *)lbl_1_bss_9C8)->unk_A;
-    g = (struct fn_8_704_lbl_1_bss_9F8 *)lbl_1_bss_9F8;
-    if (v == 0 && (g->unk_8 & 0x1000) != 0) {
-        ((struct fn_8_704_lbl_1_bss_8B3A0 *)lbl_1_bss_8B3A0)->unk_9E = zero;
-    }
+    title_check_start(lbl_1_bss_9F8, (TitlePadStatus *)lbl_1_bss_9C8, 1);
     return 6;
 }
 
-/* fzgx:end fn_8_704 */
 
-/* fzgx:begin fn_8_754 */
 s32 fn_8_754(void) {
     lbl_8_bss_230 = 0;
     fn_1_D0790();
     return 0;
 }
-/* fzgx:end fn_8_754 */
 
-/* fzgx:begin fn_8_784 */
 
 
 void fn_8_784(u32 arg0) {
@@ -567,4 +549,3 @@ void fn_8_784(u32 arg0) {
     *(u32 *)((u8 *)arg0 + 0) = ((*(u32 *)((u8 *)arg0 + 0) | 0x8200000) | 33033);
     fn_1_A1588( (void *)(*(u32 *)(lbl_1_bss_6EAD0.unk_0)), 1);
 }
-/* fzgx:end fn_8_784 */

@@ -1,193 +1,90 @@
 /* Imported data, string literals restored by tools/consolidate/data_strings.py; provenance in state/dataimports/. */
 #include "types.h"
-#include "rel/main_rel/data/lbl_1_data_2A10C.h"
-#include "rel/main_rel/data/lbl_1_data_2A1AC.h"
-#include "rel/main_rel/data/lbl_1_data_2A200.h"
-#include "rel/main_rel/data/lbl_1_data_2A2AC.h"
-#include "rel/main_rel/data/lbl_1_data_2A31C.h"
-#include "rel/main_rel/data/lbl_1_data_2A35C.h"
-#include "rel/main_rel/data/lbl_1_data_2A384.h"
-#include "rel/main_rel/data/lbl_1_data_2A3B4.h"
-#include "rel/main_rel/data/lbl_1_data_2A3CC.h"
-#include "rel/main_rel/data/lbl_1_data_2A41C.h"
-#include "rel/main_rel/data/lbl_1_data_2A444.h"
-#include "rel/main_rel/data/lbl_1_data_2A484.h"
-#include "rel/main_rel/data/lbl_1_data_2A49C.h"
-#include "rel/main_rel/data/lbl_1_data_2A4E8.h"
-#include "rel/main_rel/data/lbl_1_data_2A518.h"
-#include "rel/main_rel/data/lbl_1_data_2A580.h"
-#include "rel/main_rel/data/lbl_1_data_2A5DC.h"
-#include "rel/main_rel/data/lbl_1_data_2A62C.h"
-#include "rel/main_rel/data/lbl_1_data_2A674.h"
-#include "rel/main_rel/data/lbl_1_data_2A6C0.h"
-#include "rel/main_rel/data/lbl_1_data_2A774.h"
 #include "rel/main_rel/burner.h"
 #include "rel/main_rel/globals.h"
 
 
-#pragma explicit_zero_data on
-__declspec(section ".data") char lbl_1_data_27E20[12] __attribute__((aligned(8))) = "Red Gazelle";
-#pragma explicit_zero_data reset
+char lbl_1_data_27E20[12] __attribute__((aligned(8))) = "Red Gazelle";
 
-#pragma explicit_zero_data on
-__declspec(section ".data") char lbl_1_data_27E2C[10] __attribute__((aligned(4))) = "White Cat";
-#pragma explicit_zero_data reset
+char lbl_1_data_27E2C[10] __attribute__((aligned(4))) = "White Cat";
 
-#pragma explicit_zero_data on
-__declspec(section ".data") char lbl_1_data_27E38[11] __attribute__((aligned(8))) = "Golden Fox";
-#pragma explicit_zero_data reset
+char lbl_1_data_27E38[11] __attribute__((aligned(8))) = "Golden Fox";
 
-#pragma explicit_zero_data on
-__declspec(section ".data") char lbl_1_data_27E44[11] __attribute__((aligned(4))) = "Iron Tiger";
-#pragma explicit_zero_data reset
+char lbl_1_data_27E44[11] __attribute__((aligned(4))) = "Iron Tiger";
 
-#pragma explicit_zero_data on
-__declspec(section ".data") char lbl_1_data_27E50[14] __attribute__((aligned(8))) = "Fire Stingray";
-#pragma explicit_zero_data reset
+char lbl_1_data_27E50[14] __attribute__((aligned(8))) = "Fire Stingray";
 
-#pragma explicit_zero_data on
-__declspec(section ".data") char lbl_1_data_27E60[11] __attribute__((aligned(8))) = "Wild Goose";
-#pragma explicit_zero_data reset
+char lbl_1_data_27E60[11] __attribute__((aligned(8))) = "Wild Goose";
 
-#pragma explicit_zero_data on
-__declspec(section ".data") char lbl_1_data_27E6C[12] __attribute__((aligned(4))) = "Blue Falcon";
-#pragma explicit_zero_data reset
+char lbl_1_data_27E6C[12] __attribute__((aligned(4))) = "Blue Falcon";
 
-#pragma explicit_zero_data on
-__declspec(section ".data") char lbl_1_data_27E78[10] __attribute__((aligned(8))) = "Deep Claw";
-#pragma explicit_zero_data reset
+char lbl_1_data_27E78[10] __attribute__((aligned(8))) = "Deep Claw";
 
-#pragma explicit_zero_data on
-__declspec(section ".data") char lbl_1_data_27E84[11] __attribute__((aligned(4))) = "Great Star";
-#pragma explicit_zero_data reset
+char lbl_1_data_27E84[11] __attribute__((aligned(4))) = "Great Star";
 
-#pragma explicit_zero_data on
-__declspec(section ".data") char lbl_1_data_27E90[14] __attribute__((aligned(8))) = "Little Wyvern";
-#pragma explicit_zero_data reset
+char lbl_1_data_27E90[14] __attribute__((aligned(8))) = "Little Wyvern";
 
-#pragma explicit_zero_data on
-__declspec(section ".data") char lbl_1_data_27EA0[9] __attribute__((aligned(8))) = "Mad Wolf";
-#pragma explicit_zero_data reset
+char lbl_1_data_27EA0[9] __attribute__((aligned(8))) = "Mad Wolf";
 
-#pragma explicit_zero_data on
-__declspec(section ".data") char lbl_1_data_27EAC[14] __attribute__((aligned(4))) = "Super Piranha";
-#pragma explicit_zero_data reset
+char lbl_1_data_27EAC[14] __attribute__((aligned(4))) = "Super Piranha";
 
-#pragma explicit_zero_data on
-__declspec(section ".data") char lbl_1_data_27EBC[13] __attribute__((aligned(4))) = "Death Anchor";
-#pragma explicit_zero_data reset
+char lbl_1_data_27EBC[13] __attribute__((aligned(4))) = "Death Anchor";
 
-#pragma explicit_zero_data on
-__declspec(section ".data") char lbl_1_data_27ECC[12] __attribute__((aligned(4))) = "Astro Robin";
-#pragma explicit_zero_data reset
+char lbl_1_data_27ECC[12] __attribute__((aligned(4))) = "Astro Robin";
 
-#pragma explicit_zero_data on
-__declspec(section ".data") char lbl_1_data_27ED8[9] __attribute__((aligned(8))) = "Big Fang";
-#pragma explicit_zero_data reset
+char lbl_1_data_27ED8[9] __attribute__((aligned(8))) = "Big Fang";
 
-#pragma explicit_zero_data on
-__declspec(section ".data") char lbl_1_data_27EE4[14] __attribute__((aligned(4))) = "Sonic Phantom";
-#pragma explicit_zero_data reset
+char lbl_1_data_27EE4[14] __attribute__((aligned(4))) = "Sonic Phantom";
 
-#pragma explicit_zero_data on
-__declspec(section ".data") char lbl_1_data_27EF4[14] __attribute__((aligned(4))) = "Green Panther";
-#pragma explicit_zero_data reset
+char lbl_1_data_27EF4[14] __attribute__((aligned(4))) = "Green Panther";
 
-#pragma explicit_zero_data on
-__declspec(section ".data") char lbl_1_data_27F04[14] __attribute__((aligned(4))) = "Hyper Speeder";
-#pragma explicit_zero_data reset
+char lbl_1_data_27F04[14] __attribute__((aligned(4))) = "Hyper Speeder";
 
-#pragma explicit_zero_data on
-__declspec(section ".data") char lbl_1_data_27F14[13] __attribute__((aligned(4))) = "Space Angler";
-#pragma explicit_zero_data reset
+char lbl_1_data_27F14[13] __attribute__((aligned(4))) = "Space Angler";
 
-#pragma explicit_zero_data on
-__declspec(section ".data") char lbl_1_data_27F24[12] __attribute__((aligned(4))) = "King Meteor";
-#pragma explicit_zero_data reset
+char lbl_1_data_27F24[12] __attribute__((aligned(4))) = "King Meteor";
 
-#pragma explicit_zero_data on
-__declspec(section ".data") char lbl_1_data_27F30[13] __attribute__((aligned(8))) = "Queen Meteor";
-#pragma explicit_zero_data reset
+char lbl_1_data_27F30[13] __attribute__((aligned(8))) = "Queen Meteor";
 
-#pragma explicit_zero_data on
-__declspec(section ".data") char lbl_1_data_27F40[13] __attribute__((aligned(8))) = "Twin Noritta";
-#pragma explicit_zero_data reset
+char lbl_1_data_27F40[13] __attribute__((aligned(8))) = "Twin Noritta";
 
-#pragma explicit_zero_data on
-__declspec(section ".data") char lbl_1_data_27F50[14] __attribute__((aligned(8))) = "Night Thunder";
-#pragma explicit_zero_data reset
+char lbl_1_data_27F50[14] __attribute__((aligned(8))) = "Night Thunder";
 
-#pragma explicit_zero_data on
-__declspec(section ".data") char lbl_1_data_27F60[10] __attribute__((aligned(8))) = "Wild Boar";
-#pragma explicit_zero_data reset
+char lbl_1_data_27F60[10] __attribute__((aligned(8))) = "Wild Boar";
 
-#pragma explicit_zero_data on
-__declspec(section ".data") char lbl_1_data_27F6C[11] __attribute__((aligned(4))) = "Blood Hawk";
-#pragma explicit_zero_data reset
+char lbl_1_data_27F6C[11] __attribute__((aligned(4))) = "Blood Hawk";
 
-#pragma explicit_zero_data on
-__declspec(section ".data") char lbl_1_data_27F78[12] __attribute__((aligned(8))) = "Wonder Wasp";
-#pragma explicit_zero_data reset
+char lbl_1_data_27F78[12] __attribute__((aligned(8))) = "Wonder Wasp";
 
-#pragma explicit_zero_data on
-__declspec(section ".data") char lbl_1_data_27F84[15] __attribute__((aligned(4))) = "Mighty Typhoon";
-#pragma explicit_zero_data reset
+char lbl_1_data_27F84[15] __attribute__((aligned(4))) = "Mighty Typhoon";
 
-#pragma explicit_zero_data on
-__declspec(section ".data") char lbl_1_data_27F94[17] __attribute__((aligned(4))) = "Mighty Hurricane";
-#pragma explicit_zero_data reset
+char lbl_1_data_27F94[17] __attribute__((aligned(4))) = "Mighty Hurricane";
 
-#pragma explicit_zero_data on
-__declspec(section ".data") char lbl_1_data_27FA8[11] __attribute__((aligned(8))) = "Crazy Bear";
-#pragma explicit_zero_data reset
+char lbl_1_data_27FA8[11] __attribute__((aligned(8))) = "Crazy Bear";
 
-#pragma explicit_zero_data on
-__declspec(section ".data") char lbl_1_data_27FB4[11] __attribute__((aligned(4))) = "Black Bull";
-#pragma explicit_zero_data reset
+char lbl_1_data_27FB4[11] __attribute__((aligned(4))) = "Black Bull";
 
-#pragma explicit_zero_data on
-__declspec(section ".data") char lbl_1_data_27FC0[15] __attribute__((aligned(8))) = "Dark Schneider";
-#pragma explicit_zero_data reset
+char lbl_1_data_27FC0[15] __attribute__((aligned(8))) = "Dark Schneider";
 
-#pragma explicit_zero_data on
-__declspec(section ".data") char lbl_1_data_27FD0[10] __attribute__((aligned(8))) = "Fat Shark";
-#pragma explicit_zero_data reset
+char lbl_1_data_27FD0[10] __attribute__((aligned(8))) = "Fat Shark";
 
-#pragma explicit_zero_data on
-__declspec(section ".data") char lbl_1_data_27FDC[15] __attribute__((aligned(4))) = "Cosmic Dolphin";
-#pragma explicit_zero_data reset
+char lbl_1_data_27FDC[15] __attribute__((aligned(4))) = "Cosmic Dolphin";
 
-#pragma explicit_zero_data on
-__declspec(section ".data") char lbl_1_data_27FEC[12] __attribute__((aligned(4))) = "Pink Spider";
-#pragma explicit_zero_data reset
+char lbl_1_data_27FEC[12] __attribute__((aligned(4))) = "Pink Spider";
 
-#pragma explicit_zero_data on
-__declspec(section ".data") char lbl_1_data_27FF8[14] __attribute__((aligned(8))) = "Magic Seagull";
-#pragma explicit_zero_data reset
+char lbl_1_data_27FF8[14] __attribute__((aligned(8))) = "Magic Seagull";
 
-#pragma explicit_zero_data on
-__declspec(section ".data") char lbl_1_data_28008[11] __attribute__((aligned(8))) = "Silver Rat";
-#pragma explicit_zero_data reset
+char lbl_1_data_28008[11] __attribute__((aligned(8))) = "Silver Rat";
 
-#pragma explicit_zero_data on
-__declspec(section ".data") char lbl_1_data_28014[11] __attribute__((aligned(4))) = "Spark Moon";
-#pragma explicit_zero_data reset
+char lbl_1_data_28014[11] __attribute__((aligned(4))) = "Spark Moon";
 
-#pragma explicit_zero_data on
-__declspec(section ".data") char lbl_1_data_28020[12] __attribute__((aligned(8))) = "Bunny Flash";
-#pragma explicit_zero_data reset
+char lbl_1_data_28020[12] __attribute__((aligned(8))) = "Bunny Flash";
 
-#pragma explicit_zero_data on
-__declspec(section ".data") char lbl_1_data_2802C[12] __attribute__((aligned(4))) = "Groovy Taxi";
-#pragma explicit_zero_data reset
+char lbl_1_data_2802C[12] __attribute__((aligned(4))) = "Groovy Taxi";
 
-#pragma explicit_zero_data on
-__declspec(section ".data") char lbl_1_data_28038[15] __attribute__((aligned(8))) = "Rolling Turtle";
-#pragma explicit_zero_data reset
+char lbl_1_data_28038[15] __attribute__((aligned(8))) = "Rolling Turtle";
 
-#pragma explicit_zero_data on
-__declspec(section ".data") char lbl_1_data_28048[16] __attribute__((aligned(8))) = "Rainbow Phoenix";
-#pragma explicit_zero_data reset
+char lbl_1_data_28048[16] __attribute__((aligned(8))) = "Rainbow Phoenix";
 
 #pragma explicit_zero_data on
 __declspec(section ".data") u8 lbl_1_data_28058[8] __attribute__((aligned(8))) = {
@@ -363,402 +260,5 @@ __declspec(section ".data") Obj_1_data_28060 lbl_1_data_28060 __attribute__((ali
     {0x3EU, 0xD7U, 0x0AU, 0x3DU, 0x3EU, 0x0FU, 0x5CU, 0x29U, 0x3FU, 0x02U, 0x8FU, 0x5CU, 0x3EU, 0x80U, 0x00U, 0x00U, 0x3DU, 0xCCU, 0xCCU, 0xCDU, 0x3FU, 0x19U, 0x99U, 0x9AU, 0x43U, 0x2FU, 0x00U, 0x00U, 0x42U, 0x00U, 0x00U, 0x00U, 0x41U, 0xC8U, 0x00U, 0x00U, 0x41U, 0x20U, 0x00U, 0x00U, 0x3FU, 0x33U, 0x33U, 0x33U, 0x41U, 0x80U, 0x00U, 0x00U, 0x3FU, 0xC0U, 0x00U, 0x00U, 0x3CU, 0x93U, 0x74U, 0xBCU, 0x3CU, 0x23U, 0xD7U, 0x0AU, 0x3FU, 0x59U, 0x99U, 0x9AU, 0x01U, 0x02U, 0x00U, 0x00U, 0x3FU, 0x80U, 0x00U, 0x00U, 0x3FU, 0x80U, 0x00U, 0x00U, 0x3FU, 0x99U, 0x99U, 0x9AU, 0x00U, 0x00U, 0x00U, 0x00U, 0xBFU, 0xD9U, 0x99U, 0x9AU, 0xBFU, 0x99U, 0x99U, 0x9AU, 0x00U, 0x00U, 0x00U, 0x00U, 0xBFU, 0xD9U, 0x99U, 0x9AU, 0x3FU, 0xD9U, 0x99U, 0x9AU, 0x00U, 0x00U, 0x00U, 0x00U, 0x40U, 0x00U, 0x00U, 0x00U, 0xBFU, 0xD9U, 0x99U, 0x9AU, 0x00U, 0x00U, 0x00U, 0x00U, 0x40U, 0x00U, 0x00U, 0x00U, 0x3FU, 0xB3U, 0x33U, 0x33U, 0xBDU, 0xCCU, 0xCCU, 0xCDU, 0xBFU, 0xF3U, 0x33U, 0x33U, 0xBFU, 0xB3U, 0x33U, 0x33U, 0xBDU, 0xCCU, 0xCCU, 0xCDU, 0xBFU, 0xF3U, 0x33U, 0x33U, 0x3FU, 0xF3U, 0x33U, 0x33U, 0xBDU, 0xCCU, 0xCCU, 0xCDU, 0x40U, 0x0CU, 0xCCU, 0xCDU, 0xBFU, 0xF3U, 0x33U, 0x33U, 0xBDU, 0xCCU, 0xCCU, 0xCDU, 0x40U, 0x0CU, 0xCCU, 0xCDU}
 }},
     {0x00U, 0x00U, 0x00U, 0x00U, 0x00U, 0x00U, 0x00U, 0x00U, 0x00U, 0x00U, 0x00U, 0x00U, 0x00U, 0x00U, 0x00U, 0x00U, 0x00U, 0x00U, 0x00U, 0x00U, 0x00U, 0x00U, 0x00U, 0x00U, 0x00U, 0x00U, 0x00U, 0x00U, 0x00U, 0x00U, 0x00U, 0x00U, 0x00U, 0x00U, 0x00U, 0x00U, 0x00U, 0x00U, 0x00U, 0x00U, 0x00U, 0x00U, 0x00U, 0x00U, 0x00U, 0x00U, 0x00U, 0x00U, 0x00U, 0x00U, 0x00U, 0x00U, 0x00U, 0x00U, 0x00U, 0x00U, 0x00U, 0x00U, 0x00U, 0x00U, 0x00U, 0x00U, 0x00U, 0x00U, 0x00U, 0x00U, 0x00U, 0x00U, 0x00U, 0x00U, 0x00U, 0x00U, 0x00U, 0x00U, 0x00U, 0x00U, 0x00U, 0x00U, 0x00U, 0x00U, 0x00U, 0x00U, 0x00U, 0x00U, 0x00U, 0x00U, 0x00U, 0x00U, 0x00U, 0x00U, 0x00U, 0x00U, 0x00U, 0x00U, 0x00U, 0x00U, 0x00U, 0x00U, 0x00U, 0x00U, 0x00U, 0x00U, 0x00U, 0x00U, 0x00U, 0x00U, 0x00U, 0x00U, 0x00U, 0x00U, 0x00U, 0x00U, 0x00U, 0x00U, 0x00U, 0x00U, 0x00U, 0x00U, 0x00U, 0x00U, 0x00U, 0x00U, 0x00U, 0x00U, 0x00U, 0x00U, 0x00U, 0x00U, 0x00U, 0x00U, 0x00U, 0x00U, 0x00U, 0x00U, 0x00U, 0x00U, 0x00U, 0x00U, 0x00U, 0x00U, 0x00U, 0x00U, 0x00U, 0x00U, 0x00U, 0x00U, 0x00U, 0x00U, 0x00U, 0x00U, 0x00U, 0x00U, 0x00U, 0x00U, 0x00U, 0x00U, 0x00U, 0x00U, 0x00U, 0x00U, 0x00U, 0x00U, 0x00U, 0x00U, 0x00U, 0x00U, 0x00U, 0x00U, 0x00U, 0x00U, 0x00U, 0x00U, 0x00U, 0x00U, 0x00U, 0x00U, 0x00U, 0x00U, 0x00U, 0x00U, 0x00U, 0x00U, 0x00U, 0x00U, 0x00U, 0x00U, 0x00U, 0x00U, 0x00U, 0x00U, 0x00U, 0x00U, 0x00U, 0x00U, 0x00U, 0x00U, 0x00U, 0x00U, 0x00U, 0x00U, 0x00U, 0x00U, 0x00U, 0x00U, 0x00U, 0x00U, 0x00U, 0x00U, 0x00U, 0x00U, 0x00U, 0x00U, 0x00U, 0x00U, 0x00U, 0x00U, 0x00U, 0x00U, 0x00U, 0x00U, 0x00U, 0x00U, 0x00U, 0x00U, 0x00U, 0x00U, 0x00U, 0x00U, 0x00U, 0x00U, 0x00U, 0x00U, 0x00U, 0x00U, 0x00U, 0x00U, 0x00U, 0x00U, 0x00U, 0x00U, 0x00U, 0x00U, 0x00U, 0x00U, 0x00U, 0x00U, 0x00U, 0x00U, 0x00U, 0x00U, 0x00U, 0x00U, 0x00U, 0x00U, 0x00U, 0x00U, 0x00U, 0x00U, 0x00U, 0x00U, 0x00U, 0x00U, 0x00U, 0x00U, 0x00U, 0x00U, 0x00U, 0x00U, 0x00U, 0x00U, 0x00U, 0x00U, 0x00U, 0x00U, 0x00U, 0x00U, 0x00U, 0x00U, 0x00U, 0x00U, 0x00U, 0x00U, 0x00U, 0x00U, 0x00U, 0x00U, 0x00U, 0x00U, 0x00U, 0x00U, 0x00U, 0x00U, 0x00U, 0x00U, 0x00U, 0x00U, 0x00U, 0x00U, 0x00U, 0x00U, 0x00U, 0x00U, 0x00U, 0x00U, 0x00U, 0x00U, 0x00U, 0x00U, 0x00U, 0x00U, 0x00U, 0x00U, 0x00U, 0x00U, 0x00U, 0x00U, 0x00U, 0x00U, 0x00U, 0x00U, 0x00U, 0x00U, 0x00U, 0x00U, 0x00U, 0x00U, 0x00U, 0x00U, 0x00U, 0x00U, 0x00U, 0x00U, 0x00U, 0x00U, 0x00U, 0x00U, 0x00U, 0x00U, 0x00U, 0x00U, 0x00U, 0x00U, 0x00U, 0x00U, 0x00U, 0x00U, 0x00U, 0x00U, 0x00U, 0x00U, 0x00U, 0x00U, 0x00U, 0x00U, 0x00U, 0x00U, 0x00U, 0x00U, 0x00U, 0x00U, 0x00U, 0x00U, 0x00U, 0x00U, 0x00U, 0x00U, 0x00U, 0x00U, 0x00U, 0x00U, 0x00U, 0x00U, 0x00U, 0x00U, 0x00U, 0x00U, 0x00U, 0x00U, 0x00U, 0x00U, 0x00U, 0x00U, 0x00U, 0x00U, 0x00U, 0x00U, 0x00U, 0x00U, 0x00U, 0x00U, 0x00U, 0x00U, 0x00U, 0x00U, 0x00U, 0x00U, 0x00U, 0x00U, 0x00U, 0x00U, 0x00U, 0x00U, 0x00U, 0x00U, 0x00U, 0x00U, 0x00U, 0x00U, 0x00U, 0x00U, 0x00U, 0x00U, 0x00U, 0x00U, 0x00U, 0x00U, 0x00U, 0x00U, 0x00U, 0x00U, 0x00U, 0x00U, 0x00U, 0x00U, 0x00U, 0x00U, 0x00U, 0x00U, 0x00U, 0x00U, 0x00U, 0x00U, 0x00U, 0x00U, 0x00U, 0x00U, 0x00U, 0x00U, 0x00U, 0x00U, 0x00U, 0x00U, 0x00U, 0x00U, 0x00U, 0x00U, 0x00U, 0x00U, 0x00U, 0x00U, 0x00U, 0x00U, 0x00U, 0x00U, 0x00U, 0x00U, 0x00U, 0x00U, 0x00U, 0x00U, 0x00U, 0x00U, 0x00U, 0x00U, 0x00U, 0x00U, 0x00U, 0x00U, 0x00U, 0x00U, 0x00U, 0x00U, 0x00U, 0x00U, 0x00U, 0x00U, 0x00U, 0x00U, 0x00U, 0x00U, 0x00U, 0x00U, 0x00U, 0x00U, 0x00U, 0x00U, 0x00U, 0x00U, 0x00U, 0x00U, 0x00U, 0x00U, 0x00U, 0x00U, 0x00U, 0x00U, 0x00U, 0x00U, 0x00U, 0x00U, 0x00U, 0x00U, 0x00U, 0x00U, 0x00U, 0x00U, 0x00U, 0x00U, 0x00U, 0x00U, 0x00U, 0x00U, 0x00U, 0x00U, 0x00U, 0x00U, 0x00U, 0x00U, 0x00U, 0x00U, 0x00U, 0x00U, 0x00U, 0x00U, 0x00U, 0x00U, 0x00U, 0x00U, 0x00U, 0x00U, 0x00U, 0x00U, 0x00U, 0x00U, 0x00U, 0x00U, 0x00U, 0x00U, 0x00U, 0x00U, 0x00U, 0x00U, 0x00U, 0x00U, 0x00U, 0x00U, 0x00U, 0x00U, 0x00U, 0x00U, 0x00U, 0x00U, 0x00U, 0x00U, 0x00U, 0x00U, 0x00U, 0x00U, 0x00U, 0x00U, 0x00U, 0x00U, 0x00U, 0x00U, 0x00U, 0x00U, 0x00U, 0x00U, 0x00U, 0x00U, 0x00U, 0x00U, 0x00U, 0x00U, 0x00U, 0x00U, 0x00U, 0x00U, 0x00U, 0x00U, 0x00U, 0x00U, 0x00U, 0x00U, 0x00U, 0x00U, 0x00U, 0x00U, 0x00U, 0x00U, 0x00U, 0x00U, 0x00U, 0x00U, 0x00U, 0x00U, 0x00U, 0x00U, 0x00U, 0x00U, 0x00U, 0x00U, 0x00U, 0x00U, 0x00U, 0x00U, 0x00U, 0x00U, 0x00U, 0x00U, 0x00U, 0x00U, 0x00U, 0x00U, 0x00U, 0x00U, 0x00U, 0x00U, 0x00U, 0x00U, 0x00U, 0x00U, 0x00U, 0x00U, 0x00U, 0x00U, 0x00U, 0x00U, 0x00U, 0x00U, 0x00U, 0x00U, 0x00U, 0x00U, 0x00U, 0x00U, 0x00U, 0x00U, 0x00U, 0x00U, 0x00U, 0x00U, 0x00U, 0x00U, 0x00U, 0x00U, 0x00U, 0x00U, 0x00U, 0x00U, 0x00U, 0x00U, 0x00U, 0x00U, 0x00U, 0x00U, 0x00U, 0x00U, 0x00U, 0x00U, 0x00U, 0x00U, 0x00U, 0x00U, 0x00U, 0x00U, 0x00U, 0x00U, 0x00U, 0x00U, 0x00U, 0x00U, 0x00U, 0x00U, 0x00U, 0x00U, 0x00U, 0x00U, 0x00U, 0x00U, 0x00U, 0x00U, 0x00U, 0x00U, 0x00U, 0x00U, 0x00U, 0x00U, 0x00U, 0x00U, 0x00U, 0x00U, 0x00U, 0x00U, 0x00U, 0x00U, 0x00U, 0x00U, 0x00U, 0x00U, 0x00U, 0x00U, 0x00U, 0x00U, 0x00U, 0x00U, 0x00U, 0x00U, 0x00U, 0x00U, 0x00U, 0x00U, 0x00U, 0x00U, 0x00U, 0x00U, 0x00U, 0x00U, 0x00U, 0x00U, 0x00U, 0x00U, 0x00U, 0x00U, 0x00U, 0x00U, 0x00U, 0x00U, 0x00U, 0x00U, 0x00U, 0x00U, 0x00U, 0x00U, 0x00U, 0x00U, 0x00U, 0x00U, 0x00U, 0x00U, 0x00U, 0x00U, 0x00U, 0x00U, 0x00U, 0x00U, 0x00U, 0x00U, 0x00U, 0x00U, 0x00U, 0x00U, 0x00U, 0x00U, 0x00U, 0x00U, 0x00U, 0x00U, 0x00U, 0x00U, 0x00U, 0x00U, 0x00U, 0x00U, 0x00U, 0x00U, 0x00U, 0x00U, 0x00U, 0x00U, 0x00U, 0x00U, 0x00U, 0x00U, 0x00U, 0x00U, 0x00U, 0x00U, 0x00U, 0x00U, 0x00U, 0x00U, 0x00U, 0x00U, 0x00U, 0x00U, 0x00U, 0x00U, 0x00U, 0x00U, 0x00U, 0x00U, 0x00U, 0x00U, 0x00U, 0x00U, 0x00U, 0x00U, 0x00U, 0x00U, 0x00U, 0x00U, 0x00U, 0x00U, 0x00U, 0x00U, 0x00U, 0x00U, 0x00U, 0x00U, 0x00U, 0x00U, 0x00U, 0x00U, 0x00U, 0x00U, 0x00U, 0x00U, 0x00U, 0x00U, 0x00U, 0x00U, 0x00U, 0x00U, 0x00U, 0x00U, 0x00U, 0x00U, 0x00U, 0x00U, 0x00U, 0x00U, 0x00U, 0x00U, 0x00U, 0x00U, 0x00U, 0x00U, 0x00U, 0x00U, 0x00U, 0x00U, 0x00U, 0x00U, 0x00U, 0x00U, 0x00U, 0x00U, 0x00U, 0x00U, 0x00U, 0x00U, 0x00U, 0x00U, 0x00U, 0x00U, 0x00U, 0x00U, 0x00U, 0x00U, 0x00U, 0x00U, 0x00U, 0x00U, 0x00U, 0x00U, 0x00U, 0x00U, 0x00U, 0x00U, 0x00U, 0x00U, 0x00U, 0x00U, 0x00U, 0x00U, 0x00U, 0x00U, 0x00U, 0x00U, 0x00U, 0x00U, 0x00U, 0x00U, 0x00U, 0x00U, 0x00U, 0x00U, 0x00U, 0x00U, 0x00U, 0x00U, 0x00U, 0x00U, 0x00U, 0x00U, 0x00U, 0x00U, 0x00U, 0x00U, 0x00U, 0x00U, 0x00U, 0x00U, 0x00U, 0x00U, 0x00U, 0x00U}
-};
-#pragma explicit_zero_data reset
-
-#pragma explicit_zero_data on
-__declspec(section ".data") u8 lbl_1_data_2A0C0[0x10] __attribute__((aligned(8))) = {
-    0x4FU, 0x43U, 0x45U, 0x5FU, 0x4CU, 0x49U, 0x47U, 0x48U, 0x54U, 0x4DU, 0x41U, 0x50U, 0x5FU, 0x41U, 0x00U, 0x00U
-};
-#pragma explicit_zero_data reset
-
-#pragma explicit_zero_data on
-__declspec(section ".data") Data_lbl_1_data_2A10C lbl_1_data_2A10C __attribute__((aligned(4))) = {
-    0x00000001U,
-    (u8 *)&lbl_1_data_2A0C0,
-    0x00000001U,
-    (u8 *)"OCE_WAVE_PAT_B",
-    0x00000000U,
-    (u8 *)"OCE_NAMI_",
-    0x00000000U,
-    (u8 *)"OCN_POOL",
-    0x00000000U,
-    (u8 *)"BIGBLUE_RENZ_FREA01",
-    0x00000003U,
-    0x00000000U
-};
-#pragma explicit_zero_data reset
-
-#pragma explicit_zero_data on
-__declspec(section ".data") Data_lbl_1_data_2A1AC lbl_1_data_2A1AC __attribute__((aligned(4))) = {
-    0x00000002U,
-    (u8 *)"_ltmp",
-    0x00000002U,
-    (u8 *)"_ltmp2",
-    0x00000000U,
-    (u8 *)"OCE_CASCADE_",
-    0x00000000U,
-    (u8 *)"OCE_C27_CASCADE",
-    0x00000000U,
-    (u8 *)"OCN_POOL",
-    0x00000000U,
-    (u8 *)"CUBE_GATE_A_LOD",
-    0x00000000U,
-    (u8 *)"CUBE_B_A_LOD",
-    0x00000000U,
-    (u8 *)"CUBE_D_A_LOD",
-    0x00000000U,
-    (u8 *)"BIGBLUE_SUN01",
-    0x00000003U,
-    0x00000000U
-};
-#pragma explicit_zero_data reset
-
-#pragma explicit_zero_data on
-__declspec(section ".data") Data_lbl_1_data_2A200 lbl_1_data_2A200 __attribute__((aligned(8))) = {
-    0x00000001U,
-    (u8 *)"___",
-    0x00000003U,
-    0x00000000U
-};
-#pragma explicit_zero_data reset
-
-#pragma explicit_zero_data on
-__declspec(section ".data") Data_lbl_1_data_2A2AC lbl_1_data_2A2AC __attribute__((aligned(4))) = {
-    0x00000000U,
-    (u8 *)"PATLAMP_A",
-    0x00000000U,
-    (u8 *)"PATLAMP_B",
-    0x00000000U,
-    (u8 *)"PATLAMP_C",
-    0x00000000U,
-    (u8 *)"PATLAMP_D",
-    0x00000000U,
-    (u8 *)"BNS_SKY_KUMO_",
-    0x00000000U,
-    (u8 *)"LIG_GROUND_A",
-    0x00000000U,
-    (u8 *)"C08_RAINROAD",
-    0x00000000U,
-    (u8 *)"C09_RAINROAD",
-    0x00000000U,
-    (u8 *)"C23_RAINROAD",
-    0x00000000U,
-    (u8 *)"C34_RAINROAD",
-    0x00000000U,
-    (u8 *)"REPAIRPOINT",
-    0x00000003U,
-    0x00000000U
-};
-#pragma explicit_zero_data reset
-
-#pragma explicit_zero_data on
-__declspec(section ".data") u16 lbl_1_data_2A30C[4] __attribute__((aligned(4))) = {
-    0x0000U, 0x0003U, 0x0000U, 0x0000U
-};
-#pragma explicit_zero_data reset
-
-#pragma explicit_zero_data on
-__declspec(section ".data") Data_lbl_1_data_2A31C lbl_1_data_2A31C __attribute__((aligned(4))) = {
-    0x00000000U,
-    (u8 *)"FLAG",
-    0x00000003U,
-    0x00000000U
-};
-#pragma explicit_zero_data reset
-
-#pragma explicit_zero_data on
-__declspec(section ".data") Data_lbl_1_data_2A35C lbl_1_data_2A35C __attribute__((aligned(4))) = {
-    0x00000001U,
-    (u8 *)"FOR_EFF_HA01",
-    0x00000000U,
-    (u8 *)"FOR_RENZ_FREA",
-    0x00000000U,
-    (u8 *)"FOR_EFF_GRNLIG",
-    0x00000003U,
-    0x00000000U
-};
-#pragma explicit_zero_data reset
-
-#pragma explicit_zero_data on
-__declspec(section ".data") Data_lbl_1_data_2A384 lbl_1_data_2A384 __attribute__((aligned(4))) = {
-    0x00000000U,
-    (u8 *)"FOR_SUN",
-    0x00000000U,
-    (u8 *)"PATLAMP_A",
-    0x00000000U,
-    (u8 *)"PATLAMP_B",
-    0x00000000U,
-    (u8 *)"PATLAMP_C",
-    0x00000000U,
-    (u8 *)"PATLAMP_D",
-    0x00000003U,
-    0x00000000U
-};
-#pragma explicit_zero_data reset
-
-#pragma explicit_zero_data on
-__declspec(section ".data") Data_lbl_1_data_2A3B4 lbl_1_data_2A3B4 __attribute__((aligned(4))) = {
-    0x00000001U,
-    (u8 *)"___",
-    0x00000003U,
-    0x00000000U
-};
-#pragma explicit_zero_data reset
-
-#pragma explicit_zero_data on
-__declspec(section ".data") Data_lbl_1_data_2A3CC lbl_1_data_2A3CC __attribute__((aligned(4))) = {
-    0x00000000U,
-    (u8 *)"S_SHIP",
-    0x00000003U,
-    0x00000000U
-};
-#pragma explicit_zero_data reset
-
-#pragma explicit_zero_data on
-__declspec(section ".data") Data_lbl_1_data_2A41C lbl_1_data_2A41C __attribute__((aligned(4))) = {
-    0x00000001U,
-    (u8 *)"SAN_WAVE_PAT_M",
-    0x00000001U,
-    (u8 *)"SAN_WAVE_PAT_S",
-    0x00000001U,
-    (u8 *)"GOROFRAG_vtx",
-    0x00000001U,
-    (u8 *)"GOROFRAG2_vtx",
-    0x00000003U,
-    0x00000000U
-};
-#pragma explicit_zero_data reset
-
-#pragma explicit_zero_data on
-__declspec(section ".data") Data_lbl_1_data_2A444 lbl_1_data_2A444 __attribute__((aligned(4))) = {
-    0x00000000U,
-    (u8 *)"PATLAMP_A",
-    0x00000000U,
-    (u8 *)"PATLAMP_B",
-    0x00000000U,
-    (u8 *)"PATLAMP_C",
-    0x00000000U,
-    (u8 *)"PATLAMP_D",
-    0x00000003U,
-    0x00000000U
-};
-#pragma explicit_zero_data reset
-
-#pragma explicit_zero_data on
-__declspec(section ".data") u16 lbl_1_data_2A46C[4] __attribute__((aligned(4))) = {
-    0x0000U, 0x0003U, 0x0000U, 0x0000U
-};
-#pragma explicit_zero_data reset
-
-#pragma explicit_zero_data on
-__declspec(section ".data") u16 lbl_1_data_2A474[4] __attribute__((aligned(4))) = {
-    0x0000U, 0x0003U, 0x0000U, 0x0000U
-};
-#pragma explicit_zero_data reset
-
-#pragma explicit_zero_data on
-__declspec(section ".data") Data_lbl_1_data_2A484 lbl_1_data_2A484 __attribute__((aligned(4))) = {
-    0x00000000U,
-    (u8 *)"DICE",
-    0x00000003U,
-    0x00000000U
-};
-#pragma explicit_zero_data reset
-
-#pragma explicit_zero_data on
-__declspec(section ".data") Data_lbl_1_data_2A49C lbl_1_data_2A49C __attribute__((aligned(4))) = {
-    0x00000000U,
-    (u8 *)"COIN",
-    0x00000000U,
-    (u8 *)"DICE",
-    0x00000003U,
-    0x00000000U
-};
-#pragma explicit_zero_data reset
-
-#pragma explicit_zero_data on
-__declspec(section ".data") Data_lbl_1_data_2A4E8 lbl_1_data_2A4E8 __attribute__((aligned(8))) = {
-    0x00000001U,
-    (u8 *)"MET_COMET02",
-    0x00000001U,
-    (u8 *)"EFF_ROCKFIRE_A_R2S1",
-    0x00000001U,
-    (u8 *)"EFF_ROCKFIRE_B_R2S1",
-    0x00000003U,
-    0x00000000U
-};
-#pragma explicit_zero_data reset
-
-#pragma explicit_zero_data on
-__declspec(section ".data") Data_lbl_1_data_2A518 lbl_1_data_2A518 __attribute__((aligned(8))) = {
-    0x00000000U,
-    (u8 *)"MET_BIGSTAR01",
-    0x00000003U,
-    0x00000000U
-};
-#pragma explicit_zero_data reset
-
-#pragma explicit_zero_data on
-__declspec(section ".data") u16 lbl_1_data_2A528[4] __attribute__((aligned(8))) = {
-    0x0000U, 0x0003U, 0x0000U, 0x0000U
-};
-#pragma explicit_zero_data reset
-
-#pragma explicit_zero_data on
-__declspec(section ".data") Data_lbl_1_data_2A580 lbl_1_data_2A580 __attribute__((aligned(8))) = {
-    0x00000000U,
-    (u8 *)"PATLAMP_A",
-    0x00000000U,
-    (u8 *)"PATLAMP_B",
-    0x00000000U,
-    (u8 *)"PATLAMP_C",
-    0x00000000U,
-    (u8 *)"PATLAMP_D",
-    0x00000000U,
-    (u8 *)"ELV_TOP",
-    0x00000000U,
-    (u8 *)"ELV_COLONY",
-    0x00000000U,
-    (u8 *)"ELV_TOWERBASE01_A_LOD",
-    0x00000000U,
-    (u8 *)"ELV_CARGO01_A_LOD",
-    0x00000000U,
-    (u8 *)"ELV_BOX01_A_LOD",
-    0x00000003U,
-    0x00000000U
-};
-#pragma explicit_zero_data reset
-
-#pragma explicit_zero_data on
-__declspec(section ".data") Data_lbl_1_data_2A5DC lbl_1_data_2A5DC __attribute__((aligned(4))) = {
-    0x00000000U,
-    (u8 *)"WINDOW01",
-    0x00000003U,
-    0x00000000U
-};
-#pragma explicit_zero_data reset
-
-#pragma explicit_zero_data on
-__declspec(section ".data") Data_lbl_1_data_2A62C lbl_1_data_2A62C __attribute__((aligned(4))) = {
-    0x00000000U,
-    (u8 *)"WINDOW01",
-    0x00000000U,
-    (u8 *)"SEARCH01",
-    0x00000000U,
-    (u8 *)"SEARCH_ARM01",
-    0x00000000U,
-    (u8 *)"SEARCH_ARM02",
-    0x00000000U,
-    (u8 *)"SCAMPOINT01",
-    0x00000000U,
-    (u8 *)"FLASH01",
-    0x00000003U,
-    0x00000000U
-};
-#pragma explicit_zero_data reset
-
-#pragma explicit_zero_data on
-__declspec(section ".data") u16 lbl_1_data_2A664[4] __attribute__((aligned(4))) = {
-    0x0000U, 0x0003U, 0x0000U, 0x0000U
-};
-#pragma explicit_zero_data reset
-
-#pragma explicit_zero_data on
-__declspec(section ".data") Data_lbl_1_data_2A674 lbl_1_data_2A674 __attribute__((aligned(4))) = {
-    0x00000000U,
-    (u8 *)"CUBE",
-    0x00000003U,
-    0x00000000U
-};
-#pragma explicit_zero_data reset
-
-#pragma explicit_zero_data on
-__declspec(section ".data") Data_lbl_1_data_2A6C0 lbl_1_data_2A6C0 __attribute__((aligned(8))) = {
-    0x00000000U,
-    (u8 *)"FTV_LOGO",
-    0x00000001U,
-    (u8 *)"FTV_RING",
-    0x00000001U,
-    (u8 *)"FTV_RING_F",
-    0x00000000U,
-    (u8 *)"FTV_EARTH",
-    0x00000001U,
-    (u8 *)"FTV_RING_T",
-    0x00000003U,
-    0x00000000U
-};
-#pragma explicit_zero_data reset
-
-#pragma explicit_zero_data on
-__declspec(section ".data") Data_lbl_1_data_2A774 lbl_1_data_2A774 __attribute__((aligned(4))) = {
-    0x00000000U,
-    (u8 *)"CARDISP",
-    0x00000000U,
-    (u8 *)"GALDISP",
-    0x00000000U,
-    (u8 *)"WINNER01",
-    0x00000000U,
-    (u8 *)"WINNER02",
-    0x00000000U,
-    (u8 *)"WINNER03",
-    0x00000000U,
-    (u8 *)"WINNER04",
-    0x00000000U,
-    (u8 *)"HYOUSYOUSPOT",
-    0x00000000U,
-    (u8 *)"HYOUSYOU",
-    0x00000000U,
-    (u8 *)"MUT_GROUND",
-    0x00000000U,
-    (u8 *)"MUT_STARS",
-    0x00000000U,
-    (u8 *)"MUT_CITY_LIGHTS",
-    0x00000003U,
-    0x00000000U,
-    0x00000000U,
-    0x00000000U,
-    0x00000000U
-};
-#pragma explicit_zero_data reset
-
-#pragma explicit_zero_data on
-__declspec(section ".data") Obj_1_data_2A7E0 lbl_1_data_2A7E0 __attribute__((aligned(8))) = {
-    0,
-    0x80U,
-    {0x80U, 0x80U, 0x00U, 0x00U, 0x00U, 0x00U, 0x00U, 0x00U, 0x00U, 0x00U, 0x00U, 0x00U, 0x00U, 0x00U, 0x00U, 0x00U, 0x00U},
-    0x00000000U,
-    {0x00U, 0x00U, 0x00U, 0x00U},
-    0.0f,
-    {0x00U, 0x00U, 0x00U, 0x00U, 0x00U, 0x00U, 0x00U, 0x00U, 0x00U, 0x00U, 0x00U, 0x00U},
-    0x00000000U,
-    {0x00U, 0x00U, 0x00U, 0x00U},
-    0x00000000U,
-    0x00000000U,
-    0,
-    {0x00U, 0x00U, 0x00U, 0x00U, 0x00U, 0x00U, 0x00U, 0x00U},
-    0x00000000U,
-    0x00000000U,
-    0x00000000U,
-    0x00000000U,
-    0x00000000U,
-    0x00000000U,
-    0x00000000U,
-    0x00000000U,
-    0x00000000U,
-    0x00000000U,
-    0x00U,
-    {0x00U, 0x00U, 0x00U},
-    0x00000000U,
-    0x00000000U,
-    0x00000000U,
-    0x00000000U,
-    {0x00U, 0x00U, 0x00U, 0x00U},
-    0x00000000U,
-    0x00000000U,
-    {0x00U, 0x00U, 0x00U, 0x00U, 0x00U, 0x00U, 0x00U, 0x00U, 0x00U, 0x00U, 0x00U, 0x00U},
-    0.0f,
-    0x0000U,
-    {0x00U, 0x00U, 0x00U, 0x00U, 0x00U, 0x00U, 0x00U, 0x00U, 0x00U, 0xFFU, 0x00U, 0x00U, 0x00U, 0xFFU, 0x00U, 0x00U, 0x00U, 0xFFU, 0x00U, 0x00U, 0x00U, 0xFFU, 0x00U, 0x00U, 0x00U, 0xFFU, 0x00U, 0x00U, 0x00U, 0xFFU, 0x00U, 0x00U, 0x00U, 0xFFU, 0x00U, 0x00U, 0x00U, 0xFFU, 0x00U, 0x00U, 0x00U, 0xFFU, 0x00U, 0x00U, 0x00U, 0xFFU, 0x00U, 0x00U, 0x00U, 0xFFU, 0x00U, 0x00U, 0x00U, 0xFFU, 0x00U, 0x00U, 0x00U, 0xFFU, 0x00U, 0x00U, 0x00U, 0xFFU, 0x00U, 0x00U, 0x00U, 0xFFU, 0x00U, 0x00U, 0x00U, 0xFFU, 0x00U, 0x00U, 0x00U, 0xFFU, 0x00U, 0x00U, 0x00U, 0xFFU, 0x00U, 0x00U, 0x00U, 0xFFU, 0x00U, 0x00U, 0x00U, 0xFFU}
 };
 #pragma explicit_zero_data reset

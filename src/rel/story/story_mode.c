@@ -1,5 +1,6 @@
 #include "types.h"
 #include "font.h"
+#include "game/pad.h"
 
 /* one scenario trigger: type 0..3 are conditions, 4 is an action, 5 ends the list */
 typedef struct StoryTrigger {
@@ -76,12 +77,6 @@ typedef struct Struct38460 {
     ModelSet *unk_18;
 } Struct38460;
 
-typedef struct GXColor {
-    u8 r;
-    u8 g;
-    u8 b;
-    u8 a;
-} GXColor;
 
 /* movie playback parameters in main_rel (lbl_1_bss_58) */
 typedef struct MovieParams {
@@ -104,13 +99,6 @@ typedef struct MovieParams {
     u32 unk_1C;
 } MovieParams;
 
-typedef struct PadStatus {
-    u8 pad_0[8];
-    u16 buttons;
-    u8 pad_A[6];
-    u16 unk_10;
-    u16 unk_12;
-} PadStatus;
 
 typedef struct StoryTime {
     u8 min;
@@ -171,7 +159,7 @@ typedef struct Struct970 {
 
 extern StoryProgress lbl_1_bss_9C;
 extern MovieParams lbl_1_bss_58;
-extern PadStatus lbl_1_bss_9F8[4];
+extern GamePad lbl_1_bss_9F8[4];
 extern SaveData lbl_1_bss_7F0C0;
 extern CourseResult lbl_1_bss_5138;
 extern Struct970 lbl_1_bss_970;
@@ -2485,11 +2473,11 @@ StoryTrigger lbl_7_data_BEA8[9] = {
     {0, 0, -1, 1, 0, 0, 0.0f},
     {4, 12, 0, 0x622, 0x320, 0, 0.0f},
     {0, 16, 0, 0, 0, 0, 0.0f},
-    {4, 17, 5, (s32)&lbl_7_data_BC10, 0, 0, 0.0f},
+    {4, 17, 5, (intptr_t)&lbl_7_data_BC10, 0, 0, 0.0f},
     {0, 16, 0, 1, 0, 0, 0.0f},
-    {4, 17, 5, (s32)&lbl_7_data_BC14, 0, 0, 0.0f},
+    {4, 17, 5, (intptr_t)&lbl_7_data_BC14, 0, 0, 0.0f},
     {0, 16, 0, 2, 0, 0, 0.0f},
-    {4, 17, 5, (s32)&lbl_7_data_BC18, 0, 0, 0.0f},
+    {4, 17, 5, (intptr_t)&lbl_7_data_BC18, 0, 0, 0.0f},
     {5, 0, 0, 0, 0, 0, 0.0f},
 };
 
@@ -2554,7 +2542,7 @@ StoryTrigger lbl_7_data_C010[99] = {
     {4, 8, 0, 9, 2, 0, -999.0f},
     {4, 23, 3, 0, 0, 0, 0.0055555557f},
     {1, 0, 1, 1, 0x40000000, 0, 0.0f},
-    {4, 17, 5, (s32)&lbl_7_data_BC1C, 0, 0, 0.0f},
+    {4, 17, 5, (intptr_t)&lbl_7_data_BC1C, 0, 0, 0.0f},
     {0, 7, 3, 0, 0, 0, 0.0f},
     {0, 0, 1, 0, 3, 0, 0.0f},
     {4, 21, 3, (s32)(lbl_1_data_3D544), 0x80, 0, 0.0f},
@@ -4306,7 +4294,6 @@ void fn_7_520(void) {
 /* fzgx:end fn_7_520 */
 
 /* fzgx:begin fn_7_72C */
-/* WARNING: compiler-diff device, not original code (carried from main: the pad reads index through the (*(StoryProgress **)&lbl_7_bss_10) view, which makes MWCC reload the pointer and keep the field base apart for the lhzx) */
 void fn_7_72C(void) {
     s32 delta = 0;
 
@@ -4363,11 +4350,11 @@ void fn_7_72C(void) {
     } else if (lbl_7_bss_4 == 0) {
         switch (lbl_7_bss_30) {
         case 1:
-            if (((lbl_1_bss_9F8[(*(StoryProgress **)&lbl_7_bss_10)->port].unk_10 >> 1) & 1) || ((lbl_1_bss_9F8[(*(StoryProgress **)&lbl_7_bss_10)->port].unk_12 >> 1) & 1)) {
+            if (PAD_BIT(lbl_1_bss_9F8[lbl_7_bss_10->port].repeat.buttons, 1) || PAD_BIT(lbl_1_bss_9F8[lbl_7_bss_10->port].repeat.analog, 1)) {
                 lbl_7_bss_34[1] = 15;
                 delta = 1;
                 lbl_7_bss_34[0] = 0;
-            } else if ((lbl_1_bss_9F8[lbl_7_bss_10->port].unk_10 & 1) || (lbl_1_bss_9F8[lbl_7_bss_10->port].unk_12 & 1)) {
+            } else if (PAD_BIT(lbl_1_bss_9F8[lbl_7_bss_10->port].repeat.buttons, 0) || PAD_BIT(lbl_1_bss_9F8[lbl_7_bss_10->port].repeat.analog, 0)) {
                 lbl_7_bss_34[0] = 15;
                 delta = -1;
                 lbl_7_bss_34[1] = 0;
@@ -4386,7 +4373,7 @@ void fn_7_72C(void) {
                 fn_1_A2D84(0xA9010000);
             }
             lbl_7_bss_10->chapter += delta;
-            if (((lbl_1_bss_9F8[lbl_7_bss_10->port].buttons >> 8) & 1) && fn_1_F9CA0(0, lbl_7_bss_10->chapter) != 0) {
+            if (PAD_BIT(lbl_1_bss_9F8[lbl_7_bss_10->port].pressed.buttons, 8) && fn_1_F9CA0(0, lbl_7_bss_10->chapter) != 0) {
                 if (lbl_7_bss_10->chapter > 0 && fn_1_F9CA0(1, lbl_7_bss_10->chapter) != 0) {
                     lbl_7_data_12E78 = 2;
                     lbl_7_bss_2C = -10;
@@ -4403,7 +4390,7 @@ void fn_7_72C(void) {
                     fn_1_A2D84(0xA9010100);
                     lbl_1_bss_6EAB4 |= 0x24;
                 }
-            } else if ((lbl_1_bss_9F8[lbl_7_bss_10->port].buttons >> 9) & 1) {
+            } else if (PAD_BIT(lbl_1_bss_9F8[lbl_7_bss_10->port].pressed.buttons, 9)) {
                 *(u32 *)(lbl_1_bss_8B3A0 + 0x94) = 0;
                 lbl_7_bss_4 = 0x20;
                 fn_1_4A00(0, 0x1E, lbl_7_bss_1C);
@@ -4413,18 +4400,18 @@ void fn_7_72C(void) {
             }
             break;
         case 2:
-            if ((((lbl_1_bss_9F8[(*(StoryProgress **)&lbl_7_bss_10)->port].unk_10 >> 1) & 1) || ((lbl_1_bss_9F8[(*(StoryProgress **)&lbl_7_bss_10)->port].unk_12 >> 1) & 1)) &&
+            if ((PAD_BIT(lbl_1_bss_9F8[lbl_7_bss_10->port].repeat.buttons, 1) || PAD_BIT(lbl_1_bss_9F8[lbl_7_bss_10->port].repeat.analog, 1)) &&
                 lbl_7_bss_10->difficulty < 2 && fn_1_F9CA0(lbl_7_bss_10->difficulty + 1, lbl_7_bss_10->chapter) != 0) {
                 lbl_7_bss_10->difficulty++;
                 lbl_7_bss_C = 0;
                 fn_1_A2D84(0xA9010000);
-            } else if (((lbl_1_bss_9F8[(*(StoryProgress **)&lbl_7_bss_10)->port].unk_10 & 1) || (lbl_1_bss_9F8[(*(StoryProgress **)&lbl_7_bss_10)->port].unk_12 & 1)) &&
+            } else if ((PAD_BIT(lbl_1_bss_9F8[lbl_7_bss_10->port].repeat.buttons, 0) || PAD_BIT(lbl_1_bss_9F8[lbl_7_bss_10->port].repeat.analog, 0)) &&
                        lbl_7_bss_10->difficulty > 0 && fn_1_F9CA0(lbl_7_bss_10->difficulty - 1, lbl_7_bss_10->chapter) != 0) {
                 lbl_7_bss_10->difficulty--;
                 lbl_7_bss_C = 0;
                 fn_1_A2D84(0xA9010000);
             }
-            if ((lbl_1_bss_9F8[lbl_7_bss_10->port].buttons >> 8) & 1) {
+            if (PAD_BIT(lbl_1_bss_9F8[lbl_7_bss_10->port].pressed.buttons, 8)) {
                 lbl_7_bss_30 = 3;
                 lbl_7_bss_4 = 0x20;
                 lbl_7_bss_2C = -10;
@@ -4432,7 +4419,7 @@ void fn_7_72C(void) {
                 fn_1_A2D84(0xA9010100);
                 lbl_7_bss_C = 0;
                 lbl_1_bss_6EAB4 |= 0x24;
-            } else if ((lbl_1_bss_9F8[(*(StoryProgress **)&lbl_7_bss_10)->port].buttons >> 9) & 1) {
+            } else if (PAD_BIT(lbl_1_bss_9F8[lbl_7_bss_10->port].pressed.buttons, 9)) {
                 lbl_7_bss_2C = -10;
                 lbl_7_data_12E78 = 1;
                 fn_1_A2D84(0xA9010200);
@@ -4593,7 +4580,7 @@ void fn_7_1134(void) {
     if (lbl_7_bss_4 == 1) {
         lbl_1_bss_96A = lbl_7_bss_30 == 4 ? 0x87 : 0x8A;
     } else if (lbl_7_bss_4 == 0) {
-        if (lbl_7_bss_3C == -101 && ((lbl_1_bss_9F8[lbl_7_bss_10->port].buttons >> 8) & 1)) {
+        if (lbl_7_bss_3C == -101 && ((lbl_1_bss_9F8[lbl_7_bss_10->port].pressed.buttons >> 8) & 1)) {
             lbl_7_bss_4 = 0x20;
             lbl_7_bss_2C = -10;
             lbl_7_bss_30 = 3;
@@ -4601,7 +4588,7 @@ void fn_7_1134(void) {
             fn_1_A2D84(0xA9010100);
             return;
         }
-        if ((lbl_1_bss_9F8[lbl_7_bss_10->port].buttons >> 9) & 1) {
+        if ((lbl_1_bss_9F8[lbl_7_bss_10->port].pressed.buttons >> 9) & 1) {
             lbl_7_bss_4 = 0x20;
             lbl_7_bss_2C = -10;
             lbl_7_bss_30 = 4;
@@ -4849,7 +4836,7 @@ void fn_7_1710(void) {
 
 /* fzgx:begin fn_7_1BA8 */
 void fn_7_1BA8(void) {
-    s32 bit = (lbl_1_bss_9F8[0].buttons >> 8) & 1;
+    s32 bit = (lbl_1_bss_9F8[0].pressed.buttons >> 8) & 1;
 
     if (lbl_1_bss_5138.unk_E2 != 0 && bit != 0 && lbl_1_bss_5138.unk_E0 >= 15 && lbl_1_bss_5138.unk_E0 <= 120) {
         lbl_1_bss_5138.unk_E0 = 120;
@@ -5108,12 +5095,8 @@ s32 fn_7_2384(GameTask *task) {
 /* fzgx:end fn_7_2384 */
 
 /* fzgx:begin fn_7_23A8 */
-/* WARNING: compiler-diff device, not original code (carried from main: opt_propagation off keeps the pad table base + 8 apart from the index for the lhzx) */
-#pragma opt_propagation off
 s32 fn_7_23A8(void) {
     u8 *state = fn_1_40B14();
-    u8 *tbl;
-    u16 buttons;
 
     switch (state[0]) {
     case 1:
@@ -5123,9 +5106,8 @@ s32 fn_7_23A8(void) {
         state[0] = 2;
         return 4;
     case 2:
-        tbl = (u8 *)lbl_1_bss_9F8 + 8;
-        buttons = *(u16 *)(tbl + lbl_7_bss_10->port * 20);
-        if (((buttons >> 9) & 1) || ((buttons >> 8) & 1) || ((buttons >> 12) & 1)) {
+        if (PAD_BIT(lbl_1_bss_9F8[lbl_7_bss_10->port].pressed.buttons, 9) || PAD_BIT(lbl_1_bss_9F8[lbl_7_bss_10->port].pressed.buttons, 8) ||
+            PAD_BIT(lbl_1_bss_9F8[lbl_7_bss_10->port].pressed.buttons, 12)) {
             state[0] = 3;
             lbl_7_bss_8 = 10;
         }
@@ -5141,8 +5123,6 @@ s32 fn_7_23A8(void) {
     }
     return 0;
 }
-
-#pragma opt_propagation reset
 /* fzgx:end fn_7_23A8 */
 
 /* fzgx:begin fn_7_24D8 */
@@ -5229,7 +5209,7 @@ void fn_7_2538(void) {
         pkt2.scale_y *= 480.0f / fn_1_486C4(pkt2.image);
         pkt2.z = 220.0f;
         pkt2.flags = 10;
-        *(GXColor *)pkt2.color = black;
+        pkt2.color = black;
         pkt2.alpha = 0.3f;
         fn_1_4E724(&pkt2);
     }
@@ -5350,9 +5330,9 @@ void fn_7_2538(void) {
             pkt5.flags = 10;
             pkt5.alpha = 0.5f;
             pkt5.image = 0x10000 - 17892;
-            pkt5.color[0] = (40.0f + 40.0f * lbl_8006D188((16384.0f + 65536.0f * (lbl_7_bss_C % 60) / 60.0f)));
-            pkt5.color[1] = (80.0f + 80.0f * lbl_8006D188((16384.0f + 65536.0f * (lbl_7_bss_C % 60) / 60.0f)));
-            pkt5.color[2] = (80.0f + 80.0f * lbl_8006D188((16384.0f + 65536.0f * (lbl_7_bss_C % 60) / 60.0f)));
+            pkt5.color.r = (40.0f + 40.0f * lbl_8006D188((16384.0f + 65536.0f * (lbl_7_bss_C % 60) / 60.0f)));
+            pkt5.color.g = (80.0f + 80.0f * lbl_8006D188((16384.0f + 65536.0f * (lbl_7_bss_C % 60) / 60.0f)));
+            pkt5.color.b = (80.0f + 80.0f * lbl_8006D188((16384.0f + 65536.0f * (lbl_7_bss_C % 60) / 60.0f)));
             fn_1_50A90(&pkt5, 7, 7, 128, 24);
             if (chapter > 0) {
                 fn_1_49410();
@@ -5475,12 +5455,12 @@ void fn_7_33F0(void) {
     pkt.alpha = 0.5f;
     pkt.image = 0x10000 - 17892;
     wave = lbl_8006D188((65536.0f * (lbl_801A66A0 % 15) / 15.0f));
-    pkt.color[0] = (40.0f + 40.0f * wave);
+    pkt.color.r = (40.0f + 40.0f * wave);
     wave = lbl_8006D188((65536.0f * (lbl_801A66A0 % 15) / 15.0f));
-    pkt.color[1] = (80.0f + 80.0f * wave);
+    pkt.color.g = (80.0f + 80.0f * wave);
     wave = lbl_8006D188((65536.0f * (lbl_801A66A0 % 15) / 15.0f));
     pkt.flags = 10;
-    pkt.color[2] = (80.0f + 80.0f * wave);
+    pkt.color.b = (80.0f + 80.0f * wave);
     fn_1_50A90(&pkt, 7, 7, 474, 90);
     pkt = lbl_1_rodata_26F8;
     pkt.image = 0x10000 - 17894;

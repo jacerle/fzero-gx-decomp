@@ -3,6 +3,7 @@
 #include "rel/customize/globals.h"
 #include "rel/customize/editor.h"
 #include "font.h"
+#include "game/pad.h"
 
 typedef struct EditObj {
     u32 unk_0;
@@ -59,18 +60,6 @@ typedef struct Cursor {
     u8 result;
 } Cursor;
 
-/* one pad's button words */
-typedef struct PadInput {
-    u16 unk_0;
-    u16 unk_2;
-    u8 pad_4[4];
-    u16 unk_8;
-    u16 unk_A;
-    u8 pad_C[4];
-    u16 unk_10;
-    u16 unk_12;
-} PadInput;
-
 typedef struct Arg0 {
     u8 pad_0[4];
     f32 unk_4;
@@ -94,7 +83,7 @@ extern void fn_80008BEC(void *, u32, u32);
 extern void fn_1_46B4(u32, u32, char *, int);
 extern u32 lbl_801A6410;
 extern u32 lbl_801A66A0;
-extern PadInput lbl_1_bss_9F8[4];
+extern GamePad lbl_1_bss_9F8[4];
 extern StickInput lbl_1_bss_BF0[];
 extern u8 lbl_1_rodata_26F8[];
 extern u8 fn_3_19C94(void);
@@ -190,7 +179,7 @@ void fn_3_156D0(void) {
             fn_3_169B8();
         else
             obj->unk_1C = fn_3_19C94();
-        if ((lbl_1_bss_9F8[(state = &lbl_3_bss_A23EC)->unk_12].unk_8 >> 8 & 1) && (lbl_3_bss_A23EC.unk_C & 0x40000000)) {
+        if ((lbl_1_bss_9F8[(state = &lbl_3_bss_A23EC)->unk_12].pressed.buttons >> 8 & 1) && (lbl_3_bss_A23EC.unk_C & 0x40000000)) {
             obj = fn_3_14074();
             saved = obj->unk_20;
             obj->unk_20 = BUF;
@@ -201,7 +190,7 @@ void fn_3_156D0(void) {
             return;
         }
         /* Sample the controller index again for the held-button state. */
-        if (((lbl_1_bss_9F8[state->unk_12].unk_0 >> 8) & 1) && (lbl_3_bss_A23EC.unk_C & 0x80000000)) {
+        if (((lbl_1_bss_9F8[state->unk_12].held.buttons >> 8) & 1) && (lbl_3_bss_A23EC.unk_C & 0x80000000)) {
             switch (obj->unk_1C) {
             case 1:
                 obj->unk_8 = fn_3_17820();
@@ -227,7 +216,7 @@ void fn_3_156D0(void) {
                 return;
             }
         }
-        if (BIT(unk_8, 8) && (lbl_3_bss_A23EC.unk_C & 0x80000000)) {
+        if (BIT(pressed.buttons, 8) && (lbl_3_bss_A23EC.unk_C & 0x80000000)) {
             obj->unk_8 = fn_3_17820();
             switch (obj->unk_1C) {
             case 2:
@@ -250,19 +239,19 @@ void fn_3_156D0(void) {
             }
         }
         if (obj->unk_1C == 9) {
-            if ((INPUT(unk_8) & 1) || (INPUT(unk_A) & 1)) obj->unk_4 |= 0x20000000;
-            if (BIT(unk_8, 1) || BIT(unk_A, 1)) obj->unk_4 |= 0x10000000;
+            if ((INPUT(pressed.buttons) & 1) || (INPUT(pressed.analog) & 1)) obj->unk_4 |= 0x20000000;
+            if (BIT(pressed.buttons, 1) || BIT(pressed.analog, 1)) obj->unk_4 |= 0x10000000;
             CALL(fn_3_19C94());
         }
         if (obj->unk_1C == 10) {
-            if ((INPUT(unk_8) & 1) || (INPUT(unk_A) & 1)) obj->unk_4 |= 0x20000000;
-            if (BIT(unk_8, 1) || BIT(unk_A, 1)) obj->unk_4 |= 0x10000000;
-            if (BIT(unk_8, 3) || BIT(unk_A, 3)) obj->unk_4 |= 0x80000000;
-            if (BIT(unk_8, 2) || BIT(unk_A, 2)) obj->unk_4 |= 0x40000000;
+            if ((INPUT(pressed.buttons) & 1) || (INPUT(pressed.analog) & 1)) obj->unk_4 |= 0x20000000;
+            if (BIT(pressed.buttons, 1) || BIT(pressed.analog, 1)) obj->unk_4 |= 0x10000000;
+            if (BIT(pressed.buttons, 3) || BIT(pressed.analog, 3)) obj->unk_4 |= 0x80000000;
+            if (BIT(pressed.buttons, 2) || BIT(pressed.analog, 2)) obj->unk_4 |= 0x40000000;
             CALL(fn_3_19C94());
         }
     }
-    if ((lbl_1_bss_9F8[(state = &lbl_3_bss_A23EC)->unk_12].unk_8 >> 10 & 1)) {
+    if ((lbl_1_bss_9F8[(state = &lbl_3_bss_A23EC)->unk_12].pressed.buttons >> 10 & 1)) {
         color = fn_3_19F7C(obj->unk_20, obj->unk_10, obj->unk_12);
         obj->unk_8 = color;
         if (((u8 *)&color)[3]) {
@@ -299,7 +288,7 @@ void fn_3_156D0(void) {
         obj->unk_20 = saved;
         break;
     }
-    if (BIT(unk_8, 9)) {
+    if (BIT(pressed.buttons, 9)) {
         fn_1_A2D84(0xA9150500);
         switch (obj->unk_1C) {
         case 3: case 4: case 5: case 7: case 8:
@@ -574,10 +563,12 @@ void fn_3_1683C(Arg0 *arg0, s16 off, s16 size) {
 }
 
 #define SPEED (lbl_3_bss_A23EC.unk_11)
-/* WARNING: compiler-diff device, not original code (volatile view of the pad port) */
-#define PORT (*(volatile u8 *)&lbl_3_bss_A23EC.unk_12)
-/* one bit of a controller's held-button word (0x14-byte pad records) */
-#define BUTTON(p, n) ((lbl_1_bss_9F8[p].unk_10 >> (n)) & 1)
+#define PORT (lbl_3_bss_A23EC.unk_12)
+/* one bit of a controller's held-button word (0x14-byte pad records).
+ * Accepted shortcut: PAD_BIT (the __rlwinm pad accessor of game/pad.h). Retail re-reads the port byte at each
+ * button test and keeps the pad field on the base (`addi 16; lhzx`); plain `(w >> n) & 1` tests merge the reads
+ * (the port needed a forced re-read), PAD_BIT matches with plain reads. */
+#define BUTTON(p, n) PAD_BIT(lbl_1_bss_9F8[p].repeat.buttons, n)
 #define CLAMP_POS(v) ((v) < 1 ? 1 : ((v) > 62 ? 62 : (v)))
 
 void fn_3_169B8(void)
@@ -655,55 +646,37 @@ void fn_3_169B8(void)
 #undef BUTTON
 #undef CLAMP_POS
 
-/* WARNING: compiler-diff device, not original code (opt_common_subs off for this function only) */
-#pragma opt_common_subs off
 void fn_3_16E14(s16 x, s16 y) {
-	u32 mode;
-	s32 width;
-	s32 hi;
+	u16 width;
 	DrawPacket pkt;
-	s32 lo;
-	s32 count;
-	u32 i;
-	u32 n;
-	u8 c;
+	u8 count;
+	u8 i;
 	static const Col4 white = {0xFFFFFFFF};
 
-	count = (0x100 / (u16)(0x40 / lbl_3_bss_A23EC.unk_11) - 1) & 0xFF;
-	width = (u16)(0x40 / lbl_3_bss_A23EC.unk_11);
+	width = 0x40 / lbl_3_bss_A23EC.unk_11;
+	count = 0x100 / width - 1;
 	pkt = *(DrawPacket *)lbl_1_rodata_26F8;
 	pkt.unk_0 = 0xC;
-	mode = 5;
-	pkt.unk_30 = mode;
-	lo = (count >> 1) & 0x7F;
-	hi = lo + 5;
+	pkt.unk_30 = 5;
 	pkt.unk_C = 28.0f;
 	pkt.unk_3C = white.c;
-	{
-    s32 k;
-for (k = 0; (u8)k < (u8)count; k++) {
-		c = k;
-
-		n = ((u8)k + 1) * width;
-		pkt.unk_4 = (s32)(n + 191);
+	for (i = 0; i < count; i++) {
+		pkt.unk_4 = (s32)((i + 1) * width + 191);
 		pkt.unk_8 = 105.0f;
 		pkt.unk_10 = 0.06f;
 		pkt.unk_14 = 10.68f;
 		fn_1_4F734((FontDrawPacket *)&pkt);
 		pkt.unk_4 = 192.0f;
-		pkt.unk_8 = (s32)(n + 104);
+		pkt.unk_8 = (s32)((i + 1) * width + 104);
 		pkt.unk_10 = 10.68f;
-		if (c >= lo && c < hi) {
+		if (i >= count >> 1 && i < (count >> 1) + 5) {
 			pkt.unk_14 = 0.04f;
 		} else {
 			pkt.unk_14 = 0.06f;
 		}
 		fn_1_4F734((FontDrawPacket *)&pkt);
 	}
-    i = k;
 }
-}
-#pragma opt_common_subs reset
 
 void fn_3_16FD0(void *arg0) {
     BorderColor color = {0, 0, 0, 0};

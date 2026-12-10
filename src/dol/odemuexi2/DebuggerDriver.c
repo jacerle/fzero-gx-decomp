@@ -1,5 +1,6 @@
 #include "types.h"
 #include "sdk_addresses.h"
+#include "dolphin/hw_regs.h"
 #include "dolphin/types.h"
 #include "dolphin/os/OSInterrupt.h"
 #include <dolphin/types.h>
@@ -19,7 +20,6 @@ int OSDisableInterrupts(void);
 int OSRestoreInterrupts(int enabled);
 
 // Hardware or OS state can change asynchronously.
-volatile u32 __EXIRegs[] : FZGX_ADDR___EXIRegs;
 
 u8 lbl_801A6688 = 0x80U;
 
@@ -164,7 +164,6 @@ u32 fn_8008F7E4(void) {
 }
 
 
-vu32 __EXIRegs[16] : FZGX_ADDR___EXIRegs;
 
 void fn_8008F838(u32 *arg0, u32 arg1) {
     BOOL enabled = OSDisableInterrupts();
@@ -176,7 +175,6 @@ void fn_8008F838(u32 *arg0, u32 arg1) {
     OSRestoreInterrupts(enabled);
 }
 
-vu32 __PIRegs[16] : FZGX_ADDR___PIRegs;
 
 void fn_8008F8B0(s32 arg0, void *arg1) {
     __PIRegs[0] = 0x1000;

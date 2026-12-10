@@ -22,6 +22,13 @@ extern u32 fn_80057728(void);
 
 void fn_8005A648(void);
 
+// Hardware or OS state can change asynchronously.
+const char *const volatile lbl_800927BC = "\nAXRNA Ver.1.02 Build:May  9 2003 17:10:58\n";
+static const char *const lbl_800927C8[] = {
+    "OFF",
+    "ON ",
+};
+
 
 // The retail code performs this read even though its value is discarded.
 
@@ -203,11 +210,11 @@ typedef struct AXRNAHandle {
     SJCK input_chunks[2];
     SJCK buffer_chunks[2];
 // Hardware or OS state can change asynchronously.
-    volatile int transfer_pending[2];
+    int transfer_pending[2];
     int transfer_samples;
     int transfer_position;
 // Hardware or OS state can change asynchronously.
-    volatile int flash_pending[2];
+    int flash_pending[2];
     int flash_samples;
     int flash_position;
     int bits_per_sample;
@@ -300,50 +307,42 @@ typedef struct AdxtSlot {
     u32 flagA4;
 } AdxtSlot;
 
-#pragma opt_loop_invariants off
 void AXRNA_SetSfreq(AdxtSlot *p, s32 rate) {
-    s16 sync[7];
+    u16 sync[7];
     s32 i;
     s32 adj;
-    s32 v0;
-    u16 v1;
 
     if (p != 0) {
         p->rate = rate;
         adj = (rate * 1124 + 1124) / 1125;
-        v0 = rate / 32000;
-        v1 = ((rate << 8) / 125);
-        {
-    s32 fzgx_loop_i_651;
-for (fzgx_loop_i_651 = 0; fzgx_loop_i_651 < p->count; fzgx_loop_i_651++) {
+        for (i = 0; i < p->count; i++) {
             fn_8005A648();
-            if (p->voice[fzgx_loop_i_651] != 0) {
+            if (p->voice[i] != 0) {
                 if (p->flagA0 == 1) {
+                    u32 r = adj;
+
                     if (rate == 32000 && p->flagA2 == 0 && p != 0) {
                         p->flagA4 = 0;
                         p->flagA2 = 1;
                     }
-                    sync[0] = (u16)((u32)adj / 32000);
-                    sync[1] = (u16)((u32)(adj << 8) / 125);
+                    sync[0] = r / 32000;
+                    sync[1] = (r << 8) / 125;
                 } else {
-                    sync[0] = v0;
-                    sync[1] = v1;
+                    sync[0] = rate / 32000;
+                    sync[1] = ((rate << 8) / 125) & 0xFFFF;
                 }
                 sync[2] = 0;
                 sync[3] = 0;
                 sync[4] = 0;
                 sync[5] = 0;
                 sync[6] = 0;
-                fn_800230A4(p->voice[fzgx_loop_i_651], p->flagA4);
-                fn_80023438(p->voice[fzgx_loop_i_651], sync);
+                fn_800230A4(p->voice[i], p->flagA4);
+                fn_80023438(p->voice[i], sync);
             }
             fn_8005A628();
         }
-    i = fzgx_loop_i_651;
-}
     }
 }
-#pragma opt_loop_invariants reset
 
 void AXRNA_SetNumChan(u8 *ptr, u8 value) {
     if (ptr != 0) {
@@ -563,17 +562,16 @@ struct fn_8005ADBC_Arg0 {
 };
 
 
-#pragma opt_propagation off
 void axrna_end_trans(unsigned long request_address) {
     struct fn_8005ADBC_Arg0 *arg0 = (struct fn_8005ADBC_Arg0 *)request_address;
     u32 value;
     u32 index_bits;
     u32 sign;
-    struct fn_8005ADBC_Entry *entry;
-    s32 slot;
     u32 slot4;
     u8 *pair;
+    struct fn_8005ADBC_Entry *entry;
     s32 *state;
+    s32 slot;
 
     value = arg0->unk_4;
     index_bits = value & 0x7FFFFFFF;
@@ -592,7 +590,6 @@ void axrna_end_trans(unsigned long request_address) {
         }
     }
 }
-#pragma opt_propagation reset
 
 /* --- dol/axrna_update_play.c --- */
 /* --- dol/axrna_update_play.c --- */
@@ -756,11 +753,11 @@ typedef struct AXRNAHandle_u1 {
     SJCK_u1 input_chunks[2];
     SJCK_u1 buffer_chunks[2];
 // Hardware or OS state can change asynchronously.
-    volatile int transfer_pending[2];
+    int transfer_pending[2];
     int transfer_samples;
     int transfer_position;
 // Hardware or OS state can change asynchronously.
-    volatile int flash_pending[2];
+    int flash_pending[2];
     int flash_samples;
     int flash_position;
     int bits_per_sample;
@@ -905,11 +902,11 @@ typedef struct AXRNAHandle_u2 {
     SJCK_u2 input_chunks[2];
     SJCK_u2 buffer_chunks[2];
 // Hardware or OS state can change asynchronously.
-    volatile int transfer_pending[2];
+    int transfer_pending[2];
     int transfer_samples;
     int transfer_position;
 // Hardware or OS state can change asynchronously.
-    volatile int flash_pending[2];
+    int flash_pending[2];
     int flash_samples;
     int flash_position;
     int bits_per_sample;
@@ -925,13 +922,6 @@ typedef struct AXRNAHandle_u2 {
     ARQRequest requests[2];
 } AXRNAHandle_u2;
 
-
-// Hardware or OS state can change asynchronously.
-const char *const volatile lbl_800927BC = "\nAXRNA Ver.1.02 Build:May  9 2003 17:10:58\n";
-static const char *const lbl_800927C4__fzgx_offset_4[] = {
-    "OFF",
-    "ON ",
-};
 
 void *memset(void *dst, int c, unsigned long n);
 
@@ -1067,8 +1057,11 @@ void AXRNA_Destroy(u32 arg0) {
 
 
 
-extern int lbl_80132558;
-extern int axrna_pan_tbl[31];
+int lbl_80132558 = 1;
+int axrna_pan_tbl[31] = {
+    0, 4, 8, 12, 16, 20, 24, 28, 33, 37, 41, 45, 49, 53, 57, 64,
+    68, 72, 76, 81, 85, 89, 93, 98, 102, 106, 110, 115, 119, 123, 127
+};
 
 void fn_8005A648(void);
 void fn_8005A628(void);

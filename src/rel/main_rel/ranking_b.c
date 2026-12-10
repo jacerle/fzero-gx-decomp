@@ -1,4 +1,6 @@
 #include "types.h"
+#include "game/pad.h"
+extern GamePad lbl_1_bss_9F8[4];
 #include "rel/main_rel/globals.h"
 #include "rel/main_rel/ranking.h"
 
@@ -12,7 +14,6 @@ extern s16 lbl_1_bss_96A;
 extern void fn_1_A1360(void);
 extern void fn_1_A1364(void);
 extern u8 lbl_1_bss_8F420[8];
-extern f32 lbl_1_rodata_D8C8[18];
 extern void fn_80008BEC(void *dst, int value, int size);
 extern void fn_1_1568C4(void *);
 extern void fn_80008BA8(void *, void *, int);
@@ -97,7 +98,7 @@ void fn_1_157820(void) {
         }
 
         index = lbl_1_bss_8B3A0.unk_9E;
-        if (((*(&lbl_1_bss_9F8.unk_8 + index * 10) >> 8) & 1) ||
+        if (((*(&lbl_1_bss_9F8[0].pressed.buttons + index * 10) >> 8) & 1) ||
             lbl_1_bss_8F580 == 0) {
             lbl_1_bss_8F578 = 0;
         }
@@ -150,7 +151,6 @@ extern s16 lbl_1_bss_96A;
 extern void fn_1_A1360(void);
 extern void fn_1_A1364(void);
 extern u8 lbl_1_bss_8F420[8];
-extern f32 lbl_1_rodata_D8C8[18];
 extern void fn_80008BEC(void *dst, int value, int size);
 extern void fn_1_1568C4(void *);
 extern void fn_80008BA8(void *, void *, int);
@@ -346,7 +346,6 @@ extern s16 lbl_1_bss_96A;
 extern void fn_1_A1360(void);
 extern void fn_1_A1364(void);
 extern u8 lbl_1_bss_8F420[8];
-extern f32 lbl_1_rodata_D8C8[18];
 extern void fn_80008BEC(void *dst, int value, int size);
 extern void fn_1_1568C4(void *);
 extern void fn_80008BA8(void *, void *, int);

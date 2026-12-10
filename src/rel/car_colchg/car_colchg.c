@@ -138,7 +138,6 @@ extern void fn_1_4AE0C(const char *, ...);
 extern void fn_1_4955C(f32, f32);
 extern f32 fn_1_4B040(const char *);
 extern void fn_1_4B83C(char *, const char *, const char *, const char *);
-extern void *fn_1_7F49C(s16, s16, void *);
 extern unsigned long strlen(const char *);
 extern char *strcpy(char *, const char *);
 extern int sprintf(char *, const char *, ...);
@@ -660,6 +659,7 @@ s32 fn_9_1310(ColchgCar *car) {
 /* fzgx:end fn_9_1310 */
 
 /* fzgx:begin colchg_selcar_disp */
+#include "rel/main_rel/car_name.h"
 void colchg_selcar_disp(ColchgCar *cars) {
     char format[32];
     char longest[32];
@@ -710,34 +710,37 @@ void colchg_selcar_disp(ColchgCar *cars) {
 /* fzgx:end colchg_selcar_disp */
 
 /* fzgx:begin colchg_selmate_disp */
+static inline s16 colchg_count_colors(ColorEntry *entry) {
+    s16 count = 0;
+    while (entry->id != -1) {
+        entry++;
+        count++;
+    }
+    return count;
+}
+
 void colchg_selmate_disp(ColchgCar *cars) {
     PanelTemplate panel;
-    /* WARNING: compiler-diff device, not original code (one-field carrier for the loop counter) */
-    struct { s16 value; } i;
+    s16 i;
     ColorEntry *entry;
     s16 car_id;
 
     car_id = lbl_9_bss_8->car;
     fn_1_496FC(160.0f, 50.0f);
     entry = lbl_1_data_1FB6C[lbl_9_bss_8->car];
-    i.value = 0;
-    while (entry->id != -1) {
-        entry++;
-        i.value++;
-    }
     /* "[ material select ]" */
     fn_1_4AE0C("[ \x83}\x83" "e\x83\x8A\x83" "A\x83\x8B\x83Z\x83\x8C\x83N\x83g ]\n\n%2d(ID%d/%d))\n",
-               lbl_9_bss_8->color_id, lbl_9_bss_8->color, i.value - 1);
-    for (i.value = 0; i.value < 2; i.value++) {
+               lbl_9_bss_8->color_id, lbl_9_bss_8->color, colchg_count_colors(entry) - 1);
+    for (i = 0; i < 2; i++) {
         panel = lbl_1_rodata_26F8;
         panel.y = 255.0f;
-        panel.x = 480.0f * (i.value % 2) * 0.5f;
-        switch (i.value) {
+        panel.x = 480.0f * (i % 2) * 0.5f;
+        switch (i) {
         case 0:
-            fn_1_8D3F8(&lbl_9_bss_14[i.value], &panel, fn_9_120C, &cars[car_id]);
+            fn_1_8D3F8(&lbl_9_bss_14[i], &panel, fn_9_120C, &cars[car_id]);
             break;
         case 1:
-            fn_1_8D3F8(&lbl_9_bss_14[i.value], &panel, fn_9_1310, &cars[car_id]);
+            fn_1_8D3F8(&lbl_9_bss_14[i], &panel, fn_9_1310, &cars[car_id]);
             break;
         }
     }
@@ -769,6 +772,7 @@ void colchg_chgcol_disp(ColchgCar *cars) {
 /* fzgx:end colchg_chgcol_disp */
 
 /* fzgx:begin colchg_ezsel_disp */
+#include "rel/main_rel/car_name.h"
 void colchg_ezsel_disp(void) {
     char name[0x20];
 

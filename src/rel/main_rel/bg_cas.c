@@ -289,9 +289,6 @@ typedef struct {
     u32 image;
 } DrawList;
 
-/* WARNING: compiler-diff device, not original code */
-/* Preserve the retail multiply operand order after inlining. */
-static inline f32 fn_1_FAB40_operand(f32 right, f32 left) { return left * right; }
 /* The early return exits both visibility loops without an extra branch. */
 static inline void visibility(u8 *selected, DrawList *list, Vec3 *pos) {
     s32 count;
@@ -326,6 +323,8 @@ static inline void visibility(u8 *selected, DrawList *list, Vec3 *pos) {
         }
     }
 }
+
+#include "dolphin/GXVert.h"
 
 void fn_1_FAB40(void) {
     Vec3 vertices[4];
@@ -397,9 +396,9 @@ void fn_1_FAB40(void) {
                     vertices[1] = points[indices[k * 16 + 1]];
                     vertices[2] = points[indices[k * 16 + 2]];
                     vertices[3] = points[indices[k * 16 + 3]];
-                    center.x = fn_1_FAB40_operand(0.5f, vertices[0].x + vertices[2].x);
-                    center.y = fn_1_FAB40_operand(0.5f, vertices[0].y + vertices[2].y);
-                    center.z = fn_1_FAB40_operand(0.5f, vertices[0].z + vertices[2].z);
+                    center.x = (vertices[0].x + vertices[2].x) / 2.0f;
+                    center.y = (vertices[0].y + vertices[2].y) / 2.0f;
+                    center.z = (vertices[0].z + vertices[2].z) / 2.0f;
                     fn_8006F900(&center, &transformed, fn_1_A71AC());
                     lbl_8006DAEC();
                     lbl_8006D7F4(50.0 * -transformed.value0,
@@ -411,21 +410,10 @@ void fn_1_FAB40(void) {
                     lbl_8006DFD8((list->matrix[i]));
                     GXLoadTexMtxImm(lbl_801A6D00, 30, 0);
                     fn_8003462C(128, 0, 4);
-                    /* fzgx-allow: S2 GX FIFO stores must remain ordered hardware writes. */
-                    #define FIFO (*(volatile f32 *)GX_FIFO_BASE)
-                    FIFO = vertices[0].x;
-                    FIFO = vertices[0].y;
-                    FIFO = vertices[0].z;
-                    FIFO = vertices[1].x;
-                    FIFO = vertices[1].y;
-                    FIFO = vertices[1].z;
-                    FIFO = vertices[2].x;
-                    FIFO = vertices[2].y;
-                    FIFO = vertices[2].z;
-                    FIFO = vertices[3].x;
-                    FIFO = vertices[3].y;
-                    FIFO = vertices[3].z;
-                    #undef FIFO
+                    GXPosition3f32(vertices[0].x, vertices[0].y, vertices[0].z);
+                    GXPosition3f32(vertices[1].x, vertices[1].y, vertices[1].z);
+                    GXPosition3f32(vertices[2].x, vertices[2].y, vertices[2].z);
+                    GXPosition3f32(vertices[3].x, vertices[3].y, vertices[3].z);
                 }
                 lbl_8006DC20();
                 if (obj->unk_170) {
@@ -466,8 +454,8 @@ void fn_1_FB0B4(Obj_1_bss_84428 *data) {
     lbl_1_bss_84428.unk_A = 0;
     lbl_1_bss_84428.unk_C = 30;
 
-    fn_80008BA8((u8 *)&lbl_1_bss_84428 + 0x10, &first, 0xc);
-    fn_80008BA8((u8 *)&lbl_1_bss_84428 + 0x1c, &second, 0xc);
+    fn_80008BA8(&lbl_1_bss_84428.unk_10, &first, 0xc);
+    fn_80008BA8(&lbl_1_bss_84428.unk_1C, &second, 0xc);
 }
 
 // Set the destination value to one.
@@ -555,13 +543,13 @@ static void spline_set_spawn_pos(SplineObj *obj3, SplineVec *out, SplineVec *tmp
 
     /* position: box center offset by a random point of the box */
     psvec_scale(&lbl_1_bss_84428.unk_1C, -0.5f, tmp);
-    dx = lbl_1_bss_84428.unk_1C * (spline_rand() / 32767.0f);
-    dy = lbl_1_bss_84428.unk_20 * (spline_rand() / 32767.0f);
-    dz = lbl_1_bss_84428.unk_24 * (spline_rand() / 32767.0f);
+    dx = lbl_1_bss_84428.unk_1C.x * (spline_rand() / 32767.0f);
+    dy = lbl_1_bss_84428.unk_1C.y * (spline_rand() / 32767.0f);
+    dz = lbl_1_bss_84428.unk_1C.z * (spline_rand() / 32767.0f);
     tmp->x += dx;
     tmp->y += dy;
     tmp->z += dz;
-    psvec_add((u8 *)&lbl_1_bss_84428 + 0x10, tmp, out);
+    psvec_add(&lbl_1_bss_84428.unk_10, tmp, out);
     fn_1_E5988(obj3, out);
 }
 

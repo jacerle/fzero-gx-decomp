@@ -7,7 +7,8 @@
 extern void fn_1_48140(int value);
 extern u8 fn_1_B7C00(void);
 extern void fn_1_14BD94(void *);
-extern u16 lbl_1_bss_9F8[5];
+#include "game/pad.h"
+extern GamePad lbl_1_bss_9F8[4];
 extern u8 lbl_1_bss_8B3A0[0x9f];
 extern void fn_1_A2D84(void *);
 extern void fn_1_14BCBC(void *, u8);
@@ -89,14 +90,6 @@ typedef struct {
 typedef struct {
     s16 v[14];
 } SndTable;
-
-typedef struct {
-    u8 pad0[8];
-    u16 flags8;
-    u8 padA[6];
-    u16 flags10;
-    u16 flags12;
-} SelState;
 
 static const char *sEraseQuestion[6] __attribute__((aligned(4))) = {
     "OK to erase this course record?",
@@ -207,7 +200,7 @@ u8 fn_10_26000(void) {
         return result;
     }
 
-    flags = lbl_1_bss_9F8[4];
+    flags = lbl_1_bss_9F8[0].pressed.buttons;
     if (((flags >> 11) & 1) != 0) {
         // fzgx-allow: A1 target hardware address
         fn_1_A2D84((void *)0xA9011100); // fzgx-allow: A2 target hardware address
@@ -241,23 +234,33 @@ void fn_10_260D4(void) {
     fn_1_14BD74();
 }
 
-/* WARNING: compiler-diff device, not original code: holds the 14 dialog-box literals at .rodata 0x1DA8..0x1DE0 before fn_10_261E4's literals (strip_allow.txt). */
-static void record_stripped_dialog_box(f32 *f, f64 *d) {
-    f[0] = 320.0f;
-    f[1] = 240.0f;
-    f[2] = 0.1f;
-    f[3] = 400.0f;
-    f[4] = 200.0f;
-    f[5] = 13.0f;
-    f[6] = 26.0f;
-    f[7] = 1.5f;
-    f[8] = 0.75f;
-    f[9] = 0.09f;
-    f[10] = 0.5f;
-    f[11] = -1.0f;
-    f[12] = 8.0f;
-    f[13] = 0.0f;
-    d[0] = 4503601774854144.0;
+/* The erase-confirmation dialog as a function of its own. Nothing in the retail module calls it (the link
+ * strips it, strip_allow.txt) and fn_10_266AC draws the same dialog in line, but its literals are the ones at
+ * .rodata 0x1DA8..0x1DE8 in this order, ahead of fn_10_261E4's, ending with the signed int-to-float constant
+ * that only the int `y` conversion needs (fn_10_266AC passes the constant 220.0f instead). */
+static void record_draw_dialog_box(const char *str, s32 y) {
+    FontDrawPacket packet;
+
+    packet = lbl_1_rodata_26F8;
+    packet.image = 2;
+    packet.x = 320.0f;
+    packet.y = 240.0f;
+    packet.z = 0.1f;
+    packet.flags = 10;
+    fn_1_50164(&packet, 400.0f, 200.0f, 13.0f, 26.0f);
+    fn_1_4AEC0(1);
+    fn_1_4AEB4(1.5f);
+    fn_1_49410();
+    fn_1_4955C(0.75f, 0.75f);
+    fn_1_4954C(0.09f);
+    fn_1_495B0(0x80000000);
+    fn_1_49590(0.5f);
+    fn_1_495C8(9);
+    fn_1_496FC(320.0f, y);
+    fn_1_4966C(-1.0f, 8.0f);
+    fn_1_4A0D8(str);
+    fn_1_4AEC0(0);
+    fn_1_4AEB4(0.0f);
 }
 
 void fn_10_261E4(s32 arg0, u8 arg1) {
@@ -274,23 +277,23 @@ void fn_10_261E4(s32 arg0, u8 arg1) {
     if (!arg1) {
         fn_1_4D494();
         fn_1_49514((Color){0xFF, 0xFF, 0xFF, 0x00});
-        fn_1_4AE0C("%s", sEraseYes[*(u32 *)&lbl_801A66B4]);
+        fn_1_4AE0C("%s", sEraseYes[lbl_801A66B4]);
         fn_1_4D4C8(col, 0.09f, 10.0f);
     } else {
         fn_1_49514((Color){0x70, 0x70, 0x70, 0x00});
         fn_1_49528((Color){0x00, 0x00, 0x00, 0x00});
-        fn_1_4AE0C("%s", sEraseYes[*(u32 *)&lbl_801A66B4]);
+        fn_1_4AE0C("%s", sEraseYes[lbl_801A66B4]);
     }
     fn_1_496FC(352.0f, arg0);
     fn_1_495C8(8);
     if (!arg1) {
         fn_1_49514((Color){0x70, 0x70, 0x70, 0x00});
         fn_1_49528((Color){0x00, 0x00, 0x00, 0x00});
-        fn_1_4AE0C("%s", sEraseNo[*(u32 *)&lbl_801A66B4]);
+        fn_1_4AE0C("%s", sEraseNo[lbl_801A66B4]);
     } else {
         fn_1_4D494();
         fn_1_49514((Color){0xFF, 0xFF, 0xFF, 0x00});
-        fn_1_4AE0C("%s", sEraseNo[*(u32 *)&lbl_801A66B4]);
+        fn_1_4AE0C("%s", sEraseNo[lbl_801A66B4]);
         fn_1_4D4C8(col, 0.09f, 10.0f);
     }
 }
@@ -300,23 +303,23 @@ void fn_10_26424(void) {
 }
 
 u8 fn_10_26434(void) {
-    if ((((SelState *)&lbl_1_bss_9F8)->flags10 & 1) ||
-        (((SelState *)&lbl_1_bss_9F8)->flags12 & 1)) {
+    if ((lbl_1_bss_9F8[0].repeat.buttons & 1) ||
+        (lbl_1_bss_9F8[0].repeat.analog & 1)) {
         if (lbl_10_bss_55CE2 == 1) {
             lbl_10_bss_55CE2 = 0;
             fn_1_A2D84((void *)0xA9011300); // fzgx-allow: A2 sound ID
         }
     }
 
-    if ((((((SelState *)&lbl_1_bss_9F8)->flags10 >> 1) & 1)) ||
-        (((((SelState *)&lbl_1_bss_9F8)->flags12 >> 1) & 1))) {
+    if ((((lbl_1_bss_9F8[0].repeat.buttons >> 1) & 1)) ||
+        (((lbl_1_bss_9F8[0].repeat.analog >> 1) & 1))) {
         if (lbl_10_bss_55CE2 == 0) {
             lbl_10_bss_55CE2 = 1;
             fn_1_A2D84((void *)0xA9011300); // fzgx-allow: A2 sound ID
         }
     }
 
-    if (((((SelState *)&lbl_1_bss_9F8)->flags8 >> 8) & 1)) {
+    if (((lbl_1_bss_9F8[0].pressed.buttons >> 8) & 1)) {
         fn_1_A2D84((void *)0xA9011100); // fzgx-allow: A2 sound ID
         if (lbl_10_bss_55CE2 == 0) {
             return 1;
@@ -326,7 +329,7 @@ u8 fn_10_26434(void) {
         }
     }
 
-    if (((((SelState *)&lbl_1_bss_9F8)->flags8 >> 9) & 1)) {
+    if (((lbl_1_bss_9F8[0].pressed.buttons >> 9) & 1)) {
         fn_1_A2D84((void *)0xA9011000); // fzgx-allow: A2 sound ID
         return 2;
     }

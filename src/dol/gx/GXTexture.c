@@ -5,9 +5,6 @@
 #include "sdk_addresses.h"
 #include "dolphin/hw_regs.h"
 
-// The write-gather pipe is a memory-mapped hardware register.
-#define GX_FIFO_U8 (*(volatile u8 *)0xCC008000u) // fzgx-allow: A2 hardware register
-#define GX_FIFO_U32 (*(volatile u32 *)0xCC008000u) // fzgx-allow: A2 hardware register
 
 void fn_80035960(s32 arg0, u32 arg1, u32 arg2, u32 arg3, u32 arg4, u32 arg5, s32 arg6);
 
@@ -316,10 +313,6 @@ u32 fn_80036104(struct fn_80036104_Arg0 *arg0) {
 }
 
 extern u8 lbl_801A6578[8];
-extern const f64 lbl_801A70C0;
-extern const f32 lbl_801A70E0;
-extern const f64 lbl_801A70E8;
-extern const f32 lbl_801A70E4;
 
 void fn_8003610C(const Fn8003610CData *data, u32 *out_table, u32 *out_bit,
                  f32 *out_low, f32 *out_high, f32 *out_signed,
@@ -327,10 +320,10 @@ void fn_8003610C(const Fn8003610CData *data, u32 *out_table, u32 *out_bit,
     int sign;
     *out_table = lbl_801A6578[(data->flags >> 5) & 7u];
     *out_bit = (data->flags >> 4) & 1u;
-    *out_low = (f32)(data->packed & 0xffu) * lbl_801A70E0;
-    *out_high = (f32)((data->packed >> 8) & 0xffu) * lbl_801A70E0;
+    *out_low = (f32)(data->packed & 0xffu) / 16.0f;
+    *out_high = (f32)((data->packed >> 8) & 0xffu) / 16.0f;
     sign = (data->flags >> 9) & 0xff;
-    *out_signed = (f32)(s8)(s16)sign * lbl_801A70E4;
+    *out_signed = (f32)(s8)(s16)sign / 32.0f;
     *out_flag = (u8)((data->flags >> 21) & 1u);
     *out_inverse = (u8)!((data->flags >> 8) & 1u);
     *out_bits = (data->flags >> 19) & 3u;

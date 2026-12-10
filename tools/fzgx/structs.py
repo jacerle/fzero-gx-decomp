@@ -317,22 +317,45 @@ def _fold(fields: Dict[int, Dict], lo: int, size: int, count: int) -> Dict[int, 
     return elem
 
 
-def array_shapes(names: Dict[str, Dict], symbol: str, tname: str, info: Dict[str, object]):
+def _union_fields(a: Optional[Dict[int, Dict]], b: Dict[int, Dict]) -> Dict[int, Dict]:
+    """Fields of one record seen through two pointers: the union, access counts added at shared offsets."""
+    if not a:
+        return b
+    out = {o: dict(f, widths=dict(f.get("widths") or {})) for o, f in a.items()}
+    for o, f in b.items():
+        if o not in out:
+            out[o] = f
+            continue
+        g = out[o]
+        g["width"] = max(g["width"], f["width"])
+        for w, n in (f.get("widths") or {}).items():
+            g["widths"][w] = g["widths"].get(w, 0) + n
+        g["signed"] = g.get("signed") or f.get("signed")
+        for k in ("loads", "stores", "fops"):
+            g[k] = g.get(k, 0) + f.get(k, 0)
+        g["float"] = g["fops"] * 2 > g["loads"] + g["stores"]
+    return dict(sorted(out.items()))
+
+
+def array_shapes(names: Dict[str, Dict], symbol: str, tname: str, info: Dict[str, object], ptr_types=None):
     """Array shapes recorded in typedefs.json, which the access analysis cannot recover (it folds
     every index into a field offset). `"array": {"size": S, "dims": [..]}` declares the symbol itself
     an array of S-byte records; `"arrays": {"<hex offset>": {"size": S, "dims": [..]}}` declares member
-    arrays. Returns (element typedef texts, fields with the member arrays, symbol dims or None)."""
+    arrays (no dims: one nested record, `"elem_<hex>"` names its typedef).
+    Returns (element typedef texts, fields with the member arrays, symbol dims or None).
+    ptr_types (offset -> pointee typedef) types the pointer fields of a symbol-array element."""
     from math import prod
     spec = names.get(symbol) or {}
     fields = info["fields"]
     if spec.get("array"):
         a = spec["array"]
         elem = field_types(names, symbol, _fold(fields, 0, a["size"], prod(a["dims"])))  # "fields": element offsets
-        return [typedef(info, tname, elem, None, a["size"])], {}, a["dims"]
+        ptrs = {o: t for o, t in (ptr_types or {}).items() if o < a["size"]}
+        return [typedef(info, tname, elem, ptrs, a["size"])], {}, a["dims"]
     pre: List[str] = []
     for key, a in sorted((spec.get("arrays") or {}).items(), key=lambda kv: int(kv[0], 16)):
-        lo, n = int(key, 16), prod(a["dims"])
-        elem = _fold(fields, lo, a["size"], n)
+        lo, n = int(key, 16), prod(a.get("dims", []))  # no dims: one nested record member
+        elem = field_types(names, symbol, _fold(fields, lo, a["size"], n), key=f"fields_{key}")  # "fields_<hex offset>": element offsets
         f0 = elem.get(0)
         if len(elem) == 1 and f0 and f0["width"] == a["size"] and len(f0["widths"]) == 1 and a["size"] in (1, 2, 4, 8):
             # one field filling the record: an array of scalars
@@ -341,19 +364,34 @@ def array_shapes(names: Dict[str, Dict], symbol: str, tname: str, info: Dict[str
             ename = _tname(names, symbol, f"elem_{lo:X}", f"{tname}_Elem{lo:X}")
             pre.append(typedef(info, ename, elem, None, a["size"]))
         fields = {o: f for o, f in fields.items() if not lo <= o < lo + a["size"] * n}
-        fields[lo] = {"elem": ename, "dims": a["dims"], "width": a["size"] * n}
+        fields[lo] = {"elem": ename, "dims": a.get("dims", []), "width": a["size"] * n}
     return pre, fields, None
 
 
 CTYPE_WIDTH = {"u8": 1, "s8": 1, "char": 1, "u16": 2, "s16": 2, "u32": 4, "s32": 4, "f32": 4, "u64": 8, "s64": 8, "f64": 8,
-               "Vec3": 12}  # Vec3: game/vec3.h, included by a header that declares one
+               "Vec3": 12, "S16Vec3": 6, "GXColor": 4}  # Vec3: game/vec3.h, GXColor: dolphin/gx/GXStruct.h, included by a header that declares one
 
 
 def _include_shared_types(out: List[str]) -> List[str]:
-    """A header whose declared field types name Vec3 includes game/vec3.h after its globals include."""
-    if any(re.search(r"^\s*Vec3 unk_", text, re.M) for text in out) and '#include "game/vec3.h"' not in out:
+    """A header whose declared field types name Vec3 includes game/vec3.h after its globals include;
+    one that declares a GXColor field or symbol includes dolphin/gx/GXStruct.h."""
+    if any(re.search(r"^\s*(?:Vec3|S16Vec3) unk_", text, re.M) for text in out) and '#include "game/vec3.h"' not in out:
         at = next(i for i, line in enumerate(out) if line.startswith('#include "types.h"'))
         out.insert(at + 1, '#include "game/vec3.h"')
+    if any(re.search(r"^\s*extern GamePad \w", text, re.M) for text in out) and '#include "game/pad.h"' not in out:
+        at = next(i for i, line in enumerate(out) if line.startswith('#include "types.h"'))
+        out.insert(at + 1, '#include "game/pad.h"')
+    if any(re.search(r"^\s*(?:extern )?GXColor \w", text, re.M) for text in out) and '#include "dolphin/gx/GXStruct.h"' not in out:
+        at = next(i for i, line in enumerate(out) if line.startswith('#include "types.h"'))
+        out.insert(at + 1, '#include "dolphin/gx/GXStruct.h"')
+    # a global declared with its data-import record type (`extern Data_<sym> <sym>;`) includes the data header
+    # that defines the record, so the module header and the definition agree on one type
+    prefix = next((m.group(1) for line in out if (m := re.match(r'#include "(rel/\w+)/globals\.h"', line))), None)
+    for sym in sorted({m for text in out for m in re.findall(r"^extern Data_(\w+) \1;", text, re.M)}):
+        inc = f'#include "{prefix}/data/{sym}.h"'
+        if prefix and inc not in out:
+            at = next(i for i, line in enumerate(out) if line.startswith('#include "types.h"'))
+            out.insert(at + 1, inc)
     return out
 
 
@@ -366,12 +404,13 @@ def _decl_width(ctype: str) -> int:
     return w * prod(dims)
 
 
-def field_types(names: Dict[str, Dict], symbol: str, fields: Dict[int, Dict]) -> Dict[int, Dict]:
+def field_types(names: Dict[str, Dict], symbol: str, fields: Dict[int, Dict], key: str = "fields") -> Dict[int, Dict]:
     """Field types recorded in typedefs.json, for what the access analysis cannot see: signedness of a
     field that is only stored or compared after a plain load, a flags word that some loops also read
     through narrower loads, a member slot table. `"fields": {"<hex offset>": "<C type>"}`, the type
-    may carry dims (`"T *[8]"`); fields the declared width covers are dropped."""
-    spec = (names.get(symbol) or {}).get("fields") or {}
+    may carry dims (`"T *[8]"`); fields the declared width covers are dropped. `"target_fields"`
+    does the same for the record a pointer global points to (its `"target"` typedef)."""
+    spec = (names.get(symbol) or {}).get(key) or {}
     if not spec:
         return fields
     out = dict(fields)
@@ -445,8 +484,10 @@ def typedef(info: Dict[str, object], name: Optional[str] = None, fields: Optiona
     return "\n".join(lines)
 
 
-def header(p: Project, module: str, min_refs: int = 20, sections=(".data", ".bss", ".sdata", ".sbss")) -> str:
-    """Generate a shared header for the most-referenced globals of a module."""
+def header(p: Project, module: str, min_refs: int = 20, sections=(".data", ".bss", ".sdata", ".sbss"),
+           force: Tuple[str, ...] = ()) -> str:
+    """Generate a shared header for the most-referenced globals of a module. `force` adds blocks for
+    the named globals even below min_refs (in-place block updates, see update_blocks)."""
     from collections import Counter
     syms = p.symbols(module)
     cnt = Counter()
@@ -461,9 +502,9 @@ def header(p: Project, module: str, min_refs: int = 20, sections=(".data", ".bss
            "// module's disassembly (matched or not). Field names are offsets until the librarian names them;",
            "// offsets and widths are facts, names are not. Regenerate rather than hand-edit padding.", ""]
     names = typedef_names(p, module)
-    for name, n in cnt.most_common():
-        if n < min_refs:
-            break
+    order = [(name, n) for name, n in cnt.most_common() if n >= min_refs]
+    order += [(name, cnt[name]) for name in force if name not in {o[0] for o in order}]
+    for name, n in order:
         sd = syms[name]
         info = analyze(p, module, name)
         tname = _tname(names, name, "self", name.replace("lbl_", "Obj_"))
@@ -479,7 +520,7 @@ def header(p: Project, module: str, min_refs: int = 20, sections=(".data", ".bss
             elem = nfields if info["kind"] == "pointer" else pointee0
             if sd.size == 4 and elem and sum(x["loads"] + x["stores"] for x in elem.values()) >= 3:
                 pt = _tname(names, name, "target", f"{tname}_Target")
-                out.append(typedef(info, pt, elem, None, info.get("stride", 0)))
+                out.append(typedef(info, pt, field_types(names, name, elem, "target_fields"), None, info.get("stride", 0)))
                 out.append(f"extern {pt} *{name};" + (f"  // array of 0x{info['stride']:X}-byte records" if info.get("stride") else ""))
             else:
                 f = nfields.get(0, {"width": min(sd.size, 4) or 4, "float": False})
@@ -499,7 +540,7 @@ def header(p: Project, module: str, min_refs: int = 20, sections=(".data", ".bss
                     out.append(f"// object reached through {name}.unk_{poff:X}")
                     out.append(typedef(info, pt, fl))
                     ptr_types[poff] = pt
-            pre, fields, dims = array_shapes(names, name, tname, info)
+            pre, fields, dims = array_shapes(names, name, tname, info, ptr_types)
             fields = field_types(names, name, fields)
             out.extend(pre)
             if dims:
@@ -596,9 +637,10 @@ def selfcheck(header_text: str, include_path: str) -> str:
     return "\n".join(lines) + "\n"
 
 
-def tu_header(p: Project, module: str, tu: str, min_refs: int = 2) -> str:
+def tu_header(p: Project, module: str, tu: str, min_refs: int = 2, force: Tuple[str, ...] = ()) -> str:
     """Per-file header: globals referenced by the TU's functions (>= min_refs) or living in its data block,
-    excluding those already declared in the module's globals.h. Includes globals.h."""
+    excluding those already declared in the module's globals.h. Includes globals.h. `force` adds blocks
+    for the named globals whatever the pick rule says (in-place block updates, see update_blocks)."""
     import json
     from collections import Counter
     tus = json.loads((p.module_config_dir(module) / "tus.json").read_text())["tus"]
@@ -622,6 +664,10 @@ def tu_header(p: Project, module: str, tu: str, min_refs: int = 2) -> str:
         own = sd.section == ".data" and d_lo <= sd.addr < d_hi
         if (n >= min_refs or own) and not re.search(rf"\b{re.escape(name)}\s*(?:\[[^\]]*\]\s*)*;", shared_text):
             picks.append((name, n, own))
+    for name in force:
+        if name not in {pk[0] for pk in picks}:
+            sd = syms[name]
+            picks.append((name, cnt[name], sd.section == ".data" and d_lo <= sd.addr < d_hi))
     guard = f"REL_{module.upper()}_{stem.upper()}_H"
     out = [f"#ifndef {guard}", f"#define {guard}", "", '#include "types.h"', f'#include "{p.module_src_prefix(module)}/globals.h"', "",
            f"// Generated by `fzgx headers --module {module} --tu {tu}`: globals of {tu} (referenced by its",
@@ -641,9 +687,17 @@ def tu_header(p: Project, module: str, tu: str, min_refs: int = 2) -> str:
             out.append(array)
         elif sd.size <= 8 and (info["kind"] == "pointer" or len(nfields) <= 1 and 0 in nfields or (not nfields and scalar_size)):
             elem = nfields if info["kind"] == "pointer" else pointee0
-            if sd.size == 4 and elem and sum(x["loads"] + x["stores"] for x in elem.values()) >= 3:
+            if sd.size == 8 and info["kind"] == "pointer" and (names.get(name) or {}).get("pointer_record"):
+                # typedefs.json "pointer_record": an 8-byte object whose first word points to a record
+                # ("target_fields" types that record) and whose second word is unused
+                pt = _tname(names, name, "at_0", f"{tname}_At0")
+                out.append(typedef(info, pt, field_types(names, name, elem, "target_fields"), None, 0))
+                word = {"width": 4, "float": False, "widths": {4: 1}, "loads": 0, "stores": 0}
+                out.append(typedef(info, tname, {0: dict(word, loads=info["shapes"].get("object", 0)), 4: word}, {0: pt}, 8))
+                out.append(f"extern {tname} {name};")
+            elif sd.size == 4 and elem and sum(x["loads"] + x["stores"] for x in elem.values()) >= 3:
                 pt = _tname(names, name, "target", f"{tname}_Target")
-                out.append(typedef(info, pt, elem, None, info.get("stride", 0)))
+                out.append(typedef(info, pt, field_types(names, name, elem, "target_fields"), None, info.get("stride", 0)))
                 out.append(f"extern {pt} *{name};" + (f"  // array of 0x{info['stride']:X}-byte records" if info.get("stride") else ""))
             else:
                 f = nfields.get(0, {"width": min(sd.size, 4) or 4, "float": False})
@@ -660,13 +714,15 @@ def tu_header(p: Project, module: str, tu: str, min_refs: int = 2) -> str:
             text = p.string_at(module, name) if own and tu.rsplit(".", 1)[0] in opt else None
             out.append(f"extern char {name}[0x{sd.size:X}];  // {text!r}" if text else f"extern u8 {name}[0x{sd.size:X}];")
         else:
-            ptr_types = {}
+            ptr_types, shared = {}, {}
             for poff, fl in sorted(info.get("pointees", {}).items()):
                 if poff in nfields:
                     pt = _tname(names, name, f"at_{poff:X}", f"{tname}_At{poff:X}")
-                    out.append(typedef(info, pt, fl))
+                    shared[pt] = _union_fields(shared.get(pt), fl)  # offsets typedefs.json names alike share one record
                     ptr_types[poff] = pt
-            pre, fields, dims = array_shapes(names, name, tname, info)
+            for pt, fl in shared.items():
+                out.append(typedef(info, pt, field_types(names, name, fl, f"fields_{pt}")))  # "fields_<record name>": declared field types
+            pre, fields, dims = array_shapes(names, name, tname, info, ptr_types)
             fields = field_types(names, name, fields)
             out.extend(pre)
             if dims:
@@ -679,16 +735,104 @@ def tu_header(p: Project, module: str, tu: str, min_refs: int = 2) -> str:
     return "\n".join(_include_shared_types(out)) + "\n"
 
 
-def write_header(p, module: str, tu: Optional[str] = None, min_refs: int = 20) -> str:
+TYPEDEF_END_RE = re.compile(r"^\} (\w+);$")
+
+
+def _module_typedef_names(header_dir: Path, exclude: Path) -> Dict[str, int]:
+    """Typedef names (`} Name;`) defined by the module's other headers, with their counts."""
+    seen: Dict[str, int] = {}
+    for h in sorted(header_dir.glob("*.h")):
+        if h.resolve() == exclude.resolve():
+            continue
+        for line in h.read_text().splitlines():
+            m = TYPEDEF_END_RE.match(line)
+            if m:
+                seen[m.group(1)] = seen.get(m.group(1), 0) + 1
+    return seen
+
+
+def guard_typedefs(text: str, guarded) -> str:
+    """Wrap each `typedef struct {...} Name;` whose Name is in `guarded` in
+    `#ifndef FZGX_TYPEDEF_Name` guards, so per-TU headers that repeat one record can be co-included."""
+    lines = text.split("\n")
+    out: List[str] = []
+    i = 0
+    while i < len(lines):
+        line = lines[i]
+        if line.startswith("typedef struct {") and not (out and out[-1].startswith("#define FZGX_TYPEDEF_")):
+            j = i
+            while j < len(lines) and not TYPEDEF_END_RE.match(lines[j]):
+                j += 1
+            m = TYPEDEF_END_RE.match(lines[j]) if j < len(lines) else None
+            if m and m.group(1) in guarded:
+                out += [f"#ifndef FZGX_TYPEDEF_{m.group(1)}", f"#define FZGX_TYPEDEF_{m.group(1)}"]
+                out += lines[i:j + 1] + ["#endif"]
+                i = j + 1
+                continue
+        out.append(line)
+        i += 1
+    return "\n".join(out)
+
+
+def _blocks(text: str) -> Dict[str, Tuple[int, int]]:
+    """Symbol blocks of a generated header: `// NAME: <section> size ...` up to the next blank line.
+    Returns {NAME: (first line, end line exclusive)}."""
+    lines = text.split("\n")
+    out: Dict[str, Tuple[int, int]] = {}
+    for i, line in enumerate(lines):
+        m = re.match(r"^// (\w+): \.\w+ size 0x", line)
+        if m:
+            j = i
+            while j < len(lines) and lines[j] != "":
+                j += 1
+            out[m.group(1)] = (i, j)
+    return out
+
+
+def update_blocks(p, module: str, tu: Optional[str], symbols, min_refs: int = 20) -> str:
+    """Regenerate only the blocks of `symbols` inside the committed header, in place: every other line
+    stays as committed (hand-owned edits and older generator output alike). A typedef the old block
+    guarded, or that another header of the module also defines, keeps FZGX_TYPEDEF guards. A symbol
+    the header does not declare yet is appended before the closing #endif. Returns the new text."""
+    out = Path("include") / p.module_src_prefix(module) / (f"{tu.rsplit('.', 1)[0]}.h" if tu else "globals.h")
+    old = out.read_text()
+    new = tu_header(p, module, tu, force=tuple(symbols)) if tu else header(p, module, min_refs, force=tuple(symbols))
+    new_lines, new_blocks = new.split("\n"), _blocks(new)
+    lines = old.split("\n")
+    others = _module_typedef_names(out.parent, out)
+    for sym in symbols:
+        a, b = new_blocks[sym]
+        block = "\n".join(new_lines[a:b])
+        old_blocks = _blocks("\n".join(lines))
+        if sym in old_blocks:
+            oa, ob = old_blocks[sym]
+            was = {m.group(1) for m in re.finditer(r"^#define FZGX_TYPEDEF_(\w+)$", "\n".join(lines[oa:ob]), re.M)}
+        else:
+            was = set()
+        block = guard_typedefs(block, was | set(others))
+        if sym in old_blocks:
+            lines[oa:ob] = block.split("\n")
+        else:
+            end = max(i for i, line in enumerate(lines) if line.startswith("#endif  // "))
+            lines[end:end] = block.split("\n") + [""]
+    return "\n".join(_include_shared_types(lines))
+
+
+def write_header(p, module: str, tu: Optional[str] = None, min_refs: int = 20, only=None) -> str:
     """Generate one header (globals.h or the TU's), write it, and prove every field offset under
-    MWCC. Returns "" on success or the self-check failure text."""
+    MWCC. Returns "" on success or the self-check failure text. `only` (symbol names) regenerates
+    just those blocks in place (update_blocks)."""
     import subprocess
     if tu and not (Path('include') / p.module_src_prefix(module) / 'globals.h').exists():
         error = write_header(p, module, min_refs=min_refs)
         if error:
             return error
-    text = tu_header(p, module, tu) if tu else header(p, module, min_refs)
     out = Path("include") / p.module_src_prefix(module) / (f"{tu.rsplit('.', 1)[0]}.h" if tu else "globals.h")
+    if only:
+        text = update_blocks(p, module, tu, only, min_refs)
+    else:
+        text = tu_header(p, module, tu) if tu else header(p, module, min_refs)
+        text = guard_typedefs(text, _module_typedef_names(out.parent, out) if out.parent.exists() else {})
     out.parent.mkdir(parents=True, exist_ok=True)
     previous = out.read_bytes() if out.exists() else None
     out.write_text(text)

@@ -1,5 +1,6 @@
 #include "types.h"
 #include "ppc_intrinsics.h"
+#include "psvec_set_xyz.h"
 
 typedef struct Fn1_1384C_Found Fn1_1384C_Found;
 
@@ -312,14 +313,13 @@ extern f32 lbl_1_bss_7AC88;
 extern f32 lbl_1_bss_7AC9C;
 
 void fn_1_13A28(Fn1_13A28 *arg0, s32 arg1);
-void fn_1_14DE8(u32 index);
+void fn_1_14DE8(s32 index);
 
 ColiHeader *lbl_1_bss_3BE0;
 ColiRuntime *lbl_1_bss_3BE4;
 
 static s8 stcoli_debug_course = -1;
 
-/* fzgx:begin fn_1_1384C */
 static inline Fn1_1384C_Found *fn_1_1384C_find(ColiElem *elem, Fn1_1384C_List **list) {
     u32 boff;
     u8 *str;
@@ -380,9 +380,7 @@ void fn_1_1384C(Fn1_1384C_List **arg0) {
         }
     }
 }
-/* fzgx:end fn_1_1384C */
 
-/* fzgx:begin fn_1_13A28 */
 void fn_1_13A28(Fn1_13A28 *arg0, s32 arg1) {
     Fn1_13A28 *child;
 
@@ -434,9 +432,7 @@ void fn_1_13A28(Fn1_13A28 *arg0, s32 arg1) {
         }
     }
 }
-/* fzgx:end fn_1_13A28 */
 
-/* fzgx:begin fn_1_13B98 */
 #define OFFSET_TO_PTR(base, offset) (void *)((u32)(offset) + (u32)(base))
 
 static inline void adjust_anim_ptrs(ColiAnim **pAnim, ColiHeader *base) {
@@ -745,9 +741,7 @@ void fn_1_13B98(s32 course, s32 initModels) {
 }
 #undef OFFSET_TO_PTR
 #undef RELOC
-/* fzgx:end fn_1_13B98 */
 
-/* fzgx:begin fn_1_14CB4 */
 void fn_1_14CB4(void) {
     if (lbl_1_bss_3BE0 != NULL) {
         if (lbl_1_bss_3BE0->sub54 != NULL) {
@@ -760,9 +754,7 @@ void fn_1_14CB4(void) {
         lbl_1_bss_3BE0 = NULL;
     }
 }
-/* fzgx:end fn_1_14CB4 */
 
-/* fzgx:begin fn_1_14D5C */
 void fn_1_14D5C(char *arg0, int arg1) {
     char buffer[32];
 
@@ -773,18 +765,14 @@ void fn_1_14D5C(char *arg0, int arg1) {
         fn_1_465D0(buffer, 1);
     }
 }
-/* fzgx:end fn_1_14D5C */
 
-/* fzgx:begin fn_1_14DC4 */
 u32 fn_1_14DC4(void) {
     if (lbl_1_bss_3BE0 != 0) {
         return (u32)lbl_1_bss_3BE0->unk_14;
     }
     return 0;
 }
-/* fzgx:end fn_1_14DC4 */
 
-/* fzgx:begin fn_1_14DE8 */
 typedef struct StcoliEntry {
     s32 unk_0;
     s32 unk_4;
@@ -842,22 +830,15 @@ typedef struct StcoliPart {
     u8 pad_4E[2];
 } StcoliPart;
 
-/* WARNING: compiler-diff device, not original code */
-#pragma opt_loop_invariants off
-/* WARNING: compiler-diff device, not original code */
-#pragma opt_propagation off
-
-void fn_1_14DE8(u32 index) {
+void fn_1_14DE8(s32 index) {
     StcoliEntry *entry;
     ColiModelRef *record;
     StcoliPart *part;
-    f32 zero;
-    f32 value;
 
     if (lbl_1_bss_3BE0 == NULL) {
         return;
     }
-    if (index >= 0x24) {
+    if ((u32)index >= 0x24) {
         return;
     }
     entry = lbl_1_data_54B4[index];
@@ -871,24 +852,16 @@ void fn_1_14DE8(u32 index) {
         }
         part = (StcoliPart *)record->base + entry->unk_4;
         if (entry->unk_8) {
-            if ((s32)index == 7) {
-                zero = 0.0f;
-                value = 1.0f;
-                part->unk_C = zero;
-                part->unk_10 = zero;
-                part->unk_14 = value;
+            if (index == 7) {
+                vec_set_xyz(&part->unk_C, 0.0f, 0.0f, 1.0f);
                 part->unk_8 = -part->unk_20;
             } else if (!part->unk_4C) {
                 part->unk_4C = 1;
             }
         }
         if (entry->unk_9) {
-            if ((s32)index == 7) {
-                zero = 0.0f;
-                value = -1.0f;
-                part->unk_28 = zero;
-                part->unk_2C = zero;
-                part->unk_30 = value;
+            if (index == 7) {
+                vec_set_xyz(&part->unk_28, 0.0f, 0.0f, -1.0f);
                 part->unk_24 = part->unk_3C;
             } else if (!part->unk_4D) {
                 part->unk_4D = 1;
@@ -897,6 +870,3 @@ void fn_1_14DE8(u32 index) {
         entry++;
     }
 }
-#pragma opt_propagation reset
-#pragma opt_loop_invariants reset
-/* fzgx:end fn_1_14DE8 */

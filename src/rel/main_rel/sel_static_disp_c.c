@@ -204,29 +204,8 @@ typedef struct CompareEntry {
     f32 value;
 } CompareEntry;
 
-typedef struct fn_1_14DEC8_FontVertex {
-f32 x, y, z;
-} fn_1_14DEC8_FontVertex;
 
-typedef struct fn_1_14DEC8_FontDrawPacket fn_1_14DEC8_FontDrawPacket;
 
-struct fn_1_14DEC8_FontDrawPacket {
-u32 image;
-f32 x, y, z;
-f32 scale_x, scale_y;
-f32 u0, v0, u1, v1;
-s16 rotation_z, rotation_y;
-f32 alpha;
-u32 flags;
-f32 depth;
-u8 color[4], color_add[4];
-u32 format;
-u16 width, height;
-void* pixels;
-fn_1_14DEC8_FontDrawPacket* secondary;
-void (*vertex_callback)(fn_1_14DEC8_FontDrawPacket* packet, fn_1_14DEC8_FontVertex* vertices);
-u32 unk_54;
-};
 
 typedef struct {
     u32 words[3];
@@ -356,29 +335,8 @@ typedef struct State151054 {
     f32 unk_2744;
 } State151054;
 
-typedef struct fn_1_14DEC8_2_FontVertex {
-f32 x, y, z;
-} fn_1_14DEC8_2_FontVertex;
 
-typedef struct fn_1_14DEC8_2_FontDrawPacket fn_1_14DEC8_2_FontDrawPacket;
 
-struct fn_1_14DEC8_2_FontDrawPacket {
-u32 image;
-f32 x, y, z;
-f32 scale_x, scale_y;
-f32 u0, v0, u1, v1;
-s16 rotation_z, rotation_y;
-f32 alpha;
-u32 flags;
-f32 depth;
-u8 color[4], color_add[4];
-u32 format;
-u16 width, height;
-void* pixels;
-fn_1_14DEC8_2_FontDrawPacket* secondary;
-void (*vertex_callback)(fn_1_14DEC8_2_FontDrawPacket* packet, fn_1_14DEC8_2_FontVertex* vertices);
-u32 unk_54;
-};
 
 typedef s32 (*Sig_fn_8007E96C_fn_8007E96C_Compare)(u32, u32);
 extern u16 lbl_1_bss_50EC[10];
@@ -997,7 +955,7 @@ void fn_1_14A328(void) {
     int t4;
     int t5;
 
-    if ((s32)lbl_1_bss_25BA0.unk_0 == 0 && ((lbl_1_bss_9F8.unk_8 >> 8) & 0x1) != 0) {
+    if ((s32)lbl_1_bss_25BA0.unk_0 == 0 && ((lbl_1_bss_9F8[0].pressed.buttons >> 8) & 0x1) != 0) {
     p_lbl_1_bss_3C30 = &lbl_1_bss_3C30;
     if ((p_lbl_1_bss_3C30->unk_0 & 0x4000000) != 0) {
     v2 = p_lbl_1_bss_3C30->unk_9;
@@ -1048,7 +1006,7 @@ void fn_1_14A328(void) {
     }
     v17 = v16;
     if (fzgx_obj_lbl_1_bss_8E51D == 4) {
-    v1 = (u32)&lbl_1_bss_3C30;
+    v1 = (uintptr_t)&lbl_1_bss_3C30;
     v17 = *(u8 *)(v1 + 8);
     } else {
     v17 = p_lbl_1_bss_3C30->unk_9;
@@ -1111,10 +1069,10 @@ void fn_1_14A328(void) {
     }
     v33 = v32;
     if (fzgx_obj_lbl_1_bss_8E51D == 4) {
-    v1 = (u32)&lbl_1_bss_3C30;
+    v1 = (uintptr_t)&lbl_1_bss_3C30;
     v33 = *(u8 *)(v1 + 8);
     } else {
-    v1 = (u32)&lbl_1_bss_3C30;
+    v1 = (uintptr_t)&lbl_1_bss_3C30;
     v33 = *(u8 *)(v1 + 9);
     }
     v1 = 0x43300000;
@@ -1131,7 +1089,7 @@ case 6:
     if (lbl_1_bss_960 == 1) {
     fzgx_obj_lbl_1_bss_8E548 = 4;
     } else {
-    v1 = (u32)&lbl_1_bss_3C30;
+    v1 = (uintptr_t)&lbl_1_bss_3C30;
     v1 = *(u8 *)(v1 + 9);
     fzgx_obj_lbl_1_bss_8E548 = (u32)v1 < 6 ? v1 : 6;
     }
@@ -1174,10 +1132,10 @@ case 6:
     }
     v48 = v47;
     if (fzgx_obj_lbl_1_bss_8E51D == 4) {
-    v1 = (u32)&lbl_1_bss_3C30;
+    v1 = (uintptr_t)&lbl_1_bss_3C30;
     v48 = *(u8 *)(v1 + 8);
     } else {
-    v1 = (u32)&lbl_1_bss_3C30;
+    v1 = (uintptr_t)&lbl_1_bss_3C30;
     v48 = *(u8 *)(v1 + 9);
     }
     v1 = 0x43300000;
@@ -1275,18 +1233,6 @@ u32 fzgx_obj_lbl_1_bss_A88[6];
 u32 fzgx_obj_lbl_1_bss_AA0[84];
 u32 lbl_1_bss_BF0[32];
 u32 fzgx_obj_lbl_1_bss_C70[20];
-
-#pragma section code_type ".fzgxpool"
-static void fn_1_14A9D0_fzgx_bss_layout(void) {
-    volatile u8 s;  /* fzgx-allow: S2 layout primer sink: MWCC emits .bss objects in first-access order */
-    s = *(u8 *)&fzgx_obj_lbl_1_bss_9F8;
-    s = *(u8 *)&fzgx_obj_lbl_1_bss_A48;
-    s = *(u8 *)&fzgx_obj_lbl_1_bss_A88;
-    s = *(u8 *)&fzgx_obj_lbl_1_bss_AA0;
-    s = *(u8 *)&lbl_1_bss_BF0;
-    s = *(u8 *)&fzgx_obj_lbl_1_bss_C70;
-}
-#pragma section code_type ".text"
 
 #pragma opt_dead_assignments off
 void fn_1_14A9D0(arg0, arg1, arg2, arg3, arg4, arg5, arg6)
@@ -1387,8 +1333,8 @@ x = *pos;
 near = ((x > (n) + (0.1f)) ? 0 : ((x < (n) - (0.1f)) ? 0 : 1)) ;
 if (near != 0) {
 *pos = (f32)n;
-elapsed = (*(u32 volatile *)&p->unk_3C) /* Retail reloads this field. */;
-p->unk_10 = (*(volatile u32 *)&lbl_801A66A4) - elapsed;
+elapsed = (u32)p->unk_3C;
+p->unk_10 = (*(u32 *)&lbl_801A66A4) - elapsed;
 }
 }
 done:
@@ -1656,6 +1602,8 @@ void fn_1_14AE94(void) {
 /* fzgx:end fn_1_14AE94 */
 
 /* fzgx:begin fn_1_14AED4 noprologue */
+#include "game/pad.h"
+extern GamePad lbl_1_bss_9F8[4];
 typedef struct {
     u32 v[8];
 } Word8_fn_1_14AED4;
@@ -1947,11 +1895,11 @@ static inline void fn_1_14AED4_set_from_max(s32 *value, f32 *pos) {
 }
 
 void fn_1_14AED4(void) {
-    Obj_1_bss_9F8 *flags;
+    GamePad *flags;
 
     fn_1_14A9D0(fn_1_14AED4_sel_max(), 1, 30, 180, 1, 0);
-    flags = &lbl_1_bss_9F8;
-    if (((flags->unk_8 >> 8) & 1) && !((lbl_1_bss_D58.unk_8 >> 12) & 1)) {
+    flags = &lbl_1_bss_9F8[0];
+    if (((flags->pressed.buttons >> 8) & 1) && !((lbl_1_bss_D58.unk_8 >> 12) & 1)) {
         if ((lbl_801A66A4) - fzgx_obj_lbl_1_bss_8E528 >= 195) {
             fzgx_obj_lbl_1_bss_8E51D = 2;
             lbl_1_bss_8E518__fzgx_offset_4 = 0;
@@ -1975,7 +1923,7 @@ void fn_1_14AED4(void) {
         } else {
             fn_1_14CA4C();
         }
-    } else if ((flags->unk_8 >> 9) & 1) {
+    } else if ((flags->pressed.buttons >> 9) & 1) {
         fzgx_obj_lbl_1_bss_8E51D = 0;
         fn_1_A2D84(0xA9010400);
     }
@@ -2003,6 +1951,8 @@ void fn_1_14B1BC(void) {
 
 /* fzgx:begin fn_1_14B1FC noprologue */
 #include "types.h"
+#include "game/pad.h"
+extern GamePad lbl_1_bss_9F8[4];
 #include "types.h"
 #include "types.h"
 #include "types.h"
@@ -2156,19 +2106,6 @@ typedef struct {
 } Obj_1_bss_3C30;
 extern Obj_1_bss_3C30 lbl_1_bss_3C30;
 
-// lbl_1_bss_9F8: .bss size 0x50, referenced by 67 functions, shape {'object': 304}
-typedef struct {
-    u16 unk_0;  // 25 loads, 0 stores
-    u16 unk_2;  // 35 loads, 0 stores
-    u8 pad_4[0x4];
-    u16 unk_8;  // 108 loads, 0 stores
-    u16 unk_A;  // 22 loads, 0 stores
-    u8 pad_C[0x4];
-    u16 unk_10;  // 56 loads, 0 stores
-    u16 unk_12;  // 53 loads, 0 stores
-    u8 pad_14[0x3C];
-} Obj_1_bss_9F8;
-extern Obj_1_bss_9F8 lbl_1_bss_9F8;
 
 #endif  // REL_MAIN_REL_GLOBALS_H
 
@@ -2325,7 +2262,7 @@ static void fzgx_bss_layout(void) {
 #define SEL_ROWS() (fzgx_obj_lbl_1_bss_8E51D == 4 ? lbl_1_bss_3C30.unk_8 : lbl_1_bss_3C30.unk_9)
 
 void fn_1_14B1FC(void) {
-    Obj_1_bss_9F8 *flags;
+    GamePad *flags;
     u8 mode;
 
     fn_1_3F2A0();
@@ -2340,8 +2277,8 @@ void fn_1_14B1FC(void) {
     }
     fn_1_14A9D0(mode, 1, 30, 180, 0, 1);
 
-    flags = &lbl_1_bss_9F8;
-    if (((flags->unk_8 >> 8) & 1) != 0) {
+    flags = &lbl_1_bss_9F8[0];
+    if (((flags->pressed.buttons >> 8) & 1) != 0) {
         if (((lbl_1_bss_D58.unk_8 >> 12) & 1) == 0) {
             if (lbl_801A66A4 - fzgx_obj_lbl_1_bss_8E528 >= 0xC3) {
                 fzgx_obj_lbl_1_bss_8E51D = 8;
@@ -2352,7 +2289,7 @@ void fn_1_14B1FC(void) {
             return;
         }
     }
-    if (((flags->unk_8 >> 9) & 1) != 0) {
+    if (((flags->pressed.buttons >> 9) & 1) != 0) {
         fzgx_obj_lbl_1_bss_8E51D = 1;
         lbl_1_bss_8E518__fzgx_offset_4 = 0;
         if (lbl_1_bss_960 == 1) {
@@ -2407,7 +2344,6 @@ void fn_1_14B1FC(void) {
         fn_1_A2D84(0xA9010400);
     }
 }
-#pragma opt_propagation reset
 /* fzgx:end fn_1_14B1FC */
 
 /* fzgx:begin fn_1_14B4FC noprologue */
@@ -2683,28 +2619,16 @@ typedef struct {
     fn_1_14B500_Record unk_D4[30];
 } fn_1_14B500_Setup;
 
-/* local view of one 0x38-byte entry of lbl_1_bss_8EF68 */
-typedef struct {
-    u32 unk_0;
-    u32 unk_4;
-    u8 pad_8[0x10];
-    u16 unk_18;
-    u8 unk_1A;
-    u8 unk_1B;
-    u8 unk_1C;
-    u8 pad_1D[0x1B];
-} fn_1_14B500_Entry;
-
 
 void fn_1_14B500(void) {
     s32 i;
-    fn_1_14B500_Entry *e;
+    RankEntry *e;
     fn_1_14B500_Record *rec;
     s32 flag;
 
     /* copy the first 10 seats of the list at +0xE and fields of their records */
     for (i = 0; i < 10; i++) {
-        e = &((fn_1_14B500_Entry *)&lbl_1_bss_8EF68)[i];
+        e = &lbl_1_bss_8EF68.entries[i];
         e->unk_1A = ((fn_1_14B500_Setup *)&lbl_1_bss_3C30)->unk_E[i];
         rec = &((fn_1_14B500_Setup *)&lbl_1_bss_3C30)->unk_D4[e->unk_1A];
         e->unk_0 = rec->unk_24[((fn_1_14B500_Setup *)&lbl_1_bss_3C30)->unk_A7];
@@ -2727,6 +2651,8 @@ void fn_1_14B500(void) {
 /* fzgx:end fn_1_14B500 */
 
 /* fzgx:begin fn_1_14B62C noprologue */
+#include "game/pad.h"
+extern GamePad lbl_1_bss_9F8[4];
 typedef struct {
     u8 pad_0[0x4];
     u8 unk_4;
@@ -2871,7 +2797,7 @@ void fn_1_14B62C(void) {
         return;
     }
     fn_1_14A9D0(sel_count(p), 1, 30, 180, 1, 0);
-    if ((lbl_1_bss_9F8.unk_8 >> 8) & 1) {
+    if ((lbl_1_bss_9F8[0].pressed.buttons >> 8) & 1) {
         if (!((lbl_1_bss_D58.unk_8 >> 12) & 1)) {
             if ((lbl_801A66A4) - fzgx_obj_lbl_1_bss_8E528 >= 195) {
                 fzgx_obj_lbl_1_bss_8E51D = 4;
@@ -2992,12 +2918,12 @@ void fn_1_14B93C(void) {
         if (fzgx_obj_lbl_1_bss_8E51D == 4) v0 = lbl_1_bss_3C30.unk_8;
         else v0 = lbl_1_bss_3C30.unk_9;
         fn_1_14A9D0(v0,1,30,180,0,1);
-        if (((*(u16 *)&lbl_1_bss_9F8.unk_8 >> 8) & 1) && !((lbl_1_bss_D58.unk_8 >> 12) & 1)) {
+        if (((*(u16 *)&lbl_1_bss_9F8[0].pressed.buttons >> 8) & 1) && !((lbl_1_bss_D58.unk_8 >> 12) & 1)) {
             if (lbl_801A66A4 - fzgx_obj_lbl_1_bss_8E528 >= 195) {
                 fzgx_obj_lbl_1_bss_8E51D = 8;
                 fn_1_A2D84(0xA9010400);
             } else fn_1_14CA4C();
-        } else if ((lbl_1_bss_9F8.unk_8 >> 9) & 1) {
+        } else if ((lbl_1_bss_9F8[0].pressed.buttons >> 9) & 1) {
             fzgx_obj_lbl_1_bss_8E51D = 3;
             lbl_1_bss_8E518__fzgx_offset_4 = 0;
             if (lbl_1_bss_960 == 1) fzgx_obj_lbl_1_bss_8E548[0] = 4;
@@ -3466,7 +3392,7 @@ u32 fn_1_14BE30(void) {
     }
     v1 = p_lbl_1_bss_8E518->unk_28;
     if ((s32)v1 != 0) {
-    v0 = *(u32 *)&lbl_801A66A4;
+    v0 = lbl_801A66A4;
     p_lbl_1_bss_8E518->unk_10 = (v0 - 190);
     }
     if ((s32)v1 == 0) {
@@ -3478,14 +3404,14 @@ u32 fn_1_14BE30(void) {
 
 /* fzgx:begin fn_1_14BED0 */
 void fn_1_14BED0(void) {
-    Obj_1_bss_9F8 *obj_9f8;
+    GamePad *obj_9f8;
 
     fn_1_14BFD8( (s16)(void *)(0), (u8 *)(void *)(0), 1);
     fn_1_14A9D0(10, 1, 30, 180, 1, 0);
 
     if ((s32)lbl_1_bss_25BA0.unk_0 == 0) {
-        obj_9f8 = &lbl_1_bss_9F8;
-        if (((obj_9f8->unk_8 >> 8) & 1) != 0
+        obj_9f8 = &lbl_1_bss_9F8[0];
+        if (((obj_9f8->pressed.buttons >> 8) & 1) != 0
             && ((lbl_1_bss_D58.unk_8 >> 12) & 1) == 0) {
             if (lbl_801A66A4 - lbl_1_bss_8E528 >= 0xc3) {
                 lbl_1_bss_8E51D = 8;
@@ -3493,7 +3419,7 @@ void fn_1_14BED0(void) {
             } else {
                 fn_1_14CA4C();
             }
-        } else if (((obj_9f8->unk_8 >> 9) & 1) != 0) {
+        } else if (((obj_9f8->pressed.buttons >> 9) & 1) != 0) {
             lbl_1_bss_8E51D = 0;
             fn_1_A2D84(0xa9010400);
         }
@@ -4230,8 +4156,10 @@ void fn_1_14C7F8(void) {
 /* fzgx:end fn_1_14C7F8 */
 
 /* fzgx:begin fn_1_14C864 noprologue */
+#include "game/pad.h"
+extern GamePad lbl_1_bss_9F8[4];
 void fn_1_14C864(void) {
-    Obj_1_bss_9F8 *flags;
+    GamePad *flags;
     u8 mode;
 
     if ((s32)lbl_1_bss_25BA0.unk_0 != 0) {
@@ -4246,8 +4174,8 @@ void fn_1_14C864(void) {
 
     fn_1_14A9D0(mode, 1, 30, 180, 1, 0);
 
-    flags = &lbl_1_bss_9F8;
-    if (((flags->unk_8 >> 8) & 1) != 0) {
+    flags = &lbl_1_bss_9F8[0];
+    if (((flags->pressed.buttons >> 8) & 1) != 0) {
         if (((lbl_1_bss_D58.unk_8 >> 12) & 1) == 0) {
             if (lbl_801A66A4 - lbl_1_bss_8E528 >= 0xC3) {
                 lbl_1_bss_8E51D = 8;
@@ -4259,7 +4187,7 @@ void fn_1_14C864(void) {
         }
     }
 
-    if (((flags->unk_8 >> 9) & 1) == 0) {
+    if (((flags->pressed.buttons >> 9) & 1) == 0) {
         return;
     }
 
@@ -4284,11 +4212,13 @@ void fn_1_14C968(void) {
 /* fzgx:end fn_1_14C968 */
 
 /* fzgx:begin fn_1_14C9A0 noprologue */
+#include "game/pad.h"
+extern GamePad lbl_1_bss_9F8[4];
 void fn_1_14C9A0(void) {
     int state = lbl_1_bss_5138[0xe2];
 
     if (state != 0) {
-        s32 bit = (lbl_1_bss_9F8.unk_8 >> 8) & 1;
+        s32 bit = (lbl_1_bss_9F8[0].pressed.buttons >> 8) & 1;
         if (lbl_1_bss_5138[0xe2] != 0 && bit != 0) {
             if (lbl_1_bss_5138[0xe0] >= 0xf &&
                 lbl_1_bss_5138[0xe0] <= 0x78) {
@@ -4352,6 +4282,8 @@ void fn_1_14CA4C(void) {
 /* fzgx:end fn_1_14CA4C */
 
 /* fzgx:begin fn_1_14CAC8 noprologue */
+#include "game/pad.h"
+extern GamePad lbl_1_bss_9F8[4];
 /* one page of the name entry's character grid: two-byte characters and their count */
 typedef struct {
     char *unk_0;
@@ -4433,14 +4365,14 @@ __declspec(section ".fzgxpool") static void fn_1_14CAC8_fzgx_bss_layout(void) {
 void fn_1_14CAC8(void) {
     char blank[2] = {0};
     s32 i;
-    u16 bits12;  /* lbl_1_bss_9F8.unk_12, declared first: retail colours it r3 */
-    u16 bits10;  /* lbl_1_bss_9F8.unk_10 */
+    u16 bits12;  /* lbl_1_bss_9F8[0].repeat.analog, declared first: retail colours it r3 */
+    u16 bits10;  /* lbl_1_bss_9F8[0].repeat.buttons */
     u32 buttons;
 
-    if (PAD_BIT(lbl_1_bss_9F8.unk_8, 12)) {  /* fzgx-allow: S2 retail reloads the buttons after this test */
+    if (PAD_BIT(lbl_1_bss_9F8[0].pressed.buttons, 12)) {  /* fzgx-allow: S2 retail reloads the buttons after this test */
         lbl_1_bss_8E570__fzgx_offset_4 = lbl_1_bss_8E560__fzgx_offset_C - 1;
     }
-    buttons = lbl_1_bss_9F8.unk_8;
+    buttons = lbl_1_bss_9F8[0].pressed.buttons;
     if ((buttons >> 8) & 1) {
         fn_1_A2DC4(0xA9011100);
         if (lbl_1_bss_8E570__fzgx_offset_4 == lbl_1_bss_8E560__fzgx_offset_C - 1) {
@@ -4477,12 +4409,12 @@ void fn_1_14CAC8(void) {
                 }
             }
         }
-    } else if (((bits10 = lbl_1_bss_9F8.unk_10) & 1) || ((bits12 = lbl_1_bss_9F8.unk_12) & 1) || ((bits10 >> 1) & 1) ||
+    } else if (((bits10 = lbl_1_bss_9F8[0].repeat.buttons) & 1) || ((bits12 = lbl_1_bss_9F8[0].repeat.analog) & 1) || ((bits10 >> 1) & 1) ||
                ((bits12 >> 1) & 1)) {
         fn_1_A2DC4(0xA9011300);
-        if (PAD_BIT(lbl_1_bss_9F8.unk_10, 0) || PAD_BIT(lbl_1_bss_9F8.unk_12, 0)) {
+        if (PAD_BIT(lbl_1_bss_9F8[0].repeat.buttons, 0) || PAD_BIT(lbl_1_bss_9F8[0].repeat.analog, 0)) {
             lbl_1_bss_8E570__fzgx_offset_4--;
-        } else if (PAD_BIT(lbl_1_bss_9F8.unk_10, 1) || PAD_BIT(lbl_1_bss_9F8.unk_12, 1)) {
+        } else if (PAD_BIT(lbl_1_bss_9F8[0].repeat.buttons, 1) || PAD_BIT(lbl_1_bss_9F8[0].repeat.analog, 1)) {
             lbl_1_bss_8E570__fzgx_offset_4++;
         }
         lbl_1_bss_8E570__fzgx_offset_4 = (lbl_1_bss_8E570__fzgx_offset_4 + lbl_1_bss_8E560__fzgx_offset_C) % lbl_1_bss_8E560__fzgx_offset_C;
@@ -5075,34 +5007,6 @@ typedef unsigned short u16;
 typedef float f32;
 
 
-typedef struct FontDrawPacket FontDrawPacket;
-typedef struct FontVertex {
-f32 x, y, z;
-} FontVertex;
-struct FontDrawPacket {
-u32 image;
-f32 x, y, z;
-f32 scale_x, scale_y;
-f32 u0, v0, u1, v1;
-s16 rotation_z, rotation_y;
-f32 alpha;
-u32 flags;
-f32 depth;
-u8 color[4], color_add[4];
-u32 format;
-u16 width, height;
-void* pixels;
-FontDrawPacket* secondary;
-void (*vertex_callback)(FontDrawPacket* packet, FontVertex* vertices);
-u32 unk_54;
-};
-void fn_1_4A0D8(const char* text);
-void fn_1_4AE0C(const char* format, ...);
-int fn_1_4F734(FontDrawPacket* packet);
-void fn_1_4EDAC(FontDrawPacket* packet, f32 width, f32 height);
-void fn_1_51678(FontDrawPacket* packet, u32 image, s16 x, s16 y, s16 width, s16 height);
-void fn_1_517EC(FontDrawPacket* packet, s16 x, s16 y, s16 width, s16 height,
-s16 texture_width, s16 texture_height);
 
 
 typedef struct {
@@ -5661,6 +5565,7 @@ void fn_1_14E5E4(void *arg0, s16 arg1, f32 arg2) {
     drawKinds(arg0, a, b, arg1, 1, arg2);
     lbl_8006DC20();
 }
+#pragma opt_lifetimes reset
 /* fzgx:end fn_1_14E5E4 */
 
 /* fzgx:begin fn_1_14E8A4 */
@@ -5922,6 +5827,7 @@ s32 fn_1_14ED00(s32 arg0, void *arg1, s32 arg2) {
 /* fzgx:end fn_1_14ED00 */
 
 /* fzgx:begin fn_1_14EE00 */
+#include "rel/main_rel/selection_text.h"
 typedef struct {
     u32 word[60];
 } Table240;
@@ -5936,7 +5842,7 @@ char lbl_1_data_462D0[2] = "D";
 char lbl_1_data_462D4[3] = "E+";
 char lbl_1_data_462D8[2] = "E";
 
-int fn_1_14EE00(s16 arg0, void *arg1, s16 arg2) {
+char *fn_1_14EE00(s16 arg0, char *arg1, s16 arg2) {
     u32 table[60];
 
     *(Table240 *)table = *(Table240 *)lbl_1_rodata_B794;
@@ -5962,16 +5868,17 @@ int fn_1_14EE00(s16 arg0, void *arg1, s16 arg2) {
     }
 
     strcpy( arg1, ((void *)*(u32 *)((u8 *)table + arg0 * 24 + arg2 * 4)));
-    return (int)arg1;
+    return arg1;
 }
 /* fzgx:end fn_1_14EE00 */
 
 /* fzgx:begin fn_1_14EEC4 */
+#include "rel/main_rel/selection_text.h"
 typedef struct {
     u32 values[3][6];
 } StaticDispTable;
 
-void *fn_1_14EEC4(s16 index, void *obj, s16 subindex) {
+char *fn_1_14EEC4(s16 index, char *obj, s16 subindex) {
     StaticDispTable table;
 
     table = *(StaticDispTable *)lbl_1_rodata_B884;
@@ -5981,6 +5888,7 @@ void *fn_1_14EEC4(s16 index, void *obj, s16 subindex) {
 /* fzgx:end fn_1_14EEC4 */
 
 /* fzgx:begin fn_1_14EF40 */
+#pragma opt_lifetimes off
 typedef struct {
     u8 pad[4];
     f32 value;
@@ -5999,6 +5907,7 @@ s16 fn_1_14EF40(void *arg0, void *arg1, void *arg2) {
     fn_1_14E9E4( (int)(arg2), (Fn1_14EF40Value *)(&value));
     return (accum + value.value);
 }
+#pragma opt_lifetimes reset
 /* fzgx:end fn_1_14EF40 */
 
 /* fzgx:begin fn_1_14F014 */
@@ -6277,29 +6186,8 @@ typedef struct CompareEntry {
     f32 value;
 } CompareEntry;
 
-typedef struct fn_1_14DEC8_FontVertex {
-f32 x, y, z;
-} fn_1_14DEC8_FontVertex;
 
-typedef struct fn_1_14DEC8_FontDrawPacket fn_1_14DEC8_FontDrawPacket;
 
-struct fn_1_14DEC8_FontDrawPacket {
-u32 image;
-f32 x, y, z;
-f32 scale_x, scale_y;
-f32 u0, v0, u1, v1;
-s16 rotation_z, rotation_y;
-f32 alpha;
-u32 flags;
-f32 depth;
-u8 color[4], color_add[4];
-u32 format;
-u16 width, height;
-void* pixels;
-fn_1_14DEC8_FontDrawPacket* secondary;
-void (*vertex_callback)(fn_1_14DEC8_FontDrawPacket* packet, fn_1_14DEC8_FontVertex* vertices);
-u32 unk_54;
-};
 
 typedef struct {
     u32 words[3];
@@ -7012,29 +6900,8 @@ typedef struct CompareEntry {
     f32 value;
 } CompareEntry;
 
-typedef struct fn_1_14DEC8_FontVertex {
-f32 x, y, z;
-} fn_1_14DEC8_FontVertex;
 
-typedef struct fn_1_14DEC8_FontDrawPacket fn_1_14DEC8_FontDrawPacket;
 
-struct fn_1_14DEC8_FontDrawPacket {
-u32 image;
-f32 x, y, z;
-f32 scale_x, scale_y;
-f32 u0, v0, u1, v1;
-s16 rotation_z, rotation_y;
-f32 alpha;
-u32 flags;
-f32 depth;
-u8 color[4], color_add[4];
-u32 format;
-u16 width, height;
-void* pixels;
-fn_1_14DEC8_FontDrawPacket* secondary;
-void (*vertex_callback)(fn_1_14DEC8_FontDrawPacket* packet, fn_1_14DEC8_FontVertex* vertices);
-u32 unk_54;
-};
 
 typedef struct {
     u32 words[3];
@@ -7865,29 +7732,8 @@ typedef struct CompareEntry {
     f32 value;
 } CompareEntry;
 
-typedef struct fn_1_14DEC8_FontVertex {
-f32 x, y, z;
-} fn_1_14DEC8_FontVertex;
 
-typedef struct fn_1_14DEC8_FontDrawPacket fn_1_14DEC8_FontDrawPacket;
 
-struct fn_1_14DEC8_FontDrawPacket {
-u32 image;
-f32 x, y, z;
-f32 scale_x, scale_y;
-f32 u0, v0, u1, v1;
-s16 rotation_z, rotation_y;
-f32 alpha;
-u32 flags;
-f32 depth;
-u8 color[4], color_add[4];
-u32 format;
-u16 width, height;
-void* pixels;
-fn_1_14DEC8_FontDrawPacket* secondary;
-void (*vertex_callback)(fn_1_14DEC8_FontDrawPacket* packet, fn_1_14DEC8_FontVertex* vertices);
-u32 unk_54;
-};
 
 typedef struct {
     u32 words[3];

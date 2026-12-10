@@ -135,9 +135,9 @@ extern void fn_1_7BB80(struct GXLightObj *, int);
 extern void fn_1_7BD6C(int);
 extern void fn_80074CF4(f32, f32, f32);
 
-typedef struct { u32 x; u32 y; u32 z; } Vec3;
-typedef struct { u32 unused0; u32 unused1; Vec3 first; Vec3 second; } Data;
-typedef struct { u8 pad_000[0x508]; Vec3 first; Vec3 second; } SpecialData;
+typedef struct { u32 x; u32 y; u32 z; } Words3;
+typedef struct { u32 unused0; u32 unused1; Words3 first; Words3 second; } Data;
+typedef struct { u8 pad_000[0x508]; Words3 first; Words3 second; } SpecialData;
 typedef struct {
     u8 pad_000[0x328];
     s8 state;
@@ -147,7 +147,7 @@ typedef struct {
     s16 *indices;
 } Customize;
 
-void fn_3_12E4C(Customize *self, u8 index, Vec3 *first, Vec3 *second) {
+void fn_3_12E4C(Customize *self, u8 index, Words3 *first, Words3 *second) {
     Data *data;
     SpecialData *special;
     u8 state;
@@ -235,7 +235,7 @@ void fn_3_12FD4(u32 arg0, u32 arg1, u32 arg2, struct fn_3_12FD4_Arg3 *arg3, stru
     if (PPC_RLWNM(arg0, 6, 31, 31)) {
         v1 = ((arg2 & 0xFF) << 5);
         arg3->unk_0 = *(f32 *)((u8 *)&lbl_3_data_246C + v1);
-        arg4->unk_0 = *(f32 *)((u32)&lbl_3_data_246C + v1 + 4);
+        arg4->unk_0 = *(f32 *)((uintptr_t)&lbl_3_data_246C + v1 + 4);
         return;
     }
     v2 = (arg2 & 0xFF);
@@ -249,7 +249,7 @@ void fn_3_12FD4(u32 arg0, u32 arg1, u32 arg2, struct fn_3_12FD4_Arg3 *arg3, stru
     }
     v4 = ((v3 & 0xFF) << 5);
     arg3->unk_0 = *(f32 *)((u8 *)&lbl_3_data_1EEC + v4);
-    arg4->unk_0 = *(f32 *)((u32)&lbl_3_data_1EEC + v4 + 4);
+    arg4->unk_0 = *(f32 *)((uintptr_t)&lbl_3_data_1EEC + v4 + 4);
     return;
 }
 /* fzgx:end fn_3_12FD4 */

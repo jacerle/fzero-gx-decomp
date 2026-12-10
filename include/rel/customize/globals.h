@@ -9,9 +9,7 @@
 
 // lbl_3_bss_F0: .bss size 0x30, referenced by 40 functions, shape {'object': 206}
 typedef struct {
-    u8 unk_0;  // 12 loads, 2 stores
-    u8 unk_1;  // 1 loads, 0 stores
-    u8 pad_2[0x2];
+    u32 unk_0;  // 12 loads, 2 stores
     s16 unk_4;  // 3 loads, 1 stores
     s16 unk_6;  // 6 loads, 0 stores
     s16 unk_8;  // 19 loads, 0 stores
@@ -27,7 +25,7 @@ typedef struct {
 } Obj_3_bss_F0;
 extern Obj_3_bss_F0 lbl_3_bss_F0;
 
-// lbl_3_bss_140: .bss size 0x20704, referenced by 30 functions, shape {'object': 20}
+// lbl_3_bss_140: .bss size 0x20704, referenced by 30 functions, shape {'object': 52}
 typedef struct {
     u32 unk_0;  // 5 loads, 0 stores
     u8 pad_4[0x1];
@@ -35,7 +33,15 @@ typedef struct {
     u8 pad_6[0x1];
     u8 unk_7;  // 5 loads, 0 stores
     u8 unk_8;  // 0 loads, 5 stores
-    u8 pad_9[0x206FB];
+    u8 pad_9[0x8197];
+    u8 unk_81A0;  // 0 loads, 0 stores
+    u8 pad_81A1[0x3];
+    u8 unk_81A4[24];  // 0 loads, 0 stores
+    u8 pad_81BC[0x4];
+} Obj_3_bss_140_Elem0;
+typedef struct {
+    Obj_3_bss_140_Elem0 unk_0[4];
+    u8 pad_20700[0x4];
 } Obj_3_bss_140;
 extern Obj_3_bss_140 lbl_3_bss_140;
 
@@ -60,5 +66,15 @@ extern Obj_3_data_0 lbl_3_data_0;
 
 // lbl_3_bss_20850: .bss size 0x4, referenced by 22 functions, shape {'object': 29}
 extern u32 lbl_3_bss_20850;
+
+// lbl_3_bss_20854: .bss size 0xC, referenced by 6 functions, shape {'object': 15}
+#ifndef FZGX_TYPEDEF_Obj_3_bss_20854
+#define FZGX_TYPEDEF_Obj_3_bss_20854
+typedef struct {
+    struct Slot *unk_0;  // 15 loads, 0 stores
+    u8 pad_4[0x8];
+} Obj_3_bss_20854;
+#endif
+extern Obj_3_bss_20854 lbl_3_bss_20854;
 
 #endif  // REL_CUSTOMIZE_GLOBALS_H

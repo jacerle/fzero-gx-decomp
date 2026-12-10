@@ -3,7 +3,7 @@
 #include <dolphin/os/OSError.h>
 #include <dolphin/os/OSInterrupt.h>
 #include <dolphin/types.h>
-#include "sdk_addresses.h"
+#include "dolphin/hw_regs.h"
 #include <dolphin/os/OSTime.h>
 
 /* Dolphin SDK os/OSInterrupt.c. The MSR[EE] accessors and the external interrupt entry are
@@ -51,7 +51,6 @@ restore:
 /* --- dol/__OSInterruptInit.c --- */
 void *memset(void *dest, int value, size_t n);
 
-vu32 __PIRegs[12] : FZGX_ADDR___PIRegs;
 
 volatile OSTime __OSLastInterruptTime; /* fzgx-allow: S2 SDK asynchronous state */
 volatile __OSInterrupt __OSLastInterrupt; /* fzgx-allow: S2 SDK asynchronous state */
@@ -92,13 +91,10 @@ void __OSInterruptInit(void) {
 }
 
 /* --- dol/SetInterruptMask.c --- */
-vu16 __MEMRegs[64] : FZGX_ADDR___MEMRegs;
 
-vu16 __DSPRegs[32] : FZGX_ADDR___DSPRegs;
 
-vu32 __EXIRegs[16] : FZGX_ADDR___EXIRegs;
 
-vu32 __AIRegs[8] : FZGX_ADDR___AIRegs;
+
 
 u32 SetInterruptMask(OSInterruptMask mask, OSInterruptMask current) {
     u32 reg;

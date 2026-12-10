@@ -435,29 +435,8 @@ struct Sig_fn_1_131B90_Obj {
     u32 field_50[1];
 };
 
-typedef struct fn_1_13A654_FontVertex {
-f32 x, y, z;
-} fn_1_13A654_FontVertex;
 
-typedef struct fn_1_13A654_FontDrawPacket fn_1_13A654_FontDrawPacket;
 
-struct fn_1_13A654_FontDrawPacket {
-u32 image;
-f32 x, y, z;
-f32 scale_x, scale_y;
-f32 u0, v0, u1, v1;
-s16 rotation_z, rotation_y;
-f32 alpha;
-u32 flags;
-f32 depth;
-u8 color[4], color_add[4];
-u32 format;
-u16 width, height;
-void* pixels;
-fn_1_13A654_FontDrawPacket* secondary;
-void (*vertex_callback)(fn_1_13A654_FontDrawPacket* packet, fn_1_13A654_FontVertex* vertices);
-u32 unk_54;
-};
 
 struct fn_1_13ABA8_lbl_1_rodata_8C14 {
     u32 unk_0; u32 unk_4; u32 unk_8; u32 unk_C; u32 unk_10; u32 unk_14;
@@ -475,7 +454,6 @@ struct fn_1_13B548_lbl_1_rodata_8C84 { u32 unk_0; };
 
 struct fn_1_13B548_lbl_1_rodata_8C88 { u32 unk_0; };
 
-typedef struct { u8 r, g, b, a; } fn_1_13C5EC_Color;
 
 typedef struct {
     u32 words[22];
@@ -647,7 +625,6 @@ extern void fn_1_4955C(f32 value1, f32 value2);
 extern void fn_1_4962C(void);
 extern char *fn_1_14FEAC(s16 arg0, s16 arg1, s16 arg2, char *out, s16 arg4);
 extern void fn_1_4CF3C(f32, void*, ...);
-extern void *fn_1_7F49C(s16 arg0, s16 arg1, void *arg2);
 extern SelImageTable lbl_1_rodata_8964;
 extern u32 fn_1_12F118(void);
 extern u8* fn_1_36AD0();
@@ -659,7 +636,7 @@ extern f32 lbl_1_rodata_8A28;
 extern struct fn_1_1363F0_Color lbl_1_rodata_8A0C;
 extern void fn_1_14E9E4(int arg0, void *arg1);
 extern void fn_1_4966C(f32 value1, f32 value2);
-extern void fn_1_136714(f32, f32, f32, s32, s32, s32, s32, void *);
+extern void fn_1_136714(f32, f32, f32, s32, s32, s32, s32, FontVertexCallback);
 extern void fn_1_495FC(void);
 extern void fn_1_495B0(u32 value);
 extern void fn_1_4965C(u8 value);
@@ -953,8 +930,8 @@ extern u32 fn_1_40F34(void);
 extern s16 fn_1_12EF24(s16 row, s16 column);
 extern void fn_1_141A80(s16);
 extern f32 lbl_1_bss_8E3E0;
-extern fn_1_13C5EC_Color lbl_1_rodata_8D80;
-extern fn_1_13C5EC_Color lbl_1_rodata_8D84;
+extern GXColor lbl_1_rodata_8D80;
+extern GXColor lbl_1_rodata_8D84;
 extern u32 lbl_1_rodata_8DA0;
 extern u32 lbl_1_rodata_8DA4;
 extern u32 lbl_1_rodata_8DA8;
@@ -1703,7 +1680,6 @@ typedef struct {
 static inline f32 panel_ratio(f32 divisor, f32 numerator) {
     return numerator / divisor;
 }
-#pragma opt_common_subs off
 void fn_1_1375C0(u32 arg0, s32 arg1, s32 arg2, u32 arg3, s32 arg4) {
     f32 fzgx_live;
     PanelConfigs table = *(PanelConfigs *)lbl_1_rodata_8A5C;
@@ -1743,12 +1719,12 @@ void fn_1_1375C0(u32 arg0, s32 arg1, s32 arg2, u32 arg3, s32 arg4) {
     }
     value = (&lbl_1_bss_8B3A0.unk_9F)[arg4];
     {
-        f32 first = panel_ratio(lbl_1_rodata_85F4, lbl_1_rodata_8B28 * (100 - value));
+        f32 first = panel_ratio(100.0f, lbl_1_rodata_8B28 * (100 - value));
         f32 x = arg1;
-        struct { f32 value; } width;
-        width.value = p->w - lbl_1_rodata_8638;
+        f32 width;
+        width = p->w - lbl_1_rodata_8638;
         fzgx_live = p->x;
-        position = (first + (x + fzgx_live) + panel_ratio(lbl_1_rodata_85F4, width.value * value));
+        position = (first + (x + fzgx_live) + panel_ratio(100.0f, width * value));
     }
     draw = *(PanelPacket *)lbl_1_rodata_26F8;
     draw.id = 0x9A0B;
@@ -1816,7 +1792,6 @@ void fn_1_1375C0(u32 arg0, s32 arg1, s32 arg2, u32 arg3, s32 arg4) {
         fn_1_4A0D8((char *)lbl_1_data_41AF8);
     }
 }
-#pragma opt_common_subs reset
 /* fzgx:end fn_1_1375C0 */
 
 /* fzgx:begin fn_1_1380F0 */
@@ -1939,7 +1914,6 @@ void fn_1_138144(s32 arg0, s32 arg1) {
 /* fzgx:begin fn_1_13B548 */
 struct fn_1_13B548_Copy88 { u32 a[22]; };
 
-#pragma opt_common_subs off
 s32 fn_1_13B548(u32 arg0, s32 arg1, s32 arg2, u32 arg3) {
     f32 v0;
     u32 v64;
@@ -2169,8 +2143,8 @@ s32 fn_1_13B548(u32 arg0, s32 arg1, s32 arg2, u32 arg3) {
 #pragma opt_propagation off
 void fn_1_13C5EC(u8 arg0) {
     FontDrawPacket packet;
-    fn_1_13C5EC_Color hi;
-    fn_1_13C5EC_Color lo;
+    GXColor hi;
+    GXColor lo;
     s16 group;
     s16 sel;
     s32 y;
@@ -2275,7 +2249,7 @@ void fn_1_13C5EC(u8 arg0) {
                 packet.scale_y *= (2.0f - alpha) * lbl_1_data_41DE8;
                 packet.flags = 10;
                 packet.alpha = alpha;
-                packet.color_add[0] = packet.color_add[1] = packet.color_add[2] = (((128.0f * (1.0f - lbl_1_data_41DE8) + glow) < (0.0f)) ? (0.0f) : (((128.0f * (1.0f - lbl_1_data_41DE8) + glow) > (255.0f)) ? (255.0f) : (128.0f * (1.0f - lbl_1_data_41DE8) + glow)));
+                packet.color_add.r = packet.color_add.g = packet.color_add.b = (((128.0f * (1.0f - lbl_1_data_41DE8) + glow) < (0.0f)) ? (0.0f) : (((128.0f * (1.0f - lbl_1_data_41DE8) + glow) > (255.0f)) ? (255.0f) : (128.0f * (1.0f - lbl_1_data_41DE8) + glow)));
                 fn_1_4F734(&packet);
             }
         }
@@ -2293,8 +2267,8 @@ void fn_1_13C5EC(u8 arg0) {
         packet.image = 0xA100;
         fn_1_51564(0, 0, 0x48, 0x48, 7, 2);
         fn_1_5158C(&packet, packet.image, (icon - 1) % 7, (icon - 1) / 7);
-        *(fn_1_13C5EC_Color *)packet.color_add = hi;
-        *(fn_1_13C5EC_Color *)packet.color = lo;
+        packet.color_add = hi;
+        packet.color = lo;
         fn_1_4F734(&packet);
 
         packet = *(FontDrawPacket *)lbl_1_rodata_26F8;
@@ -2302,7 +2276,7 @@ void fn_1_13C5EC(u8 arg0) {
         packet.x = y;
         packet.y = 366.0f;
         packet.z = 50.0f;
-        *(fn_1_13C5EC_Color *)packet.color_add = hi;
+        packet.color_add = hi;
         packet.flags = 10;
         fn_1_4F734(&packet);
 

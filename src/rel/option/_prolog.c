@@ -15,9 +15,6 @@ struct fn_4_250_lbl_4_rodata_0 {
 };
 
 /* fn_4_2D4 */
-typedef struct fn_4_2D4_Color4 {
-    u8 c[4];
-} fn_4_2D4_Color4;
 
 /* fn_4_2D4 */
 typedef struct fn_4_2D4_OptionRow {
@@ -177,9 +174,6 @@ typedef unsigned short u16;
 typedef float f32;
 
 /* fn_4_18B8 */
-typedef struct {
-u8 r, g, b, a;
-} GXColor;
 
 /* fn_4_18B8 */
 typedef struct {
@@ -241,9 +235,6 @@ struct fn_4_347C_lbl_4_bss_0 {
 struct fn_4_347C_lbl_1_bss_9C8 {
     struct fn_4_347C_lbl_1_bss_9C8_0_E12 unk_0[1];
 };
-
-/* fn_4_3568 */
-typedef volatile u16 vu16;
 
 /* fn_4_3568 */
 typedef struct { u32 unk_0; u32 unk_4; } Sig_fn_1_B7F58_Result;
@@ -866,7 +857,7 @@ extern u16 lbl_1_bss_96A;
 extern struct fn_4_D7C_lbl_1_bss_970 lbl_1_bss_970;
 extern u32 lbl_1_bss_980[4];
 extern CalPad lbl_1_bss_9C8[4];
-extern PadInput lbl_1_bss_9F8[4];
+extern GamePad lbl_1_bss_9F8[4];
 extern PadCfg lbl_1_bss_AA0[4][3];
 extern PadInput lbl_1_bss_D58;
 extern StickPoint lbl_1_data_2AC0[4][8];
@@ -1219,7 +1210,7 @@ void fn_4_250(void) {
     f32 v1;
     FontDrawPacket loc_8;
     /* frame */
-    loc_8 = *(FontDrawPacket *)&lbl_1_rodata_26F8;
+    loc_8 = lbl_1_rodata_26F8;
     v0 = (167.0f);
     v1 = (38.0f);
     loc_8.image = (0x10000 - 28668);
@@ -1233,10 +1224,10 @@ void fn_4_250(void) {
 static inline f64 fn_4_2D4_operand(f64 right, f64 left) { return left + right; }
 
 static void option_draw_cursor(f32 x, f32 y, f32 z, f32 w, f32 h, f32 scale) {
-    static const fn_4_2D4_Color4 color = {0x00, 0xD0, 0xD0, 0x00};
+    static const GXColor color = {0x00, 0xD0, 0xD0, 0x00};
     FontDrawPacket packet;
 
-    packet = (*(FontDrawPacket *)&lbl_1_rodata_26F8);
+    packet = lbl_1_rodata_26F8;
     packet.image = 0x12;
     packet.x = x;
     packet.y = y;
@@ -1245,15 +1236,15 @@ static void option_draw_cursor(f32 x, f32 y, f32 z, f32 w, f32 h, f32 scale) {
     packet.scale_y = (h + 28.0 * scale) / 8.0;
     packet.flags = 10;
     packet.alpha = 0.3 * (1.0 + lbl_8006D188(((lbl_4_bss_2 << 10) + 0x4000)));
-    *(fn_4_2D4_Color4 *)packet.color = color;
+    packet.color = color;
     fn_1_4F734(&packet);
 }
 
 static void option_draw_cursor_dim(f32 x, f32 y, f32 z, f32 w, f32 h, f32 scale) {
-    static const fn_4_2D4_Color4 color = {0x00, 0xD0, 0xD0, 0x00};
+    static const GXColor color = {0x00, 0xD0, 0xD0, 0x00};
     FontDrawPacket packet;
 
-    packet = (*(FontDrawPacket *)&lbl_1_rodata_26F8);
+    packet = lbl_1_rodata_26F8;
     packet.image = 0x12;
     packet.x = x;
     packet.y = y;
@@ -1262,15 +1253,15 @@ static void option_draw_cursor_dim(f32 x, f32 y, f32 z, f32 w, f32 h, f32 scale)
     packet.scale_y = (h + 28.0 * scale) / 8.0;
     packet.flags = 10;
     packet.alpha = 0.6f;
-    *(fn_4_2D4_Color4 *)packet.color = color;
+    packet.color = color;
     fn_1_4F734(&packet);
 }
 
 static void option_draw_mark(f32 x, f32 y, f32 z, f32 w) {
-    static const fn_4_2D4_Color4 color = {0xFF, 0x00, 0x00, 0x00};
+    static const GXColor color = {0xFF, 0x00, 0x00, 0x00};
     FontDrawPacket packet;
 
-    packet = (*(FontDrawPacket *)&lbl_1_rodata_26F8);
+    packet = lbl_1_rodata_26F8;
     packet.image = 0x12;
     packet.x = x;
     packet.y = y;
@@ -1279,7 +1270,7 @@ static void option_draw_mark(f32 x, f32 y, f32 z, f32 w) {
     packet.scale_y = 3.5f;
     packet.flags = 9;
     packet.alpha = 0.3 * (1.0 + lbl_8006D188(((lbl_4_bss_2 << 10) + 0x4000)));
-    *(fn_4_2D4_Color4 *)packet.color = color;
+    packet.color = color;
     fn_1_4F734(&packet);
 }
 
@@ -1538,13 +1529,13 @@ void fn_4_D7C(void) {
             }
         } else {
             p->unk_4 = fn_4_0(p->unk_4, 0, 2, -1, 0);
-            if ((lbl_1_bss_9F8[0].trig >> 9) & 1) {
+            if ((lbl_1_bss_9F8[0].pressed.buttons >> 9) & 1) {
                 fn_1_A2D84(0xA9010200);
                 q = (struct fn_4_D7C_lbl_1_bss_6EAB4 *)&lbl_1_bss_6EAB4;
                 v = q->unk_0;
                 q->unk_0 = v | 0x2C;
                 lbl_1_bss_970.unk_0 = 1;
-            } else if ((lbl_1_bss_9F8[0].trig >> 8) & 1) {
+            } else if ((lbl_1_bss_9F8[0].pressed.buttons >> 8) & 1) {
                 fn_1_A2D84(0xA9010100);
                 lbl_4_bss_10 = lbl_4_data_144C[p->unk_4].id;
                 fn_1_4A00(0, 15, lbl_4_bss_8);
@@ -1650,7 +1641,7 @@ void fn_4_EF8(s32 port) {
     }
     prev = lbl_4_bss_14;
     /* 0x14-byte pad records; unk_10 (+0x10) is read through the stepped pointer (retail lhzu) */
-    rep = &lbl_1_bss_9F8[0].unk_0;
+    rep = &lbl_1_bss_9F8[0].held.buttons;
     rep += port * 10;
     if (((*(rep += 8) >> 1) & 1) && lbl_4_bss_14.x < 50) {
         lbl_4_bss_14.x++;
@@ -1749,13 +1740,49 @@ void fn_4_EF8(s32 port) {
     }
 }
 
-/* GX write-gather FIFO: every store is a hardware write */
-#define GX_FIFO_F32 (*(volatile f32 *)GX_FIFO_BASE)
+/* begin dolphin/gx.h (deltawave784/fzgx, CC0) */
+
+#define DOLPHIN_GX_H
+
+/* The GX write-gather pipe: one memory-mapped port at GX_FIFO_BASE (dolphin/hw_regs.h), written through
+   the member whose width the command needs. Declared as an MWCC absolute object: every store is
+   emitted in order, addressed by literal (`lis rX, 0xCC01; stb rY, -0x8000(rX)`) with no
+   relocation, and the named object cannot alias the `gx` context, which keeps retail's schedule.
+   Proven by GXSetViewportJitter (fn_80038DE8) and GXSetFog (fn_800377F8). */
+
+/* FILE-SCOPE */ volatile PPCWGPipe GXWGFifo : GX_FIFO_BASE;
+
+/* volatile: hardware port */
+
+#define GX_WRITE_U8(v) (GXWGFifo.u8 = (u8)(v))
+
+#define GX_WRITE_U16(v) (GXWGFifo.u16 = (u16)(v))
+
+#define GX_WRITE_U32(v) (GXWGFifo.u32 = (u32)(v))
+
+#define GX_WRITE_F32(v) (GXWGFifo.f32 = (f32)(v))
+
+/* BP (raster) register write: command byte 0x61 followed by the register word. */
+
+#define GX_WRITE_RAS_REG(value)  \
+    do {                         \
+        GXWGFifo.u8 = 0x61;      \
+        GXWGFifo.u32 = (value);  \
+    } while (0)
+
+/* XF register write: command byte 0x10, then (count - 1) << 16 | address, then the data words. */
+
+#define GX_WRITE_XF_REG_HDR(addr, count) \
+    do {                                  \
+        GXWGFifo.u8 = 0x10;               \
+        GXWGFifo.u32 = (((count) - 1) << 16) | (addr); \
+    } while (0)
+
 
 #define POS3(px, py, pz) \
-    GX_FIFO_F32 = (px);  \
-    GX_FIFO_F32 = (py);  \
-    GX_FIFO_F32 = (pz)
+    GXWGFifo.f32 = (px);  \
+    GXWGFifo.f32 = (py);  \
+    GXWGFifo.f32 = (pz)
 
 /* Sets up the 2D projection; widescreen stretches the width by 4/3. */
 static void option_begin_2d(void) {
@@ -1910,44 +1937,6 @@ static void option_print_stick(s32 left, s32 vx, s32 vy) {
     fn_1_4AE0C("Y:%4d", vy);
 }
 
-/* begin dolphin/gx.h (deltawave784/fzgx, CC0) */
-
-#define DOLPHIN_GX_H
-
-/* The GX write-gather pipe: one memory-mapped port at GX_FIFO_BASE (dolphin/hw_regs.h), written through
-   the member whose width the command needs. Declared as an MWCC absolute object: every store is
-   emitted in order, addressed by literal (`lis rX, 0xCC01; stb rY, -0x8000(rX)`) with no
-   relocation, and the named object cannot alias the `gx` context, which keeps retail's schedule.
-   Proven by GXSetViewportJitter (fn_80038DE8) and GXSetFog (fn_800377F8). */
-
-/* FILE-SCOPE */ volatile PPCWGPipe GXWGFifo : GX_FIFO_BASE;
-
-/* volatile: hardware port */
-
-#define GX_WRITE_U8(v) (GXWGFifo.u8 = (u8)(v))
-
-#define GX_WRITE_U16(v) (GXWGFifo.u16 = (u16)(v))
-
-#define GX_WRITE_U32(v) (GXWGFifo.u32 = (u32)(v))
-
-#define GX_WRITE_F32(v) (GXWGFifo.f32 = (f32)(v))
-
-/* BP (raster) register write: command byte 0x61 followed by the register word. */
-
-#define GX_WRITE_RAS_REG(value)  \
-    do {                         \
-        GXWGFifo.u8 = 0x61;      \
-        GXWGFifo.u32 = (value);  \
-    } while (0)
-
-/* XF register write: command byte 0x10, then (count - 1) << 16 | address, then the data words. */
-
-#define GX_WRITE_XF_REG_HDR(addr, count) \
-    do {                                  \
-        GXWGFifo.u8 = 0x10;               \
-        GXWGFifo.u32 = (((count) - 1) << 16) | (addr); \
-    } while (0)
-
 #define CLAMP(v, lo, hi) ((v) < (lo) ? (lo) : ((v) > (hi) ? (hi) : (v)))
 
 static inline void set_color(GXColor c) {
@@ -1962,13 +1951,13 @@ static inline void draw_fan(GXColor c, f32 *xs, f32 *ys, f32 z) {
     fn_8003462C(0xA0, 7, 10);
     cx = 160.0f;
     cy = 210.0f;
-    GX_FIFO_F32 = cx;
-    GX_FIFO_F32 = cy;
-    GX_FIFO_F32 = z;
+    GXWGFifo.f32 = cx;
+    GXWGFifo.f32 = cy;
+    GXWGFifo.f32 = z;
     for (j = 0; j != 9; j++) {
-        GX_FIFO_F32 = cx + 1.4f * xs[j % 8];
-        GX_FIFO_F32 = cy - 1.1f * ys[j % 8];
-        GX_FIFO_F32 = z;
+        GXWGFifo.f32 = cx + 1.4f * xs[j % 8];
+        GXWGFifo.f32 = cy - 1.1f * ys[j % 8];
+        GXWGFifo.f32 = z;
     }
 }
 
@@ -1978,7 +1967,7 @@ static inline void draw_marker(f32 ox, f32 x, f32 y) {
     y *= 1.1f;
     x = ox + x;
     y = 210.0f - y;
-    packet = (*(FontDrawPacket *)&lbl_1_rodata_26F8);
+    packet = lbl_1_rodata_26F8;
     packet.x = x;
     packet.y = y;
     packet.z = 0.03f;
@@ -2044,12 +2033,12 @@ void fn_4_18B8(void) {
         set_color(c0);
         fn_800746A8(6, 0);
         fn_8003462C(0xA8, 7, 2);
-        GX_FIFO_F32 = 160.0f + 1.4f * x0;
-        GX_FIFO_F32 = 210.0f - 1.1f * y0;
-        GX_FIFO_F32 = -0.04f;
-        GX_FIFO_F32 = 160.0f + 1.4f * x1;
-        GX_FIFO_F32 = 210.0f - 1.1f * y1;
-        GX_FIFO_F32 = -0.04f;
+        GXWGFifo.f32 = 160.0f + 1.4f * x0;
+        GXWGFifo.f32 = 210.0f - 1.1f * y0;
+        GXWGFifo.f32 = -0.04f;
+        GXWGFifo.f32 = 160.0f + 1.4f * x1;
+        GXWGFifo.f32 = 210.0f - 1.1f * y1;
+        GXWGFifo.f32 = -0.04f;
         rawx[i] = x0;
         rawy[i] = y0;
         normx[i] = x0 / 100.0f * maxx;
@@ -2072,44 +2061,6 @@ void fn_4_18B8(void) {
     option_end_2d();
 }
 
-/* begin dolphin/gx.h (deltawave784/fzgx, CC0) */
-
-#define DOLPHIN_GX_H
-
-/* The GX write-gather pipe: one memory-mapped port at GX_FIFO_BASE (dolphin/hw_regs.h), written through
-   the member whose width the command needs. Declared as an MWCC absolute object: every store is
-   emitted in order, addressed by literal (`lis rX, 0xCC01; stb rY, -0x8000(rX)`) with no
-   relocation, and the named object cannot alias the `gx` context, which keeps retail's schedule.
-   Proven by GXSetViewportJitter (fn_80038DE8) and GXSetFog (fn_800377F8). */
-
-/* FILE-SCOPE */ volatile PPCWGPipe GXWGFifo : GX_FIFO_BASE;
-
-/* volatile: hardware port */
-
-#define GX_WRITE_U8(v) (GXWGFifo.u8 = (u8)(v))
-
-#define GX_WRITE_U16(v) (GXWGFifo.u16 = (u16)(v))
-
-#define GX_WRITE_U32(v) (GXWGFifo.u32 = (u32)(v))
-
-#define GX_WRITE_F32(v) (GXWGFifo.f32 = (f32)(v))
-
-/* BP (raster) register write: command byte 0x61 followed by the register word. */
-
-#define GX_WRITE_RAS_REG(value)  \
-    do {                         \
-        GXWGFifo.u8 = 0x61;      \
-        GXWGFifo.u32 = (value);  \
-    } while (0)
-
-/* XF register write: command byte 0x10, then (count - 1) << 16 | address, then the data words. */
-
-#define GX_WRITE_XF_REG_HDR(addr, count) \
-    do {                                  \
-        GXWGFifo.u8 = 0x10;               \
-        GXWGFifo.u32 = (((count) - 1) << 16) | (addr); \
-    } while (0)
-
 /* GX write-gather pipe: every store is a FIFO push, so it must stay volatile. */
 
 static inline void fn_4_2394_shadow(void) {
@@ -2119,18 +2070,16 @@ fn_1_49590(0.5f);
 }
 }
 
-/* WARNING: compiler-diff device, not original code (carried from main). Without it fn_4_2394 differs in 30 words. */
-#pragma opt_lifetimes off
-
 void fn_4_2394(char *label, s32 right, u16 depth, GXColor outline, GXColor fill, s32 value) {
 char buf[64];
 f32 left;
 f32 halfH;
 f32 top;
-f32 halfW;
+f32 edge_r;
 f32 x;
+f32 halfW;
 f32 z;
-    f32 lab_t0;
+f32 edge_b;
 
 fn_1_49410();
 fn_1_49738(fn_1_5233C);
@@ -2154,20 +2103,20 @@ x += 50.0f + halfW;
 fn_800371F8(1, fill);
 fn_8003462C(0x80, 7, 4);
 left = x - halfW;
-halfW = x + halfW;
+edge_r = x + halfW;
 top = 320.0f - halfH;
-halfH = 320.0f + halfH;
+edge_b = 320.0f + halfH;
 GXWGFifo.f32 = top;
 GXWGFifo.f32 = left;
 GXWGFifo.f32 = z;
-GXWGFifo.f32 = halfH;
+GXWGFifo.f32 = edge_b;
 GXWGFifo.f32 = left;
 GXWGFifo.f32 = z;
-GXWGFifo.f32 = halfH;
-GXWGFifo.f32 = halfW;
+GXWGFifo.f32 = edge_b;
+GXWGFifo.f32 = edge_r;
 GXWGFifo.f32 = z;
 GXWGFifo.f32 = top;
-GXWGFifo.f32 = halfW;
+GXWGFifo.f32 = edge_r;
 GXWGFifo.f32 = z;
 fn_800746A8(10, 0);
 fn_800371F8(1, outline);
@@ -2175,52 +2124,45 @@ fn_8003462C(0xA8, 7, 2);
 GXWGFifo.f32 = top;
 GXWGFifo.f32 = left;
 GXWGFifo.f32 = z;
-GXWGFifo.f32 = halfH;
+GXWGFifo.f32 = edge_b;
 GXWGFifo.f32 = left;
 GXWGFifo.f32 = z;
 fn_8003462C(0xA8, 7, 2);
-GXWGFifo.f32 = halfH;
+GXWGFifo.f32 = edge_b;
 GXWGFifo.f32 = left;
 GXWGFifo.f32 = z;
-GXWGFifo.f32 = halfH;
-GXWGFifo.f32 = halfW;
+GXWGFifo.f32 = edge_b;
+GXWGFifo.f32 = edge_r;
 GXWGFifo.f32 = z;
 fn_8003462C(0xA8, 7, 2);
-GXWGFifo.f32 = halfH;
-GXWGFifo.f32 = halfW;
+GXWGFifo.f32 = edge_b;
+GXWGFifo.f32 = edge_r;
 GXWGFifo.f32 = z;
 GXWGFifo.f32 = top;
-GXWGFifo.f32 = halfW;
+GXWGFifo.f32 = edge_r;
 GXWGFifo.f32 = z;
 fn_8003462C(0xA8, 7, 2);
 GXWGFifo.f32 = top;
-GXWGFifo.f32 = halfW;
+GXWGFifo.f32 = edge_r;
 GXWGFifo.f32 = z;
 GXWGFifo.f32 = top;
 GXWGFifo.f32 = left;
 GXWGFifo.f32 = z;
 if (lbl_801A66B4 == 5) {
 fn_1_495C8(9);
-lab_t0 = 320.0f;
-fn_1_496FC(lab_t0, x);
+fn_1_496FC(320.0f, x);
 fn_4_2394_shadow();
 fn_1_4A0D8(buf);
 } else {
 fn_1_495C8(8);
 fn_4_2394_shadow();
-lab_t0 = 192.0f;
-fn_1_496FC(lab_t0, x);
+fn_1_496FC(192.0f, x);
 fn_1_4A0D8(buf);
-lab_t0 = 380.0f;
-fn_1_496FC(lab_t0, x);
+fn_1_496FC(380.0f, x);
 fn_1_4AE0C("%4d", value);
 }
 }
 
-#pragma opt_lifetimes reset
-
-/* GX write-gather pipe: every store is a FIFO push, so it must stay volatile. */
-#define GX_FIFO_F32 (*(volatile f32 *)GX_FIFO_BASE)
 
 /* WARNING: compiler-diff device, not original code. Reason: retail .rodata 0x194-0x19C holds
    64.0f, 280.0f, 576.0f (the bar panel of fn_4_28FC) before fn_4_2700's 2.0f. No helper shape
@@ -2249,51 +2191,51 @@ void fn_4_2700(u16 depth, GXColor outline, GXColor fill, f32 width, f32 height) 
     bottom = 320.0f;
     left = bottom - width;
     right = bottom + height;
-    GX_FIFO_F32 = left;
-    GX_FIFO_F32 = top;
+    GXWGFifo.f32 = left;
+    GXWGFifo.f32 = top;
     z = -0.01f * depth;
     zFill = z - 0.001f;
-    GX_FIFO_F32 = zFill;
-    GX_FIFO_F32 = right;
-    GX_FIFO_F32 = top;
-    GX_FIFO_F32 = zFill;
-    GX_FIFO_F32 = right;
-    GX_FIFO_F32 = bottom;
-    GX_FIFO_F32 = zFill;
-    GX_FIFO_F32 = left;
-    GX_FIFO_F32 = bottom;
-    GX_FIFO_F32 = zFill;
+    GXWGFifo.f32 = zFill;
+    GXWGFifo.f32 = right;
+    GXWGFifo.f32 = top;
+    GXWGFifo.f32 = zFill;
+    GXWGFifo.f32 = right;
+    GXWGFifo.f32 = bottom;
+    GXWGFifo.f32 = zFill;
+    GXWGFifo.f32 = left;
+    GXWGFifo.f32 = bottom;
+    GXWGFifo.f32 = zFill;
 
     fn_800371F8(1, outline);
     fn_800746A8(10, 0);
     fn_8003462C(0xA8, 7, 2);
-    GX_FIFO_F32 = left;
-    GX_FIFO_F32 = top;
-    GX_FIFO_F32 = z;
-    GX_FIFO_F32 = right;
-    GX_FIFO_F32 = top;
-    GX_FIFO_F32 = z;
+    GXWGFifo.f32 = left;
+    GXWGFifo.f32 = top;
+    GXWGFifo.f32 = z;
+    GXWGFifo.f32 = right;
+    GXWGFifo.f32 = top;
+    GXWGFifo.f32 = z;
     fn_8003462C(0xA8, 7, 2);
-    GX_FIFO_F32 = right;
-    GX_FIFO_F32 = top;
-    GX_FIFO_F32 = z;
-    GX_FIFO_F32 = right;
-    GX_FIFO_F32 = bottom;
-    GX_FIFO_F32 = z;
+    GXWGFifo.f32 = right;
+    GXWGFifo.f32 = top;
+    GXWGFifo.f32 = z;
+    GXWGFifo.f32 = right;
+    GXWGFifo.f32 = bottom;
+    GXWGFifo.f32 = z;
     fn_8003462C(0xA8, 7, 2);
-    GX_FIFO_F32 = right;
-    GX_FIFO_F32 = bottom;
-    GX_FIFO_F32 = z;
-    GX_FIFO_F32 = left;
-    GX_FIFO_F32 = bottom;
-    GX_FIFO_F32 = z;
+    GXWGFifo.f32 = right;
+    GXWGFifo.f32 = bottom;
+    GXWGFifo.f32 = z;
+    GXWGFifo.f32 = left;
+    GXWGFifo.f32 = bottom;
+    GXWGFifo.f32 = z;
     fn_8003462C(0xA8, 7, 2);
-    GX_FIFO_F32 = left;
-    GX_FIFO_F32 = bottom;
-    GX_FIFO_F32 = z;
-    GX_FIFO_F32 = left;
-    GX_FIFO_F32 = top;
-    GX_FIFO_F32 = z;
+    GXWGFifo.f32 = left;
+    GXWGFifo.f32 = bottom;
+    GXWGFifo.f32 = z;
+    GXWGFifo.f32 = left;
+    GXWGFifo.f32 = top;
+    GXWGFifo.f32 = z;
 }
 
 /* Tip of a bar marker: above or below the bar at 300, pointing at the bar. */
@@ -2330,39 +2272,39 @@ static inline void bar_marker(f32 pos, s32 below, GXColor fill, GXColor line) {
     }
     fn_800371F8(1, fill);
     fn_8003462C(0x90, 7, 3);
-    GX_FIFO_F32 = x - d;
-    GX_FIFO_F32 = y - d;
-    GX_FIFO_F32 = -0.031f;
-    GX_FIFO_F32 = x + d;
-    GX_FIFO_F32 = y - d;
-    GX_FIFO_F32 = -0.031f;
-    GX_FIFO_F32 = x;
-    GX_FIFO_F32 = y + d;
-    GX_FIFO_F32 = -0.031f;
+    GXWGFifo.f32 = x - d;
+    GXWGFifo.f32 = y - d;
+    GXWGFifo.f32 = -0.031f;
+    GXWGFifo.f32 = x + d;
+    GXWGFifo.f32 = y - d;
+    GXWGFifo.f32 = -0.031f;
+    GXWGFifo.f32 = x;
+    GXWGFifo.f32 = y + d;
+    GXWGFifo.f32 = -0.031f;
 
     fn_800371F8(1, line);
     fn_800746A8(10, 0);
     fn_8003462C(0xA8, 7, 2);
-    GX_FIFO_F32 = x - d;
-    GX_FIFO_F32 = y - d;
-    GX_FIFO_F32 = -0.03f;
-    GX_FIFO_F32 = x + d;
-    GX_FIFO_F32 = y - d;
-    GX_FIFO_F32 = -0.03f;
+    GXWGFifo.f32 = x - d;
+    GXWGFifo.f32 = y - d;
+    GXWGFifo.f32 = -0.03f;
+    GXWGFifo.f32 = x + d;
+    GXWGFifo.f32 = y - d;
+    GXWGFifo.f32 = -0.03f;
     fn_8003462C(0xA8, 7, 2);
-    GX_FIFO_F32 = x + d;
-    GX_FIFO_F32 = y - d;
-    GX_FIFO_F32 = -0.03f;
-    GX_FIFO_F32 = x;
-    GX_FIFO_F32 = y + d;
-    GX_FIFO_F32 = -0.03f;
+    GXWGFifo.f32 = x + d;
+    GXWGFifo.f32 = y - d;
+    GXWGFifo.f32 = -0.03f;
+    GXWGFifo.f32 = x;
+    GXWGFifo.f32 = y + d;
+    GXWGFifo.f32 = -0.03f;
     fn_8003462C(0xA8, 7, 2);
-    GX_FIFO_F32 = x;
-    GX_FIFO_F32 = y + d;
-    GX_FIFO_F32 = -0.03f;
-    GX_FIFO_F32 = x - d;
-    GX_FIFO_F32 = y - d;
-    GX_FIFO_F32 = -0.03f;
+    GXWGFifo.f32 = x;
+    GXWGFifo.f32 = y + d;
+    GXWGFifo.f32 = -0.03f;
+    GXWGFifo.f32 = x - d;
+    GXWGFifo.f32 = y - d;
+    GXWGFifo.f32 = -0.03f;
 }
 
 static inline void bar_marker2(f32 pos, s32 below, GXColor fill, GXColor line) {
@@ -2372,87 +2314,87 @@ static inline void bar_marker2(f32 pos, s32 below, GXColor fill, GXColor line) {
     option_marker_pos(pos, below, &x, &y, &d);
     fn_800371F8(1, fill);
     fn_8003462C(0x90, 7, 3);
-    GX_FIFO_F32 = x - d;
-    GX_FIFO_F32 = y - d;
-    GX_FIFO_F32 = -0.031f;
-    GX_FIFO_F32 = x + d;
-    GX_FIFO_F32 = y - d;
-    GX_FIFO_F32 = -0.031f;
-    GX_FIFO_F32 = x;
-    GX_FIFO_F32 = y + d;
-    GX_FIFO_F32 = -0.031f;
+    GXWGFifo.f32 = x - d;
+    GXWGFifo.f32 = y - d;
+    GXWGFifo.f32 = -0.031f;
+    GXWGFifo.f32 = x + d;
+    GXWGFifo.f32 = y - d;
+    GXWGFifo.f32 = -0.031f;
+    GXWGFifo.f32 = x;
+    GXWGFifo.f32 = y + d;
+    GXWGFifo.f32 = -0.031f;
 
     fn_800371F8(1, line);
     fn_800746A8(10, 0);
     fn_8003462C(0xA8, 7, 2);
-    GX_FIFO_F32 = x - d;
-    GX_FIFO_F32 = y - d;
-    GX_FIFO_F32 = -0.03f;
-    GX_FIFO_F32 = x + d;
-    GX_FIFO_F32 = y - d;
-    GX_FIFO_F32 = -0.03f;
+    GXWGFifo.f32 = x - d;
+    GXWGFifo.f32 = y - d;
+    GXWGFifo.f32 = -0.03f;
+    GXWGFifo.f32 = x + d;
+    GXWGFifo.f32 = y - d;
+    GXWGFifo.f32 = -0.03f;
     fn_8003462C(0xA8, 7, 2);
-    GX_FIFO_F32 = x + d;
-    GX_FIFO_F32 = y - d;
-    GX_FIFO_F32 = -0.03f;
-    GX_FIFO_F32 = x;
-    GX_FIFO_F32 = y + d;
-    GX_FIFO_F32 = -0.03f;
+    GXWGFifo.f32 = x + d;
+    GXWGFifo.f32 = y - d;
+    GXWGFifo.f32 = -0.03f;
+    GXWGFifo.f32 = x;
+    GXWGFifo.f32 = y + d;
+    GXWGFifo.f32 = -0.03f;
     fn_8003462C(0xA8, 7, 2);
-    GX_FIFO_F32 = x;
-    GX_FIFO_F32 = y + d;
-    GX_FIFO_F32 = -0.03f;
-    GX_FIFO_F32 = x - d;
-    GX_FIFO_F32 = y - d;
-    GX_FIFO_F32 = -0.03f;
+    GXWGFifo.f32 = x;
+    GXWGFifo.f32 = y + d;
+    GXWGFifo.f32 = -0.03f;
+    GXWGFifo.f32 = x - d;
+    GXWGFifo.f32 = y - d;
+    GXWGFifo.f32 = -0.03f;
 }
 
 static inline void bar_panel(f32 x0, f32 y0, f32 x1, f32 y1, GXColor fill, GXColor line) {
     fn_800371F8(1, fill);
     fn_8003462C(0x80, 7, 4);
-    GX_FIFO_F32 = x0;
-    GX_FIFO_F32 = y0;
-    GX_FIFO_F32 = -0.06f;
-    GX_FIFO_F32 = x1;
-    GX_FIFO_F32 = y0;
-    GX_FIFO_F32 = -0.06f;
-    GX_FIFO_F32 = x1;
-    GX_FIFO_F32 = y1;
-    GX_FIFO_F32 = -0.06f;
-    GX_FIFO_F32 = x0;
-    GX_FIFO_F32 = y1;
-    GX_FIFO_F32 = -0.06f;
+    GXWGFifo.f32 = x0;
+    GXWGFifo.f32 = y0;
+    GXWGFifo.f32 = -0.06f;
+    GXWGFifo.f32 = x1;
+    GXWGFifo.f32 = y0;
+    GXWGFifo.f32 = -0.06f;
+    GXWGFifo.f32 = x1;
+    GXWGFifo.f32 = y1;
+    GXWGFifo.f32 = -0.06f;
+    GXWGFifo.f32 = x0;
+    GXWGFifo.f32 = y1;
+    GXWGFifo.f32 = -0.06f;
 
     fn_800371F8(1, line);
     fn_800746A8(10, 0);
     fn_8003462C(0xA8, 7, 2);
-    GX_FIFO_F32 = x0;
-    GX_FIFO_F32 = y0;
-    GX_FIFO_F32 = -0.01f;
-    GX_FIFO_F32 = x1;
-    GX_FIFO_F32 = y0;
-    GX_FIFO_F32 = -0.01f;
+    GXWGFifo.f32 = x0;
+    GXWGFifo.f32 = y0;
+    GXWGFifo.f32 = -0.01f;
+    GXWGFifo.f32 = x1;
+    GXWGFifo.f32 = y0;
+    GXWGFifo.f32 = -0.01f;
     fn_8003462C(0xA8, 7, 2);
-    GX_FIFO_F32 = x1;
-    GX_FIFO_F32 = y0;
-    GX_FIFO_F32 = -0.01f;
-    GX_FIFO_F32 = x1;
-    GX_FIFO_F32 = y1;
-    GX_FIFO_F32 = -0.01f;
+    GXWGFifo.f32 = x1;
+    GXWGFifo.f32 = y0;
+    GXWGFifo.f32 = -0.01f;
+    GXWGFifo.f32 = x1;
+    GXWGFifo.f32 = y1;
+    GXWGFifo.f32 = -0.01f;
     fn_8003462C(0xA8, 7, 2);
-    GX_FIFO_F32 = x1;
-    GX_FIFO_F32 = y1;
-    GX_FIFO_F32 = -0.01f;
-    GX_FIFO_F32 = x0;
-    GX_FIFO_F32 = y1;
-    GX_FIFO_F32 = -0.01f;
+    GXWGFifo.f32 = x1;
+    GXWGFifo.f32 = y1;
+    GXWGFifo.f32 = -0.01f;
+    GXWGFifo.f32 = x0;
+    GXWGFifo.f32 = y1;
+    GXWGFifo.f32 = -0.01f;
     fn_8003462C(0xA8, 7, 2);
-    GX_FIFO_F32 = x0;
-    GX_FIFO_F32 = y1;
-    GX_FIFO_F32 = -0.01f;
-    GX_FIFO_F32 = x0;
-    GX_FIFO_F32 = y0;
-    GX_FIFO_F32 = -0.01f;
+    GXWGFifo.f32 = x0;
+    GXWGFifo.f32 = y1;
+    GXWGFifo.f32 = -0.01f;
+    GXWGFifo.f32 = x0;
+    GXWGFifo.f32 = y0;
+    GXWGFifo.f32 = -0.01f;
 
 }
 
@@ -2630,14 +2572,14 @@ void fn_4_3568(void) {
     }
     switch (lbl_4_bss_5A) {
     case 0:
-        if ((CAL_PADS[0].trig >> 9) & 1) {
+        if ((CAL_PADS[0].pressed.buttons >> 9) & 1) {
             fn_1_A2D84(0xA9010200);
             lbl_4_bss_5C = 0;
             lbl_4_bss_5A = 1;
             return;
         }
         for (i = 0; i < 4; i++) {
-            if ((CAL_PADS[i].trig >> 8) & 1) {
+            if ((CAL_PADS[i].pressed.buttons >> 8) & 1) {
                 fn_1_A2D84(0xA9010100);
                 lbl_4_bss_5D = i;
                 lbl_4_bss_5A = 2;
@@ -2653,12 +2595,12 @@ void fn_4_3568(void) {
             return;
         }
         lbl_4_bss_5C = fn_4_0(lbl_4_bss_5C, 0, 1, -1, 1);
-        if ((CAL_PADS[0].trig >> 9) & 1) {
+        if ((CAL_PADS[0].pressed.buttons >> 9) & 1) {
             fn_1_A2D84(0xA9010200);
             lbl_4_bss_5A = 0;
             return;
         }
-        if (!((CAL_PADS[0].trig >> 8) & 1)) {
+        if (!((CAL_PADS[0].pressed.buttons >> 8) & 1)) {
             return;
         }
         fn_1_A2D84(0xA9010100);
@@ -2693,7 +2635,7 @@ void fn_4_3568(void) {
             break;
         case 1:
             v = lbl_1_bss_9C8[port].stickX;
-            if ((CAL_PADS[port].trig >> 8) & 1) {
+            if ((CAL_PADS[port].pressed.buttons >> 8) & 1) {
                 if (PPC_ABS(v) <= 20) {
                     fn_1_A2D84(0xA9010200);
                 } else {
@@ -2706,10 +2648,10 @@ void fn_4_3568(void) {
                 }
             }
             k = lbl_4_bss_1C.x;
-            if (PAD_BIT(CAL_PADS[port].unk_12, 9) && k < 20) {
+            if (PAD_BIT(CAL_PADS[port].repeat.analog, 9) && k < 20) {
                 k++;
                 fn_1_A2D84(0xA9010300);
-            } else if (PAD_BIT(CAL_PADS[port].unk_12, 8) && k > 0) {
+            } else if (PAD_BIT(CAL_PADS[port].repeat.analog, 8) && k > 0) {
                 k--;
                 fn_1_A2D84(0xA9010300);
             }
@@ -2717,17 +2659,17 @@ void fn_4_3568(void) {
             lbl_4_bss_1C.y = k;
             break;
         }
-        if (PAD_BIT(CAL_PADS[lbl_4_bss_5D].trig, 10)) {
+        if (PAD_BIT(CAL_PADS[lbl_4_bss_5D].pressed.buttons, 10)) {
             fn_1_A2D84(0xA9010100);
             lbl_4_bss_5C = 1;
             lbl_4_bss_5A = 5;
             return;
         }
-        if (lbl_4_bss_12 == 0 && PAD_BIT(CAL_PADS[lbl_4_bss_5D].trig, 8)) {
+        if (lbl_4_bss_12 == 0 && PAD_BIT(CAL_PADS[lbl_4_bss_5D].pressed.buttons, 8)) {
             fn_1_A2D84(0xA9010100);
             lbl_4_bss_5C = 0;
             lbl_4_bss_5A = 3;
-        } else if (lbl_4_bss_12 == 1 && PAD_BIT(CAL_PADS[lbl_4_bss_5D].trig, 9)) {
+        } else if (lbl_4_bss_12 == 1 && PAD_BIT(CAL_PADS[lbl_4_bss_5D].pressed.buttons, 9)) {
             fn_1_A2D84(0xA9010100);
             if (lbl_4_bss_18.x == lbl_1_data_2B50[lbl_4_bss_5D].x
              && lbl_4_bss_18.y == lbl_1_data_2B50[lbl_4_bss_5D].y
@@ -2738,7 +2680,7 @@ void fn_4_3568(void) {
                 lbl_4_bss_5C = 0;
                 lbl_4_bss_5A = 3;
             }
-        } else if (lbl_4_bss_12 == 0 && PAD_BIT(CAL_PADS[lbl_4_bss_5D].trig, 9)) {
+        } else if (lbl_4_bss_12 == 0 && PAD_BIT(CAL_PADS[lbl_4_bss_5D].pressed.buttons, 9)) {
             fn_1_A2D84(0xA9010200);
             lbl_4_bss_5A = 0;
         }
@@ -2747,12 +2689,12 @@ void fn_4_3568(void) {
         break;
     case 3:
         lbl_4_bss_5C = fn_4_0(lbl_4_bss_5C, 0, 1, lbl_4_bss_5D, 1);
-        if (PAD_BIT(CAL_PADS[lbl_4_bss_5D].trig, 9)) {
+        if (PAD_BIT(CAL_PADS[lbl_4_bss_5D].pressed.buttons, 9)) {
             fn_1_A2D84(0xA9010200);
             lbl_4_bss_5A = 2;
             return;
         }
-        if (!((CAL_PADS[lbl_4_bss_5D].trig >> 8) & 1)) {
+        if (!((CAL_PADS[lbl_4_bss_5D].pressed.buttons >> 8) & 1)) {
             return;
         }
         fn_1_A2D84(0xA9010100);
@@ -2789,12 +2731,12 @@ void fn_4_3568(void) {
         break;
     case 5:
         lbl_4_bss_5C = fn_4_0(lbl_4_bss_5C, 0, 1, lbl_4_bss_5D, 1);
-        if (PAD_BIT(CAL_PADS[lbl_4_bss_5D].trig, 9)) {
+        if (PAD_BIT(CAL_PADS[lbl_4_bss_5D].pressed.buttons, 9)) {
             fn_1_A2D84(0xA9010200);
             lbl_4_bss_5A = 2;
             return;
         }
-        if (!((CAL_PADS[lbl_4_bss_5D].trig >> 8) & 1)) {
+        if (!((CAL_PADS[lbl_4_bss_5D].pressed.buttons >> 8) & 1)) {
             return;
         }
         fn_1_A2D84(0xA9010100);
@@ -2859,6 +2801,7 @@ void fn_4_40C4(u32 arg0, char *arg1) {
 
         y = 280 + (i * 2 - 3) * 24;
         fn_1_496FC(320.0f, y);
+        /* MWCC intrinsic __rlwnm: no C form emits retail's rlwnm (measured; owner 2026-12-04). */
         if (PPC_RLWNM(lbl_4_bss_BA, (32 - i) & 31, 31, 31)) {
             text = lbl_4_data_8E0[lbl_801A66B4];
         } else {
@@ -2887,6 +2830,7 @@ void fn_4_40C4(u32 arg0, char *arg1) {
     }
     if (lbl_4_bss_BB == 1) {
         option_draw_cursor_dim(320.0f, (arg0 * 2 - 3) * 24 + 280, 0.15f, max, 0.0f, 1.0f);
+        /* MWCC intrinsic __rlwnm: no C form emits retail's rlwnm (measured; owner 2026-12-04). */
         if (PPC_RLWNM(lbl_4_bss_BA, (32 - arg0) & 31, 31, 31)) {
             scale = 2.0f;
         } else {
@@ -2967,7 +2911,7 @@ void fn_4_4834(void) {
     switch (lbl_4_bss_BB) {
     case 0:
         lbl_4_bss_BD = fn_4_0(lbl_4_bss_BD, 0, 3, -1, 0);
-        state = lbl_1_bss_9F8[0].trig;
+        state = lbl_1_bss_9F8[0].pressed.buttons;
         if (((state >> 8) & 1) != 0) {
             fn_1_A2D84(0xA9010100);
             lbl_4_bss_BB = 1;
@@ -2984,18 +2928,19 @@ void fn_4_4834(void) {
         }
         break;
     case 1:
-        state = lbl_1_bss_9F8[0].trig;
+        state = lbl_1_bss_9F8[0].pressed.buttons;
         if (((state >> 9) & 1) != 0) {
             fn_1_A2D84(0xA9010200);
             lbl_4_bss_BB = 0;
             break;
         }
-        if (((lbl_1_bss_9F8[0].rep >> 1) & 1) || ((lbl_1_bss_9F8[0].unk_12 >> 1) & 1)) {
+        if (PAD_BIT(lbl_1_bss_9F8[0].repeat.buttons, 1) || PAD_BIT(lbl_1_bss_9F8[0].repeat.analog, 1)) {
             lbl_4_bss_BA = (lbl_4_bss_BA &
                 ~(0x80000000u >> (31 - lbl_4_bss_BD)));
             fn_1_A2D84(0xA9010000);
-        } else if (((lbl_1_bss_9F8[0].rep & 1) != 0) || ((lbl_1_bss_9F8[0].unk_12 & 1) != 0)) {
+        } else if (PAD_BIT(lbl_1_bss_9F8[0].repeat.buttons, 0) || PAD_BIT(lbl_1_bss_9F8[0].repeat.analog, 0)) {
             fn_1_A2D84(0xA9010000);
+            /* MWCC intrinsic __rlwnm: no C form emits retail's rlwnm (measured; owner 2026-12-04). */
             flag = !PPC_RLWNM(lbl_4_bss_BA, (32 - lbl_4_bss_BD) & 31, 31, 31);
             lbl_4_bss_BA = (lbl_4_bss_BA |
                 (0x80000000u >> (31 - lbl_4_bss_BD)));
@@ -3008,7 +2953,7 @@ void fn_4_4834(void) {
         break;
     case 2:
         lbl_4_bss_BC = fn_4_0(lbl_4_bss_BC, 0, 1, -1, 1);
-        state = lbl_1_bss_9F8[0].trig;
+        state = lbl_1_bss_9F8[0].pressed.buttons;
         if (((state >> 9) & 1) != 0) {
             fn_1_A2D84(0xA9010200);
             lbl_4_bss_BB = 0;
@@ -4047,14 +3992,14 @@ void fn_4_6720(void) {
     }
     switch (lbl_4_bss_11B) {
     case 0:
-        if (PAD_BIT(lbl_1_bss_9F8[0].trig, 9)) {
+        if (PAD_BIT(lbl_1_bss_9F8[0].pressed.buttons, 9)) {
             fn_1_A2D84(0xA9010200);
             lbl_4_bss_11C = 0;
             lbl_4_bss_11B = 1;
             return;
         }
         for (i = 0; i < 4; i++) {
-            if (PAD_BIT(lbl_1_bss_9F8[i].trig, 8)) {
+            if (PAD_BIT(lbl_1_bss_9F8[i].pressed.buttons, 8)) {
                 fn_1_A2D84(0xA9010100);
                 port = i;
                 lbl_4_bss_11A = 0;
@@ -4073,12 +4018,12 @@ void fn_4_6720(void) {
             return;
         }
         lbl_4_bss_11C = fn_4_0(lbl_4_bss_11C, 0, 1, -1, 1);
-        if (PAD_BIT(lbl_1_bss_9F8[0].trig, 9)) {
+        if (PAD_BIT(lbl_1_bss_9F8[0].pressed.buttons, 9)) {
             fn_1_A2D84(0xA9010200);
             lbl_4_bss_274 = 0;
             return;
         }
-        if (!PAD_BIT(lbl_1_bss_9F8[0].trig, 8)) {
+        if (!PAD_BIT(lbl_1_bss_9F8[0].pressed.buttons, 8)) {
             return;
         }
         fn_1_A2D84(0xA9010100);
@@ -4116,7 +4061,7 @@ void fn_4_6720(void) {
                 lbl_4_bss_11A++;
             }
         }
-        if (PAD_BIT(lbl_1_bss_9F8[lbl_4_bss_118].trig, 8)) {
+        if (PAD_BIT(lbl_1_bss_9F8[lbl_4_bss_118].pressed.buttons, 8)) {
             fn_1_A2D84(0xA9010100);
             if (lbl_4_bss_11A == 10) {
                 lbl_4_bss_11C = 1;
@@ -4133,7 +4078,7 @@ void fn_4_6720(void) {
             lbl_4_bss_274 = 3;
             return;
         }
-        if (PAD_BIT(lbl_1_bss_9F8[lbl_4_bss_118].trig, 9)) {
+        if (PAD_BIT(lbl_1_bss_9F8[lbl_4_bss_118].pressed.buttons, 9)) {
             fn_1_A2D84(0xA9010200);
             if (memcmp(lbl_4_bss_C4, lbl_1_bss_AA0[lbl_4_bss_118], sizeof(lbl_4_bss_C4)) == 0 &&
                 lbl_4_bss_11D == lbl_1_data_2B60[lbl_4_bss_118]) {
@@ -4155,20 +4100,22 @@ void fn_4_6720(void) {
         }
         type = fn_1_3BB0(lbl_4_bss_118);
         bit = opt_cfg_get_bit(lbl_4_bss_C4, type, lbl_4_bss_11A);
-        if (PAD_BIT(lbl_1_bss_9F8[lbl_4_bss_118].rep, 0) || PAD_BIT(lbl_1_bss_9F8[lbl_4_bss_118].unk_12, 0)) {
+        if (PAD_BIT(lbl_1_bss_9F8[lbl_4_bss_118].repeat.buttons, 0) || PAD_BIT(lbl_1_bss_9F8[lbl_4_bss_118].repeat.analog, 0)) {
             idx = opt_type_index(type);
             fn_1_A2D84(0xA9010300);
             if (lbl_4_bss_11A < 4) {
                 do {
                     bit = bit == 0 ? 15 : bit - 1;
+                /* MWCC intrinsic __rlwnm: no C form emits retail's rlwnm (measured; owner 2026-12-04). */
                 } while (!(PPC_RLWNM(lbl_4_data_1520[idx], (32 - bit) & 31, 31, 31)));
             } else {
                 do {
                     bit = bit == 0 ? 31 : bit - 1;
+                /* MWCC intrinsic __rlwnm: no C form emits retail's rlwnm (measured; owner 2026-12-04). */
                 } while (!(PPC_RLWNM(lbl_4_data_1528[idx], (32 - bit) & 31, 31, 31)));
             }
             opt_cfg_set_bit(lbl_4_bss_C4, type, lbl_4_bss_11A, bit);
-        } else if (PAD_BIT(lbl_1_bss_9F8[lbl_4_bss_118].rep, 1) || PAD_BIT(lbl_1_bss_9F8[lbl_4_bss_118].unk_12, 1)) {
+        } else if (PAD_BIT(lbl_1_bss_9F8[lbl_4_bss_118].repeat.buttons, 1) || PAD_BIT(lbl_1_bss_9F8[lbl_4_bss_118].repeat.analog, 1)) {
             idx = opt_type_index(type);
             fn_1_A2D84(0xA9010300);
             if (lbl_4_bss_11A < 4) {
@@ -4178,6 +4125,7 @@ void fn_4_6720(void) {
                     } else {
                         bit++;
                     }
+                /* MWCC intrinsic __rlwnm: no C form emits retail's rlwnm (measured; owner 2026-12-04). */
                 } while (!(PPC_RLWNM(lbl_4_data_1520[idx], (32 - bit) & 31, 31, 31)));
             } else {
                 do {
@@ -4186,17 +4134,18 @@ void fn_4_6720(void) {
                     } else {
                         bit++;
                     }
+                /* MWCC intrinsic __rlwnm: no C form emits retail's rlwnm (measured; owner 2026-12-04). */
                 } while (!(PPC_RLWNM(lbl_4_data_1528[idx], (32 - bit) & 31, 31, 31)));
             }
             opt_cfg_set_bit(lbl_4_bss_C4, type, lbl_4_bss_11A, bit);
         }
-        if (PAD_BIT(lbl_1_bss_9F8[lbl_4_bss_118].trig, 9)) {
+        if (PAD_BIT(lbl_1_bss_9F8[lbl_4_bss_118].pressed.buttons, 9)) {
             fn_1_A2D84(0xA9010200);
             opt_cfg_set_bit(lbl_4_bss_C4, type, lbl_4_bss_11A, lbl_4_bss_27C);
             lbl_4_bss_274 = 2;
             return;
         }
-        if (PAD_BIT(lbl_1_bss_9F8[lbl_4_bss_118].trig, 8)) {
+        if (PAD_BIT(lbl_1_bss_9F8[lbl_4_bss_118].pressed.buttons, 8)) {
             fn_1_A2D84(0xA9010100);
             lbl_4_bss_274 = 2;
         }
@@ -4206,19 +4155,19 @@ void fn_4_6720(void) {
             lbl_4_bss_274 = 7;
             return;
         }
-        if ((PAD_BIT(lbl_1_bss_9F8[lbl_4_bss_118].rep, 0) || PAD_BIT(lbl_1_bss_9F8[lbl_4_bss_118].unk_12, 0)) && lbl_4_bss_11C == 1) {
+        if ((PAD_BIT(lbl_1_bss_9F8[lbl_4_bss_118].repeat.buttons, 0) || PAD_BIT(lbl_1_bss_9F8[lbl_4_bss_118].repeat.analog, 0)) && lbl_4_bss_11C == 1) {
             lbl_4_bss_11C = 0;
             fn_1_A2D84(0xA9010000);
-        } else if ((PAD_BIT(lbl_1_bss_9F8[lbl_4_bss_118].rep, 1) || PAD_BIT(lbl_1_bss_9F8[lbl_4_bss_118].unk_12, 1)) && lbl_4_bss_11C == 0) {
+        } else if ((PAD_BIT(lbl_1_bss_9F8[lbl_4_bss_118].repeat.buttons, 1) || PAD_BIT(lbl_1_bss_9F8[lbl_4_bss_118].repeat.analog, 1)) && lbl_4_bss_11C == 0) {
             lbl_4_bss_11C = 1;
             fn_1_A2D84(0xA9010000);
         }
-        if (PAD_BIT(lbl_1_bss_9F8[lbl_4_bss_118].trig, 9)) {
+        if (PAD_BIT(lbl_1_bss_9F8[lbl_4_bss_118].pressed.buttons, 9)) {
             fn_1_A2D84(0xA9010200);
             lbl_4_bss_274 = 2;
             return;
         }
-        if (PAD_BIT(lbl_1_bss_9F8[lbl_4_bss_118].trig, 8)) {
+        if (PAD_BIT(lbl_1_bss_9F8[lbl_4_bss_118].pressed.buttons, 8)) {
             fn_1_A2D84(0xA9010100);
             lbl_4_bss_11D = 1 - lbl_4_bss_11C;
             lbl_4_bss_274 = 2;
@@ -4229,19 +4178,19 @@ void fn_4_6720(void) {
             lbl_4_bss_274 = 7;
             return;
         }
-        if ((PAD_BIT(lbl_1_bss_9F8[lbl_4_bss_118].rep, 0) || PAD_BIT(lbl_1_bss_9F8[lbl_4_bss_118].unk_12, 0)) && lbl_4_bss_11C == 1) {
+        if ((PAD_BIT(lbl_1_bss_9F8[lbl_4_bss_118].repeat.buttons, 0) || PAD_BIT(lbl_1_bss_9F8[lbl_4_bss_118].repeat.analog, 0)) && lbl_4_bss_11C == 1) {
             lbl_4_bss_11C = 0;
             fn_1_A2D84(0xA9010000);
-        } else if ((PAD_BIT(lbl_1_bss_9F8[lbl_4_bss_118].rep, 1) || PAD_BIT(lbl_1_bss_9F8[lbl_4_bss_118].unk_12, 1)) && lbl_4_bss_11C == 0) {
+        } else if ((PAD_BIT(lbl_1_bss_9F8[lbl_4_bss_118].repeat.buttons, 1) || PAD_BIT(lbl_1_bss_9F8[lbl_4_bss_118].repeat.analog, 1)) && lbl_4_bss_11C == 0) {
             lbl_4_bss_11C = 1;
             fn_1_A2D84(0xA9010000);
         }
-        if (PAD_BIT(lbl_1_bss_9F8[lbl_4_bss_118].trig, 9)) {
+        if (PAD_BIT(lbl_1_bss_9F8[lbl_4_bss_118].pressed.buttons, 9)) {
             fn_1_A2D84(0xA9010200);
             lbl_4_bss_274 = 2;
             return;
         }
-        if (PAD_BIT(lbl_1_bss_9F8[lbl_4_bss_118].trig, 8)) {
+        if (PAD_BIT(lbl_1_bss_9F8[lbl_4_bss_118].pressed.buttons, 8)) {
             fn_1_A2D84(0xA9010100);
             if (lbl_4_bss_11C == 0) {
                 idx = opt_type_index(fn_1_3BB0(lbl_4_bss_118));
@@ -4259,12 +4208,12 @@ void fn_4_6720(void) {
             return;
         }
         lbl_4_bss_11C = fn_4_0(lbl_4_bss_11C, 0, 1, lbl_4_bss_118, 1);
-        if (PAD_BIT(lbl_1_bss_9F8[lbl_4_bss_118].trig, 9)) {
+        if (PAD_BIT(lbl_1_bss_9F8[lbl_4_bss_118].pressed.buttons, 9)) {
             fn_1_A2D84(0xA9010200);
             lbl_4_bss_274 = 2;
             return;
         }
-        if (PAD_BIT(lbl_1_bss_9F8[lbl_4_bss_118].trig, 8)) {
+        if (PAD_BIT(lbl_1_bss_9F8[lbl_4_bss_118].pressed.buttons, 8)) {
             fn_1_A2D84(0xA9010100);
             if (lbl_4_bss_11C == 0) {
                 port = lbl_4_bss_118;
@@ -4341,10 +4290,10 @@ void fn_4_7CA4(void) {
         return;
     }
     lbl_4_bss_C = fn_4_0(lbl_4_bss_C, 0, 2, -1, 0);
-    if ((lbl_1_bss_9F8[0].trig >> 9) & 1) {
+    if ((lbl_1_bss_9F8[0].pressed.buttons >> 9) & 1) {
         fn_1_A2D84(0xA9010200);
         lbl_4_bss_10 = 75;
-    } else if ((lbl_1_bss_9F8[0].trig >> 8) & 1) {
+    } else if ((lbl_1_bss_9F8[0].pressed.buttons >> 8) & 1) {
         fn_1_A2D84(0xA9010100);
         lbl_4_bss_10 = lbl_4_data_2C58[lbl_4_bss_C].id;
     } else {
@@ -4405,7 +4354,7 @@ void fn_4_8158(void) {
     } else {
         t2 = fn_4_0(lbl_4_bss_D, 0, 1, -1, 0);
         lbl_4_bss_D = t2;
-        v0 = lbl_1_bss_9F8[0].trig;
+        v0 = lbl_1_bss_9F8[0].pressed.buttons;
         if (((v0 >> 9) & 1) != 0) {
             fn_1_A2D84(0xA9010200);
             lbl_4_bss_10 = 75;
@@ -4515,10 +4464,10 @@ void fn_4_8720(void) {
         }
     } else if (lbl_4_bss_280 != 0) {
         lbl_4_bss_281 = fn_4_0(lbl_4_bss_281, 0, 1, -1, 1);
-        if ((lbl_1_bss_9F8[0].trig >> 9) & 1) {
+        if (PAD_BIT(lbl_1_bss_9F8[0].pressed.buttons, 9)) {
             fn_1_A2D84(0xA9010200);
             lbl_4_bss_280 = 0;
-        } else if ((lbl_1_bss_9F8[0].trig >> 8) & 1) {
+        } else if (PAD_BIT(lbl_1_bss_9F8[0].pressed.buttons, 8)) {
             fn_1_A2D84(0xA9010100);
             if (lbl_4_bss_281 == 0) {
                 lbl_1_bss_718E0.unk_3 = lbl_4_bss_283;
@@ -4535,19 +4484,19 @@ void fn_4_8720(void) {
             }
         }
     } else {
-        if ((PAD_BIT(lbl_1_bss_9F8[0].rep, 0) || (lbl_1_bss_9F8[0].unk_12 & 1)) && lbl_4_bss_282 == 1) {
+        if ((PAD_BIT(lbl_1_bss_9F8[0].repeat.buttons, 0) || PAD_BIT(lbl_1_bss_9F8[0].repeat.analog, 0)) && lbl_4_bss_282 == 1) {
             lbl_4_bss_282 = 0;
             fn_1_A2D84(0xA9010000);
-        } else if ((PAD_BIT(lbl_1_bss_9F8[0].rep, 1) || ((lbl_1_bss_9F8[0].unk_12 >> 1) & 1)) && lbl_4_bss_282 == 0) {
+        } else if ((PAD_BIT(lbl_1_bss_9F8[0].repeat.buttons, 1) || PAD_BIT(lbl_1_bss_9F8[0].repeat.analog, 1)) && lbl_4_bss_282 == 0) {
             lbl_4_bss_282 = 1;
             fn_1_A2D84(0xA9010000);
         }
-        if (((lbl_1_bss_9F8[0].trig >> 8) & 1) && lbl_4_bss_282 != lbl_4_bss_283) {
+        if (PAD_BIT(lbl_1_bss_9F8[0].pressed.buttons, 8) && lbl_4_bss_282 != lbl_4_bss_283) {
             fn_1_A2D84(0xA9010100);
             fn_1_A6840(lbl_4_bss_282);
             lbl_4_bss_283 = lbl_4_bss_282;
         }
-        if ((lbl_1_bss_9F8[0].trig >> 9) & 1) {
+        if (PAD_BIT(lbl_1_bss_9F8[0].pressed.buttons, 9)) {
             fn_1_A2D84(0xA9010200);
             if (lbl_4_bss_283 != lbl_1_bss_718E0.unk_3) {
                 lbl_4_bss_280 = 1;
@@ -4743,15 +4692,15 @@ void fn_4_8DC0(void) {
 
 /* Reads the yes / no choice of a memory-card prompt from the first pad. */
 static void option_card_yes_no_input(u8 *no) {
-    if ((lbl_1_bss_9F8[0].rep & 1) || (lbl_1_bss_9F8[0].unk_12 & 1)) {
+    if ((lbl_1_bss_9F8[0].repeat.buttons & 1) || (lbl_1_bss_9F8[0].repeat.analog & 1)) {
         *no = 0;
         fn_1_A2D84(0xA9011300);
     }
-    if (((lbl_1_bss_9F8[0].rep >> 1) & 1) || ((lbl_1_bss_9F8[0].unk_12 >> 1) & 1)) {
+    if (((lbl_1_bss_9F8[0].repeat.buttons >> 1) & 1) || ((lbl_1_bss_9F8[0].repeat.analog >> 1) & 1)) {
         *no = 1;
         fn_1_A2D84(0xA9011300);
     }
-    if ((lbl_1_bss_9F8[0].trig >> 9) & 1) {
+    if ((lbl_1_bss_9F8[0].pressed.buttons >> 9) & 1) {
         *no = 1;
         fn_1_A2D84(0xA9011300);
     }
@@ -4777,11 +4726,11 @@ void fn_4_8E38(void) {
     switch (lbl_4_bss_285) {
     case 0:
         lbl_4_bss_286 = fn_4_0(lbl_4_bss_286, 0, 1, -1, 0);
-        if ((lbl_1_bss_9F8[0].trig >> 8) & 1) {
+        if ((lbl_1_bss_9F8[0].pressed.buttons >> 8) & 1) {
             fn_1_A2D84(0xA9010100);
             lbl_4_bss_285 = 1;
         } else {
-            if ((lbl_1_bss_9F8[0].trig >> 9) & 1) {
+            if ((lbl_1_bss_9F8[0].pressed.buttons >> 9) & 1) {
                 fn_1_A2D84(0xA9010200);
                 lbl_4_bss_285 = 0x63;
             }
@@ -4833,7 +4782,7 @@ void fn_4_8E38(void) {
         }
         if (fn_4_D420() != 0) {
             option_card_yes_no_input(&lbl_4_bss_291);
-            if (((lbl_1_bss_9F8[0].trig >> 8) & 1) || ((lbl_1_bss_9F8[0].trig >> 9) & 1)) {
+            if (((lbl_1_bss_9F8[0].pressed.buttons >> 8) & 1) || ((lbl_1_bss_9F8[0].pressed.buttons >> 9) & 1)) {
                 if (lbl_4_bss_291 == 0) {
                     fn_1_A2D84(0xA9011100);
                     fn_4_D848(lbl_4_bss_294);
@@ -4905,7 +4854,7 @@ void fn_4_8E38(void) {
         fn_1_49410();
         if (lbl_4_bss_290 != 0 && fn_1_B7F58(&card) != 0) {
             option_card_yes_no_input(&lbl_4_bss_291);
-            if (((lbl_1_bss_9F8[0].trig >> 8) & 1) || ((lbl_1_bss_9F8[0].trig >> 9) & 1)) {
+            if (((lbl_1_bss_9F8[0].pressed.buttons >> 8) & 1) || ((lbl_1_bss_9F8[0].pressed.buttons >> 9) & 1)) {
                 if (lbl_4_bss_291 == 0) {
                     fn_1_A2D84(0xA9011100);
                     lbl_4_bss_291 = 1;
@@ -5027,7 +4976,7 @@ void fn_4_9C14(void) {
         if (fn_1_B7F58(&card) != 0) {
             if (lbl_4_bss_561A != 0) {
                 option_card_yes_no_input(&lbl_4_bss_291);
-                if (((lbl_1_bss_9F8[0].trig >> 8) & 1) || ((lbl_1_bss_9F8[0].trig >> 9) & 1)) {
+                if (((lbl_1_bss_9F8[0].pressed.buttons >> 8) & 1) || ((lbl_1_bss_9F8[0].pressed.buttons >> 9) & 1)) {
                     if (lbl_4_bss_291 == 0) {
                         fn_1_A2D84(0xA9011100);
                     } else {
@@ -5074,7 +5023,7 @@ void fn_4_9C14(void) {
         }
         if (fn_4_D420() != 0) {
             option_card_yes_no_input(&lbl_4_bss_291);
-            if (((lbl_1_bss_9F8[0].trig >> 8) & 1) || ((lbl_1_bss_9F8[0].trig >> 9) & 1)) {
+            if (((lbl_1_bss_9F8[0].pressed.buttons >> 8) & 1) || ((lbl_1_bss_9F8[0].pressed.buttons >> 9) & 1)) {
                 if (lbl_4_bss_291 == 0) {
                     fn_1_A2D84(0xA9011100);
                     fn_4_D848(lbl_4_bss_294);

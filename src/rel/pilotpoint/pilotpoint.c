@@ -1,6 +1,7 @@
 #include "types.h"
 #include "ppc_intrinsics.h"
 #include "font.h"
+#include "game/pad.h"
 
 /* pilotpoint.c: the pilot point screen after a race (fze.pilotpoint.rel, one translation unit) */
 
@@ -31,18 +32,7 @@ extern struct {
 extern s32 lbl_801A66B4;
 extern u32 lbl_801A66A0;
 
-/* one pad's button words: held, trigger and repeat */
-typedef struct PadInput {
-    u16 unk_0;
-    u16 unk_2;
-    u8 pad_4[4];
-    u16 unk_8;
-    u16 unk_A;
-    u8 pad_C[4];
-    u16 unk_10;
-    u16 unk_12;
-} PadInput;
-extern PadInput lbl_1_bss_9F8[4];
+extern GamePad lbl_1_bss_9F8[4];
 
 #include "game/pad.h"
 extern void lbl_8006DAEC(void);
@@ -53,9 +43,6 @@ extern s16 fn_1_12C710(u32);
 extern void fn_1_9250C(void *);
 
 /* sprite tint, copied as one word into a packet's color */
-typedef struct PPColor {
-    u8 r, g, b, a;
-} PPColor;
 
 typedef struct PPVec {
     f32 x;
@@ -323,7 +310,6 @@ typedef struct PPDisp {
 } PPDisp;
 extern void fn_1_13EF64(s16, s16, s32, void *, u32, fn_14_1090_Color *, s32, f32);
 extern char *fn_1_13F72C(f32, s16, char *);
-extern char *fn_1_14EE00(s16, char *, s16);
 extern void *fn_1_14F6F8(s16, s16, s16, PPDisp *);
 extern char *fn_1_14FEAC(s16, s16, s16, char *, s16);
 extern void fn_1_494DC(s32);
@@ -1829,15 +1815,12 @@ void fn_14_315C(u32 arg0) {
 /* fzgx:end fn_14_315C */
 
 /* fzgx:begin fn_14_316C */
-/* WARNING: compiler-diff device, not original code (opt_common_subs off: retail register order of the entry pointer) */
-#pragma opt_common_subs off
 void fn_14_316C(s16 *arg0, s16 *arg1, s16 *arg2) {
     s16 v8;
     s16 v5;
-    s16 t;
     u32 flags;
     s16 i;
-    s32 v1;
+    s16 v1;
     s16 v0;
 
     v1 = 0;
@@ -1851,9 +1834,8 @@ void fn_14_316C(s16 *arg0, s16 *arg1, s16 *arg2) {
         flags = lbl_14_bss_110.unk_8[i].unk_4;
         if ((flags & 0x8) != 0) {
             if ((flags & 0x40) != 0 || i == v0) {
-                t = v1;
-                v8 = t / lbl_14_bss_160;
-                v5 = t % lbl_14_bss_160 + 1;
+                v8 = v1 / lbl_14_bss_160;
+                v5 = v1 % lbl_14_bss_160 + 1;
                 switch (v8) {
                 case 0:
                     *arg0 = v5;
@@ -1871,7 +1853,6 @@ void fn_14_316C(s16 *arg0, s16 *arg1, s16 *arg2) {
         i++;
     }
 }
-#pragma opt_common_subs reset
 /* fzgx:end fn_14_316C */
 
 /* fzgx:begin fn_14_3230 */
@@ -2059,7 +2040,7 @@ u32 fn_14_34FC(void) {
     horizontal = 0;
     old = sel->unk_4;
     if (lbl_14_bss_92C0 == 1) {
-        if (((lbl_1_bss_9F8[0].unk_8 >> 8) & 1) || lbl_14_bss_92BC > 300) {
+        if (((lbl_1_bss_9F8[0].pressed.buttons >> 8) & 1) || lbl_14_bss_92BC > 300) {
             fn_1_A2D84(0xA9010100);
             lbl_14_bss_92C0 = 0;
             lbl_14_bss_92BC = 0;
@@ -2068,10 +2049,10 @@ u32 fn_14_34FC(void) {
     }
     v3 = PPC_FABS(v1);
     if (v3 <= 1.0 && v3 >= 0.0) return 0;
-    if (PAD_BIT(lbl_1_bss_9F8[0].unk_10, 1) || PAD_BIT(lbl_1_bss_9F8[0].unk_12, 1)) direction = 1;
-    if (PAD_BIT(lbl_1_bss_9F8[0].unk_10, 0) || PAD_BIT(lbl_1_bss_9F8[0].unk_12, 0)) direction--;
-    if (PAD_BIT(lbl_1_bss_9F8[0].unk_10, 3) || PAD_BIT(lbl_1_bss_9F8[0].unk_12, 3)) horizontal = -1;
-    if (PAD_BIT(lbl_1_bss_9F8[0].unk_10, 2) || PAD_BIT(lbl_1_bss_9F8[0].unk_12, 2)) horizontal++;
+    if (PAD_BIT(lbl_1_bss_9F8[0].repeat.buttons, 1) || PAD_BIT(lbl_1_bss_9F8[0].repeat.analog, 1)) direction = 1;
+    if (PAD_BIT(lbl_1_bss_9F8[0].repeat.buttons, 0) || PAD_BIT(lbl_1_bss_9F8[0].repeat.analog, 0)) direction--;
+    if (PAD_BIT(lbl_1_bss_9F8[0].repeat.buttons, 3) || PAD_BIT(lbl_1_bss_9F8[0].repeat.analog, 3)) horizontal = -1;
+    if (PAD_BIT(lbl_1_bss_9F8[0].repeat.buttons, 2) || PAD_BIT(lbl_1_bss_9F8[0].repeat.analog, 2)) horizontal++;
     sel->unk_4 = wrap34(sel->unk_4 + direction, 0, 7);
     while ((lbl_14_bss_110.unk_8[sel->unk_4].unk_4 & 1) || !available34(lbl_14_bss_110.unk_8[sel->unk_4].unk_4)) {
         if (!direction) direction = 1;
@@ -2095,7 +2076,7 @@ u32 fn_14_34FC(void) {
     }
     lbl_14_bss_110.unk_0 = (lbl_14_bss_110.unk_8[sel->unk_4].unk_4 & 4) ? (lbl_14_bss_110.unk_0 | 0x80000000) : (lbl_14_bss_110.unk_0 & 0x7FFFFFFF);
     if (sel->unk_4 != old) fn_1_A2D84(0xA9010000);
-    if ((lbl_1_bss_9F8[0].unk_8 >> 8) & 1) {
+    if ((lbl_1_bss_9F8[0].pressed.buttons >> 8) & 1) {
         parent = sel->unk_4;
         if (lbl_14_bss_110.unk_8[parent].unk_4 & 4) {
             result = 1;
@@ -2262,15 +2243,9 @@ s32 fn_14_4008(void) {
     f32 scale;
     s32 sel0;
     s32 sel1;
-    /* WARNING: compiler-diff device, not original code (one-member carriers: retail copies the loop index from the zero count) */
-    struct { s16 value; } selected;
-    struct { s16 value; } i;
-    struct { s16 value; } count;
     s16 a;
     s16 b;
     s16 c;
-    s16 q;
-    s16 r;
 
     fn_80008BEC(&lbl_14_bss_92C4.unk_4, 0, sizeof(PPVec));
     fn_80008BEC(&lbl_14_bss_92C4.unk_10, 0, sizeof(PPVec));
@@ -2301,31 +2276,7 @@ s32 fn_14_4008(void) {
 
     sel0 = 0;
     sel1 = 0;
-    selected.value = lbl_14_bss_110.unk_4;
-    count.value = 0;
-    c = 0;
-    b = 0;
-    a = 0;
-    for (i.value = count.value; i.value < sizeof(lbl_14_bss_110.unk_8) / sizeof(lbl_14_bss_110.unk_8[0]); i.value++) {
-        if (lbl_14_bss_110.unk_8[i.value].unk_4 & 8) {
-            if ((lbl_14_bss_110.unk_8[i.value].unk_4 & 0x40) || i.value == selected.value) {
-                q = count.value / lbl_14_bss_160;
-                r = count.value % lbl_14_bss_160 + 1;
-                switch (q) {
-                case 0:
-                    a = r;
-                    break;
-                case 1:
-                    b = r;
-                    break;
-                case 2:
-                    c = r;
-                    break;
-                }
-            }
-            count.value++;
-        }
-    }
+    fn_14_316C(&a, &b, &c);
 
     if (lbl_14_bss_8340[a].part[0].id == fn_1_14F270(fn_1_128B00(0), 0, 0x80000000)) {
         fn_1_151BDC(fn_1_36AD0() + fn_14_DC2C() * sizeof(fn_14_2590_Record));
@@ -2429,8 +2380,8 @@ s32 fn_14_4460(void) {
 /* fzgx:begin fn_14_46D4 */
 void fn_14_46D4(s16 x, s16 y, s16 z, s32 mode) {
     FontDrawPacket pkt;
-    PPColor white = {255, 255, 255, 255};
-    PPColor magenta = {255, 0, 255, 255};
+    GXColor white = {255, 255, 255, 255};
+    GXColor magenta = {255, 0, 255, 255};
 
     if (mode == 0) {
         pkt = lbl_1_rodata_26F8;
@@ -2439,7 +2390,7 @@ void fn_14_46D4(s16 x, s16 y, s16 z, s32 mode) {
         pkt.y = y - 43;
         pkt.z = z;
         pkt.image = 0x8403;
-        *(PPColor *)pkt.color = magenta;
+        pkt.color = magenta;
         fn_1_4F734(&pkt);
         pkt = lbl_1_rodata_26F8;
         pkt.flags = 0x5;
@@ -2447,14 +2398,14 @@ void fn_14_46D4(s16 x, s16 y, s16 z, s32 mode) {
         pkt.y = y - 43;
         pkt.z = z - 1;
         pkt.image = 0x8402;
-        *(PPColor *)pkt.color = white;
+        pkt.color = white;
         fn_1_4F734(&pkt);
         pkt.flags = 0x80007;
         pkt.x = x + 52;
         pkt.y = y - 43;
         pkt.z = z;
         pkt.image = 0x8403;
-        *(PPColor *)pkt.color = magenta;
+        pkt.color = magenta;
         fn_1_4F734(&pkt);
         pkt = lbl_1_rodata_26F8;
         pkt.flags = 0x80007;
@@ -2462,7 +2413,7 @@ void fn_14_46D4(s16 x, s16 y, s16 z, s32 mode) {
         pkt.y = y - 43;
         pkt.z = z - 1;
         pkt.image = 0x8402;
-        *(PPColor *)pkt.color = white;
+        pkt.color = white;
         fn_1_4F734(&pkt);
         pkt = lbl_1_rodata_26F8;
         pkt.flags = 0x10000D;
@@ -2470,7 +2421,7 @@ void fn_14_46D4(s16 x, s16 y, s16 z, s32 mode) {
         pkt.y = y + 43;
         pkt.z = z;
         pkt.image = 0x8403;
-        *(PPColor *)pkt.color = magenta;
+        pkt.color = magenta;
         fn_1_4F734(&pkt);
         pkt = lbl_1_rodata_26F8;
         pkt.flags = 0x10000D;
@@ -2478,7 +2429,7 @@ void fn_14_46D4(s16 x, s16 y, s16 z, s32 mode) {
         pkt.y = y + 43;
         pkt.z = z - 1;
         pkt.image = 0x8402;
-        *(PPColor *)pkt.color = white;
+        pkt.color = white;
         fn_1_4F734(&pkt);
         pkt = lbl_1_rodata_26F8;
         pkt.flags = 0x18000F;
@@ -2486,7 +2437,7 @@ void fn_14_46D4(s16 x, s16 y, s16 z, s32 mode) {
         pkt.y = y + 43;
         pkt.z = z;
         pkt.image = 0x8403;
-        *(PPColor *)pkt.color = magenta;
+        pkt.color = magenta;
         fn_1_4F734(&pkt);
         pkt = lbl_1_rodata_26F8;
         pkt.flags = 0x18000F;
@@ -2494,7 +2445,7 @@ void fn_14_46D4(s16 x, s16 y, s16 z, s32 mode) {
         pkt.y = y + 43;
         pkt.z = z - 1;
         pkt.image = 0x8402;
-        *(PPColor *)pkt.color = white;
+        pkt.color = white;
         fn_1_4F734(&pkt);
         return;
     }
@@ -2505,7 +2456,7 @@ void fn_14_46D4(s16 x, s16 y, s16 z, s32 mode) {
     pkt.x = x - 111;
     pkt.y = y - 27;
     pkt.z = z;
-    *(PPColor *)pkt.color = magenta;
+    pkt.color = magenta;
     fn_1_4F734(&pkt);
     pkt = lbl_1_rodata_26F8;
     pkt.image = 0x8403;
@@ -2515,7 +2466,7 @@ void fn_14_46D4(s16 x, s16 y, s16 z, s32 mode) {
     pkt.y = y - 27;
     pkt.z = z;
     pkt.scale_x *= 9.625f;
-    *(PPColor *)pkt.color = magenta;
+    pkt.color = magenta;
     fn_1_4F734(&pkt);
     pkt = lbl_1_rodata_26F8;
     pkt.image = 0x8402;
@@ -2525,7 +2476,7 @@ void fn_14_46D4(s16 x, s16 y, s16 z, s32 mode) {
     pkt.y = y - 27;
     pkt.z = z - 1;
     pkt.scale_x *= 9.625f;
-    *(PPColor *)pkt.color = white;
+    pkt.color = white;
     fn_1_4F734(&pkt);
     pkt = lbl_1_rodata_26F8;
     pkt.image = 0x8402;
@@ -2534,7 +2485,7 @@ void fn_14_46D4(s16 x, s16 y, s16 z, s32 mode) {
     pkt.x = x - 111;
     pkt.y = y - 27;
     pkt.z = z - 1;
-    *(PPColor *)pkt.color = white;
+    pkt.color = white;
     fn_1_4F734(&pkt);
     pkt = lbl_1_rodata_26F8;
     pkt.image = 0x8403;
@@ -2543,7 +2494,7 @@ void fn_14_46D4(s16 x, s16 y, s16 z, s32 mode) {
     pkt.x = x + 111;
     pkt.y = y - 27;
     pkt.z = z;
-    *(PPColor *)pkt.color = magenta;
+    pkt.color = magenta;
     fn_1_4F734(&pkt);
     pkt = lbl_1_rodata_26F8;
     pkt.image = 0x8403;
@@ -2553,7 +2504,7 @@ void fn_14_46D4(s16 x, s16 y, s16 z, s32 mode) {
     pkt.y = y - 27;
     pkt.z = z;
     pkt.scale_x *= 9.625f;
-    *(PPColor *)pkt.color = magenta;
+    pkt.color = magenta;
     fn_1_4F734(&pkt);
     pkt = lbl_1_rodata_26F8;
     pkt.image = 0x8402;
@@ -2563,7 +2514,7 @@ void fn_14_46D4(s16 x, s16 y, s16 z, s32 mode) {
     pkt.y = y - 27;
     pkt.z = z - 1;
     pkt.scale_x *= 9.625f;
-    *(PPColor *)pkt.color = white;
+    pkt.color = white;
     fn_1_4F734(&pkt);
     pkt = lbl_1_rodata_26F8;
     pkt.image = 0x8402;
@@ -2572,7 +2523,7 @@ void fn_14_46D4(s16 x, s16 y, s16 z, s32 mode) {
     pkt.x = x + 111;
     pkt.y = y - 27;
     pkt.z = z - 1;
-    *(PPColor *)pkt.color = white;
+    pkt.color = white;
     fn_1_4F734(&pkt);
     pkt = lbl_1_rodata_26F8;
     pkt.image = 0x8403;
@@ -2581,7 +2532,7 @@ void fn_14_46D4(s16 x, s16 y, s16 z, s32 mode) {
     pkt.x = x - 111;
     pkt.y = y + 27;
     pkt.z = z;
-    *(PPColor *)pkt.color = magenta;
+    pkt.color = magenta;
     fn_1_4F734(&pkt);
     pkt = lbl_1_rodata_26F8;
     pkt.image = 0x8403;
@@ -2591,7 +2542,7 @@ void fn_14_46D4(s16 x, s16 y, s16 z, s32 mode) {
     pkt.y = y + 27;
     pkt.z = z;
     pkt.scale_x *= 9.625f;
-    *(PPColor *)pkt.color = magenta;
+    pkt.color = magenta;
     fn_1_4F734(&pkt);
     pkt = lbl_1_rodata_26F8;
     pkt.image = 0x8402;
@@ -2601,7 +2552,7 @@ void fn_14_46D4(s16 x, s16 y, s16 z, s32 mode) {
     pkt.y = y + 27;
     pkt.z = z - 1;
     pkt.scale_x *= 9.625f;
-    *(PPColor *)pkt.color = white;
+    pkt.color = white;
     fn_1_4F734(&pkt);
     pkt = lbl_1_rodata_26F8;
     pkt.image = 0x8402;
@@ -2610,7 +2561,7 @@ void fn_14_46D4(s16 x, s16 y, s16 z, s32 mode) {
     pkt.x = x - 111;
     pkt.y = y + 27;
     pkt.z = z - 1;
-    *(PPColor *)pkt.color = white;
+    pkt.color = white;
     fn_1_4F734(&pkt);
     pkt = lbl_1_rodata_26F8;
     pkt.image = 0x8403;
@@ -2619,7 +2570,7 @@ void fn_14_46D4(s16 x, s16 y, s16 z, s32 mode) {
     pkt.x = x + 111;
     pkt.y = y + 27;
     pkt.z = z;
-    *(PPColor *)pkt.color = magenta;
+    pkt.color = magenta;
     fn_1_4F734(&pkt);
     pkt = lbl_1_rodata_26F8;
     pkt.image = 0x8403;
@@ -2629,7 +2580,7 @@ void fn_14_46D4(s16 x, s16 y, s16 z, s32 mode) {
     pkt.y = y + 27;
     pkt.z = z;
     pkt.scale_x *= 9.625f;
-    *(PPColor *)pkt.color = magenta;
+    pkt.color = magenta;
     fn_1_4F734(&pkt);
     pkt = lbl_1_rodata_26F8;
     pkt.image = 0x8402;
@@ -2639,7 +2590,7 @@ void fn_14_46D4(s16 x, s16 y, s16 z, s32 mode) {
     pkt.y = y + 27;
     pkt.z = z - 1;
     pkt.scale_x *= 9.625f;
-    *(PPColor *)pkt.color = white;
+    pkt.color = white;
     fn_1_4F734(&pkt);
     pkt = lbl_1_rodata_26F8;
     pkt.image = 0x8402;
@@ -2648,7 +2599,7 @@ void fn_14_46D4(s16 x, s16 y, s16 z, s32 mode) {
     pkt.x = x + 111;
     pkt.y = y + 27;
     pkt.z = z - 1;
-    *(PPColor *)pkt.color = white;
+    pkt.color = white;
     fn_1_4F734(&pkt);
 }
 /* fzgx:end fn_14_46D4 */
@@ -2824,12 +2775,12 @@ void fn_14_6044(s16 arg0, s16 arg1) {
         }
         flags = lbl_14_bss_110.unk_8[i].unk_4;
         {
-            PPColor white = {255, 255, 255, 255};
-            *(PPColor *)spr.color = white;
+            GXColor white = {255, 255, 255, 255};
+            spr.color = white;
         }
         if ((flags & 1) || !fn_14_6044_visible(flags)) {
-            PPColor gray = {63, 63, 63, 63};
-            *(PPColor *)spr.color = gray;
+            GXColor gray = {63, 63, 63, 63};
+            spr.color = gray;
         }
         if (lbl_14_bss_110.unk_8[i].unk_4 & 8) {
             savedY = spr.y;
@@ -2948,19 +2899,19 @@ void fn_14_6494(void) {
     fn_1_8D3F8(lbl_14_bss_9258, &s, fn_14_4460, 0);
 
     {
-    PPColor magenta = {0xFF, 0x00, 0xFF, 0xFF};
-    PPColor c = {0xFF, 0xFF, 0xFF, 0xFF};
+    GXColor magenta = {0xFF, 0x00, 0xFF, 0xFF};
+    GXColor c = {0xFF, 0xFF, 0xFF, 0xFF};
     s = lbl_1_rodata_26F8;
     s.image = 18;
     s.flags = 10;
     s.x = 321.0f;
     s.y = 356.0f;
     s.z = 51.0f;
-    *(PPColor *)s.color = magenta;
+    s.color = magenta;
     s.alpha = 0.3f;
     if ((lbl_14_bss_110.unk_0 & 0x20000000) && !fn_14_6494_expired()) {
         if (lbl_801A66A0 % 3 != 0) {
-            *(PPColor *)s.color = c;
+            s.color = c;
         }
         fn_1_50164(&s, 88.0f, 88.0f, 2.0f, 2.0f);
     } else if (lbl_14_bss_110.unk_8[lbl_14_bss_110.unk_4].unk_4 & 0x10) {
@@ -2971,6 +2922,7 @@ void fn_14_6494(void) {
 /* fzgx:end fn_14_6494 */
 
 /* fzgx:begin fn_14_6758 */
+#include "rel/main_rel/selection_text.h"
 static inline void fn_14_6758_GetSelected(s16 *pa, s16 *pb, s16 *pc) {
     s16 quot;
     s16 slot;
@@ -3317,19 +3269,19 @@ static void draw_card(void) {
     fn_1_8D3F8(lbl_14_bss_91F4, &s, fn_14_4008, 0);
 
     {
-    static const PPColor pink = {0xFF, 0x00, 0xFF, 0xFF};
-    PPColor c = {0xFF, 0xFF, 0xFF, 0xFF};
+    static const GXColor pink = {0xFF, 0x00, 0xFF, 0xFF};
+    GXColor c = {0xFF, 0xFF, 0xFF, 0xFF};
     s = lbl_1_rodata_26F8;
     s.image = 0x8404;
     s.flags = 10;
     s.x = 492.0f;
     s.y = 322.0f;
     s.z = 41.0f;
-    *(PPColor *)s.color = pink;
+    s.color = pink;
     s.alpha = 0.3f;
     if ((lbl_14_bss_110.unk_0 & 0x40000000) && !fn_14_6494_expired()) {
         if (lbl_801A66A0 % 3 != 0) {
-            *(PPColor *)s.color = c;
+            s.color = c;
         }
         fn_1_50164(&s, 238.0f, 156.0f, 8.0f, 8.0f);
     } else if (lbl_14_bss_110.unk_8[lbl_14_bss_110.unk_4].unk_4 & 8) {
@@ -3466,10 +3418,10 @@ void fn_14_7584(void) {
     fn_1_13B328(0x40800000,1);
     fn_1_13D02C();
 }
+#pragma pop
 /* fzgx:end fn_14_7584 */
 
 /* fzgx:begin fn_14_7E04 */
-#pragma pop
 void fn_14_7E04(void) {
     fn_14_2590();
     fn_14_2C80();
@@ -3496,7 +3448,7 @@ void fn_14_7EAC(void) {
         result = 1;
     } else if (fn_1_4C10() != 0) {
         if (lbl_14_bss_10C == 0) {
-            u16 flags = lbl_1_bss_9F8[lbl_1_bss_8B3A0.unk_9E].unk_8;
+            u16 flags = lbl_1_bss_9F8[lbl_1_bss_8B3A0.unk_9E].pressed.buttons;
 
             if ((flags >> 8) & 1) {
                 lbl_14_bss_10C = 1;
@@ -3745,6 +3697,7 @@ void fn_14_8600(void) {
 /* fzgx:end fn_14_8600 */
 
 /* fzgx:begin fn_14_8A54 */
+#include "rel/main_rel/car_name.h"
 extern s32 fn_1_B7E98(s32);
 extern void fn_1_50A90(FontDrawPacket *, s32, s32, s32, s32);
 extern void fn_1_5233C(void);
@@ -3764,7 +3717,6 @@ extern s32 fn_1_F8D10(void);
 extern void fn_1_F8D38(s32);
 extern void fn_1_56298(f32, f32, f32, f32);
 extern void fn_1_55FF0(f32);
-extern char *fn_1_7F49C(s16, s16, char *);
 extern char *lbl_1_data_2BD54[][6];
 
 static f32 pp_fade = 1.0f;
@@ -4101,10 +4053,10 @@ void fn_14_8A54(void) {
                 pkt.scale_x = pkt.scale_y = 0.01f + 0.1f * k;
                 pkt.alpha = 1.0f - 0.05f * k;
                 c = 12.75f * k;
-                pkt.color_add[3] = 0;
-                pkt.color_add[2] = c;
-                pkt.color_add[1] = c;
-                pkt.color_add[0] = c;
+                pkt.color_add.a = 0;
+                pkt.color_add.b = c;
+                pkt.color_add.g = c;
+                pkt.color_add.r = c;
             }
             if (pp_frame == 51) {
                 fn_1_A2D84(0xA9000800);
@@ -4618,9 +4570,9 @@ void fn_14_B484(void) {
     pkt.y = 153.0f;
     pkt.z = 0.099f;
     pkt.flags = 11;
-    pkt.color[0] = 0;
-    pkt.color[1] = 0xFF;
-    pkt.color[2] = 0xFF;
+    pkt.color.r = 0;
+    pkt.color.g = 0xFF;
+    pkt.color.b = 0xFF;
     pkt.alpha = 0.3f + wave;
     fn_1_4F734(&pkt);
 
@@ -4630,9 +4582,9 @@ void fn_14_B484(void) {
     pkt.y = 153.0f;
     pkt.z = 0.099f;
     pkt.flags = 0x80009;
-    pkt.color[0] = 0;
-    pkt.color[1] = 0xFF;
-    pkt.color[2] = 0xFF;
+    pkt.color.r = 0;
+    pkt.color.g = 0xFF;
+    pkt.color.b = 0xFF;
     pkt.alpha = 0.3f + wave;
     fn_1_4F734(&pkt);
 
@@ -5053,9 +5005,7 @@ void fn_14_C850(fn_14_1090_Score *score, f32 t) {
 /* fzgx:end fn_14_C850 */
 
 /* fzgx:begin fn_14_CC70 */
-/* WARNING: compiler-diff device, not original code (opt_propagation off, carried from main) */
-#pragma push
-#pragma opt_propagation off
+
 void fn_14_CC70(s32 frame) {
     FontDrawPacket pkt;
     f32 t;
@@ -5167,10 +5117,9 @@ void fn_14_CC70(s32 frame) {
         }
         fn_1_4F734(&pkt);
     } else {
-        t = (f32)frame / 18.0;
+        pkt.alpha = (f32)frame / 18.0;
         pkt.x = 320.0f;
         pkt.y = 224.0f;
-        pkt.alpha = t;
         pkt.alpha = pkt.alpha * pkt.alpha;
         fn_1_50164(&pkt, 300.0f * pkt.alpha, 160.0f * pkt.alpha, 8.0f, 8.0f);
     }
@@ -5178,7 +5127,6 @@ void fn_14_CC70(s32 frame) {
 /* fzgx:end fn_14_CC70 */
 
 /* fzgx:begin fn_14_D2EC */
-#pragma pop
 
 void fn_14_D2EC(s32 frame) {
     FontDrawPacket pkt;

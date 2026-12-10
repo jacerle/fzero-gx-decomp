@@ -870,7 +870,6 @@ struct fn_1_143780_lbl_801A66A4 { s32 unk_0; };
 struct fn_1_143780_entry { u32 unk_0; f32 unk_4; u8 unk_8, unk_9; u16 unk_A; };
 struct fn_1_143780_view { u8 pad_0[0x16C]; struct fn_1_143780_entry entries[10]; };
 
-typedef struct fn_1_143780_Color { u8 c[4]; } Color;
 extern f32 lbl_8006D188(u32);
 extern u32 fn_1_144A5C(void *);
 extern u8 fn_1_3F114(void);
@@ -933,15 +932,16 @@ static void fzgx_pool_primer_c(void) {
 }
 #pragma section code_type ".text"
 
-static inline void draw_color(u32 a,u32 b,u32 c,u32 d,u32 e,u32 f,Color color) {
+static inline void draw_color(u32 a,u32 b,u32 c,u32 d,u32 e,u32 f,GXColor color) {
     fn_1_143E7C(a,b,c,d,e,f,&color);
 }
-static inline void set_color(Color color) {
+static inline void set_color(GXColor color) {
     fn_1_49514((u32 *)&color);
 }
 
-#pragma opt_loop_invariants off
 void fn_1_143780(u32 arg0, u32 arg1, u32 arg2) {
+    s32 x = arg0;
+    s32 y = arg1;
     u32 count;
     u32 y1;
     u32 y0;
@@ -957,25 +957,25 @@ void fn_1_143780(u32 arg0, u32 arg1, u32 arg2) {
     u32 a0, b0, a1, b1, a2, b2;
     f32 one;
     f32 t;
-    Color loc_40;
-    Color loc_3C;
-    Color loc_38;
-    Color loc_34;
-    Color loc_30;
-    Color loc_2C;
-    Color loc_28;
-    Color loc_24;
-    Color loc_10;
-    Color loc_C;
-    Color loc_8;
+    GXColor loc_40;
+    GXColor loc_3C;
+    GXColor loc_38;
+    GXColor loc_34;
+    GXColor loc_30;
+    GXColor loc_2C;
+    GXColor loc_28;
+    GXColor loc_24;
+    GXColor loc_10;
+    GXColor loc_C;
+    GXColor loc_8;
     struct { u32 a[6]; void *p0; u32 n0; void *p1; u32 n1; } loc_6C;
     FontDrawPacket loc_94;
-    loc_10 = (Color){{255,255,255,255}};
+    loc_10 = (GXColor){255,255,255,255};
     loc_40 = loc_2C = loc_10;
-    loc_C = (Color){{0,240,230,255}};
+    loc_C = (GXColor){0,240,230,255};
     loc_3C = loc_28 = loc_C;
-    loc_38 = (Color){{0,120,115,255}};
-    loc_8 = (Color){{160,255,0,255}};
+    loc_38 = (GXColor){0,120,115,255};
+    loc_8 = (GXColor){160,255,0,255};
     loc_34 = loc_24 = loc_8;
     {
     struct { u32 a[4]; } loc_44 = {{26, 35, 316, 325}};
@@ -995,8 +995,8 @@ void fn_1_143780(u32 arg0, u32 arg1, u32 arg2) {
     image = 0x9903;
     loc_94.image = image;
     fn_1_51678(&loc_94, image, 0, 108, 96, 36);
-    loc_94.x = (s32)(arg0 + 22);
-    loc_94.y = (s32)(arg1 + 179);
+    loc_94.x = x + 22;
+    loc_94.y = y + 179;
     loc_94.z = 30.0f;
     loc_94.scale_x *= 0.75f;
     loc_94.scale_y *= 0.75f;
@@ -1020,16 +1020,16 @@ void fn_1_143780(u32 arg0, u32 arg1, u32 arg2) {
                 image = 0x9903;
                 loc_94.image = image;
                 fn_1_51678(&loc_94, image, 0, 36, 96, 36);
-                loc_94.x = ((s32)arg0 + 22);
+                loc_94.x = x + 22;
                 loc_94.y = (s32)y0;
                 loc_94.z = 30.0f;
                 loc_94.scale_x *= 0.75f;
                 loc_94.scale_y *= 0.75f;
-                *(Color *)loc_94.color = loc_30;
+                loc_94.color = loc_30;
                 fn_1_4F734(&loc_94);
                 fn_1_49410();
                 fn_1_494DC(19);
-                fn_1_496FC((s32)(arg0 + 80), (s32)y1);
+                fn_1_496FC(x + 80, (s32)y1);
                 set_color(loc_30);
                 scale = 0.75f;
                 fn_1_4955C(scale, scale);
@@ -1043,8 +1043,8 @@ void fn_1_143780(u32 arg0, u32 arg1, u32 arg2) {
         loc_94 = *(FontDrawPacket *)lbl_1_rodata_26F8;
         image = 0x9900;
         loc_94.image = image;
-        loc_94.x = ((s32)arg0 + 22);
-        loc_94.y = ((s32)arg1 + 7);
+        loc_94.x = x + 22;
+        loc_94.y = y + 7;
         loc_94.z = 30.0f;
         fn_1_4F734(&loc_94);
         draw_color(arg0 + 332, arg1 + 18, arg2, cur->unk_8, cur->unk_9, cur->unk_A, loc_24);
@@ -1053,10 +1053,10 @@ void fn_1_143780(u32 arg0, u32 arg1, u32 arg2) {
     draw_color(arg0 + 332, arg1 + 179, arg2, e->unk_8, e->unk_9, e->unk_A, loc_2C);
     loc_94 = *(FontDrawPacket *)lbl_1_rodata_26F8;
     loc_94.image = 18;
-    loc_94.x = ((s32)arg0 + 1);
-    loc_94.y = ((s32)arg1 + 176);
+    loc_94.x = x + 1;
+    loc_94.y = y + 176;
     loc_94.z = 54.0f;
-    *(Color *)loc_94.color = loc_28;
+    loc_94.color = loc_28;
     loc_94.scale_x *= 343.0f / fn_1_48690(18);
     loc_94.scale_y *= 30.0f / fn_1_486C4(loc_94.image);
     frame = ((struct fn_1_143780_lbl_801A66A4 *)&lbl_801A66A4)->unk_0;
@@ -1065,9 +1065,9 @@ void fn_1_143780(u32 arg0, u32 arg1, u32 arg2) {
     scale = (f32)(scale * rem);
     one = 1.0f;
     t = (one + lbl_8006D188((s32)(scale / 120.0f))) / 2.0f;
-    loc_94.color[0] = (loc_3C.c[0] * (one - t)) + (loc_38.c[0] * t);
-    loc_94.color[1] = (loc_3C.c[1] * (one - t)) + (loc_38.c[1] * t);
-    loc_94.color[2] = (loc_3C.c[2] * (one - t)) + (loc_38.c[2] * t);
+    loc_94.color.r = (loc_3C.r * (one - t)) + (loc_38.r * t);
+    loc_94.color.g = (loc_3C.g * (one - t)) + (loc_38.g * t);
+    loc_94.color.b = (loc_3C.b * (one - t)) + (loc_38.b * t);
     loc_94.alpha = 0.35f;
     fn_1_4F734(&loc_94);
     }
@@ -1491,7 +1491,7 @@ void fn_1_144A5C(const fn_1_144A5C_Args *args) {
 
 /* fzgx:begin fn_1_144E90 */
 void fn_1_144E90(void) {
-    lbl_1_bss_8E428.unk_0 = (u32)&lbl_1_bss_3C30.unk_E;
+    lbl_1_bss_8E428.unk_0 = (uintptr_t)&lbl_1_bss_3C30.unk_E;
     if (lbl_1_bss_8E51D == lbl_1_bss_8E524) {
         fn_1_144F40(0, 0);
     }
@@ -1566,7 +1566,7 @@ static inline BOOL fn_1_146550_isC(s32 mode) {
 }
 
 #pragma opt_lifetimes off
-void fn_1_146550(s32 mode, fn_1_146550_Row *__restrict row) {
+void fn_1_146550(s32 mode, const fn_1_146550_Row *row) {
     FontDrawPacket packet;
     FontDrawPacket sub;
     s32 j;
@@ -1659,9 +1659,7 @@ void fn_1_146550(s32 mode, fn_1_146550_Row *__restrict row) {
 /* fzgx:end fn_1_146550 */
 
 /* fzgx:begin fn_1_146B5C */
-#pragma opt_propagation off
 void fn_1_146B5C(u32 unused, u8 *arg1) {
-    s32 pos;
     s32 c;
     s32 b;
     s32 a;
@@ -1676,17 +1674,15 @@ void fn_1_146B5C(u32 unused, u8 *arg1) {
     a = *(s32 *)(arg1 + 0x68);
     b = *(s32 *)(arg1 + 0x70);
     c = *(s32 *)(arg1 + 0x64);
-    pos = a + b;
 
     pkt.image = 0x973E;
-    pkt.x = (pos + 0x37);
+    pkt.x = a + 0x37 + b;
     pkt.y = (c + 4);
     pkt.z = lbl_1_rodata_970C[0];
 
     fn_1_5158C(&pkt, 0x973E, (v % 10), (v / 10));
     fn_1_4F734(&pkt);
 }
-#pragma opt_propagation reset
 /* fzgx:end fn_1_146B5C */
 
 /* fzgx:begin fn_1_147188 noprologue */
@@ -1709,9 +1705,6 @@ typedef struct {
     FontDrawPacket unk_12C;
 } fn_1_147188_Row;
 
-typedef struct {
-    u8 r, g, b, a;
-} fn_1_147188_Color;
 
 extern void fn_1_51564(u16 first, u16 second, u16 third, u16 fourth, u16 fifth, u16 sixth);
 extern void fn_1_5158C(FontDrawPacket *, u32, s16, s16);
@@ -1732,8 +1725,8 @@ __declspec(section ".fzgxpool") static void fzgx_pool_prime_434(void) { volatile
 static const u32 fzgx_pool_rodata_438[17] = {0x41980000, 0x41C00000, 0x42480000, 0x41E80000, 0x42900000, 0x423C0000, 0x00009736, 0x00009737, 0x00009738, 0x00009739, 0x0000973A, 0x0000973B, 0x0000973C, 0x0000973D, 0x42340000, 0x42280000, 0x42180000};  /* fzgx-allow: A1 retail pool bytes */
 __declspec(section ".fzgxpool") static void fzgx_pool_keep_438(void) { const u32 *volatile cp; cp = fzgx_pool_rodata_438; }  /* fzgx-allow: S2 pool primer sink */
 /* the badge's colours (black, colour_add 0xC0 grey), retail's 8 bytes at 0x47C */
-static const fn_1_147188_Color fzgx_pool_rodata_47C = {0, 0, 0, 0};
-static const fn_1_147188_Color fzgx_pool_rodata_480 = {0xC0, 0xC0, 0xC0, 0};
+static const GXColor fzgx_pool_rodata_47C = {0, 0, 0, 0};
+static const GXColor fzgx_pool_rodata_480 = {0xC0, 0xC0, 0xC0, 0};
 #pragma section code_type ".text"
 
 /* retail tests the mode as this chain of flags, each set to TRUE then cleared (as in fn_1_148738) */
@@ -1808,8 +1801,8 @@ void fn_1_147188(s32 mode, const fn_1_147188_Row *row) {
         fn_1_51564(0, 0, 0x18, 0x14, 2, 2);
         fn_1_5158C(&packet, packet.image, (row->unk_20 % 2), (row->unk_20 / 2 % 2));
         if (lbl_1_bss_8E548 > 4) {
-            *(fn_1_147188_Color *)packet.color = fzgx_pool_rodata_47C;
-            *(fn_1_147188_Color *)packet.color_add = fzgx_pool_rodata_480;
+            packet.color = fzgx_pool_rodata_47C;
+            packet.color_add = fzgx_pool_rodata_480;
         }
     }
     packet.x = (row->unk_6C + 0xA4);
@@ -1951,9 +1944,6 @@ void fzgx_pool_primer_488(volatile f32 *out) { *out = 255.0f; }
 void fzgx_pool_primer_48C(volatile f32 *out) { *out = 60.0f; }
 #pragma section code_type ".text"
 
-typedef struct fn_1_147508_Color {
-    u8 r, g, b, a;
-} fn_1_147508_Color;
 
 typedef struct fn_1_147508_Entry {
     u8 pad_0[0x20];
@@ -1988,7 +1978,7 @@ extern char *fn_1_7F49C(u8, void *, char *);
 extern void fn_1_149C2C(void);
 extern void fn_1_49410(void);
 extern void fn_1_494DC(s16);
-extern void fn_1_49514(fn_1_147508_Color);
+extern void fn_1_49514(GXColor);
 extern void fn_1_4954C(f32);
 extern void fn_1_49590(f32);
 extern void fn_1_495B0(u32);
@@ -2043,7 +2033,7 @@ void fn_1_147508(s32 mode, fn_1_147508_Entry *entry) {
     s32 iy, ix;
     u32 image;
     FontDrawPacket packet;
-    fn_1_147508_Color color;
+    GXColor color;
     char buf[0x100];
 
     x = entry->unk_74 + 160;
@@ -2103,6 +2093,7 @@ void fn_1_147508(s32 mode, fn_1_147508_Entry *entry) {
         fn_1_4A0D8(fn_1_14FEAC(entry->unk_37, entry->unk_38, entry->unk_39, buf, 0));
     }
 }
+#pragma opt_propagation reset
 /* fzgx:end fn_1_147508 */
 
 /* fzgx:begin fn_1_148444 noprologue */
@@ -2333,8 +2324,8 @@ __declspec(section ".fzgxpool") static void fzgx_pool_prime_470(void) { volatile
 #pragma section code_type ".text"
 
 /* GC/2.5: retail loads row->unk_74 between `mflr` and the LR save, which 1.3.2 never schedules; 2.5 does for
- * a __restrict parameter */
-void fn_1_1490FC(s32 mode, fn_1_1490FC_Row *__restrict row) {
+ * a const parameter */
+void fn_1_1490FC(s32 mode, const fn_1_1490FC_Row *row) {
     s32 n;
     s32 x = row->unk_74 + 0x21D;
     s32 y = row->unk_64 - 4;
@@ -2495,7 +2486,7 @@ void fn_1_149E2C(void) {
     u32 i;
     fn_1_149E2C_Racer *racer;
 
-    lbl_1_bss_8E428.unk_0 = (u32)&lbl_1_bss_3C30 + 0xe;
+    lbl_1_bss_8E428.unk_0 = (uintptr_t)((u8 *)&lbl_1_bss_3C30 + 0xe);
     if (lbl_1_bss_8E51D == lbl_1_bss_8E524) {
         fn_1_144F40(2, 0);
     }

@@ -17,9 +17,6 @@ typedef struct RaceBuf RaceBuf;
 typedef struct BurnerSlot BurnerSlot;
 typedef struct Racer Racer;
 
-typedef struct GXColor {
-    u8 r, g, b, a;
-} GXColor;
 
 /* Layouts of objects other TUs own (copied from the generated module headers) */
 typedef struct {
@@ -367,12 +364,7 @@ struct fn_1_2B478_lbl_801A6D00 {
     u32 unk_0;
 };
 
-/* _prologue */
-typedef struct {
-    f32 x;
-    f32 y;
-    f32 z;
-} Vec3;
+#include "game/vec3.h"
 
 /* _prologue */
 typedef struct {
@@ -519,15 +511,7 @@ struct fn_1_2C908_lbl_1_bss_3C00 {
 };
 
 /* fn_1_2C97C */
-typedef struct PadButtons {
-    u16 unk_0;
-    u8 pad_2[0x6];
-    u16 unk_8;
-    u8 pad_A[0x6];
-    u16 unk_10;
-    u16 unk_12;
-} PadButtons;
-extern PadButtons lbl_1_bss_9F8[4];
+extern GamePad lbl_1_bss_9F8[4];
 
 /* fn_1_2C97C */
 /* Obj3C30: see the unit type after Config */
@@ -4451,19 +4435,6 @@ typedef struct {
     f32 unk_2d8;
 } PoolObj;
 
-/* fn_1_3FCF8 */
-struct fn_1_3FCF8_lbl_1_bss_3C30 {
-    u8 pad_0[0x1478];
-    u16 unk_1478;
-    u16 unk_147A;
-    u16 unk_147C;
-    u16 unk_147E;
-    u32 unk_1480;
-    u32 unk_1484;
-    u32 unk_1488;
-    u32 unk_148C;
-};
-
 /* fn_1_402D4 */
 typedef struct {
     u8 pad_0[8];
@@ -5033,7 +5004,6 @@ extern void fn_1_7BA48(void);
 extern void fn_1_7BAF8(void);
 extern void fn_1_7E9C4(void);
 extern void fn_1_7EAE8(void);
-extern void *fn_1_7F49C(s16 arg0, s16 arg1, void *arg2);
 extern void* fn_1_7F518(s16 car_type, void* car, s32 initialize);
 extern char *fn_1_7F58C(s16, void *, u8, s32);
 extern void fn_1_8001C(void);
@@ -5521,7 +5491,7 @@ GameRaceRecord *fn_1_3F0D8(u32 index, f32 *value, u8 *flag);
 u8 fn_1_3F114(void);
 u8 fn_1_3F13C(void);
 s32 fn_1_3F164(void);
-u32 fn_1_3F1AC(u32 arg0);
+u32 fn_1_3F1AC(void);
 s32 fn_1_3F1D4(void);
 u8 fn_1_3F1F8(void);
 u8 fn_1_3F23C(u32 index);
@@ -5691,16 +5661,6 @@ extern u32 lbl_1_bss_7F04C;
 extern Obj_1_bss_D58 lbl_1_bss_D58;
 extern u8 lbl_1_data_2B144[0x18];
 extern u32 lbl_1_data_3D544[4];
-
-/* WARNING: compiler-diff device, not original code (carried from main). port is scaled in place, so MWCC indexes
-   from the field's address (addi; lhzx) as retail does. With a plain lbl_1_bss_9F8[lbl_1_bss_3C20].field read
-   fn_1_2C97C is 124 words off and fn_1_2EE3C 212 words off. */
-static inline u16 pad_word(u16 *field, s32 port) {
-    port *= sizeof(PadButtons) / sizeof(u16);
-    field += port;
-    return *field;
-}
-#define PAD(field) pad_word(&lbl_1_bss_9F8[0].field, lbl_1_bss_3C20)
 
 extern u8 lbl_1_data_644B;
 
@@ -5974,14 +5934,11 @@ u8 lbl_1_bss_38218[0x238];
  * and every function with two pool bases has them in the wrong registers.
  * The retail linker removed that function, so its body is not known. An `if (0)` print, an empty inline stub with
  * fixed arguments and a bare string statement emit no string. Only a real call keeps the strings. */
-static inline void game_debug_printf(char *format, ...) {
-}
-
 static void game_debug_scenario(s32 cup) {
-    game_debug_printf("Clear Scenario8\n");
-    game_debug_printf("Not get Scenario9 yet\n");
-    game_debug_printf("Not Cleared cup %d\n", cup);
-    game_debug_printf("get scenario 9\n");
+    OSReport("Clear Scenario8\n");
+    OSReport("Not get Scenario9 yet\n");
+    OSReport("Not Cleared cup %d\n", cup);
+    OSReport("get scenario 9\n");
 }
 
 void fn_1_2C768(u32 *arg0) {
@@ -6084,24 +6041,22 @@ s8 lbl_1_bss_5104 = 0;
 s32 fn_1_2C97C(void) {
     s32 cancel;
     s32 confirm;
-    u16 pressed;
     s16 i;
 
     if (fn_1_4C10() != 0) {
         return 4;
     }
     if (lbl_1_bss_5108.flags & 1) {
-        if ((PAD(unk_10) & 1) || (PAD(unk_12) & 1)) {
+        if (PAD_BIT(lbl_1_bss_9F8[lbl_1_bss_3C20].repeat.buttons, 0) || PAD_BIT(lbl_1_bss_9F8[lbl_1_bss_3C20].repeat.analog, 0)) {
             lbl_1_bss_5108.enabled = 0;
-        } else if (((PAD(unk_10) >> 1) & 1) || ((PAD(unk_12) >> 1) & 1)) {
+        } else if (PAD_BIT(lbl_1_bss_9F8[lbl_1_bss_3C20].repeat.buttons, 1) || PAD_BIT(lbl_1_bss_9F8[lbl_1_bss_3C20].repeat.analog, 1)) {
             lbl_1_bss_5108.enabled = 1;
         } else {
-            pressed = PAD(unk_8);
             cancel = 0;
             confirm = 0;
-            if (((pressed >> 9) & 1) || ((pressed >> 12) & 1)) {
+            if (PAD_BIT(lbl_1_bss_9F8[lbl_1_bss_3C20].pressed.buttons, 9) || PAD_BIT(lbl_1_bss_9F8[lbl_1_bss_3C20].pressed.buttons, 12)) {
                 cancel = 1;
-            } else if ((pressed >> 8) & 1) {
+            } else if (PAD_BIT(lbl_1_bss_9F8[lbl_1_bss_3C20].pressed.buttons, 8)) {
                 if (lbl_1_bss_5108.enabled == 0) {
                     confirm = 1;
                 } else {
@@ -6259,7 +6214,7 @@ static inline void fn_1_2CBAC_unlock(void) {
 }
 
 /* WARNING: compiler-diff device, not original code (carried from main): opt_dead_assignments off keeps the two
-   dead stores marked below until register allocation (174 words without it). */
+   dead stores marked below until allocation (174 words without it). */
 #pragma opt_dead_assignments off
 
 void fn_1_2CBAC(void) {
@@ -6494,6 +6449,7 @@ void fn_1_2D038(void) {
 /* fzgx:end fn_1_2D038 */
 
 /* fzgx:begin fn_1_2D524 */
+#include "rel/main_rel/car_name.h"
 void fn_1_2D524(Obj5138 *arg0) {
     u8 v0;
     u16 v8;
@@ -6936,8 +6892,8 @@ static void game_draw_sprite_strip(void)
         }
         packet.u0 = packet.scale_x * n;
         packet.u1 = packet.scale_x * (n + 1);
-        packet.color_add[0] = 127.0f * (0.5f * s);
-        packet.color_add[2] = 127.0f * (0.25f * s);
+        packet.color_add.r = 127.0f * (0.5f * s);
+        packet.color_add.b = 127.0f * (0.25f * s);
         fn_1_4F734(&packet);
     }
 }
@@ -7292,7 +7248,6 @@ s32 fn_1_2EBB8(u32 flags, u8 kind) {
 
 /* fzgx:begin fn_1_2EE3C */
 /* fn_1_2EE3C: block-private types (p0b) */
-/* PadButtons: see PadButtons */
 /* Obj3C30: see Obj3C30 */
 
 /* asks to confirm the chosen item with message */
@@ -7332,7 +7287,7 @@ s32 fn_1_2EE3C(void) {
         }
     }
 
-    if (((PAD(unk_10) >> 3) & 1) || ((PAD(unk_12) >> 3) & 1)) {
+    if (PAD_BIT(lbl_1_bss_9F8[lbl_1_bss_3C20].repeat.buttons, 3) || PAD_BIT(lbl_1_bss_9F8[lbl_1_bss_3C20].repeat.analog, 3)) {
         for (i = 13; i != 0; i--) {
             item = (lbl_1_bss_5104 + i) % 14;
             if (lbl_1_bss_25BE6 & (1 << item)) {
@@ -7341,7 +7296,7 @@ s32 fn_1_2EE3C(void) {
             }
         }
         fn_1_A2DC4(0xA9011300);
-    } else if (((PAD(unk_10) >> 2) & 1) || ((PAD(unk_12) >> 2) & 1)) {
+    } else if (PAD_BIT(lbl_1_bss_9F8[lbl_1_bss_3C20].repeat.buttons, 2) || PAD_BIT(lbl_1_bss_9F8[lbl_1_bss_3C20].repeat.analog, 2)) {
         for (i = 1; i < 14; i++) {
             item = (lbl_1_bss_5104 + i) % 14;
             if (lbl_1_bss_25BE6 & (1 << item)) {
@@ -7352,7 +7307,7 @@ s32 fn_1_2EE3C(void) {
         fn_1_A2DC4(0xA9011300);
     }
 
-    if (((PAD(unk_8) >> 8) & 1) && !(lbl_1_bss_25BE8 & (1 << lbl_1_bss_5104))) {
+    if (PAD_BIT(lbl_1_bss_9F8[lbl_1_bss_3C20].pressed.buttons, 8) && !(lbl_1_bss_25BE8 & (1 << lbl_1_bss_5104))) {
         lbl_1_bss_25BEC = 1 << lbl_1_bss_5104;
         decided = 1;
         if (lbl_1_bss_25BEC == 1) {
@@ -7399,9 +7354,7 @@ s32 fn_1_2EE3C(void) {
             break;
         }
     } else {
-        /* WARNING: compiler-diff device, not original code (carried from main): `*(u8 *)&lbl_1_bss_3C20` on a u8.
-           Retail loads the port again here; with PAD(unk_8) MWCC reuses the load above (49 words off). */
-        held = pad_word(&lbl_1_bss_9F8[0].unk_8, *(u8 *)&lbl_1_bss_3C20);
+        held = lbl_1_bss_9F8[lbl_1_bss_3C20].pressed.buttons;
         if ((((held >> 9) & 1) || ((held >> 12) & 1)) && (lbl_1_bss_25BE6 & 1)) {
             lbl_1_bss_25BEC = 1;
             decided = 1;
@@ -7615,7 +7568,6 @@ void fn_1_2F294(void) {
 
 /* fzgx:begin fn_1_2FAA0 */
 /* fn_1_2FAA0: block-private types (p0b) */
-/* PadButtons: see PadButtons */
 
 /* .bss 0x9F8: the buttons of one pad port */
 
@@ -7640,20 +7592,20 @@ static inline s32 fn_1_2FAA0_input(void) {
     s32 decided;
 
     decided = 0;
-    if ((pad_word(&lbl_1_bss_9F8[0].unk_10, lbl_1_bss_3C20) & 1) ||
-        (pad_word(&lbl_1_bss_9F8[0].unk_12, lbl_1_bss_3C20) & 1)) {
+    if (PAD_BIT(lbl_1_bss_9F8[lbl_1_bss_3C20].repeat.buttons, 0) ||
+        PAD_BIT(lbl_1_bss_9F8[lbl_1_bss_3C20].repeat.analog, 0)) {
         if (lbl_1_bss_25C38 == 1) {
             fn_1_A2DC4(0xA9011300);
         }
         lbl_1_bss_25C38 = 0;
-    } else if (((pad_word(&lbl_1_bss_9F8[0].unk_10, lbl_1_bss_3C20) >> 1) & 1) ||
-               ((pad_word(&lbl_1_bss_9F8[0].unk_12, lbl_1_bss_3C20) >> 1) & 1)) {
+    } else if (PAD_BIT(lbl_1_bss_9F8[lbl_1_bss_3C20].repeat.buttons, 1) ||
+               PAD_BIT(lbl_1_bss_9F8[lbl_1_bss_3C20].repeat.analog, 1)) {
         if (lbl_1_bss_25C38 == 0) {
             fn_1_A2DC4(0xA9011300);
         }
         lbl_1_bss_25C38 = 1;
     }
-    if ((pad_word(&lbl_1_bss_9F8[0].unk_8, lbl_1_bss_3C20) >> 8) & 1) {
+    if (PAD_BIT(lbl_1_bss_9F8[lbl_1_bss_3C20].pressed.buttons, 8)) {
         if (lbl_1_bss_25C38 == 0) {
             decided = 1;
             lbl_1_bss_25BEC = 1 << lbl_1_bss_5104;
@@ -7662,8 +7614,8 @@ static inline s32 fn_1_2FAA0_input(void) {
             lbl_1_bss_25BF4 = 0;
             fn_1_A2DC4(0xA9011000);
         }
-    } else if (((pad_word(&lbl_1_bss_9F8[0].unk_8, lbl_1_bss_3C20) >> 9) & 1) ||
-               ((pad_word(&lbl_1_bss_9F8[0].unk_8, lbl_1_bss_3C20) >> 12) & 1)) {
+    } else if (PAD_BIT(lbl_1_bss_9F8[lbl_1_bss_3C20].pressed.buttons, 9) ||
+               PAD_BIT(lbl_1_bss_9F8[lbl_1_bss_3C20].pressed.buttons, 12)) {
         lbl_1_bss_25BF4 = 0;
         fn_1_A2DC4(0xA9011000);
     }
@@ -7827,11 +7779,12 @@ static inline u32 fn_1_30054_rand(void)
     return (lbl_801A63C0 >> 16) & 0x7fff;
 }
 
-/* WARNING: compiler-diff device, not original code (carried from main): the no-op view `((BurnerWork *)&lbl_1_bss_8B5F4)`.
-   Without it MWCC keeps &lbl_1_bss_8B5F4 in r27 across the call (4 words off); retail builds the address again. */
-static inline void fn_1_30054_prepare(void)
+/* The work block arrives as a void pointer. With a typed `&lbl_1_bss_8B5F4` argument, MWCC keeps the address in r27
+   across the call; retail builds it again. */
+static inline void fn_1_30054_prepare(void *arg)
 {
-    fn_1_46A8C(((BurnerWork *)&lbl_1_bss_8B5F4)->unk_4);
+    BurnerWork *work = arg;
+    fn_1_46A8C(work->unk_4);
 }
 
 void fn_1_30054(void)
@@ -7857,7 +7810,7 @@ void fn_1_30054(void)
     lbl_1_bss_25CC4 = fn_1_3F8C("BackGroundDisp", fn_1_9A7BC, NULL, 0xa);
 
     if (lbl_1_bss_960 != 10 && lbl_1_bss_960 != 12) {
-        fn_1_30054_prepare();
+        fn_1_30054_prepare(&lbl_1_bss_8B5F4);
         lbl_1_bss_8B5F4.unk_10 = lbl_1_bss_8B5F4.unk_4;
         fn_1_3F75C();
         if (lbl_1_bss_25CC8 != 0 && lbl_1_data_5B7C != 2) {
@@ -8890,8 +8843,7 @@ void fn_1_32A40(Racer *racer) {
             !(lbl_1_bss_26B1C & (1 << idx));
         b = 0;
         if (a) {
-            /* WARNING: compiler-diff device, not original code: __rlwnm keeps retail's variable rotate bit test
-               (shift, mask and rotate spellings are 441-452 words off). No natural spelling is known. */
+            /* MWCC intrinsic __rlwnm: no C form emits retail's rlwnm (measured; owner 2026-12-04). */
             if ((PPC_RLWNM(lbl_1_bss_718E0[2], (32 - racer->unk_474) & 31, 31, 31))) {
                 b = 1;
             }
@@ -10279,14 +10231,14 @@ static inline void fn_1_36B10_pick(void)
     s32 i;
     if (lbl_1_bss_3C30.unk_8 != 0) {
         for (i = 0; i < lbl_1_bss_3C30.unk_8; i++) {
-            if (PAD_BIT(lbl_1_bss_9F8[lbl_1_bss_25E98[i]].unk_8, 12)) {
+            if (PAD_BIT(lbl_1_bss_9F8[lbl_1_bss_25E98[i]].pressed.buttons, 12)) {
                 lbl_1_bss_3C20 = lbl_1_bss_25E98[i];
                 break;
             }
         }
     } else {
         for (i = 0; i < 4; i++) {
-            if (PAD_BIT(lbl_1_bss_9F8[i].unk_8, 12)) {
+            if (PAD_BIT(lbl_1_bss_9F8[i].pressed.buttons, 12)) {
                 lbl_1_bss_3C20 = i;
                 break;
             }
@@ -11124,7 +11076,6 @@ void fn_1_391F0(void)
     s32 skip;
     u32 idle;
     s32 pressed;
-    u16 buttons;
 
     if (lbl_1_bss_6F31A != 0) {
         done = 1;
@@ -11179,8 +11130,7 @@ void fn_1_391F0(void)
         pressed = 1;
     }
     if (pressed) {
-        buttons = pad_word(&lbl_1_bss_9F8[0].unk_8, lbl_1_bss_25E98[0]);
-        if (((buttons >> 8) & 1) || ((buttons >> 12) & 1)) {
+        if (PAD_BIT(lbl_1_bss_9F8[lbl_1_bss_25E98[0]].pressed.buttons, 8) || PAD_BIT(lbl_1_bss_9F8[lbl_1_bss_25E98[0]].pressed.buttons, 12)) {
             if (lbl_1_bss_26C28 > 30) {
                 lbl_1_bss_26C28 = 30;
             }
@@ -12300,7 +12250,7 @@ void fn_1_3DE80(void)
     {
         GXColor color = {0x00, 0x00, 0x00, 0x00};
 
-        *(GXColor *)packet.color = color;
+        packet.color = color;
     }
     packet.flags = 10;
     packet.alpha = FN_1_3DE80_CLAMP(0.25f * ((s32)lbl_1_bss_26C28 - 240) / 60.0f);
@@ -12316,7 +12266,7 @@ void fn_1_3DE80(void)
     {
         GXColor color = {0x50, 0x00, 0x00, 0x00};
 
-        *(GXColor *)packet.color = color;
+        packet.color = color;
     }
     packet.flags = 10;
     packet.alpha = FN_1_3DE80_CLAMP(0.25f * ((s32)lbl_1_bss_26C28 - 240) / 60.0f);
@@ -12681,7 +12631,7 @@ s32 fn_1_3F164(void) {
 /* fzgx:end fn_1_3F164 */
 
 /* fzgx:begin fn_1_3F1AC */
-u32 fn_1_3F1AC(u32 arg0) {
+u32 fn_1_3F1AC(void) {
     if (lbl_1_bss_3C12 == 0) {
         return 0;
     }
@@ -13027,18 +12977,9 @@ void fn_1_3F8D0(void) {
 /* fzgx:end fn_1_3F8D0 */
 
 /* fzgx:begin fn_1_3F8EC */
-/* fn_1_3F8EC: block-private types (p0b) */
-typedef struct {
-    f32 x, y, z;
-} Vec3_3F8EC;
-
-/* WARNING: compiler-diff device, not original code (carried from main): `#pragma opt_propagation off` and the
-   pointer local `fzgx_value`. Retail loads the three matrix floats in the order 8, 0x18, 0x28 and builds &vec (r3)
-   before them; without the pair the first load is forwarded into its product (14 words, v/3F8EC_n1..n10.c). */
-#pragma opt_propagation off
+#include "mathutil_mtxA_z_axis_scaled.h"
 
 void fn_1_3F8EC(f32 arg0) {
-    f32 *fzgx_value;
     s16 e;
     ObjA *a;
     u32 id;
@@ -13048,9 +12989,7 @@ void fn_1_3F8EC(f32 arg0) {
     s32 d;
     s16 xa;
     s16 ya;
-    Vec3_3F8EC vec;
-    f32 q2;
-    f32 q1;
+    Vec3 vec;
 
     if (camera_get_flags() == 0 && (s16)camera_get_status() == 1 && lbl_1_bss_3C2A < 42) {
         id = fn_1_5910();
@@ -13061,17 +13000,7 @@ void fn_1_3F8EC(f32 arg0) {
                 b = (ObjB *)fn_1_8627C(e);
                 if (b != 0) {
                     lbl_8006DBAC(&a->unk_ec);
-                    fzgx_value = &vec.x;
-                    {
-                        f32 sc = (-1.0f);
-                        /* Read the transformed matrix's Z column from Gekko locked cache. */
-                        f32 q0 = *(f32 *)(LC_BASE + 0x8);
-                        q1 = *(f32 *)(LC_BASE + 0x18);
-                        q2 = *(f32 *)(LC_BASE + 0x28);
-                        *fzgx_value = q0 * sc;
-                        vec.y = q1 * sc;
-                        vec.z = q2 * sc;
-                    }
+                    mathutil_mtxA_z_axis_scaled(&vec, -1.0f);
                     if (a->unk_214 == 0 &&
                         lbl_8006D6FC(&vec, &b->unk_50) < 0.5) {
                         if (lbl_1_bss_38204[id] < 110) {
@@ -13118,7 +13047,6 @@ void fn_1_3F8EC(f32 arg0) {
     }
 }
 
-#pragma opt_propagation reset
 /* fzgx:end fn_1_3F8EC */
 
 /* fzgx:begin fn_1_3FBF4 */
@@ -13214,15 +13142,15 @@ u32 fn_1_3FCF8(void) {
     u8 *p;
     u32 v1;
     u32 t0;
-    (*(struct fn_1_3FCF8_lbl_1_bss_3C30 *)&lbl_1_bss_3C30).unk_1480 = 0;
-    (*(struct fn_1_3FCF8_lbl_1_bss_3C30 *)&lbl_1_bss_3C30).unk_1478 = 0;
-    (*(struct fn_1_3FCF8_lbl_1_bss_3C30 *)&lbl_1_bss_3C30).unk_1484 = 0;
-    (*(struct fn_1_3FCF8_lbl_1_bss_3C30 *)&lbl_1_bss_3C30).unk_147A = 0;
-    (*(struct fn_1_3FCF8_lbl_1_bss_3C30 *)&lbl_1_bss_3C30).unk_1488 = 0;
-    (*(struct fn_1_3FCF8_lbl_1_bss_3C30 *)&lbl_1_bss_3C30).unk_147C = 0;
-    (*(struct fn_1_3FCF8_lbl_1_bss_3C30 *)&lbl_1_bss_3C30).unk_148C = 0;
-    (*(struct fn_1_3FCF8_lbl_1_bss_3C30 *)&lbl_1_bss_3C30).unk_147E = 0;
-    p = (u8 *)&(*(struct fn_1_3FCF8_lbl_1_bss_3C30 *)&lbl_1_bss_3C30);
+    lbl_1_bss_3C30.unk_1480[0] = 0;
+    lbl_1_bss_3C30.unk_1478[0] = 0;
+    lbl_1_bss_3C30.unk_1480[1] = 0;
+    lbl_1_bss_3C30.unk_1478[1] = 0;
+    lbl_1_bss_3C30.unk_1480[2] = 0;
+    lbl_1_bss_3C30.unk_1478[2] = 0;
+    lbl_1_bss_3C30.unk_1480[3] = 0;
+    lbl_1_bss_3C30.unk_1478[3] = 0;
+    p = (u8 *)&lbl_1_bss_3C30;
     for (v0 = 5; v0 != 0; v0--) {
     *(u8 *)(p + 343) = 0;
     *(u8 *)(p + 220) = 0;
@@ -13427,11 +13355,11 @@ int fn_1_402D4(void) {
 
     if (lbl_1_bss_3C30.unk_8 != 0) {
         for (i = 0; i < lbl_1_bss_3C30.unk_8; i++) {
-            if ((lbl_1_bss_9F8[lbl_1_bss_25E98[i]].unk_8 >> 8) & 1) {
+            if ((lbl_1_bss_9F8[lbl_1_bss_25E98[i]].pressed.buttons >> 8) & 1) {
                 return 1;
             }
         }
-    } else if ((lbl_1_bss_9F8[0].unk_8 >> 12) & 1) {
+    } else if ((lbl_1_bss_9F8[0].pressed.buttons >> 12) & 1) {
         return 1;
     }
     return 0;
@@ -13444,11 +13372,11 @@ int fn_1_40354(void) {
 
     if (lbl_1_bss_3C30.unk_8 != 0) {
         for (i = 0; i < lbl_1_bss_3C30.unk_8; i++) {
-            if ((lbl_1_bss_9F8[lbl_1_bss_25E98[i]].unk_8 >> 12) & 1) {
+            if ((lbl_1_bss_9F8[lbl_1_bss_25E98[i]].pressed.buttons >> 12) & 1) {
                 return 1;
             }
         }
-    } else if ((lbl_1_bss_9F8[0].unk_8 >> 12) & 1) {
+    } else if ((lbl_1_bss_9F8[0].pressed.buttons >> 12) & 1) {
         return 1;
     }
     return 0;

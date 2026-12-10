@@ -17,9 +17,6 @@ struct MtxSystem {
     f32 unk_2C;
 };
 
-typedef struct {
-    u8 r, g, b, a;
-} Color_12907C;
 
 typedef struct {
     u8 pad_0[0x104];
@@ -519,7 +516,7 @@ void fn_1_12907C(void) {
         packet.image = 0x9732;
     }
     if ((s32)packet.image != 0) {
-        static const Color_12907C color = {0xFF, 0x88, 0x33, 0x88};
+        static const GXColor color = {0xFF, 0x88, 0x33, 0x88};
         size = CLAMP(remap(-dist, 1.0504202f, -0.010504202f), 0.5f, 1.0f);
         size *= scale;
         packet.x = x;
@@ -528,7 +525,7 @@ void fn_1_12907C(void) {
         packet.rotation_z = angle / 2;
         packet.scale_x *= size;
         packet.scale_y *= size;
-        *(Color_12907C *)packet.color = color;
+        packet.color = color;
         packet.flags = 10;
         fn_1_4F734(&packet);
     }
@@ -625,7 +622,6 @@ end:
  return;
 }
 
-#pragma opt_common_subs off
 
 void fn_1_129D9C(void *arg0, struct Vec3 *arg1, u8 *arg2, void *arg4,
                  u8 arg5, u8 arg6, u8 arg7, f32 arg3) {
@@ -712,34 +708,25 @@ void fn_1_129D9C(void *arg0, struct Vec3 *arg1, u8 *arg2, void *arg4,
     }
 }
 
-#pragma opt_common_subs reset
 
 
 
 void fn_1_12A080(void) {
-    f32 fzgx_live;
     Mtx44 out;
 
-    fzgx_live = 480.0f;
-    C_MTXOrtho(&out, 0.0f, fzgx_live, 0.0f, 640.0f, 0.1f, 90000.0f);
+    C_MTXOrtho(&out, 0.0f, 480.0f, 0.0f, 640.0f, 0.1f, 90000.0f);
     fn_800737E4(&out, 1);
     fn_80074918(1, 3, 1);
 }
 
-#pragma opt_common_subs reset
 
-#pragma opt_propagation reset
 
-#pragma opt_propagation off
 
 
 void fn_1_12A0E0(DisplayData *arg0)
 {
-    f32 fzgx_live;
     f32 z;
     f32 scale;
-    f32 x;
-    f32 y;
     f32 depth;
     f32 size;
     Sig_fn_8006F78C_Fn8006F78CData_12907C vec;
@@ -754,14 +741,11 @@ void fn_1_12A0E0(DisplayData *arg0)
         fn_1_49514((void *)color);
     }
     z = *(f32 *)(LC_BASE + 0x2C);
-    x = *(f32 *)(LC_BASE + 0xC);
-    y = *(f32 *)(LC_BASE + 0x1C);
     depth = -90000.1 - 9000.0 / z;
-    psvec_set(&vec, z, y, x);
+    psvec_set(&vec, z, *(f32 *)(LC_BASE + 0x1C), *(f32 *)(LC_BASE + 0xC));
     fn_1_4954C(-depth);
     fn_8006F78C(&vec, (void *)&vec, scale);
-    fzgx_live = vec.value0;
-    fn_1_496FC(fzgx_live, vec.value1);
+    fn_1_496FC(vec.value0, vec.value1);
     fn_1_49738(fn_1_12A080);
     fn_1_495FC();
     fn_1_495C8(0x11);
@@ -777,7 +761,6 @@ void fn_1_12A0E0(DisplayData *arg0)
 }
 
 
-#pragma opt_propagation reset
 #undef CLAMP
 
 s8 fn_1_12A24C(s8 arg) {
@@ -786,14 +769,3 @@ s8 fn_1_12A24C(s8 arg) {
     }
     return arg;
 }
-
-extern u32 lbl_1_bss_897A0;
-extern u32 lbl_1_bss_897A4;
-
-
-
-__declspec(section ".data") u32 lbl_1_bss_897A4 __attribute__((aligned(4)));
-
-
-
-__declspec(section ".data") u32 lbl_1_bss_897A0 __attribute__((aligned(32)));

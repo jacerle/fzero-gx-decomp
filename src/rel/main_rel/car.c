@@ -4320,7 +4320,6 @@ void fn_1_7F230(void *arg0, u32 arg1, f32 arg2);
 void *fn_1_7F254(void *arg0, s16 arg1);
 void fn_1_7F3AC(Car *car, u32 lab_unused0, u32 lab_unused1, u32 lab_unused2);
 u32 fn_1_7F428(u32 arg0);
-void *fn_1_7F49C(s16 arg0, s16 arg1, void *arg2);
 void* fn_1_7F518(s16 car_type, void* car, s32 initialize);
 void *fn_1_7F58C(s16 car_type, void *car, u8 suffix, s32 initialize);
 void fn_1_7F658(Car *arg0);
@@ -5019,6 +5018,8 @@ static char lbl_1_data_207E0[16] = "pxl (%2.2f)\n";
 /* 207F0..20894: jump table of a switch (compiler-generated) */
 
 /* fzgx:begin fn_1_7EB8C */
+#include "game/pad.h"
+extern GamePad lbl_1_bss_9F8[4];
 #include "mathutil_lc.h"
 /* Plain static helper that the retail link removed (strip.txt). Its literals are the only trace: .rodata 3528 f64 0.1,
    created after 7EB8C's 0.0f / 1.19e-7 and before 1.0f. Body inferred from the depth_fade family below (no retail copy). */
@@ -5289,6 +5290,8 @@ void fn_1_7F230(void *arg0, u32 arg1, f32 arg2) {
 /* fzgx:end fn_1_7F230 */
 
 /* fzgx:begin fn_1_7F254 */
+#include "game/pad.h"
+extern GamePad lbl_1_bss_9F8[4];
 #define lbl_1_bss_9F8 _h_9F8
 
 #define lbl_1_bss_38454 _h_38454
@@ -5350,8 +5353,7 @@ void fn_1_7F3AC(Car *car, u32 lab_unused0, u32 lab_unused1, u32 lab_unused2) {
     if (car != 0 && car->unk_3A4 != 0) {
         shift = 6;
         flags = car->unk_390;
-        /* WARNING: compiler-diff device, not original code: __rlwnm keeps retail's `li r0,6; rlwnm.` (rotate amount in a
-           register); `(flags >> 26) & 1` gives rlwinm. No natural spelling is known (same family as objput.c). */
+        /* MWCC intrinsic __rlwnm: no C form emits retail's rlwnm (measured; owner 2026-12-04). */
         if ((PPC_RLWNM(flags, shift, 31, 31) != 0)) {
             fn_1_150464((u32)car->unk_3A4);
         } else {
@@ -5381,7 +5383,8 @@ u32 fn_1_7F428(u32 arg0) {
 /* fzgx:end fn_1_7F428 */
 
 /* fzgx:begin fn_1_7F49C */
-void *fn_1_7F49C(s16 arg0, s16 arg1, void *arg2) {
+#include "rel/main_rel/car_name.h"
+char *fn_1_7F49C(s16 arg0, s16 arg1, char *arg2) {
     char *local[41][6] = {
         {(char *)lbl_1_data_1FFFC, (char *)lbl_1_data_1FFFC, (char *)lbl_1_data_1FFFC, (char *)lbl_1_data_1FFFC, (char *)lbl_1_data_1FFFC, (char *)lbl_1_data_20008},
         {(char *)lbl_1_data_20018, (char *)lbl_1_data_20018, (char *)lbl_1_data_20018, (char *)lbl_1_data_20018, (char *)lbl_1_data_20018, (char *)lbl_1_data_20024},
@@ -5425,7 +5428,7 @@ void *fn_1_7F49C(s16 arg0, s16 arg1, void *arg2) {
         {(char *)lbl_1_data_204E4, (char *)lbl_1_data_204E4, (char *)lbl_1_data_204E4, (char *)lbl_1_data_204E4, (char *)lbl_1_data_204E4, (char *)lbl_1_data_204F4},
         {(char *)lbl_1_data_20508, (char *)lbl_1_data_20508, (char *)lbl_1_data_20508, (char *)lbl_1_data_20508, (char *)lbl_1_data_20508, (char *)lbl_1_data_20518}
     };
-    strcpy( (void *)arg2, local[arg0][arg1]);
+    strcpy(arg2, local[arg0][arg1]);
     return arg2;
 }
 /* fzgx:end fn_1_7F49C */
@@ -5572,7 +5575,7 @@ void fn_1_7F658(Car *arg0) {
             }
             if (arg0 != 0 && arg0 != 0) {
                 if (arg0->unk_3A4 != 0) {
-                    /* WARNING: compiler-diff device, not original code: __rlwnm, see fn_1_7F3AC. */
+                    /* MWCC intrinsic __rlwnm: no C form emits retail's rlwnm (measured; owner 2026-12-04). */
                     if (PPC_RLWNM(arg0->unk_390, 6, 31, 31)) {
                         fn_1_150464((u32)arg0->unk_3A4);
                     } else {
@@ -7376,6 +7379,8 @@ void fn_1_83694(u8 *car)
 /* fzgx:end fn_1_83694 */
 
 /* fzgx:begin fn_1_83858 */
+#include "game/pad.h"
+extern GamePad lbl_1_bss_9F8[4];
 /* VIEWS2 */
 /* fzgx-allow: S2 pool primer sink */
 
@@ -8981,14 +8986,14 @@ void *fn_1_86900(s32 arg0) {
 /* fzgx:begin fn_1_869B0 */
 void fn_1_869B0(int index, u32 *out) {
     CarProgress *data = lbl_1_bss_6D838[index].unk_49C;
-    *(RawVec3 *)out = *(RawVec3 *)&data->unk_50;
+    *(Vec3 *)out = data->unk_50;
 }
 /* fzgx:end fn_1_869B0 */
 
 /* fzgx:begin fn_1_869E0 */
 void fn_1_869E0(int index, u32 *out) {
     CarProgress *data = lbl_1_bss_6D838[index].unk_49C;
-    *(Copy12 *)out = *(Copy12 *)&data->unk_5C;
+    *(Vec3 *)out = data->unk_5C;
 }
 /* fzgx:end fn_1_869E0 */
 

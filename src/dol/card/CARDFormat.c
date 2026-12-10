@@ -1,38 +1,11 @@
 #include <dolphin/card/CARDPriv.h>
 #include "sdk_addresses.h"
-
-
-/* --- dol/CARDUnmount.c --- */
-BOOL OSDisableInterrupts(void);
-BOOL OSRestoreInterrupts(BOOL level);
-
-void DoUnmount(s32 chan, s32 result);
-
-void OSCancelAlarm(OSAlarm *alarm);
+#include "dolphin/hw_regs.h"
 
 extern CARDControl lbl_80177960[2];
 
-static inline void DoUnmount(s32 chan, s32 result) {
-    CARDControl *card;
-    BOOL enabled;
-    card = &lbl_80177960[chan];
-    enabled = OSDisableInterrupts();
-    if (card->attached) {
-        EXISetExiCallback(chan, 0);
-        EXIDetach(chan);
-        OSCancelAlarm(&card->alarm);
-        card->attached = 0;
-        card->result = result;
-        card->mountStep = 0;
-    }
-    OSRestoreInterrupts(enabled);
-}
-
-s32 CARDUnmount(s32 chan);
-
 /* --- dol/FormatCallback.c --- */
 void FormatCallback(s32 chan, s32 result);
-
 
 void FormatCallback(s32 chan, s32 result) {
     CARDControl *card;
@@ -75,8 +48,6 @@ void fn_80029824(s32 chan, s32 result);
 OSSram *__OSLockSram();
 OSSramEx *__OSLockSramEx();
 void FormatCallback(s32 chan, s32 result);
-
-vu16 __VIRegs[59] : FZGX_ADDR___VIRegs;
 
 s32 __CARDFormatRegionAsync(s32 chan, u16 encode, CARDCallback callback) {
     CARDControl *card;
