@@ -1573,6 +1573,23 @@ This closes the generated inputs, not the inferred TU map. The neighboring direc
 
 The `mpv_lib.c` conversion covers its existing 0xCAB4..0xD0B8 split, not the inferred TU map's full range through 0xD42C. Existing optimizer overrides in `mpv_dec.c` are unchanged; direct compilation does not establish their original provenance.
 
+### Sofdec `mps_get.c`: restore the complete mapped getter object
+
+The ordered Sofdec map places `fn_12_683C` first in `mps_get.c`. It
+uses the same checked-copy convention as the getters that follow it;
+the preceding two functions instead classify stream start codes and
+own one jump table each. Move the getter to `mps_get.c` using its existing
+result type and the measured offset `0xA0`. Its six mapped functions
+now build as one ordinary C object. USA, Japan and PAL all reproduce
+596 text bytes and eight relocation tuples exactly, and pass 16/16 hashes.
+
+The preceding two classifiers stay together for now. A full three-way
+recut matched individual text sizes but MWCC aligned the standalone
+second jump table to eight bytes at retail `.data + 0x4C`, where only
+four-byte alignment is possible without shifting the table. The trial
+failed the PAL REL hash. Keep their original joint `.data 0x30..0x68`
+split rather than forcing the compiler or changing linker behavior.
+
 ### Three more Sofdec sources build directly in all regions
 
 `sfx_alp.c`, `mpv_cmc.c`, and `uty_tmr.c` replace three generated source paths and 15 block wrappers, retaining their GC/1.3.2 settings and existing splits. The previous compiler objects and retail agree with the direct objects in USA, Japan, and PAL: 15 function extents, 820 text bytes, 21 text relocations, and the 168-byte `sfx_alp.c` BSS range per region. All three builds passed 16/16 retail hashes, with zero `fzgx lint` findings.
@@ -2992,6 +3009,72 @@ direct CodeWarrior intrinsic calls in REL code (the two remaining regex matches
 in `scope_metrics.py` are inside comments). All three regional builds (GFZP01,
 GFZJ01, GFZE01; 16/16 hashes each) and `fzgx lint` (0 findings) pass.
 
+### Sofdec SUD and SFX own their diagnostic and tag strings
+
+`sud_lib.c` owns `.rodata 0x0..0x50` (the CRI SUD version banner and four
+header markers); `sfx_set.c`, previously built as `fn_12_68C.c`, owns
+`.rodata 0x50..0x60` (the two tags passed to `SJ_SearchTag`). The existing
+Sofdec TU map and GX call relocations agree on the boundary. Both files
+emit ordinary `const char` arrays with measured alignment. The SUD
+object emits 0x49 bytes; the linker supplies the zero alignment tail up
+to 0x50. The former combined `lbl_12_rodata_0.c` import and its seven
+provenance records are retired.
+
+Separate BSS probes did not land: a typed timer record reproduced the
+writer, but both readers addressed the record base with load offsets
+instead of materializing the clock member's address. The decoder-table
+probe emitted the 0x40-byte buffers in reversed order under the existing
+compiler profile. The original BSS splits are unchanged.
+
+### `emb_paste_editor.c`: merge the adjacent input handlers at `0x10260..0x106FC`
+
+`fn_3_10260` now uses the shared editor state and paste-slot declarations.
+Its two output addresses are slot fields `unk_10` and `unk_14`, at
+`0x30` and `0x34` including the enclosing slot header. Dropping an unused
+conflicting `fn_3_12FD4` declaration from the common prologue lets the
+two blocks compile together under their existing GC/2.5 profile.
+USA goes from 14 to 13 build units: the combined object matches all 1,180
+retail text bytes and all 59 relocation tuples. Japan and PAL keep their
+unchanged standalone `fn_3_104C4` object from the same tracked source.
+
+Next, `fn_3_10B68` needs only the button state, the four editor-state
+members it reads or clears, and the sound call. Compile it without
+the broad common prologue and join it to `fn_3_10CB8` under the same
+GC/2.5 profile (`0x10B68..0x113AC`). USA goes from 13 to 12 build units:
+2,116 text bytes and 64 relocation tuples match the combined retail
+object exactly. Japan and PAL keep byte-equivalent standalone objects.
+`fn_3_106FC` is unchanged: the controller/BSS type probe could compile
+next to both adjoining groups but changed its relocation sites.
+
+### Sofdec `uty_ppc.c` builds as one mixed translation unit
+
+The existing map puts the two GQR leaves at `0x33664..0x336CC` and
+the C header scanner at `0x336CC..0x3379C` together. The first two
+have donor-size evidence; the scanner's membership remains inferred
+from its neighbors, as recorded in the map. Move the unchanged retail
+GQR instructions into two scoped CodeWarrior `asm` functions guarded by
+`__MWERKS__` (see the movie GQR audit). No matching-only assembly was
+added. Share the GQR prototypes and the existing `MwsHeaderInf` layout
+in `sofdec/uty_ppc.h`; the C routine uses the typed member instead of
+byte-offset writes. This retires two standalone assembly build units,
+not two original assembly routines.
+
+### Ten whole Sofdec objects use their mapped filenames
+
+The exact ordered function lists in `config/GFZE01/movie_module/tus.json`
+identify `sfx_inf.c`, `sfx_sud.c`, `mcp_not.c`, `mpv_emp.c`, `mpv_mc.c`,
+`sfd_tmr.c`, `cmptime.c`, `memcpyd.c`, `memsetd.c`, and `cftcoladj.c`.
+The move updates the build split and 22 ledger paths, with no changes to
+bodies, range boundaries, compiler profiles, or regional source coverage.
+The compiled objects agree with the pre-move objects in allocated sections,
+symbol extents and relocations in all three regions.
+
+The retail `mpv_mc.c` copy routine `fn_12_E0C8` is the only consumer of
+the 16-byte default record at `.rodata 0x928..0x938`. It now owns the
+typed zero-initialized `const` record. The preceding `0x890..0x928`
+banner and callback-bearing table are still owned by the standalone
+import used by the neighboring assembly initializer `fn_12_D0B8`.
+
 ### `fn_12_3D624.c` and `cftfx.c` own their native CFT `.data` objects
 
 At `e6f80aa75`, retired the standalone data-import unit
@@ -3400,6 +3483,7 @@ section-layout stand-ins for `adx_tsvr.c`'s and `adx_xpnd.c`'s objects are gone.
 overlap before writing anything. `adxt_destroy_cbf` is renamed in the Japan and PAL symbol files because
 `ahx_adxt.c` builds in every region. USA-verified: 16/16 hashes.
 
+
 ### DOL `.sdata2` owned by `mtx.c` and `C_MTXFrustum.c` (2026-12-10)
 
 Both matrix TUs read their constants through the names of six `.sdata2` import units. Now each compiles its own pool.
@@ -3496,6 +3580,12 @@ follow in the Japan and PAL symbol files. USA-verified: 16/16 hashes, lint clean
   calls `ARRegisterDMACallback` by name, renamed in all three symbol files.
 
 1 data unit retired. USA-verified: 16/16 hashes, lint clean; Japan and PAL configure.
+
+Integration follow-up: Japan and PAL keep `DefaultSwitchThreadCallback` and
+`ARRegisterDMACallback` as regional source fragments until the whole `OSThread.c`
+and `ar.c` objects match there. Both functions match their extracted retail
+objects in both regions under GC/1.2.5n. USA uses the corrected whole-TU owners;
+all three regions pass 16/16 linked hashes.
 
 ### `AXAlloc.c` starts at `__AXGetStackHead` and owns its voice stacks (2026-12-10)
 

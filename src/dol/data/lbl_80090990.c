@@ -6,4 +6,3 @@ extern const char lbl_80090990[];
 #pragma explicit_zero_data on
 __declspec(section ".rodata") const char lbl_80090990[] __attribute__((aligned(16))) = "E02110501 adxstmf_stat_exec: can't open ";
 #pragma explicit_zero_data reset
-
