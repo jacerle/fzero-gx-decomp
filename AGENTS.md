@@ -25,6 +25,7 @@ Before pushing, verify the exact committed branch contents with all sixteen USA
 target hashes and `fzgx lint`, then independently confirm the remote branch SHA.
 Include only the requested changes and their dependent source and provenance.
 Keep this local policy and other fork-specific changes out of upstream PRs.
+`tools/pr_branch.sh BASE BRANCH COMMIT...` does all of this in a throwaway worktree.
 
 This is a scoped exception to the publisher-only push restriction for the
 coordinating assistant's PR branches, not for matchers or integration tooling.
@@ -145,69 +146,11 @@ For functions with `attempts >= 3`: `fzgx block SYMBOL --reason "..."`
 and a row in `state/blocked.md`. Triage is local only. Never create GitHub issues
 for this repository; issue creation is not part of the workflow.
 
-## Orchestrator
+## Orchestrator and near-match repair
 
-Prioritize deterministic SDK C imports (CARD, then OS, EXI, SI) regardless of
-function size. Under-256-byte functions (`--max-size 255`) remain useful repair
-corpora, not a gate on identified larger functions. Prefer deterministic work: `fzgx trivial`, `fzgx reuse`, and size-filtered `fzgx fixup`/`fzgx stuck`;
-fix recurring failure modes in the tooling before spending agents on them.
-SDK imports must preserve inferred array bounds and callback forward declarations.
-Try native section objects with measured gaps and BSS first-access primers when
-extern aggregate views lose TU addressing. Keep primers in `.fzgxpool`, normalize
-promoted symbol names, and bind interior globals through the existing verified
-subobject-relocation path. Recheck generated candidates after importer changes.
-Register-field similarity is not proof of an allocation problem: inspect value-flow
-and operand-order diagnostics first. `fzgx fixup --capture` captures/replays
-the stock allocator; selection-order witnesses require a source-realizability
-check and a stock-compiler oracle result before integration.
-`fzgx fixup --captures PATH` projects captured PCode constraints into generated C;
-recapture after changing source, headers or compiler settings. All deterministic
-fixups use this engine, including release and lifter callers. Add candidate
-generators to it; never add another standalone repair/search runner. Target-object
-indexes and normalized-object caches must retain module identity, including REL
-entrypoints. Reject stale frozen targets before accepting their scores.
-Prioritize the largest unresolved regions and their saved near-match corpus.
-Inspect value flow, control flow, data layout and compiler evidence; fix the
-structural causes directly. Do not launch Luna agents or swarms. Record measured
-repairs in `docs/batches/<date>.md`, which is intentionally untracked (see
-`79a5ea74`), so it is a local report and not a deliverable; committed provenance
-goes to `state/ledger.json` via `fzgx snapshot` and to `state/repairs/`.
-
-Model sessions (`--parallel`) and local tool processes (`--tool-parallel`) have
-separate limits. App-server JSON-RPC command backpressure is separate again;
-a burst of thread starts must not prevent completed turns from being stopped.
-Never modify personal Codex configuration or auth. All worker overrides stay
-inside the runner. Do not use in-process subagents. See
-`docs/CODEX_APP_SERVER.md` for transport, diagnostics, and failure handling.
-
-## Large near-match evidence
-
-Before investigating a documented TU blocker, compare the current `units.json`
-function ownership with the active TU maps. Historical notes can describe
-already-resolved boundaries; confirm the present blocker before experimenting.
-
-Refresh saved candidates against current retail objects before ranking them; raw
-objdiff percentages can hide hundreds of differing words in large functions.
-Keep source structure and compiler settings in portable repair archives. Shared
-BSS members accessed through a section base still require individual module,
-section, address and size proofs before their definitions can be externalized.
-Compiler-response cache keys must include allocated symbol definitions, even when
-all accesses use a section base. Portable archives must retain word-scored frontier
-candidates that have not received a full objdiff score. When attempting to link an
-already accepted pool match, retain its prior C and compiler settings; a rejected
-upgrade must not erase the previously accepted pool reconstruction.
-Anonymous DTK `pad_` and `gap_` objects can contain initialized pointer tables;
-use `dataimport.pool_objects` and `payload` for their bytes and relocations.
-Do not infer zero padding from a label. Split grouped scalar declarations before
-capturing allocation constraints so every local is visible. Arithmetic repairs
-must preserve operator precedence; `x = input * a + b` is not `x = input; x *= a + b`.
-Repeated candidate batches require evidence of a shared cause across a measured
-cohort and an explicit stopping condition. Stop when measured closure yield fails
-that condition; improving a near-match score does not count as closing a region.
-Before a manual compiler probe, assert that the intended source edit occurred and
-inspect existing pragmas that may override a newly inserted setting.
-Temporary reuse requires liveness through loop back edges; a variable's last
-textual occurrence, especially a `for` increment, does not prove it is dead.
+Orchestrator priorities, repair-engine rules and the near-match evidence checklist are in
+`docs/AGENT_REFERENCE.md` ("Orchestrator (from AGENTS.md)", "Large near-match evidence"). Read them
+before running batches or repairing saved candidates.
 
 ## Productive execution
 

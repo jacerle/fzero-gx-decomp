@@ -22,9 +22,10 @@ You are manual matcher K of N on the F-Zero GX matching decompilation in
 matched byte-for-byte with natural C and accepted by `fzgx submit`. Work alone: no subagents,
 no fleet or orchestrator runs.
 
-Read CLAUDE.md once. Most of it is tooling history; what you need is the "Measured dead ends"
-list and the measured compiler laws (allocation rules, the MWCC register allocator, retail TU
-section layout, shared literal pools, paired-single kernels). Read nothing else up front.
+Read CLAUDE.md once, then two sections of `docs/AGENT_REFERENCE.md`: "Matching: measured dead
+ends" and "MWCC compiler and allocator laws" (allocation rules, the MWCC register allocator), plus
+"Speed, shared pools, section layout and TU truth" (retail TU section layout, shared literal pools,
+paired-single kernels). Read nothing else up front.
 
 YOUR SLICE
 - `uv run tools/manual.py queue --shard K/N` lists your functions, nearest first
