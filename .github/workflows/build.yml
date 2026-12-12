@@ -18,7 +18,10 @@ jobs:
 
   build:
     # The build image holds game files: never run it for pull requests from other repositories.
-    if: github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository
+    # Fork-only: jacerle has no fzgx-build image, so this fork runs lint only and relies on upstream CI.
+    if: >-
+      github.repository_owner != 'jacerle' &&
+      (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository)
     # A *private* build container holding orig/GFZE01, orig/GFZP01 and orig/GFZJ01 (with the derived main.rel),
     # the compilers and binutils, owned by whoever owns this repository (rayanht/fzgx-build
     # upstream, karamzov123/fzgx-build on the fork). See docs/github_actions.md.
