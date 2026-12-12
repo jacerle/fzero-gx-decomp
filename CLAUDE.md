@@ -58,6 +58,9 @@ Read the one that matches the work before starting it:
 - **Donor decomp source** → `uv run tools/donors_fetch.py SDK` (`state/sdkimports/donors.json`).
 - **Upstream PR branch** → `tools/pr_branch.sh BASE BRANCH COMMIT...` builds and verifies it at
   its exact head, refuses fork-only files, pushes to the fork.
+- **Upstream sync** → `tools/sync_upstream.sh`. This fork restructured `CLAUDE.md`/`AGENTS.md`:
+  on a conflict there keep the fork's file and port upstream's new lines (the script writes them to
+  `.fzgx/sync/*.upstream.diff`) into `docs/AGENT_REFERENCE.md` or, for owner rules, `CLAUDE.md`.
 
 ## Permanent source-import policy (owner, 2026-10-26)
 
