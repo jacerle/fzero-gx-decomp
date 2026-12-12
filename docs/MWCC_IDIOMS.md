@@ -1046,3 +1046,50 @@ Evidence: `docs/TU_COLLAPSE.md`, "sfd_buf, sfd_con and sfd_mps build whole".
 - A value that is assigned from a ternary in an inlined helper (`return a > b ? a - 1 : a;`) takes another register than the same choice with two returns (`fn_12_2FE60`).
 
 Evidence: `docs/TU_COLLAPSE.md`, "sfd_adxt, sfd_tst and dct_ac build whole".
+
+## `-inline auto` budgets and the saved-copy layout (GC/1.3.2, 2026-12-11, phys.c)
+
+Measured with probe compiles under the main_rel flags (`-O4,p -inline auto`):
+
+- **A function that is an auto-inline candidate is compiled from its saved copy.** Its block layout keeps
+  unmerged branch chains (the loop preheader placed after the loop, reached by `b` hops). A function that is
+  not a candidate (`#pragma auto_inline off` or `dont_inline on` at its definition, or over the size cap)
+  gets the straight layout. So a retail function with the chained layout was a candidate, whether or not
+  its callers inlined it (`fn_1_E1934`).
+- **Callee cap:** a small loop function stops being auto-inlined at about 19 extra call statements. Dead code
+  inside the callee (`if (0) { ... }`) counts toward the cap.
+- **Caller budget:** about 7000 units by default (`#pragma inline_max_total_size(N)` sets it; one `h(i);`
+  statement is about 3 units). Dead code in the caller does not count. Over budget, statement-bodied callees
+  are dropped and expression-bodied helpers (a single `return` expression) still inline. The order is not the
+  callee size or definition order: in phys.c `fn_1_E1934` is always kept before a smaller explicit
+  `inline` cross-product helper.
+- `#pragma auto_inline off` is read at the callee's definition; placed before a caller it does nothing.
+  `#pragma dont_inline on` before a caller turns off all inlining, explicit `inline` included.
+  `inline_max_auto_size` is ignored, `inline_depth`/`inline_bottom_up` do not single out one callee, and
+  1.3.2 rejects `__declspec(noinline)` and `__attribute__((noinline))`.
+- A call through a local function pointer (`void (*f)(...) = g; f(...);`) is propagated back to a direct `bl`
+  after the inliner has run, so `g` stays a call. In a loop the pointer can instead be hoisted into a
+  callee-saved register and the call becomes `bctrl`. A cast in the call expression (`((T)g)(...)`) is always
+  `bctrl`.
+- Float arguments: a non-prototype call with `320.0f` still becomes an `lfd` of a double literal. Retail's `lfs`
+  of `f32` pool entries for a callee that converts with `fctiwz f1` means the callee's parameters are `f32`
+  (its own code is the same for `f32` and `f64` parameters: `fn_1_E87A4`).
+- Argument extension follows the prototype: `int` into `u16` gets `clrlwi`, `u16` into `s16` gets `extsh`, and
+  `s16` locals into an `(s16, s16)` prototype pass raw. A raw `mr` of a parameter into a call means the
+  parameter's type equals the callee's (`fn_1_E4A38`'s are `s16`, not the header's `u16`).
+
+Evidence: `docs/TU_COLLAPSE.md`, "phys.c is one unit that owns its data".
+
+Also measured while installing phys.c as one unit:
+
+- **An unused initialized aggregate local still emits its `.rodata` image** and leaves the code unchanged.
+  An image that no code reads, in the middle of a function's literals, is a dead local of that function.
+  This is not a device.
+- **A block-scope `extern` at the call site keeps a direct `bl`** to a same-TU auto-inline candidate. The
+  inliner does not see through the redeclaration. It is a device: retail's call was probably a plain call
+  that the budget kept.
+- **The callee's declaration in the caller steers register allocation.** Pointer and return types change
+  how the result web is numbered (`fn_1_E3C38`: `CarBody *` and `s8` results, not the defining TU's
+  `void *` and `u8`).
+- **A compound-literal assignment `v = (Vec3){...}` keeps the image copy at its use**, where a
+  declaration-time initializer moves it to the declaration.

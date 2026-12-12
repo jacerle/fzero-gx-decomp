@@ -54,4 +54,3 @@ __declspec(section ".sdata") u32 lbl_801A6588[2] __attribute__((aligned(8))) = {
     0x0000FFFFU, 0x00000000U
 };
 #pragma explicit_zero_data reset
-

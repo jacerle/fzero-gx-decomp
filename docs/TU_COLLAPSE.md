@@ -3773,3 +3773,194 @@ tail cut from 248 to 16 bytes. USA-verified: 16/16 hashes, lint clean; Japan and
 
 Every function is byte-identical. 15 data units retired (50 → 35). USA-verified: 16/16 hashes, lint clean; Japan
 and PAL configure. `float.c` and `errno.c` are USA-only units like the data units they replace.
+
+### ADX decoder and stream controller literals (2026-12-11)
+
+In GFZE01, `adx_dcd.c` owns 0x80090930..0x80090970. The two header-size
+calculations use the same "(c)CRI" string. Inlining the reciprocal square
+root refinement places its constants after the angle and radicand, in
+retail order. The individual loads agree with the MSL math header pattern
+in MWCC_IDIOMS.md. Its two weak sqrtf constants disappear at link time,
+so raw objdiff sees a 16-byte prefix before the decoder literals and
+different relocation labels. The linked DOL matches retail.
+
+`adx_stmc.c` owns the open-failure message at 0x80090990..0x800909C0
+(including alignment). Both files use GC/1.3.2 with read-only strings.
+This retires seven generated data units, leaving 28 in src/dol/data.
+
+### AHX synthesis state and coefficients (2026-12-11)
+
+`ahx_synthobj.c` now owns the whole GFZE01 .bss range
+0x80187370..0x801873D8. The reference count, initialization flag and two
+table pointers are separately zero-initialized statics. GC/1.3.2 places
+them before the 16 slots, so the allocator and release paths can access
+the same array directly. This removes the overlapping external struct
+view and the allocator's `opt_propagation off` device.
+
+The 0x2080-byte transform table at 0x8012B938 holds 2,048 big-endian
+single-precision coefficients and 32 floats of zeroed space. The initializer
+uses nine significant decimal digits and preserves negative zero. The
+initialization loop moves the coefficients to a 32-byte boundary in place.
+Retail objdiff matches .text, .rodata, .data and .bss in full.
+
+### MetroTRK message handlers and file support (2026-12-11)
+
+The earlier memory-handler mismatch is resolved. Both handlers read a
+one-byte options field into a u32 local. That restores the address, count,
+options load order. Inlining the shared TRKSendACK path lets the result
+reuse the string base register at its last use.
+
+In USA and Japan, msghndlr.c now ends after fn_8008A764. Its 17 functions
+own the trace strings (USA 0x80095890..0x80095A78) and the connection
+flag. The linker discards TRKDoFlushCache. Its surviving trace establishes
+the string and its position, but its original return value is unknown.
+PAL retains its nine previously matched tail functions and reads the two
+dump strings from the regional retail pool. The other eight PAL functions
+remain outside this unit.
+
+The five support.c functions start at fn_8008A80C and own the next string
+pool. Direct trace literals and a receive loop preserve the request code
+without the loop-invariant optimization pragma. MWCC instruction bytes
+match all 22 USA and Japan functions and all 14 PAL functions. Raw objdiff
+still distinguishes local string relocations and trailing string padding.
+All 48 linked hashes match.
+
+### EXI2 driver and debugger API are two files (2026-12-11)
+
+MetroTRK's EXI channel 2 code is two translation units. `trk/exi2_driver.c`
+(fn_8008E770..fn_8008ED70, the channel-2 EXIBios copy) owns the 0x18-byte
+`EXI2Control` in `.bss` (0x801A6398) and the `.sdata` pointer to it
+(0x801A6678). `trk/exi2.c` (fn_8008EDB0..fn_8008F450, the EXI2_* debugger
+API) owns its `.data` strings, the `.sdata` pointer to its input-pending byte
+(0x801A6680) and its `.sbss` state (0x801A6E18..). The evidence is the layout:
+each file's `.sdata` pointer sits at its own file's section start, eight bytes
+apart, which one TU could not produce. The shared interface is
+`include/dol/trk/exi2_driver.h`. The two standalone data units
+`dol/data/lbl_801A6678.c` and `lbl_801A6680.c` are retired, and the six objects
+are named (`exi2Control`, `exi2Channel`, `exi2InputPendingPtr`,
+`exi2InputPending`, `exi2ReadStarted`, `exi2Notify`) in all three regions.
+Both objects match retail in every section; all three regional builds pass
+their sixteen hashes and lint reports zero findings.
+
+### phys.c is one unit that owns its data (2026-12-11)
+
+phys.c (main_rel .text 0xDCFA4..0xE9680, 82 functions; .rodata 0x6780..0x6B60, .data 0x3DC98..0x3E358,
+.bss 0x7AE88..0x7B180) now builds as one GC/1.3.2 `-O4,p -inline auto` unit for USA. It replaces 14 code units
+and 8 data units (`lbl_1_rodata_6780.c`, `lbl_1_data_3DC98/3DDA8/3DE40/3E150/3E160/3E190/3E198.c`; 75 data-import
+records). Units go from 785 to 764. Every function matches and all three data sections are byte-identical
+with their relocations. The six earlier units that also matched Japan/PAL are kept as fragments in
+`phys_regional.c`. The draft, its generator (`own.py`, `fin.py`) and the installer are kept in
+`.fzgx/tu_collapse/phys/`.
+
+How the data became owned:
+
+- **Strings and tables.** The PYLON..ETANK name table is `char *lbl_1_data_3DCC8[6]` and the bg_for byte
+  string is `u8 lbl_1_data_3DDA8[0xC]`. Every string view is now the literal it points at. Equal literals
+  dedupe across the TU, so "COIN" in `fn_1_E1E9C` resolves to the table's copy. The 47 flag names are a
+  block-local `const char *tab[47]` in `fn_1_E5164`, and the component names are `"Favpwr"` literals.
+- **Aggregate images.** Local initializers in `.rodata` are emitted per function, before that function's
+  float literals. Colours are `PhysColor` locals, and the `fn_1_E8938` vectors are compound literals at the
+  point of use. A declaration-time initializer moves the copy and changes the code.
+- **Dead locals keep their images.** Retail has two images that no code reads: a magenta colour in
+  `fn_1_E7764` and an up vector in `fn_1_E5CC4`. An unused initialized local creates the image and leaves
+  the code unchanged. They are written as such locals, labelled "unused; retail keeps its image", and are
+  not devices.
+- **.bss order.** Uninitialised objects are laid out in first-use parse order, and `= 0` objects come
+  first. `= {0}` on a struct moves it to `.data`. One struct over 0x7B14C..0x7B180 made four functions
+  worse (as in ghost.c), so the objects stay separate, and a stripped-function stand-in assigns them in
+  retail order.
+- **fn_1_E1934.** A block-scope `extern void fn_1_E1934(...)` at each call site keeps the direct `bl` to
+  this auto-inline candidate in `fn_1_E3C38` and `fn_1_E5CC4`. It is a marked device: the original calls
+  were probably plain. The function-pointer device is gone.
+- **Callers' declarations steer allocation.** `fn_1_E3C38` matches only with `extern CarBody
+  *fn_1_86254(s32)` and `extern s8 fn_1_86624(void)`, although car.c defines them as `void *(int)` and
+  `u8 (void)`.
+- **fn_1_E4A38 signature.** It takes `(PhysObj *, s16, s16, Cb)` and passes its parameters raw to
+  `fn_1_A8EF8(s16, s16)`, both in the USA unit and in the J/P fragment. The fragment had `u16` in both
+  places, which also matched those regions. `phys_types.h` now says `s16`.
+
+Devices remaining: 23 marked comments. They are the inherited optimizer-pragma pairs, three
+volatile locked-cache reads, an f32 carrier, the two `fn_1_E1934` block externs, and eight
+stripped-function stand-ins (`phys_stripped_*`, listed in `strip_allow.txt`, which the link removes).
+The emitted static helpers (`phys_vec_flip` etc.) were already listed there. `phys_stripped_DE9C4` cannot
+become a dead local in `fn_1_DE9C4`: there its image lands after that function's own literals.
+
+### main_rel archive.c through fn_1_12B664
+
+The USA range [0x12A290, 0x12BB18) now builds as one GC/2.5 object
+(28 functions, formerly three objects). Japan and PAL keep the eight
+functions starting at 0x12AF50 in archive_regional.c. The USA object
+still maps one literal to lbl_1_rodata_8178.
+
+The 64 slots searched in fn_1_12A350 have a 0x6C stride. The signed
+comparison at the start of each slot checks occupancy. The destination
+of fn_8006A3DC at +0x4C is an ARCHandle whose seven words end at the
+allocation pointer at +0x68. The DOL implementation and REL callers
+now share that layout and ARCFileInfo in dolphin/arc.h. The trailing
+0x14 bytes in the table are still unidentified.
+
+fn_1_12B664 reads the flags at lbl_1_bss_8B3A0 + 0x94 directly through
+the shared globals header. MWCC emits the same code without the five
+shadow BSS definitions or their ordering helper. The next separate
+object begins at fn_1_12BB18.
+
+### main_rel archive.c machine selection, 0x12BB18 through 0x12D404 exclusive
+
+GC/2.5 builds the 18 functions in this range as one unit in all three
+regions, reducing archive.c from ten units to eight. The normal inline
+settings reproduce the calls to fn_1_12C7B8 in fn_1_12C930, fn_1_12CB04
+and fn_1_12CCB0. The three callers previously contained separate copies
+of the ID lookup. Disabling automatic inlining changes their relocations.
+
+The machine menu has four 0x20-byte slots. fn_1_12B664 and fn_1_12BB18
+agree on the ID at +0xE, and fn_1_12B664 writes the selection at +0x14.
+fn_1_12C110 and fn_1_12C7B8 read the same 0x81C0-byte records returned by
+fn_1_12F118. The shared 0x60-byte BSS object at 0x8B56C has twelve
+key/handle pairs, as shown by registration in fn_1_12D354 and fn_1_12D404
+and by lookup and clearing in fn_1_12DAEC.
+
+The existing dead-assignment pragma and loop temporaries in fn_1_12CEA8
+remain. A direct loop with a 0x4E0 object stride and a signed 32-bit item
+matched relocation sites but differed in 35 instruction words. Combining
+this range with the preceding USA unit also changes fn_1_12C110's calls.
+
+### Correct the archive.c boundary and recover sel_static.c and the CPU driving unit
+
+The December 12 split supersedes the archive boundaries described above.
+All offsets below are main_rel section offsets in GFZE01.
+
+* **archive.c** ends at 0x12AF7C. Its 21 functions now own .data
+  [0x40600, 0x40798) and .bss [0x897A0, 0x8B2E0). The last two
+  functions exchange the word at 0x40600. The filename, errors and
+  compression suffix now have C definitions in the same object.
+* **sel_static.c** begins with the color table setup in fn_1_12AF7C.
+  The table at .bss 0x8B2E0 is used by fn_1_12B5B4 and fn_1_12B664.
+  The filename at .data 0x40AF0 is 0x358 bytes from the SEL_WAIT base
+  used by the allocation and release diagnostics. All 47 functions
+  in [0x12AF7C, 0x12F4A8) build together and own .data [0x40798, 0x40BD8),
+  including all 48 string-table pointers. The rebuilt archive and
+  selection objects together reproduced the old 0x5B0-byte data import
+  and all 48 relocation targets before the final three strings were added.
+  Japan and PAL compile [0x12BB18, 0x12F028) with the same data.
+  The earlier regional fragment remains in archive_regional.c.
+  The USA unit also owns .rodata [0x8160, 0x83C0) and .bss
+  [0x8B2E0, 0x8CA20). MWCC emits the same 604 read-only bytes as
+  the retired import, including three copies of the 11 by 6 machine
+  grid for lookup, reverse lookup and row length. A signed comparison
+  in fn_1_12F028 preserves the branch after the call to fn_1_F89E4.
+  Native state definitions replace the BSS primer in fn_1_12F358.
+  The two byte flags at 0x8B5F0 and 0x8B5F1 precede eight selection
+  handles at 0x8B5F4 and the profile REL's 0x140C-byte ProfileState
+  at 0x8B614. Placing the handles in a separate MWCC object rounded
+  their address up to 0x8B5F8. Their placement here is inferred from
+  alignment and use across the selection and profile screens.
+* **enemy_ctrl_d.c** is a descriptive name. In enemy_ctrl.c the CPU
+  flags select fn_1_12F4A8 or fn_1_130C84. Both use fn_1_130B8C for
+  steering. These three functions build together at [0x12F4A8, 0x130EE8).
+  MWCC emits 404 bytes of .rodata at 0x83C0, the 30 lane pairs at
+  .data 0x40BD8 and the 34 switch targets at 0x40CC8. The first 404
+  bytes match the retail object directly. The linker supplies the four
+  trailing zeros before 0x8558, so objdiff gives no matched-data credit
+  for that 408-byte section despite the matching linked bytes. Both duplicate literal primers and the imported constant and
+  lane images are gone. The existing marked workarounds in fn_1_12F4A8
+  still need a natural-C replacement.
