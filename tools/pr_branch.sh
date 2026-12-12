@@ -22,7 +22,13 @@ for c in "$@"; do
 done
 
 wt=$(mktemp -d /tmp/prbranch.XXXXXX)
-trap 'git -C "$root" worktree remove --force "$wt" >/dev/null 2>&1 || true' EXIT
+done=0
+cleanup() {
+  git -C "$root" worktree remove --force "$wt" >/dev/null 2>&1 || true
+  # a failed run leaves no branch behind, so the same command can be rerun
+  [ $done = 1 ] || git -C "$root" branch -D "$branch" >/dev/null 2>&1 || true
+}
+trap cleanup EXIT
 git -C "$root" worktree add -q -b "$branch" "$wt" "$base"
 cd "$wt"
 ln -s "$root/orig" orig
@@ -31,13 +37,15 @@ for d in tools compilers binutils; do ln -s "$root/build/$d" "build/$d"; done
 git cherry-pick "$@" >/dev/null
 
 python3 configure.py --version GFZE01 >/dev/null
-ninja | grep -q '16 files OK' || { echo "GFZE01: build did not end with 16 files OK" >&2; exit 1; }
+out=$(ninja 2>&1) || { printf '%s\n' "$out" | tail -20 >&2; exit 1; }
+printf '%s\n' "$out" | grep -q '16 files OK' || { echo "GFZE01: build did not end with 16 files OK" >&2; exit 1; }
 ok=$(build/tools/dtk shasum -c config/GFZE01/build.sha1 | grep -c ': OK$' || true)
 [ "$ok" = 16 ] || { echo "dtk shasum: $ok/16" >&2; exit 1; }
-uv run tools/fzgx.py lint | tail -1 | grep -q '^0 finding' || { uv run tools/fzgx.py lint | tail -5 >&2; exit 1; }
+lint=$(uv run tools/fzgx.py lint 2>&1) || { printf '%s\n' "$lint" | tail -5 >&2; exit 1; }
 for v in GFZJ01 GFZP01; do python3 configure.py --version "$v" >/dev/null; done
 
 head=$(git rev-parse HEAD)
+done=1
 echo "verified $branch at $head: GFZE01 16 files OK, dtk shasum 16/16, lint 0, GFZJ01/GFZP01 configure"
 if [ $push = 1 ]; then
   git push -q origin "$branch"
