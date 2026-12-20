@@ -38,6 +38,7 @@ Preserve dirty user checkouts through isolated worktrees.
 ## Local build and publisher environment
 
 These machine-specific notes are local-only; exclude them from upstream PRs.
+Local-only files to restore/exclude when preparing an upstream PR branch from `origin/main`: `AGENTS.md`, `CLAUDE.md`, and `tools/sdk_run.sh`.
 
 Use `tools/sdk_run.sh` to run MWCC/Wibo, Ninja, `tools/consolidate/gate.sh`,
 `tools/pr_branch.sh --no-push`, or `tools/fleet_integrator.py once` inside
