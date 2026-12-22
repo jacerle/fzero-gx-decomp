@@ -1,13 +1,13 @@
 #include "types.h"
 
-/* --- rel/movie_module/fn_12_33364.c --- */
-/* --- rel/movie_module/fn_12_33364.c --- */
-void fn_12_33364(u32 *dst, u32 *src, u32 size) {
+/* --- rel/movie_module/UTY_MemcpyD.c --- */
+/* --- rel/movie_module/UTY_MemcpyD.c --- */
+void UTY_MemcpyD(u32 *dst, u32 *src, u32 size) {
     u32 n;
-    u32 a;
-    u32 b;
-    u32 c;
-    u32 d;
+    uintptr_t a;
+    uintptr_t b;
+    uintptr_t c;
+    uintptr_t d;
     u32 m;
 
     n = (size & 0xF) + 1;

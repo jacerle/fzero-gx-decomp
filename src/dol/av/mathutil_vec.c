@@ -477,6 +477,7 @@ void fn_8006FB20(f32 arg0, u32 arg1) {
     lbl_8006D668(&p[2]);
 }
 
+#ifdef __MWERKS__
 asm void fn_8006FC1C(void) {
     nofralloc
     lbz r6, 0x0(r3)
@@ -497,7 +498,18 @@ L_8006FC34:
     li r3, 0x1
     blr
 }
+#else
+/* 1 when two strings are equal. Like retail, the first characters are not checked for the end. */
+s32 fn_8006FC1C(const char *a, const char *b) {
+    if (*a != *b) return 0;
+    do {
+        if (*++a != *++b) return 0;
+    } while (*a != 0);
+    return 1;
+}
+#endif
 
+#ifdef __MWERKS__
 asm void fn_8006FC5C(void) {
     nofralloc
     cmpwi r5, 0x0
@@ -525,4 +537,15 @@ L_8006FCAC:
     li r3, 0x1
     blr
 }
+#else
+/* The same for at most n characters; 0 when n is 0. */
+s32 fn_8006FC5C(const char *a, const char *b, s32 n) {
+    if (n == 0 || *a != *b) return 0;
+    while (--n != 0) {
+        if (*++a != *++b) return 0;
+        if (*a == 0) break;
+    }
+    return 1;
+}
+#endif
 

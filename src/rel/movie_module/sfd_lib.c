@@ -41,7 +41,7 @@ typedef struct SfdLibraryWork {
     s32 buffer_work;
     SfdTransportRegistry transport_registry;
     s32 reset_in_progress;
-    s32 retained_adxt;
+    void *retained_adxt;
     SfdHandle *handles[8];
 } SfdLibraryWork;
 
@@ -53,16 +53,16 @@ void SJRBF_Finish(void);
 void SJRBF_Init(void);
 void SFBUF_Finish(s32 *work);
 void SFBUF_Init(s32 *work);
-void fn_12_24904(void);
-void fn_12_24924(void);
+void sfhds_InitDecoderPool(void);
+void sfhds_SetupWorkArea(void);
 s32 SFD_Destroy(SfdHandle *handle);
 void SFPLY_Init(void);
 void SFTIM_Finish(SfdTimerLibraryWork *work);
 void SFTIM_Init(SfdTimerLibraryWork *work, s32 source);
 s32 SFTRN_Finish(SfdTransportRegistry *registry);
 s32 SFTRN_Init(SfdTransportRegistry *registry, const SfdTransportRegistry *source);
-void fn_12_33428(void *destination, u32 value, u32 count);
-void *fn_12_57F0(void *destination, const void *source, u32 size);
+void UTY_MemsetD(void *destination, u32 value, u32 count);
+void *MEM_Copy(void *destination, const void *source, u32 size);
 
 const char lbl_12_rodata_B00[] = "\nCRI SFD/GC Ver.1.852 Build:May  9 2003 15:19:20\n\0"
                                  "Append: MW2407 GC05Sep2002Patch3\n";
@@ -173,7 +173,7 @@ s32 SFD_Finish(void) {
     SFTIM_Finish(&lbl_12_bss_7C64.timer_work);
     SFBUF_Finish(&lbl_12_bss_7C64.buffer_work);
     transport_error = SFTRN_Finish(&lbl_12_bss_7C64.transport_registry);
-    fn_12_24904();
+    sfhds_InitDecoderPool();
     SJRBF_Finish();
     if (transport_error != 0) {
         return transport_error;
@@ -194,8 +194,8 @@ s32 SFD_Init(SfdLibraryConfig *config) {
     lbl_12_bss_7C58 = sizeof(SfdHandle);
     lbl_12_bss_7C60 = lbl_12_rodata_B00;
     SJRBF_Init();
-    fn_12_33428(&lbl_12_bss_7C64, 0, sizeof(lbl_12_bss_7C64) / sizeof(u32));
-    fn_12_57F0(lbl_12_bss_7C64.default_conditions, lbl_12_rodata_C78, sizeof(lbl_12_bss_7C64.default_conditions));
+    UTY_MemsetD(&lbl_12_bss_7C64, 0, sizeof(lbl_12_bss_7C64) / sizeof(u32));
+    MEM_Copy(lbl_12_bss_7C64.default_conditions, lbl_12_rodata_C78, sizeof(lbl_12_bss_7C64.default_conditions));
     timer_source = config->timer_source;
     registry_source = config->transport_registry;
     lbl_12_bss_7C64.transport_registry_source = registry_source;
@@ -205,7 +205,7 @@ s32 SFD_Init(SfdLibraryConfig *config) {
     SFTIM_Init(&lbl_12_bss_7C64.timer_work, timer_source);
     SFBUF_Init(&lbl_12_bss_7C64.buffer_work);
     lbl_12_bss_7C64.reset_in_progress = 0;
-    lbl_12_bss_7C64.retained_adxt = 0;
+    lbl_12_bss_7C64.retained_adxt = NULL;
     for (i = 0; i < 8; i++) {
         lbl_12_bss_7C64.handles[i] = 0;
     }
@@ -214,7 +214,7 @@ s32 SFD_Init(SfdLibraryConfig *config) {
         return error;
     }
     SFPLY_Init();
-    fn_12_24924();
+    sfhds_SetupWorkArea();
     return 0;
 }
 

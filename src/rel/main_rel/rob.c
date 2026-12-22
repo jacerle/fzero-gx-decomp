@@ -1,4 +1,5 @@
 #include "types.h"
+#include "dol/av_model.h"
 #include "layout_check.h"
 #include "game/name_tables.h"
 #include "rel/main_rel/load_api.h"
@@ -27,14 +28,6 @@
 
 
 /* fn_1_7EB8C */
-typedef struct CarModel {
-    u8 pad_0[8];
-    Vec3 center;
-    f32 radius;
-    u16 ntex;
-} CarModel;
-
-/* fn_1_7EB8C */
 typedef struct CarModelEntry {
     u32 unk_0;
     char *name;
@@ -43,13 +36,13 @@ typedef struct CarModelEntry {
 /* fn_1_7EB8C */
 typedef struct CarModelInfo {
     s32 count;
-    CarModel *model;
+    AvModel *model;
     CarModelEntry *entries;
 } CarModelInfo;
 
 /* fn_1_7EB8C */
 typedef struct CarLod {
-    CarModel **models;
+    AvModel **models;
     CarModelInfo *info;
     u32 unk_8;
 } CarLod;
@@ -402,39 +395,8 @@ typedef struct CarR29 {
 } CarR29;
 
 /* fn_1_7F3AC */
-typedef struct fn_1_8D210_car {
-    f32 position[6];
-    f32 scale_z;
-    f32 scale_y;
-    f32 scale_x;
-    f32 field_24;
-    u16 field_28;
-    u16 field_2a;
-    u16 field_2c;
-    u16 field_2e;
-    u16 field_30;
-    u16 field_32;
-    u32 field_34;
-    u8 field_38;
-    u8 field_39;
-    u8 field_3a;
-    u8 pad_3b;
-    u32 field_3c;
-    u8 field_40;
-    u8 pad_41[3];
-    f32 field_44;
-    f32 field_48;
-    f32 field_4c;
-    f32 field_50;
-    s16 field_54;
-    u8 pad_56[2];
-    s32 field_58;
-    u8 field_5c[4];
-    u32 field_60;
-} fn_1_8D210_car;
 
 /* fn_1_7F3AC */
-typedef s32 (*fn_1_8D210_callback)(u32);
 
 /* fn_1_7F3AC */
 typedef struct {
@@ -1715,93 +1677,12 @@ typedef struct CarDbgObj {
 
 
 /* fn_1_8CC04 */
-typedef struct {
-    f32 unk_00;
-    f32 unk_04;
-    f32 unk_08;
-    f32 unk_0C;
-    f32 unk_10;
-    f32 unk_14;
-    f32 unk_18;
-    f32 unk_1C;
-    f32 unk_20;
-    f32 unk_24;
-    u16 unk_28;
-    u16 unk_2A;
-    u16 unk_2C;
-    u16 unk_2E;
-    u16 unk_30;
-    u16 unk_32;
-    u32 unk_34;
-    u8 unk_38;
-    u8 unk_39;
-    u8 unk_3A;
-    u8 unk_3B;
-    u32 unk_3C;
-    u8 unk_40;
-    u8 unk_41[3];
-    f32 unk_44;
-    f32 unk_48;
-    f32 unk_4C;
-    f32 unk_50;
-    u16 unk_54;
-    u16 unk_56;
-    u32 unk_58;
-    u8 unk_5C[4];
-} Fn1_8CED0State;
 
 /* fn_1_8CC04 */
-typedef struct {
-    u8 pad_00[0x2c];
-    u16 width;
-    u16 height;
-    u8 pad_30[4];
-    u32 arg34;
-    u8 pad_38[0x28];
-    u32 result;
-} Fn1_8D0A4State;
 
 /* fn_1_8CC04 */
-typedef struct Fn1_8D168State {
-    u8 pad[0x60];
-    u32 field_60;
-} Fn1_8D168State;
 
 /* fn_1_8D210 */
-typedef struct Fn1_8D3F8Car {
-    f32 field_00;
-    f32 field_04;
-    f32 field_08;
-    f32 field_0c;
-    f32 field_10;
-    f32 field_14;
-    f32 field_18;
-    f32 field_1c;
-    f32 field_20;
-    f32 field_24;
-    u16 field_28;
-    u16 field_2a;
-    u16 field_2c;
-    u16 field_2e;
-    u16 field_30;
-    u16 field_32;
-    u32 field_34;
-    u8 field_38;
-    u8 field_39;
-    u8 field_3a;
-    u8 pad_3b;
-    u32 field_3c;
-    u8 field_40[4];
-    f32 field_44;
-    f32 field_48;
-    f32 field_4c;
-    f32 field_50;
-    s16 field_54;
-    u8 pad_56[2];
-    s32 field_58;
-    u8 field_5c[4];
-    u32 field_60;
-} Fn1_8D3F8Car;
 
 
 
@@ -2109,8 +1990,8 @@ typedef struct Fn8E7D0Car {
     f32 unk_B8;
     void *unk_BC[5];
     u32 unk_D0[5];
-    u32 unk_E4[5];
-    u32 unk_F8[5][4];
+    void *unk_E4[5];     /* models, by level of detail group */
+    void *unk_F8[5][4];  /* texture files */
     Fn8E7D0Part unk_148;
     Fn8E7D0Part unk_168;
     Fn8E7D0Part unk_188;
@@ -2271,8 +2152,8 @@ typedef struct Fn9012CCar {
     u8 pad_A0[0x8];
     Vec3 unk_A8;
     u8 pad_B4[0x30];
-    u32 unk_E4[5];
-    u32 unk_F8[5][4];
+    void *unk_E4[5];     /* models, by level of detail group */
+    void *unk_F8[5][4];  /* texture files */
     Fn9012CPart unk_148[6];
     Fn9012CPart unk_208[20];
 } Fn9012CCar;
@@ -2336,25 +2217,8 @@ typedef struct {
 } Part92554;
 
 /* fn_1_92554 */
-typedef struct {
-    u32 unk_0;
-    u8 pad_4[0xC];
-    u32 unk_10;
-    u8 pad_14[0xC];
-} Item92554;
 
 /* fn_1_92554 */
-typedef struct {
-    u8 pad_0[0x4];
-    u32 unk_4;
-    Vec3 unk_8;
-    f32 unk_14;
-    u16 unk_18;
-    u8 pad_1A[0x4];
-    u8 unk_1E;
-    u8 pad_1F[0x21];
-    Item92554 unk_40[1];
-} Node92554;
 
 /* fn_1_92554 */
 typedef struct {
@@ -2638,7 +2502,7 @@ typedef struct Fn196230Obj {
     u8 unk_00[0x4];
     s32 ids[5];
     u8 unk_18[0xE4 - 0x18];
-    u32 handles[5];
+    void *handles[5];
     void *files[5][4];
 } Fn196230Obj;
 
@@ -2970,28 +2834,28 @@ extern void fn_1_107F2C(Car92554 *);
 extern void fn_1_107F50(Car92554 *);
 extern void *fn_1_12A290(s32);
 extern void fn_1_12A2B8(u32 value);
-extern void fn_1_12A2D0(s32);
+extern void fn_1_12A2D0(intptr_t);
 extern s32 fn_1_12A32C(char *);
-extern u32 fn_1_12A6D8(char *);
+extern uintptr_t fn_1_12A6D8(char *);
 extern void fn_1_12A734(s32 value);
 extern s32 fn_1_12A8A4(void *, void *);
 extern s32 fn_1_12A9BC(void *, void *);
 extern u32 fn_1_12AAC8(char *);
 extern void fn_1_12AB38(void *);
 extern void fn_1_12ABB4(void *);
-extern u32 fn_1_12AC00(unsigned char *value);
-extern void fn_1_41328(void *arg0);
-extern s32 fn_1_41418(void *resource, u16 id);
-extern s32 fn_1_41488(void *arg0, void *arg1);
-extern struct Fn1967A8Resource *fn_1_41518(void *arg0);
-extern void fn_1_41850(void *arg0);
-extern struct Fn197174Entry *fn_1_41B18(struct Fn197174Owner *owner, void *arg1, s32 index);
-extern struct Fn197174Root *fn_1_41BDC(void);
-extern void fn_1_41C18(struct Fn1967A8Resource *arg0, void *arg1);
-extern void fn_1_41CB8(Fn8F62CMotion *data);
-extern void fn_1_41E34(void *, u32, void *);
+extern uintptr_t fn_1_12AC00(unsigned char *value);
+extern void game_b_reloc_table(void *arg0);
+extern intptr_t game_b_strtable_get(void *resource, u16 id);
+extern s32 game_b_strtable_find(void *arg0, void *arg1);
+extern struct Fn1967A8Resource *motasglist_eval_node(void *arg0);
+extern void motasglist_apply_track(void *arg0);
+extern struct Fn197174Entry *motasglist_get_track_item(struct Fn197174Owner *owner, void *arg1, s32 index);
+extern struct Fn197174Root *motasglist_get_entry(void);
+extern void motasglist_bind_data(struct Fn1967A8Resource *arg0, void *arg1);
+extern void motasglist_reloc_entries(Fn8F62CMotion *data);
+extern void motasglist_interp_entry(void *, u32, void *);
 typedef u16 (*Fn41F58Callback)(void *arg, void *entry);
-extern void fn_1_41F58(void *data, s32 type, Fn41F58Callback callback, void *arg);
+extern void motasglist_for_each_type(void *data, s32 type, Fn41F58Callback callback, void *arg);
 extern void fn_1_4247C(void *, u8 *, void *);
 extern void fn_1_426AC(Sig_fn_1_426AC_Fn1426ACObject *, void *);
 extern void fn_1_426E4(void *arg0, void *arg1);
@@ -3000,10 +2864,10 @@ extern void fn_1_42AD0(void *, const void *, u16, s32, u16);
 extern void fn_1_42E74(void *);
 extern void fn_1_43058(Fn8F62CModel *model, u32 arg1, u32 arg2, f32 value);
 extern void fn_1_43120(void *object, u32 index, Vec3 *vector);
-extern void *fn_1_5448C(void *);
-extern s32 fn_1_548EC(void *arg0);
-extern void fn_1_557C4(Node92554 *);
-extern void fn_1_55924(Node92554 *, s32);
+extern void *ord_tbl_get_entry_for_pos(void *);
+extern s32 ord_tbl_get_entry_index(void *arg0);
+extern void fn_1_557C4(AvModel *);
+extern void fn_1_55924(AvModel *, s32);
 extern void fn_1_56018(s32);
 extern void fn_1_560F0(s32, void *);
 extern void fn_1_5616C(s32 value, f32 value1, f32 value2);
@@ -3011,23 +2875,23 @@ extern void fn_1_56298(f32, f32, f32, f32);
 void car_test_init_cars(Car *cars);
 void car_test_init_lights(CarTestLight *lights);
 static void fn_1_96C40_grid(s32 cx, s32 cz);
-extern void get_perspective(f32 *, s32, s32, f32 *);
+extern void get_perspective(f32 *, intptr_t, intptr_t, f32 *);
 extern void fn_1_A8DD4(const char *format, ...);
 extern void fn_1_A8EB0(int, int);
 extern void fn_1_A8F40(u8 arg0);
-extern void fn_1_B81C(Vec3 *, Vec3 *, s32);
+extern void camera_c_set_view(Vec3 *, Vec3 *, s32);
 extern void fn_80007AB4(u8 *arg0);
 extern void fn_80009CAC(void *, u32);
 extern u32 fn_80009FB4(void *);
-extern void ADXT_StartFname(ADXTHandle *, u32);
-extern void fn_800711A8(u32);
+extern void ADXT_StartFname(ADXTHandle *, uintptr_t);
+extern void fn_800711A8(uintptr_t);
 extern void *fn_80071268(void *, void *);
-extern void fn_800713E0(u32, u32);
-extern u32 fn_80071718(u32);
+extern void fn_800713E0(uintptr_t, uintptr_t);
+extern u32 fn_80071718(uintptr_t);
 extern void fn_800725DC(GXColor *);
 extern void fn_80072614(GXColor *);
 extern u32 *fn_80077A18(void);
-extern void fn_80077A20(Node92554 *, s32);
+extern void fn_80077A20(AvModel *, intptr_t);
 #include "game/pad_state.h"
 extern void lbl_8006D7B0(void);
 extern void lbl_8006E2C0(Vec3 *, f32, f32, f32);
@@ -3044,14 +2908,14 @@ void fn_1_7F20C(void *arg0, u32 arg1, f32 arg2);
 void fn_1_7F230(void *arg0, u32 arg1, f32 arg2);
 void *fn_1_7F254(void *arg0, void *arg1);
 void fn_1_7F3AC(CarFn_1_7F3AC *car, u32 lab_unused0, u32 lab_unused1, u32 lab_unused2);
-u32 fn_1_7F428(u32 arg0);
+uintptr_t fn_1_7F428(u32 arg0);
 void *fn_1_7F49C(s16 arg0, s16 arg1, void *arg2);
 void* fn_1_7F518(s16 car_type, void* car, s32 initialize);
 void *fn_1_7F58C(s16 car_type, void *car, u8 suffix, s32 initialize);
 void fn_1_7F658(Sig_fn_1_7F658_Car *arg0);
 void fn_1_7F934(void *arg0);
-void fn_1_7F954(u32 arg0, u32 arg1);
-void fn_1_7FA04(u32 arg0);
+void fn_1_7F954(uintptr_t arg0, u32 arg1);
+void fn_1_7FA04(uintptr_t arg0);
 s32 fn_1_7FAA8(CarListEntry *list, s32 count);
 void fn_1_7FD7C(Fn7FD7CArg *arg0);
 void fn_1_7FFF0(void);
@@ -3067,7 +2931,7 @@ void fn_1_80C18(u8 *arg0, u8 *arg1, s8 arg2);
 s32 fn_1_80CC4(s32 id, s32 mode, s32 suffix, void *arg3);
 void fn_1_80F1C(s32 arg0, void *arg1);
 void fn_1_80F80(u32 *p, s16 idx, s16 mask);
-void fn_1_810E4(u32 arg0);
+void fn_1_810E4(uintptr_t arg0);
 void fn_1_81164(Fn81164Car *car, s16 from, s16 to);
 void fn_1_81408(Fn81164Car *car, u8 fromMask, u8 toMask);
 s8 fn_1_816E8(u32 base, s8 index);
@@ -3083,7 +2947,7 @@ void fn_1_818BC(Entry818BC *entries, u32 count, s32 mode);
 void fn_1_82724(void *arg0, void *arg1, CarInitInput *input, u32 count, u32 arg4);
 void fn_1_82C70(void *manager, u8 index, Fn1_82C70_Car *car, Fn1_82C70_Work *work_base, u8 flag);
 void *fn_1_82EDC(s16 arg0, s16 arg1, void *arg2);
-F83070Car *fn_1_83070(void *arg0, u32 unused, F83070Setup *items, u32 count);
+F83070Car *fn_1_83070(void *arg0, uintptr_t unused, F83070Setup *items, u32 count);
 void fn_1_835E0(void *car_context, void *initial_state, void *callback_context);
 void fn_1_8365C(s32 enabled);
 void fn_1_83694(u8 *car);
@@ -3104,7 +2968,7 @@ void fn_1_850C4(Racer850C4 *racer);
 void fn_1_854D4(void);
 void fn_1_85688(void);
 void fn_1_85878(void);
-void fn_1_8589C(u32 value);
+void fn_1_8589C(uintptr_t value);
 s32 fn_1_858A8(s16 *a, s16 *b);
 void fn_1_85934(f32 arg);
 void fn_1_85C58(s32 index, f32 arg1);
@@ -3114,9 +2978,9 @@ void fn_1_8616C(void);
 void fn_1_86194(void);
 void fn_1_861B4(void);
 int fn_1_8623C(void);
-u32 fn_1_86244(void);
+uintptr_t fn_1_86244(void);
 void *fn_1_86254(int index);
-u32 fn_1_8627C(s32 index);
+uintptr_t fn_1_8627C(s32 index);
 u32 fn_1_862A8(u32 arg0, struct fn_1_862A8_Arg1 *arg1);
 void fn_1_862D4(int index, RawVec3 *out);
 void fn_1_8636C(int index, void *arg);
@@ -3152,7 +3016,7 @@ f32 fn_1_86A2C(fn_1_86A2C_Car *car);
 f32 fn_1_86A2C_old(void * arg0);
 void fn_1_86E08(fn_1_86E08_Car *car);
 void fn_1_87074(void);
-void fn_1_870BC(Car870BC *car, s32 a, s32 b, s16 c, u8 d, f32 x);
+void fn_1_870BC(Car870BC *car, s32 a, intptr_t b, s16 c, u8 d, f32 x);
 void fn_1_87238(struct fn_1_87238_Car *car, s8 index, f32 f1);
 void fn_1_87448(Fn1_87448_Obj *self, Fn1_87448_Arg1 *arg1, s8 arg2, int flag, f32 f);
 void fn_1_875B4(void *arg, int value_1, int value_2, f32 value);
@@ -3242,28 +3106,21 @@ f32 fn_1_8C924(s32 index);
 s32 fn_1_8C93C(s32 index);
 s32 fn_1_8C968(s32 index);
 Obj_1_bss_6D838_Target *fn_1_8C994(void);
-u32 fn_1_8C9A4(void);
-u32 fn_1_8C9B8(void);
+uintptr_t fn_1_8C9A4(void);
+uintptr_t fn_1_8C9B8(void);
 u32 *fn_1_8C9CC(void);
 u32 *fn_1_8C9E0(void);
 u8 *fn_1_8C9F4(void);
 u32 *fn_1_8CA00(void);
-u32 fn_1_8CA0C(void);
-u32 fn_1_8CA20(void);
-u32 fn_1_8CA34(void);
-u32 fn_1_8CA48(void);
-u32 fn_1_8CA5C(void);
+uintptr_t fn_1_8CA0C(void);
+uintptr_t fn_1_8CA20(void);
+uintptr_t fn_1_8CA34(void);
+uintptr_t fn_1_8CA48(void);
+uintptr_t fn_1_8CA5C(void);
 f32 fn_1_8CA70(u32 a, s32 b);
 f32 fn_1_8CAF4(u32 a, s32 b);
 void fn_1_8CB78(EntryTable *table);
 void fn_1_8CC04(CarDbgObj *obj, s8 sel, s16 x, s16 y, u32 value, f32 scale);
-void fn_1_8CED0(Fn1_8CED0State *state, u16 arg1, u16 arg2);
-void fn_1_8D0A4(Fn1_8D0A4State *state);
-void fn_1_8D168(Fn1_8D168State *state);
-void fn_1_8D1C8(u32 arg0, u32 arg1, u32 arg2);
-void fn_1_8D1EC(u32 arg0, u32 arg1, u32 arg2);
-s32 fn_1_8D210(fn_1_8D210_car *car, fn_1_8D210_callback callback, u32 arg, s32 enable);
-u32 fn_1_8D3F8(Fn1_8D3F8Car *car, u32 arg1, u32 (*callback)(u32), u32 arg3);
 u32 fn_1_8D5F0(s16 index);
 s16 fn_1_8D640(s16 index);
 u32 fn_1_8D690(s16 arg0);
@@ -3282,7 +3139,7 @@ void fn_1_8E1E8(void);
 void fn_1_8E244(void *arg0);
 void fn_1_8E3A4(fn_1_8E3A4_Object *obj);
 void fn_1_8E448(GlobalObject *obj, u32 value);
-void fn_1_8E450(u32 value);
+void fn_1_8E450(uintptr_t value);
 void fn_1_8E480(void);
 void fn_1_8E4A4(s32 id, u32 flags, void *arg);
 void fn_1_8E728(struct Unk_1_8E728 *p, u8 arg1);
@@ -3306,11 +3163,11 @@ void fn_1_934CC(CarObject *arg0, EventObject *arg1, char *name);
 void fn_1_935E4(Fn935E4Car *arg0, void *arg1, void *arg2, f32 arg3);
 void fn_1_93734(CarObject_93734 *car, void *name);
 void fn_1_943F8(CarObject_93734 *car, void *name, f32 blend);
-s32 fn_1_950E8(struct Fn1950E8Data *data);
+intptr_t fn_1_950E8(struct Fn1950E8Data *data);
 s32 fn_1_95120(struct Fn195120Owner *owner);
 void fn_1_95158(struct Fn195158Car *car);
 void fn_1_95210(void *arg0);
-void fn_1_95238(u32 arg0, EventList_95158 *arg1);
+void fn_1_95238(uintptr_t arg0, EventList_95158 *arg1);
 void fn_1_9550C(Owner *owner, Config *config);
 void fn_1_956B8(struct Fn1956B8Data *data);
 void fn_1_956EC(s32 id, u32 mask);
@@ -4299,7 +4156,7 @@ void fn_1_8E728(struct Unk_1_8E728 *p, u8 idx) {
                 u32 v0 = p->field_e4[i];
                 u32 v1 = p->field_f8[i][idx];
                 if (v0 != 0 && v1 != 0) {
-                    fn_800713E0((u32)((struct Sig_fn_800713E0_fn_800713E0_Arg0 *)v0), v1);
+                    fn_800713E0((uintptr_t)((struct Sig_fn_800713E0_fn_800713E0_Arg0 *)v0), v1);
                 }
             }
             p->field_98 = idx;
@@ -4552,8 +4409,8 @@ void fn_1_8F198(Fn1_8F198_Object *obj, s32 idx, u32 mask, u32 mask2) {
     s32 j;
     u32 size;
     char *name;
-    u32 src;
-    u32 dst;
+    uintptr_t src;
+    uintptr_t dst;
     u32 orig;
     u32 total;
 
@@ -4744,7 +4601,7 @@ static inline void fn_1_8F62C_part(Fn8F62CCar *car, Fn8F62CPart *part, u32 index
         }
         return;
     }
-    fn_1_41E34((void *)car->unk_1C, index, (void *)&result);
+    motasglist_interp_entry((void *)car->unk_1C, index, (void *)&result);
     if (part->unk_10.unk_2 != result.unk_2 || part->unk_10.unk_8 != result.unk_8 || part->unk_10.unk_4 != result.unk_4) {
         fn_1_933D8((void *)car, (void *)part, result.unk_2 != 0 ? (u16)(result.unk_2 - 1) : 0);
         part->unk_10 = result;
@@ -4774,8 +4631,8 @@ void RobExec(void *context) {
     }
     for (i = 0; i < 20; i++) {
         if (car->unk_208[i].unk_8 != NULL && car->unk_208[i].unk_C != NULL
-            && ((char *)strstr((void *)(((char *)fn_1_41418((void *)car->unk_208[i].unk_C, car->unk_208[i].unk_0))),
-                           (void *)(((char *)fn_1_41418((void *)car->unk_148.unk_C, car->unk_148.unk_0))))) != NULL) {
+            && ((char *)strstr((void *)(((char *)game_b_strtable_get((void *)car->unk_208[i].unk_C, car->unk_208[i].unk_0))),
+                           (void *)(((char *)game_b_strtable_get((void *)car->unk_148.unk_C, car->unk_148.unk_0))))) != NULL) {
             match[i] = 1;
         } else {
             match[i] = 0;
@@ -4787,7 +4644,7 @@ void RobExec(void *context) {
         }
     }
     if (car->unk_148.unk_8 != NULL && car->unk_148.unk_C != NULL) {
-        fn_1_41CB8(car->unk_1C);
+        motasglist_reloc_entries(car->unk_1C);
         if (car->unk_18 & 0x10000000) {
             object = car->unk_1C->unk_8;
             lbl_8006DAEC();
@@ -4809,7 +4666,7 @@ void RobExec(void *context) {
         fn_1_8F62C_part(car, &car->unk_188, 0);
     }
     if (car->unk_1A8.unk_8 != NULL && car->unk_1A8.unk_C != NULL) {
-        if (strcmp((void *)(((char *)fn_1_41418((void *)car->unk_1A8.unk_C, car->unk_1A8.unk_0))), (void *)((char *)"FACE_LAUGH")) == 0) {
+        if (strcmp((void *)(((char *)game_b_strtable_get((void *)car->unk_1A8.unk_C, car->unk_1A8.unk_0))), (void *)((char *)"FACE_LAUGH")) == 0) {
             Fn8F62CModel *model = car->unk_1A8.unk_8;
 
             if (model->unk_4C >= model->unk_50 - 1.0f) {
@@ -4906,7 +4763,7 @@ void fn_1_8FE74(Fn8FE74Obj *arg0, Fn8FE74Entry *arg1, s32 arg2) {
     fn_1_A8F40(0xF3);
     fn_1_A8DD4("[%5.1f/%5.1f]", arg1->unk_8->unk_4C, arg1->unk_8->unk_50);
     fn_1_A8F40(0xFF);
-    fn_1_A8DD4("%s \n", fn_1_41418( (Sig_fn_1_41418_Fn41418Data *)(arg1->unk_C), arg1->unk_0));
+    fn_1_A8DD4("%s \n", game_b_strtable_get( (Sig_fn_1_41418_Fn41418Data *)(arg1->unk_C), arg1->unk_0));
 }
 /* fzgx:end fn_1_8FE74 */
 
@@ -5249,12 +5106,12 @@ void fn_1_9012C(Fn9012CCar *car) {
     if (lbl_1_bss_6E96C != car->unk_98) {
         fn_1_8E728((struct Unk_1_8E728 *)car, lbl_1_bss_6E96C);
     }
-    fn_1_41E34((void *)car->unk_1C, 0, (void *)&result0);
-    fn_1_41E34((void *)car->unk_1C, 1, (void *)&result1);
-    fn_1_41E34((void *)car->unk_1C, 2, (void *)&result1);
-    fn_1_41E34((void *)car->unk_1C, 3, (void *)&result1);
-    fn_1_41E34((void *)car->unk_1C, 4, (void *)&result1);
-    fn_1_41E34((void *)car->unk_1C, 5, (void *)&result1);
+    motasglist_interp_entry((void *)car->unk_1C, 0, (void *)&result0);
+    motasglist_interp_entry((void *)car->unk_1C, 1, (void *)&result1);
+    motasglist_interp_entry((void *)car->unk_1C, 2, (void *)&result1);
+    motasglist_interp_entry((void *)car->unk_1C, 3, (void *)&result1);
+    motasglist_interp_entry((void *)car->unk_1C, 4, (void *)&result1);
+    motasglist_interp_entry((void *)car->unk_1C, 5, (void *)&result1);
     fn_1_A8EB0(1, 3);
     fn_1_A8DD4(lbl_1_bss_6E960 == 0 ? ">" : " ");
     fn_1_A8F40(0xC3);
@@ -5507,12 +5364,12 @@ void fn_1_913FC(Fn9012CCar *car) {
         fn_1_8E728((struct Unk_1_8E728 *)car, lbl_1_bss_6E96C);
     }
 
-    fn_1_41E34((void *)car->unk_1C, 0, (void *)&motion0);
-    fn_1_41E34((void *)car->unk_1C, 1, (void *)&motion);
-    fn_1_41E34((void *)car->unk_1C, 2, (void *)&motion);
-    fn_1_41E34((void *)car->unk_1C, 3, (void *)&motion);
-    fn_1_41E34((void *)car->unk_1C, 4, (void *)&motion);
-    fn_1_41E34((void *)car->unk_1C, 5, (void *)&motion);
+    motasglist_interp_entry((void *)car->unk_1C, 0, (void *)&motion0);
+    motasglist_interp_entry((void *)car->unk_1C, 1, (void *)&motion);
+    motasglist_interp_entry((void *)car->unk_1C, 2, (void *)&motion);
+    motasglist_interp_entry((void *)car->unk_1C, 3, (void *)&motion);
+    motasglist_interp_entry((void *)car->unk_1C, 4, (void *)&motion);
+    motasglist_interp_entry((void *)car->unk_1C, 5, (void *)&motion);
 
     fn_1_A8EB0(1, 3);
     fn_1_A8DD4(lbl_1_bss_6E960 == 0 ? ">" : " ");
@@ -5564,7 +5421,7 @@ void fn_1_913FC(Fn9012CCar *car) {
         if (i == lbl_1_data_27920->unk_1) {
             fn_1_A8F40(0xF3);
         }
-        fn_1_A8DD4("[%s]\n", fn_1_41418(car->unk_148[0].unk_C, lbl_1_data_27920->unk_2[i]));
+        fn_1_A8DD4("[%s]\n", game_b_strtable_get(car->unk_148[0].unk_C, lbl_1_data_27920->unk_2[i]));
         fn_1_A8F40(0xFF);
         fn_1_A8DD4(lbl_1_bss_6E960 == i * 2 + 7 ? ">" : " ");
         fn_1_A8DD4("   \037 %4.1lf\n", lbl_1_data_27920->unk_18[i]);
@@ -5598,7 +5455,7 @@ void fn_1_913FC(Fn9012CCar *car) {
     if ((car->unk_148[0].unk_C->unk_0 & 0x7FFFFFFF) != lbl_1_data_27920->unk_2[lbl_1_data_27920->unk_0]) {
         if (lbl_801A66A0 % 60 > 20) {
             fn_1_A8DD4("[%s]\n",
-                       fn_1_41418(car->unk_148[0].unk_C, lbl_1_data_27920->unk_2[lbl_1_data_27920->unk_0]));
+                       game_b_strtable_get(car->unk_148[0].unk_C, lbl_1_data_27920->unk_2[lbl_1_data_27920->unk_0]));
         }
         keep = 0;
     } else {
@@ -5611,7 +5468,7 @@ void fn_1_913FC(Fn9012CCar *car) {
     fn_1_A8EB0(1, 0xA);
     if (keep) {
         if (0.0f == lbl_1_data_27920->unk_6C) {
-            fn_1_95238((u32)car, (void *)lbl_1_data_27920);
+            fn_1_95238((uintptr_t)car, (void *)lbl_1_data_27920);
         } else {
             fn_1_9550C((void *)car, (void *)lbl_1_data_27920);
         }
@@ -5676,14 +5533,14 @@ static inline void fn_1_92554_place(Car92554 *car) {
     lbl_8006E14C(car->unk_B8);
 }
 
-static inline void fn_1_92554_items(Node92554 *node, Car92554 *car) {
-    Item92554 *item;
+static inline void fn_1_92554_items(AvModel *node, Car92554 *car) {
+    AvTexture *item;
     u32 e;
     f32 t;
 
-    for (e = 0, item = node->unk_40; e < node->unk_18; item++, e++) {
-        if (item->unk_0 & 0x20000) {
-            u16 w = item->unk_10;
+    for (e = 0, item = (AvTexture *)(node + 1); e < node->textureCount; item++, e++) {
+        if (item->flags & 0x20000) {
+            u16 w = item->blend;
             u32 m = (w >> 8) & 3;
 
             t = (car->unk_4BC[m] % 1000) / 1000.0f;
@@ -5713,7 +5570,7 @@ void fn_1_92554(Car92554 *car, s32 arg1) {
     s32 n;
     void *nodes;
     Part92554 *part;
-    Node92554 *node;
+    AvModel *node;
     Model92554 *model;
     Model92554 *a;
     Model92554 *b;
@@ -5726,7 +5583,7 @@ void fn_1_92554(Car92554 *car, s32 arg1) {
     u8 flag;
     f32 zero;
     f32 t;
-    Node92554 *node2;
+    AvModel *node2;
     void *nodes2;
     char buf[0x100];
     char buf2[0x100];
@@ -5758,14 +5615,14 @@ void fn_1_92554(Car92554 *car, s32 arg1) {
         for (j = 0; j < 20; j++) {
             if (car->unk_208[j].unk_8 != NULL && car->unk_208[j].unk_C != NULL && slot_part != 0) {
                 if (strcmp(part->unk_4, lbl_1_data_23190) == 0) {
-                    sprintf(buf, "%s_TUE", ((char *)fn_1_41418((void *)car->unk_148[0].unk_C, car->unk_148[0].unk_0)));
+                    sprintf(buf, "%s_TUE", ((char *)game_b_strtable_get((void *)car->unk_148[0].unk_C, car->unk_148[0].unk_0)));
                 } else {
-                    sprintf(buf, "%s%s", ((char *)fn_1_41418((void *)car->unk_148[0].unk_C, car->unk_148[0].unk_0)), part->unk_4);
+                    sprintf(buf, "%s%s", ((char *)game_b_strtable_get((void *)car->unk_148[0].unk_C, car->unk_148[0].unk_0)), part->unk_4);
                 }
-                if (strcmp(((char *)fn_1_41418((void *)car->unk_208[j].unk_C, car->unk_208[j].unk_0)), buf) == 0) {
+                if (strcmp(((char *)game_b_strtable_get((void *)car->unk_208[j].unk_C, car->unk_208[j].unk_0)), buf) == 0) {
                     found = 1;
                 }
-                if (strncmp(((char *)fn_1_41418((void *)car->unk_148[0].unk_C, car->unk_148[0].unk_0)), "INT_", 4) == 0 &&
+                if (strncmp(((char *)game_b_strtable_get((void *)car->unk_148[0].unk_C, car->unk_148[0].unk_0)), "INT_", 4) == 0 &&
                     ((char *)strstr((void *)part->unk_4, (void *)lbl_1_data_24318)) != NULL) {
                     found = 1;
                 }
@@ -5779,9 +5636,9 @@ void fn_1_92554(Car92554 *car, s32 arg1) {
             strncpy(buf2, part->unk_4, strlen(part->unk_4) - 2);
             active = 0;
             buf2[strlen(part->unk_4) - 2] = active;
-            node = ((Node92554 *)fn_80071268(nodes, (void *)buf2));
+            node = ((AvModel *)fn_80071268(nodes, (void *)buf2));
         } else {
-            node = ((Node92554 *)fn_80071268(nodes, (void *)part->unk_4));
+            node = ((AvModel *)fn_80071268(nodes, (void *)part->unk_4));
         }
         if (node == NULL) {
             continue;
@@ -5794,7 +5651,7 @@ void fn_1_92554(Car92554 *car, s32 arg1) {
         } else {
             lbl_8006DFC4(car->unk_148[0].unk_8->unk_8 + part->unk_2 * 0x18C + 0x88);
         }
-        if (test_sphere_in_frustum((void *)&node->unk_8, node->unk_14) != 0 || active != 0) {
+        if (test_sphere_in_frustum(&node->center, node->radius) != 0 || active != 0) {
             active = 1;
         } else {
             active = 0;
@@ -5809,14 +5666,14 @@ void fn_1_92554(Car92554 *car, s32 arg1) {
         mathutil_mtxA_rotate_y(182.04445f * part->unk_10);
         mathutil_mtxA_rotate_x(182.04445f * part->unk_C);
         if (((char *)strstr((void *)part->unk_4, (void *)lbl_1_data_272E4)) != NULL &&
-            ((char *)strstr((void *)(((char *)fn_1_41418((void *)car->unk_148[0].unk_C, car->unk_148[0].unk_0))), (void *)("INT_"))) != NULL) {
+            ((char *)strstr((void *)(((char *)game_b_strtable_get((void *)car->unk_148[0].unk_C, car->unk_148[0].unk_0))), (void *)("INT_"))) != NULL) {
             fn_80077A20(node, 0);
             lbl_8006DFC4(car->unk_148[0].unk_8->unk_8 + 0x214);
             lbl_8006E0B4(0.2025f, 0.065f, 0.085f);
             mathutil_mtxA_rotate_z(-0x8000);
             mathutil_mtxA_rotate_y(0x560B);
             mathutil_mtxA_rotate_x(0x8000);
-        } else if ((node->unk_4 & 0xC) && part->unk_8 != NULL) {
+        } else if ((node->flags & 0xC) && part->unk_8 != NULL) {
             if (((char *)strstr((void *)part->unk_4, (void *)lbl_1_data_22A1C)) != NULL ||
                 ((char *)strstr((void *)part->unk_4, (void *)lbl_1_data_24EF0)) != NULL) {
                 model = car->unk_148[0].unk_8;
@@ -5826,13 +5683,13 @@ void fn_1_92554(Car92554 *car, s32 arg1) {
                 model = car->unk_148[1].unk_8;
             } else if (slot_part != 0) {
                 if (strcmp(part->unk_4, lbl_1_data_23190) == 0) {
-                    sprintf(buf3, "%s_TUE", ((char *)fn_1_41418((void *)car->unk_148[0].unk_C, car->unk_148[0].unk_0)));
+                    sprintf(buf3, "%s_TUE", ((char *)game_b_strtable_get((void *)car->unk_148[0].unk_C, car->unk_148[0].unk_0)));
                 } else {
-                    sprintf(buf3, "%s%s", ((char *)fn_1_41418((void *)car->unk_148[0].unk_C, car->unk_148[0].unk_0)), part->unk_4);
+                    sprintf(buf3, "%s%s", ((char *)game_b_strtable_get((void *)car->unk_148[0].unk_C, car->unk_148[0].unk_0)), part->unk_4);
                 }
                 for (j = 0; j < 20; j++) {
                     if (car->unk_208[j].unk_8 != NULL && car->unk_208[j].unk_C != NULL &&
-                        strcmp(((char *)fn_1_41418((void *)car->unk_208[j].unk_C, car->unk_208[j].unk_0)), buf3) == 0) {
+                        strcmp(((char *)game_b_strtable_get((void *)car->unk_208[j].unk_C, car->unk_208[j].unk_0)), buf3) == 0) {
                         model = car->unk_208[j].unk_8;
                         break;
                     }
@@ -5850,7 +5707,7 @@ void fn_1_92554(Car92554 *car, s32 arg1) {
                 a = NULL;
                 b = NULL;
             }
-            for (k = 0, o = out; k < node->unk_1E; k++, o++) {
+            for (k = 0, o = out; k < node->matrixCount; k++, o++) {
                 if (a != NULL && model == car->unk_148[3].unk_8 && part->unk_8[k] >= 1 && part->unk_8[k] <= 18) {
                     p = a->unk_8 + part->unk_8[k] * 0x18C;
                 } else if (b != NULL && model == car->unk_148[3].unk_8 && part->unk_8[k] >= 28 &&
@@ -5861,7 +5718,7 @@ void fn_1_92554(Car92554 *car, s32 arg1) {
                 }
                 *o = (u32)(p + 0x88);
             }
-        } else if (node->unk_4 & 0xC) {
+        } else if (node->flags & 0xC) {
             fn_80077A20(node, 0);
         }
         if (((char *)strstr((void *)part->unk_4, (void *)lbl_1_data_22A3C)) != NULL) {
@@ -5895,26 +5752,26 @@ void fn_1_92554(Car92554 *car, s32 arg1) {
     }
     if (car->unk_88 == 16 && (car->unk_8C == 0 || car->unk_8C == 1)) {
         flag = 1;
-        if (strncmp(((char *)fn_1_41418((void *)car->unk_148[0].unk_C, car->unk_148[0].unk_0)), "INT_14", 6) == 0) {
+        if (strncmp(((char *)game_b_strtable_get((void *)car->unk_148[0].unk_C, car->unk_148[0].unk_0)), "INT_14", 6) == 0) {
             n = car->unk_148[0].unk_8->unk_4C;
             if (n >= 0 && n < 72) {
-                node2 = ((Node92554 *)fn_80071268(car->unk_E4[car->unk_8C], (void *)("GUSTER_HELMET")));
+                node2 = ((AvModel *)fn_80071268(car->unk_E4[car->unk_8C], (void *)("GUSTER_HELMET")));
             } else if (n >= 72 && n < 164) {
-                node2 = ((Node92554 *)fn_80071268(car->unk_E4[car->unk_8C], (void *)("GUSTER_MOHI")));
+                node2 = ((AvModel *)fn_80071268(car->unk_E4[car->unk_8C], (void *)("GUSTER_MOHI")));
                 flag = 0;
             } else if (n >= 164 && n < 234) {
-                node2 = ((Node92554 *)fn_80071268(car->unk_E4[car->unk_8C], (void *)("GUSTER_AFRO")));
+                node2 = ((AvModel *)fn_80071268(car->unk_E4[car->unk_8C], (void *)("GUSTER_AFRO")));
                 flag = 0;
             } else if (n >= 234 && n < 330) {
                 node2 = NULL;
             } else if (n >= 330 && n < 460) {
-                node2 = ((Node92554 *)fn_80071268(car->unk_E4[car->unk_8C], (void *)("GUSTER_HELMET")));
+                node2 = ((AvModel *)fn_80071268(car->unk_E4[car->unk_8C], (void *)("GUSTER_HELMET")));
             } else {
-                node2 = ((Node92554 *)fn_80071268(car->unk_E4[car->unk_8C], (void *)("GUSTER_MOHI_D")));
+                node2 = ((AvModel *)fn_80071268(car->unk_E4[car->unk_8C], (void *)("GUSTER_MOHI_D")));
                 flag = 0;
             }
         } else {
-            node2 = ((Node92554 *)fn_80071268(car->unk_E4[car->unk_8C], (void *)("GUSTER_HELMET")));
+            node2 = ((AvModel *)fn_80071268(car->unk_E4[car->unk_8C], (void *)("GUSTER_HELMET")));
         }
         if (node2 != NULL) {
             base = car->unk_148[0].unk_8->unk_8;
@@ -5925,7 +5782,7 @@ void fn_1_92554(Car92554 *car, s32 arg1) {
             mathutil_mtxA_rotate_y(0);
             mathutil_mtxA_rotate_x(0);
             fn_80072558();
-            n = fn_1_548EC(fn_1_5448C((void *)&node2->unk_8));
+            n = ord_tbl_get_entry_index(ord_tbl_get_entry_for_pos(&node2->center));
             if (flag) {
                 fn_1_556B8((void *)node2);
             } else {
@@ -5934,9 +5791,9 @@ void fn_1_92554(Car92554 *car, s32 arg1) {
         }
     }
     if (car->unk_88 == 35 && car->unk_8C == 0 &&
-        strncmp(((char *)fn_1_41418((void *)car->unk_148[0].unk_C, car->unk_148[0].unk_0)), "INT_15", 6) == 0) {
+        strncmp(((char *)game_b_strtable_get((void *)car->unk_148[0].unk_C, car->unk_148[0].unk_0)), "INT_15", 6) == 0) {
         n = car->unk_148[0].unk_8->unk_4C;
-        node2 = ((Node92554 *)fn_80071268(car->unk_E4[car->unk_8C], (void *)("GOROH_FIGURE")));
+        node2 = ((AvModel *)fn_80071268(car->unk_E4[car->unk_8C], (void *)("GOROH_FIGURE")));
         if (node2 != NULL && n >= 86 && n <= 357) {
             base = car->unk_148[0].unk_8->unk_8;
             fn_1_92554_place(car);
@@ -5973,7 +5830,7 @@ void fn_1_92554(Car92554 *car, s32 arg1) {
                 t = v.z - *prev;
                 *prev = v.z;
                 lbl_1_bss_6E988 -= (s16)(65535.0f * t);
-                fn_1_556B8((void *)(((Node92554 *)fn_80071268(nodes2, (void *)("SYARIN_R_F")))));
+                fn_1_556B8((void *)(((AvModel *)fn_80071268(nodes2, (void *)("SYARIN_R_F")))));
             }
             p = car->unk_148[0].unk_8->unk_8;
             for (r = rb, prev = lbl_1_data_27AB8, w = 0,
@@ -5988,7 +5845,7 @@ void fn_1_92554(Car92554 *car, s32 arg1) {
                 t = v.z - *prev;
                 *prev = v.z;
                 lbl_1_bss_6E988 -= (s16)(65535.0f * t);
-                fn_1_556B8((void *)(((Node92554 *)fn_80071268(nodes2, (void *)("SYARIN_R_F")))));
+                fn_1_556B8((void *)(((AvModel *)fn_80071268(nodes2, (void *)("SYARIN_R_F")))));
             }
         }
     }
@@ -6005,7 +5862,7 @@ void fn_1_933D8(CarObject *arg0, EventObject *arg1, s32 arg2) {
         node = (EventNode *)arg0->field_1c;
         fn_1_95158((void *)arg0);
         if (node != 0) {
-            value = fn_1_97174((void *)node, (void *)0, ((void *)fn_1_41418((void *)arg1->field_8->field_24, arg2)));
+            value = fn_1_97174((void *)node, (void *)0, ((void *)game_b_strtable_get((void *)arg1->field_8->field_24, arg2)));
             if (value < 0) {
                 value = 0;
             }
@@ -6017,7 +5874,7 @@ void fn_1_933D8(CarObject *arg0, EventObject *arg1, s32 arg2) {
             }
             target->field_A = (u16)value;
         }
-        fn_1_93734((void *)arg0, (void *)(((void *)fn_1_41418((void *)arg1->field_c, arg2))));
+        fn_1_93734((void *)arg0, (void *)(((void *)game_b_strtable_get((void *)arg1->field_c, arg2))));
     }
     fn_1_4270C(arg1->field_8, 0, arg2);
     *(u16 *)arg1 = (u16)arg2;
@@ -6031,7 +5888,7 @@ void fn_1_934CC(CarObject *arg0, EventObject *arg1, char *name) {
     s32 result;
     EventNodeTarget *target;
 
-    result = fn_1_41488(arg1->field_8->field_24, name);
+    result = game_b_strtable_find(arg1->field_8->field_24, name);
     if (result + 0x10000u == 0xffff) {
         result = 0;
     }
@@ -6039,7 +5896,7 @@ void fn_1_934CC(CarObject *arg0, EventObject *arg1, char *name) {
         node = (EventNode *)arg0->field_1c;
         fn_1_95158( (struct Fn195158Car *)(CarObject *)(arg0));
         if (node != 0) {
-            value = fn_1_97174((void *)node, (void *)0, (void *)fn_1_41418(arg1->field_8->field_24, result & 0xffff));
+            value = fn_1_97174((void *)node, (void *)0, (void *)game_b_strtable_get(arg1->field_8->field_24, result & 0xffff));
             if (value < 0) {
                 value = 0;
             }
@@ -6051,7 +5908,7 @@ void fn_1_934CC(CarObject *arg0, EventObject *arg1, char *name) {
             }
             target->field_A = (u16)value;
         }
-        fn_1_93734( (void *)((u32)(CarObject *)(arg0)), (void *)((fn_1_41418(arg1->field_c, result & 0xffff))));
+        fn_1_93734( (void *)((CarObject *)(arg0)), (void *)((game_b_strtable_get(arg1->field_c, result & 0xffff))));
     }
     fn_1_4270C(arg1->field_8, 0, result & 0xffff);
     *(u16 *)arg1 = (u16)result;
@@ -6069,7 +5926,7 @@ void fn_1_935E4(Fn935E4Car *arg0, void *arg1, void *arg2, f32 arg3) {
     Fn935E4Slot *slot;
     s32 value;
 
-    id = fn_1_41488(((Fn935E4Obj *)arg1)->field_8->field_24, arg2);
+    id = game_b_strtable_find(((Fn935E4Obj *)arg1)->field_8->field_24, arg2);
     if (id + 0x10000 == 0xffff) {
         id = 0;
     }
@@ -6079,7 +5936,7 @@ void fn_1_935E4(Fn935E4Car *arg0, void *arg1, void *arg2, f32 arg3) {
         node = arg0->field_1c;
         if (node != 0) {
             value = fn_1_97174( (void *)((EventNode *)(Fn935E4Node *)(node)), (void *)0,
-                (void *)fn_1_41418(((Fn935E4Obj *)arg1)->field_8->field_24, id));
+                (void *)game_b_strtable_get(((Fn935E4Obj *)arg1)->field_8->field_24, id));
             if (value < 0) {
                 value = 0;
             }
@@ -6097,7 +5954,7 @@ void fn_1_935E4(Fn935E4Car *arg0, void *arg1, void *arg2, f32 arg3) {
 
         fn_1_943F8(
             (void *)arg0,
-            (void *)fn_1_41418(((Fn935E4Obj *)arg1)->field_c, id), arg3);
+            (void *)game_b_strtable_get(((Fn935E4Obj *)arg1)->field_c, id), arg3);
     }
 
     if (arg3 > 50.0f) {
@@ -6131,7 +5988,7 @@ static inline char *lookup(PartEntry *tbl, u32 n, u32 kind, u32 idx) {
             EventNode *node = car->node; s32 value; EventNodeTarget *target; \
             fn_1_95158((void *)car); \
             if (node != 0) { \
-                value = fn_1_97174((void *)node, (void *)0, ((void *)fn_1_41418((void *)((S)->data->field_24), (ID) & 0xffff))); \
+                value = fn_1_97174((void *)node, (void *)0, ((void *)game_b_strtable_get((void *)((S)->data->field_24), (ID) & 0xffff))); \
                 if (value < 0) { \
                     value = 0; \
                 } \
@@ -6143,7 +6000,7 @@ static inline char *lookup(PartEntry *tbl, u32 n, u32 kind, u32 idx) {
                 } \
                 target->field_A = (u16)value; \
             } \
-            fn_1_93734((void *)car, (void *)(((void *)fn_1_41418((void *)((S)->strs), (ID) & 0xffff)))); \
+            fn_1_93734((void *)car, (void *)(((void *)game_b_strtable_get((void *)((S)->strs), (ID) & 0xffff)))); \
         } \
         fn_1_4270C((S)->data, 0, (ID) & 0xffff); \
         (S)->id = ID; \
@@ -6164,12 +6021,12 @@ void fn_1_93734(CarObject_93734 *car, void *name) {
     sa = &car->slots[2];
     if (sa->data != 0 && sa->strs != 0) {
         sprintf(buf, "%s_TE_RM", name);
-        id = ((int)fn_1_41488((void *)sa->data->field_24, (void *)buf));
+        id = ((int)game_b_strtable_find((void *)sa->data->field_24, (void *)buf));
         if (id != -1) {
             APPLY(sa, id, 1);
         } else {
             strcpy(buf, "TE_RM");
-            id = ((int)fn_1_41488((void *)sa->data->field_24, (void *)buf));
+            id = ((int)game_b_strtable_find((void *)sa->data->field_24, (void *)buf));
             if (id == -1) {
                 APPLY(sa, 0, 0);
             } else {
@@ -6181,12 +6038,12 @@ void fn_1_93734(CarObject_93734 *car, void *name) {
     sb = &car->slots[1];
     if (sb->data != 0 && sb->strs != 0) {
         sprintf(buf, "%s_TE_R", name);
-        id = ((int)fn_1_41488((void *)sb->data->field_24, (void *)buf));
+        id = ((int)game_b_strtable_find((void *)sb->data->field_24, (void *)buf));
         if (id != -1) {
             APPLY(sb, id, 1);
         } else {
             strcpy(buf, "TE_R");
-            id = ((int)fn_1_41488((void *)sb->data->field_24, (void *)buf));
+            id = ((int)game_b_strtable_find((void *)sb->data->field_24, (void *)buf));
             if (id == -1) {
                 id = 0;
             }
@@ -6198,11 +6055,11 @@ void fn_1_93734(CarObject_93734 *car, void *name) {
     if (sc->data != 0 && sc->strs != 0) {
         sprintf(buf, "%s_FACE", name);
         if (((char *)strstr((void *)name, (void *)"INT")) != 0 && car->driver_id != 0x2c) {
-            if ((u32)((int)fn_1_41488((void *)sc->data->field_24, (void *)buf)) == -1) {
+            if ((u32)((int)game_b_strtable_find((void *)sc->data->field_24, (void *)buf)) == -1) {
                 sprintf(buf, "INT_FACE_TEST", lbl_1_data_26D50);
             }
         }
-        id = ((int)fn_1_41488((void *)sc->data->field_24, (void *)buf));
+        id = ((int)game_b_strtable_find((void *)sc->data->field_24, (void *)buf));
         if (id != -1) {
             APPLY(sc, id, 1);
         } else {
@@ -6213,7 +6070,7 @@ void fn_1_93734(CarObject_93734 *car, void *name) {
     sd = &car->slots[4];
     if (sd->data != 0 && sd->strs != 0) {
         sprintf(buf, "%s_LIP", name);
-        id = ((int)fn_1_41488((void *)sd->data->field_24, (void *)buf));
+        id = ((int)game_b_strtable_find((void *)sd->data->field_24, (void *)buf));
         if (id != -1) {
             APPLY(sd, id, 1);
         } else {
@@ -6224,7 +6081,7 @@ void fn_1_93734(CarObject_93734 *car, void *name) {
     se = &car->slots[5];
     if (se->data != 0 && se->strs != 0) {
         sprintf(buf, "%s_EYE", name);
-        id = ((int)fn_1_41488((void *)se->data->field_24, (void *)buf));
+        id = ((int)game_b_strtable_find((void *)se->data->field_24, (void *)buf));
         if (id != -1) {
             APPLY(se, id, 1);
         } else {
@@ -6238,7 +6095,7 @@ void fn_1_93734(CarObject_93734 *car, void *name) {
             strcpy((char *)buf2, lookup(lbl_1_data_274D4, lbl_1_data_277EC, car->driver_id, i));
             if (buf2[0] != 0) {
                 sprintf(buf, "%s_%s", name, buf2);
-                id = ((int)fn_1_41488((void *)slot->data->field_24, (void *)buf));
+                id = ((int)game_b_strtable_find((void *)slot->data->field_24, (void *)buf));
                 if (id != -1) {
                     APPLY(slot, id, 1);
                 } else {
@@ -6260,7 +6117,7 @@ void fn_1_93734(CarObject_93734 *car, void *name) {
             EventNode *node = car->node; s32 value; EventNodeTarget *target; \
             fn_1_95158((void *)car); \
             if (node != 0) { \
-                value = fn_1_97174((void *)node, (void *)0, ((void *)fn_1_41418((void *)((S)->data->field_24), (ID) & 0xffff))); \
+                value = fn_1_97174((void *)node, (void *)0, ((void *)game_b_strtable_get((void *)((S)->data->field_24), (ID) & 0xffff))); \
                 if (value < 0) { \
                     value = 0; \
                 } \
@@ -6272,7 +6129,7 @@ void fn_1_93734(CarObject_93734 *car, void *name) {
                 } \
                 target->field_A = (u16)value; \
             } \
-            fn_1_93734((void *)car, (void *)(((void *)fn_1_41418((void *)((S)->strs), (ID) & 0xffff)))); \
+            fn_1_93734((void *)car, (void *)(((void *)game_b_strtable_get((void *)((S)->strs), (ID) & 0xffff)))); \
         } \
         fn_1_4270C((S)->data, 0, (ID) & 0xffff); \
         (S)->id = ID; \
@@ -6284,7 +6141,7 @@ void fn_1_93734(CarObject_93734 *car, void *name) {
         if (S == &car->slots[0]) { \
             EventNode *node = car->node; s32 value; EventNodeTarget *target; \
             if (node != 0) { \
-                value = fn_1_97174((void *)node, (void *)0, ((void *)fn_1_41418((void *)((S)->data->field_24), (ID) & 0xffff))); \
+                value = fn_1_97174((void *)node, (void *)0, ((void *)game_b_strtable_get((void *)((S)->data->field_24), (ID) & 0xffff))); \
                 if (value < 0) { \
                     value = 0; \
                 } \
@@ -6296,7 +6153,7 @@ void fn_1_93734(CarObject_93734 *car, void *name) {
                 } \
                 target->field_A = (u16)value; \
             } \
-            fn_1_943F8((void *)car, (void *)(((void *)fn_1_41418((void *)((S)->strs), (ID) & 0xffff))), blend); \
+            fn_1_943F8((void *)car, (void *)(((void *)game_b_strtable_get((void *)((S)->strs), (ID) & 0xffff))), blend); \
         } \
         if (blend > 50.0f) flags |= 0xc0; else flags |= 0x60; \
         fn_1_42AD0((S)->data, 0, ID, blend, flags); \
@@ -6319,13 +6176,13 @@ void fn_1_943F8(CarObject_93734 *car, void *name, f32 blend) {
     sa = &car->slots[2];
     if (sa->data != 0 && sa->strs != 0) {
         sprintf(buf, "%s_TE_RM", name);
-        id = ((int)fn_1_41488((void *)sa->data->field_24, (void *)buf));
+        id = ((int)game_b_strtable_find((void *)sa->data->field_24, (void *)buf));
         if (id != -1) {
             APPLYF(sa, id, 1);
         } else {
             u32 fallback;
             strcpy(buf, "TE_RM");
-            fallback = ((int)fn_1_41488((void *)sa->data->field_24, (void *)buf));
+            fallback = ((int)game_b_strtable_find((void *)sa->data->field_24, (void *)buf));
             if (fallback == -1) fallback = 0;
             APPLYF(sa, fallback, 0);
         }
@@ -6334,13 +6191,13 @@ void fn_1_943F8(CarObject_93734 *car, void *name, f32 blend) {
     sb = &car->slots[1];
     if (sb->data != 0 && sb->strs != 0) {
         sprintf(buf, "%s_TE_R", name);
-        id = ((int)fn_1_41488((void *)sb->data->field_24, (void *)buf));
+        id = ((int)game_b_strtable_find((void *)sb->data->field_24, (void *)buf));
         if (id != -1) {
             APPLYF(sb, id, 1);
         } else {
             u32 fallback;
             strcpy(buf, "TE_R");
-            fallback = ((int)fn_1_41488((void *)sb->data->field_24, (void *)buf));
+            fallback = ((int)game_b_strtable_find((void *)sb->data->field_24, (void *)buf));
             if (fallback == -1) {
                 fallback = 0;
             }
@@ -6352,11 +6209,11 @@ void fn_1_943F8(CarObject_93734 *car, void *name, f32 blend) {
     if (sc->data != 0 && sc->strs != 0) {
         sprintf(buf, "%s_FACE", name);
         if (((char *)strstr((void *)name, (void *)"INT")) != 0 && car->driver_id != 0x2c) {
-            if ((u32)((int)fn_1_41488((void *)sc->data->field_24, (void *)buf)) == -1) {
+            if ((u32)((int)game_b_strtable_find((void *)sc->data->field_24, (void *)buf)) == -1) {
                 sprintf(buf, "INT_FACE_TEST", lbl_1_data_26D50);
             }
         }
-        id = ((int)fn_1_41488((void *)sc->data->field_24, (void *)buf));
+        id = ((int)game_b_strtable_find((void *)sc->data->field_24, (void *)buf));
         if (id != -1) {
             APPLY(sc, id, 1);
         } else {
@@ -6367,7 +6224,7 @@ void fn_1_943F8(CarObject_93734 *car, void *name, f32 blend) {
     sd = &car->slots[4];
     if (sd->data != 0 && sd->strs != 0) {
         sprintf(buf, "%s_LIP", name);
-        id = ((int)fn_1_41488((void *)sd->data->field_24, (void *)buf));
+        id = ((int)game_b_strtable_find((void *)sd->data->field_24, (void *)buf));
         if (id != -1) {
             APPLY(sd, id, 1);
         } else {
@@ -6378,7 +6235,7 @@ void fn_1_943F8(CarObject_93734 *car, void *name, f32 blend) {
     se = &car->slots[5];
     if (se->data != 0 && se->strs != 0) {
         sprintf(buf, "%s_EYE", name);
-        id = ((int)fn_1_41488((void *)se->data->field_24, (void *)buf));
+        id = ((int)game_b_strtable_find((void *)se->data->field_24, (void *)buf));
         if (id != -1) {
             APPLY(se, id, 1);
         } else {
@@ -6392,7 +6249,7 @@ void fn_1_943F8(CarObject_93734 *car, void *name, f32 blend) {
             strcpy((char *)buf2, lookup(lbl_1_data_274D4, lbl_1_data_277EC, car->driver_id, i));
             if (buf2[0] != 0) {
                 sprintf(buf, "%s_%s", name, buf2);
-                id = ((int)fn_1_41488((void *)slot->data->field_24, (void *)buf));
+                id = ((int)game_b_strtable_find((void *)slot->data->field_24, (void *)buf));
                 if (id != -1) {
                     APPLY(slot, id, 1);
                 } else {
@@ -6407,11 +6264,11 @@ void fn_1_943F8(CarObject_93734 *car, void *name, f32 blend) {
 /* fzgx:end fn_1_943F8 */
 
 /* fzgx:begin fn_1_950E8 */
-s32 fn_1_950E8(struct Fn1950E8Data *data) {
+intptr_t fn_1_950E8(struct Fn1950E8Data *data) {
     if (data == 0) {
         return 0;
     }
-    return fn_1_41418(data->resource, data->id);
+    return game_b_strtable_get(data->resource, data->id);
 }
 /* fzgx:end fn_1_950E8 */
 
@@ -6530,7 +6387,7 @@ static inline void fn_1_95238_setPart(RobPartCtx *arg0, u16 id) {
     arg0->pos_x = x;
     arg0->pos_z = z;
     if (node) {
-        v7 = fn_1_97174((void *)node, (void *)0, (char *)fn_1_41418(arg0->anim->unk_24, id));
+        v7 = fn_1_97174((void *)node, (void *)0, (char *)game_b_strtable_get(arg0->anim->unk_24, id));
         if (v7 < 0) {
             v7 = 0;
         }
@@ -6542,12 +6399,12 @@ static inline void fn_1_95238_setPart(RobPartCtx *arg0, u16 id) {
         }
         v9->unk_A = (u16)v7;
     }
-    fn_1_93734((void *)arg0, (void *)fn_1_41418(arg0->parts, id));
+    fn_1_93734((void *)arg0, (void *)game_b_strtable_get(arg0->parts, id));
     fn_1_4270C((void *)arg0->anim, 0, id);
     arg0->part_id = id;
 }
 
-void fn_1_95238(u32 arg0, EventList_95158 *arg1) {
+void fn_1_95238(uintptr_t arg0, EventList_95158 *arg1) {
     EventList_95158 *v2;
     EventList_95158 *v1;
     u32 v0;
@@ -6604,7 +6461,7 @@ void fn_1_9550C(Owner *owner, Config *config) {
                     EventNodeTarget *target;
                     s32 result;
 
-                    result = fn_1_97174( (void *)((EventNode *)(Node *)(state)), (void *)0, (void *)fn_1_41418(owner->field_150->field_24, id));
+                    result = fn_1_97174( (void *)((EventNode *)(Node *)(state)), (void *)0, (void *)game_b_strtable_get(owner->field_150->field_24, id));
                     if (result < 0) {
                         result = 0;
                     }
@@ -6617,7 +6474,7 @@ void fn_1_9550C(Owner *owner, Config *config) {
                     }
                     target->field_A = (u16)result;
                 }
-                fn_1_943F8((void *)((Fn935E4Car *)(owner)), (void *)fn_1_41418(owner->field_154, id), current_value);
+                fn_1_943F8((void *)((Fn935E4Car *)(owner)), (void *)game_b_strtable_get(owner->field_154, id), current_value);
                 if (current_value > (50.0f)) {
                     flags |= 0xc0;
                 } else {
@@ -6912,8 +6769,8 @@ void fn_1_96130(void *arg0) {
 
 void fn_1_9617C(struct CarResourceState *car, void *resource) {
     fn_1_12AB38((void *)"motion");
-    if (fn_1_12A8A4( (void *)((u32)(resource)), (void *)&car->unk_0C) != 0) {
-        fn_1_41328(car->unk_0C);
+    if (fn_1_12A8A4( (void *)resource, (void *)&car->unk_0C) != 0) {
+        game_b_reloc_table(car->unk_0C);
         fn_1_426E4(car->unk_08, car->unk_0C);
     }
     fn_1_12AB38((void *)"..");
@@ -6979,7 +6836,7 @@ void fn_1_96230(Fn196230Obj *obj, s32 idx, u32 mask1, u32 mask2, s32 flag) {
                 fn_1_12AB38("chara");
                 file = ((void *)fn_1_12AC00((void *)buf));
                 obj->files[i][j] = file;
-                ok[i][j] = ((u32)file | -(u32)file) >> 31;
+                ok[i][j] = ((u32)file | -(uintptr_t)file) >> 31;
                 fn_1_12AB38("..");
             }
             if (ok[i][j] == 0) {
@@ -6999,7 +6856,7 @@ void fn_1_96230(Fn196230Obj *obj, s32 idx, u32 mask1, u32 mask2, s32 flag) {
                     fn_1_12AB38("chara");
                     file = ((void *)fn_1_12AC00((void *)buf));
                     obj->files[i][j] = file;
-                    ok[i][j] = ((u32)file | -(u32)file) >> 31;
+                    ok[i][j] = ((u32)file | -(uintptr_t)file) >> 31;
                     fn_1_12AB38("..");
                 }
             }
@@ -7019,7 +6876,7 @@ void fn_1_96230(Fn196230Obj *obj, s32 idx, u32 mask1, u32 mask2, s32 flag) {
                         fn_1_12A2B8(0);
                     }
                     fn_1_12AB38("chara");
-                    obj->handles[i] = ((u32)fn_1_12ADA0((void *)buf, (void *)obj->files[i][j]));
+                    obj->handles[i] = fn_1_12ADA0(buf, obj->files[i][j]);
                     fn_1_12AB38("..");
                 }
                 break;
@@ -7124,19 +6981,19 @@ void fn_1_967A8(struct Fn1967A8Object *arg0, void *arg1) {
 
     fn_1_12AB38((void *)"motion");
     fn_1_12A8A4((void *)arg1, (void *)&arg0->unk_20);
-    arg0->unk_1C = fn_1_41518(arg0->unk_20);
+    arg0->unk_1C = motasglist_eval_node(arg0->unk_20);
     arg0->unk_1C->unk_1C = arg0->unk_14C;
     arg0->unk_1C->unk_08 = arg0->unk_150;
     arg0->unk_1C->unk_00 = arg0->unk_88;
-    fn_1_41C18(arg0->unk_1C, arg0->unk_154);
-    fn_1_41F58(arg0->unk_1C, 0, fn_1_96968, arg0);
-    fn_1_41F58(arg0->unk_1C, 1, fn_1_96968, arg0);
-    fn_1_41F58(arg0->unk_1C, 2, fn_1_969E8, arg0);
-    fn_1_41F58(arg0->unk_1C, 3, fn_1_96BC0, arg0);
-    fn_1_41F58(arg0->unk_1C, 4, fn_1_96A68, arg0);
+    motasglist_bind_data(arg0->unk_1C, arg0->unk_154);
+    motasglist_for_each_type(arg0->unk_1C, 0, fn_1_96968, arg0);
+    motasglist_for_each_type(arg0->unk_1C, 1, fn_1_96968, arg0);
+    motasglist_for_each_type(arg0->unk_1C, 2, fn_1_969E8, arg0);
+    motasglist_for_each_type(arg0->unk_1C, 3, fn_1_96BC0, arg0);
+    motasglist_for_each_type(arg0->unk_1C, 4, fn_1_96A68, arg0);
     for (i = 0; i < 0x14; i++) {
         lbl_1_bss_6E98C = i;
-        fn_1_41F58(arg0->unk_1C, 5, fn_1_96AE8, arg0);
+        motasglist_for_each_type(arg0->unk_1C, 5, fn_1_96AE8, arg0);
     }
     fn_1_12AB38((void *)"..");
 }
@@ -7152,7 +7009,7 @@ void fn_1_968FC(struct Fn1968FCObject *object) {
     if (object->unk_1c != 0) {
         object->unk_1c->unk_1c = 0;
         object->unk_1c->unk_08 = 0;
-        fn_1_41850(object->unk_1c);
+        motasglist_apply_track(object->unk_1c);
         object->unk_1c = 0;
     }
 }
@@ -7165,8 +7022,8 @@ u16 fn_1_96968(void *arg, void *arg1) {
     struct Fn196968Object *object = arg;
 
     if (object->unk_170 != 0 && object->unk_174 != 0) {
-        object->unk_28 = fn_1_41488(object->unk_174, "TE_R");
-        return (fn_1_41488(object->unk_174, arg1) + 1);
+        object->unk_28 = game_b_strtable_find(object->unk_174, "TE_R");
+        return (game_b_strtable_find(object->unk_174, arg1) + 1);
     }
 
     object->unk_28 = 0;
@@ -7181,8 +7038,8 @@ u16 fn_1_969E8(void *arg, void *arg1) {
     struct Fn1969E8Owner *owner = arg;
 
     if (owner->unk_1b0 != 0 && owner->unk_1b4 != 0) {
-        owner->unk_2c = fn_1_41488(owner->unk_1b4, &lbl_1_data_22A24);
-        return (fn_1_41488(owner->unk_1b4, arg1) + 1);
+        owner->unk_2c = game_b_strtable_find(owner->unk_1b4, &lbl_1_data_22A24);
+        return (game_b_strtable_find(owner->unk_1b4, arg1) + 1);
     }
 
     owner->unk_2c = 0;
@@ -7197,8 +7054,8 @@ u16 fn_1_96A68(void *arg, void *arg1) {
     struct Fn196A68Object *object = arg;
 
     if (object->unk_1F0 != 0 && object->unk_1F4 != 0) {
-        object->unk_34 = fn_1_41488(object->unk_1F4, "EYE");
-        return (fn_1_41488(object->unk_1F4, arg1) + 1);
+        object->unk_34 = game_b_strtable_find(object->unk_1F4, "EYE");
+        return (game_b_strtable_find(object->unk_1F4, arg1) + 1);
     }
     object->unk_34 = 0;
     return 0;
@@ -7219,8 +7076,8 @@ u16 fn_1_96B14(void *base, void *arg1, s32 index) {
 
     if (entry->unk_210 != 0 && entry->unk_214 != 0) {
         ((u32 *)((u8 *)base + 0x38))[index] =
-            fn_1_41488(entry->unk_214, "ACCE");
-        return (fn_1_41488(entry->unk_214, arg1) + 1);
+            game_b_strtable_find(entry->unk_214, "ACCE");
+        return (game_b_strtable_find(entry->unk_214, arg1) + 1);
     }
 
     ((u32 *)((u8 *)base + 0x38))[index] = 0;
@@ -7235,9 +7092,9 @@ u16 fn_1_96BC0(void *arg, void *arg1) {
     struct Fn196BC0Object *object = arg;
 
     if (object->resource_1D0 != 0 && object->resource_1D4 != 0) {
-        object->value_30 = (void *)fn_1_41488(
+        object->value_30 = (void *)game_b_strtable_find(
             object->resource_1D4, "LIP");
-        return (fn_1_41488(object->resource_1D4, arg1) + 1);
+        return (game_b_strtable_find(object->resource_1D4, arg1) + 1);
     }
 
     object->value_30 = 0;
@@ -7391,17 +7248,17 @@ void fn_1_96F20(CarData_96F20 *car) {
     sp34.y = sp40.y + sp1C.y;
     sp34.z = sp40.z + sp1C.z;
 
-    fn_1_B81C(&sp40, &sp34, 0);
+    camera_c_set_view(&sp40, &sp34, 0);
 }
 /* fzgx:end fn_1_96F20 */
 
 /* fzgx:begin fn_1_97174 */
 s32 fn_1_97174(struct Fn197174Owner *owner, void *arg1, void *arg2) {
-    struct Fn197174Root *root = fn_1_41BDC();
+    struct Fn197174Root *root = motasglist_get_entry();
     s32 index = 0;
 
     while (index < root->count) {
-        struct Fn197174Entry *entry = fn_1_41B18(owner, arg1, index);
+        struct Fn197174Entry *entry = motasglist_get_track_item(owner, arg1, index);
         if (((s32)strcmp((void *)(owner->base + entry->offset), (void *)arg2)) == 0) {
             return index;
         }
@@ -7448,7 +7305,7 @@ void fn_1_97288(struct fn_1_97288_Arg0 *arg0) {
 
     arg0->unk_1E4 = 0;
     if (arg0->start != 0) {
-        id = fn_1_41488(arg0->obj->names, lbl_1_data_26DC0[arg0->track[arg0->index].kind]);
+        id = game_b_strtable_find(arg0->obj->names, lbl_1_data_26DC0[arg0->track[arg0->index].kind]);
         if (id == -1) {
             id = 0;
         }
@@ -7464,7 +7321,7 @@ void fn_1_97288(struct fn_1_97288_Arg0 *arg0) {
         } else {
             sprintf(path, "snd/ahx/%s.ahx", arg0->name);
         }
-        ADXT_StartFname(lbl_1_bss_6EAD0->voice, (u32)path);
+        ADXT_StartFname(lbl_1_bss_6EAD0->voice, (uintptr_t)path);
         arg0->start = 0;
         arg0->kind = arg0->prevKind = arg0->track[arg0->index].kind;
         arg0->count = 0;
@@ -7497,7 +7354,7 @@ void fn_1_97288(struct fn_1_97288_Arg0 *arg0) {
             arg0->volume = 0.0f;
         }
         if (arg0->blend > 0.0f) {
-            id = fn_1_41488(arg0->obj->names, lbl_1_data_26DC0[arg0->prevKind]);
+            id = game_b_strtable_find(arg0->obj->names, lbl_1_data_26DC0[arg0->prevKind]);
             if (id == -1) {
                 id = 0;
             }
@@ -7508,7 +7365,7 @@ void fn_1_97288(struct fn_1_97288_Arg0 *arg0) {
             fn_1_4270C(arg0->obj, &blendIn, arg0->motion = id);
             fn_1_42E74(arg0->obj);
         }
-        id = fn_1_41488(arg0->obj->names, lbl_1_data_26DC0[arg0->kind]);
+        id = game_b_strtable_find(arg0->obj->names, lbl_1_data_26DC0[arg0->kind]);
         if (id == -1) {
             id = 0;
         }
@@ -7552,7 +7409,7 @@ RobPart lbl_1_data_27CF0[8] = {
     {{0.009785f, 0.046005f, -0.0165f}, "FIRE2"},
 };
 static inline char *rob_name(RobAnim *anim) {
-    return anim == 0 ? 0 : ((char *)fn_1_41418((void *)anim->names, anim->id));
+    return anim == 0 ? 0 : ((char *)game_b_strtable_get((void *)anim->names, anim->id));
 }
 
 static inline void rob_transform(Rob *rob, RobJoint *joint) {
@@ -7659,7 +7516,7 @@ void fn_1_977BC(Rob *rob, RobView *arg1) {
         lbl_8006E15C(scale * (2.5f + (f32)(0.4f * (rand15() / 32767.0f))),
                     scale * (1.4f + (f32)(0.5f * (rand15() / 32767.0f))), 1.0f);
         fn_80072558();
-        if (draw_i == 0) index = fn_1_548EC(fn_1_5448C((u8 *)model + 8));
+        if (draw_i == 0) index = ord_tbl_get_entry_index(ord_tbl_get_entry_for_pos((u8 *)model + 8));
         if (index + draw_i < 0x1000) fn_1_55924((void *)model, index + draw_i);
 }
     }
@@ -7709,7 +7566,7 @@ u8 fn_1_97F80(struct Fn197F80Object *rob, const char *name) {
         return 1;
     }
 
-    fn_1_12A2D0((s32)rob->unk_4A4);
+    fn_1_12A2D0((intptr_t)rob->unk_4A4);
     fn_1_12A2B8(1);
     fn_1_12AB38((void *)((const char *)("lip/")));
     if (((int)fn_1_12A8A4((void *)path, (void *)&resource)) == 0) {

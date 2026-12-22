@@ -41,7 +41,7 @@ typedef struct {
     u8 pad_38[0x2];
     u8 unk_3A; /* 2 loads, 2 stores */
     u8 unk_3B; /* 5 loads, 2 stores */
-    u32 unk_3C; /* 4 loads, 2 stores */
+    void *unk_3C; /* 4 loads, 2 stores */
 } Obj_4_bss_5680_Target;
 
 typedef struct { u8 r, g, b, a; } MenuColor;
@@ -60,12 +60,13 @@ typedef struct {
 
 #include "game/name_tables.h"
 
-extern void fn_1_435C(u32);
-extern u32 fn_1_4060(void);
-extern void fn_1_411A4(u32);
-extern u32 fn_1_412A0(u32);
+extern void fn_1_435C(uintptr_t);
+extern uintptr_t fn_1_4060(void);
+extern void game_b_load_extra_by_index(u32);
+extern u32 game_b_free_extra(u32);
 extern u32 fn_1_A8F78(void);
-extern s32 fn_1_14CEB8(u32);
+extern void fn_1_426C(u32);
+extern s32 fn_1_14CEB8(u8 *);
 extern u32 fn_1_134AD4(void);
 extern void fn_1_133DBC(void *);
 extern void fn_1_1380F0(const void *);
@@ -73,7 +74,7 @@ extern u32 fn_1_13ABA8(u32);
 extern int fn_1_4F734(FontDrawPacket *);
 extern void fn_1_49514(MenuColor);
 extern f32 lbl_8006D188(s16);
-extern u32 fn_800793D4(void *, s32, u32);
+extern uintptr_t fn_800793D4(void *, s32, u32);
 extern char *strncat(char *, const char *, size_t);
 const char lbl_4_rodata_410[] = "\211p\220\224";
 const char lbl_4_rodata_418[] =
@@ -1197,12 +1198,12 @@ static void name_entry_set_default_name(void) {
     }
 }
 
-void option_name_entry_init(u32 arg0, u32 arg1, u8 arg2) {
+void option_name_entry_init(uintptr_t arg0, uintptr_t arg1, u8 arg2) {
 Node *n;
 u32 i;
 
 u16 *clear;
-lbl_4_bss_5680 = (Obj_4_bss_5680_Target *)fn_1_45D0(__OSCurrHeap, 0x40, "name_entry.c", VERSION_SELECT(1263, 1363, 1261));
+lbl_4_bss_5680 = (Obj_4_bss_5680_Target *)fn_1_45D0(__OSCurrHeap, sizeof(Obj_4_bss_5680_Target), "name_entry.c", VERSION_SELECT(1263, 1363, 1261));
 fn_800793D4(lbl_4_bss_5680, 0, 0x40);
 lbl_4_bss_5680->unk_4 = arg0;
 lbl_4_bss_5680->unk_8 = arg1;
@@ -1212,19 +1213,19 @@ fn_1_47F74(0x8f);
 if (lbl_1_bss_960 != 1) {
 fn_1_47F74(0x9a);
 fn_1_47F74(0x9e);
-fn_1_411A4(1);
+game_b_load_extra_by_index(1);
 }
 fn_1_435C(arg1);
 lbl_4_bss_5680->unk_1C = fn_1_3F8C("name_entry_disp_main", (TaskCallback)option_name_entry_disp_main_task, 0, 0xa);
 #if VERSION == VERSION_PAL
-lbl_4_bss_5680->unk_3C = (u32)name_entry_pages[lbl_801A66B4];
+lbl_4_bss_5680->unk_3C = name_entry_pages[lbl_801A66B4];
 lbl_4_bss_5680->unk_3B = name_entry_page_counts[lbl_801A66B4];
 #else
 if (lbl_801A66B4 == 5) {
-lbl_4_bss_5680->unk_3C = (u32)lbl_4_data_2F78;
+lbl_4_bss_5680->unk_3C = lbl_4_data_2F78;
 lbl_4_bss_5680->unk_3B = 4;
 } else {
-lbl_4_bss_5680->unk_3C = (u32)lbl_4_data_2FC8;
+lbl_4_bss_5680->unk_3C = lbl_4_data_2FC8;
 lbl_4_bss_5680->unk_3B = 4;
 }
 #endif
@@ -1296,7 +1297,7 @@ s32 option_name_entry_update(void) {
         FLAG_CLEAR(lbl_4_bss_5680->unk_0, 29);
         FLAG_CLEAR(lbl_4_bss_5680->unk_0, 28);
         lbl_4_bss_5680->unk_0 |= 0x80000000;
-        if (fn_1_14CEB8((u32)lbl_4_bss_5680->name) != 0) {
+        if (fn_1_14CEB8((u8 *)lbl_4_bss_5680->name) != 0) {
             bit = 0;
             lbl_4_bss_5680->unk_0 |= 0x40000000;
             while (lbl_4_bss_5680->name[bit * 2] != 0) {
@@ -1322,7 +1323,7 @@ void option_name_entry_finish(void) {
 
     if (lbl_1_bss_960 != 1) {
         if (lbl_1_bss_960 != 3) {
-            fn_1_412A0(1);
+            game_b_free_extra(1);
             fn_1_48140(154);
         }
         fn_1_48140(158);

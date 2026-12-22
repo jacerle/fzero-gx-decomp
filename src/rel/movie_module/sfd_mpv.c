@@ -2,6 +2,7 @@
 #include "msl/string.h"
 #include "sofdec/sfd_tim.h"
 #include "sofdec/sfd_mpv_tables.h"
+extern int SFTIM_GetTime(void *handle, int *value, int *scale);
 
 typedef struct SfdMpvTimeCodeSnapshot {
     int valid;
@@ -754,7 +755,7 @@ extern int SFSET_GetCond(void *, int);
 extern void sflib_Unlock();
 extern void SFMPVF_EndDrawFrm(void *);
 extern void sflib_Lock();
-extern void fn_12_33428(u32 *dst, u32 value, u32 count);
+extern void UTY_MemsetD(u32 *dst, u32 value, u32 count);
 extern void *MPV_Create(void);
 extern int MPV_SetErrCallback(void *, void *, void *);
 extern int MPV_Destroy(void *);
@@ -772,8 +773,8 @@ extern void SFMPVF_RefStbyFrm(void *);
 extern void SFMPVF_StbyFrm(void *);
 extern void MPV_GetDecodeCounts(void *, void *, void *);
 extern void SFPLY_AddDecPic(void *, int count, int picture_type);
-extern int fn_12_332DC(int a, int b, int c, int d);
-extern s32 fn_12_A374(s32 arg0, s32 length, s32 count);
+extern int UTY_CmpTime(int a, int b, int c, int d);
+extern s32 MPV_CheckEmptyMacroblocks(intptr_t arg0, intptr_t length, s32 count);
 extern void SFTIM_UpdateItime(void *, int);
 extern int SFTIM_GetNextItime(void *, int);
 extern int MPV_GetLinkFlags(void *movie, void *out_a, void *out_b);
@@ -781,11 +782,12 @@ extern int SFMPVF_GetNumFrm(void *);
 extern fn_12_26B18_MovieData *SFMPVF_HoldFrm(void *, int *);
 extern void fn_12_269E4(struct fn_12_269E4_Arg0 *arg0, struct fn_12_269E4_Arg1 *arg1, struct fn_12_269E4_Arg2 *arg2);
 extern void SFTIM_InitTtu(void *, s32 value);
-extern s32 fn_12_334FC(s32 a, s32 b, s32 c);
+extern s32 UTY_MulDivRound(s32 a, s32 b, s32 c);
 extern void MPV_SetPicUsrBuf(void *decoder, void *buffer, int capacity); /* MPV_SetPicUsrBuf */
 extern void MPV_GetPicUsr(void *decoder, void **buffer, int *size); /* MPV_GetPicUsr */
 extern int MPVHDEC_DecHeader(void *decoder, void *);
-extern s32 MPV_GetPictureAttrs(u32 arg0, u32 arg1);
+extern int SFTIM_GetSpeed(void *handle);
+extern s32 MPV_GetPictureAttrs(void *arg0, void *arg1);
 extern u8 *mpv_find_start_code_fwd(u8 *data, s32 size, u32 mask);
 extern int SFPTS_ReadPtsQue(void *, int parameter, const unsigned char *delimiter, void *);
 extern unsigned int UTY_MulDiv(int multiplicand, int multiplier, int divisor);
@@ -793,7 +795,7 @@ extern void SFSET_SetCond(u8 *base, int index, int value);
 extern int MPV_GetBitRate(void *obj, int *value);
 extern int MPV_GetVbvInfo(void *movie, void *out_a, void *out_b, void *out_c);
 extern int SFBUF_GetRingBufSiz(void *, int index);
-extern void *fn_12_57F0(void *dst, const void *src, u32 size);
+extern void *MEM_Copy(void *dst, const void *src, u32 size);
 extern int SFBUF_RingGetSj(void *, int, void *);
 extern s32 SFBUF_GetRTot(void *, s32 buffer);
 extern int SFCON_IsEndcodeSkip(void *);
@@ -805,14 +807,14 @@ extern int SFBUF_GetTermFlg(void *, s32 buffer);
 extern void SFMPVF_TermDec(void *);
 extern int SFBUF_RingGetRead(void *, int, void *);
 extern int MPV_SkipToFrame(void *, void *);
-extern void SFPLY_AddSkipPic(void *, s32 count, s32 picture_type);
+extern void SFPLY_AddSkipPic(void *, s32 count, intptr_t picture_type);
 extern void SFBUF_RingAddRead(void *, s32 buffer, s32 size);
 extern int fn_12_29524(fn_12_29524_SfdBufferTransfer *, int, const unsigned char *);
 extern char *mpv_find_start_code_bwd(char *text, s32 length, u32 mask);
 int SFBUF_RingGetDataSiz(fn_12_298AC_SfdHandle *handle, int buffer_index);
 extern void SFBUF_RingSetDlm(u8 *module, int index, void *movie, void *stream);
 void SFBUF_RingGetDlm(fn_12_298AC_SfdHandle *handle, int buffer_index, unsigned char **position, unsigned char **end_position);
-extern int fn_12_23F00(void *);
+extern int sfhds_GetVideoInfoStatus(void *);
 extern s32 sflib_CheckHandle();
 extern int fn_12_298AC(fn_12_298AC_SfdHandle *handle, int *active_size, int *delimiter_type);
 extern int SFBUF_GetPrepFlg(void *, int value);
@@ -824,7 +826,7 @@ extern void SFBUF_SetTermFlg(void *base, int index, int value);
 extern int fn_12_29FF8();
 extern void MPV_Finish(void);
 extern s32 MPV_Init(s32 id, void *buf);
-extern u32 SFMPVF_IsNextFrmReady(u32);
+extern u32 SFMPVF_IsNextFrmReady(uintptr_t);
 
 extern void (*const lbl_12_rodata_BD8[14])(void);
 
@@ -1246,7 +1248,7 @@ fn_12_29FF8_2_MovieModule *handle;
     if (SFBUF_GetTermFlg(handle, handle->field_1b3c) == 1) {
         return 0;
     }
-    if (SFSET_GetCond(handle, 0x1c) != 0 && fn_12_23F00(handle) != -1) {
+    if (SFSET_GetCond(handle, 0x1c) != 0 && sfhds_GetVideoInfoStatus(handle) != -1) {
         sfmpv_SetMpvCondCore(handle, 5, 0);
     }
     result = sfmpv_DecodeSomePic(handle);
@@ -1960,7 +1962,7 @@ static inline void save_seek_entry(fn_12_284F8_2_SfdHandle *handle, SJCK *chunk,
     if (entry != 0 && entry->unk_0 == 0) {
         buffer = &entry->unk_34;
         buffer->unk_200 = chunk->len < 0x200 ? chunk->len : 0x200;
-        fn_12_57F0(buffer->unk_0, chunk->data, buffer->unk_200);
+        MEM_Copy(buffer->unk_0, chunk->data, buffer->unk_200);
         if (code == 0x3FFFF) {
             entry->unk_4 = 0;
             entry->unk_8 = 0;
@@ -2072,7 +2074,7 @@ int fn_12_284F8(fn_12_284F8_2_SfdHandle *handle, SJCK *chunk, SJ *stream, int fl
         return error;
     }
     MPV_GetPicUsr(decoder, 0, &work->picture_buffer_size);
-    if (MPV_GetPictureAttrs( (u32)(void *)(decoder), (u32)(fn_12_284F8_2_MPVPictureInfo *)(picture)) != 0) {
+    if (MPV_GetPictureAttrs((void *)decoder, (void *)picture) != 0) {
         return sflib_RecordError((void *)(fn_12_284F8_2_SfdHandle *)(handle), 0xFF000F05);
     }
     if (work->unk_DC != picture->unk_30) {
@@ -2216,7 +2218,7 @@ void fn_12_2814C(s32 value, s32 index, s32 drop, s32 offset, SfdTimeCode *out) {
     s32 blocks;
     rate = lbl_12_rodata_C10[index];
     scale = lbl_12_rodata_E10[index];
-    frames = fn_12_334FC(value, scale, 22500000) - offset;
+    frames = UTY_MulDivRound(value, scale, 22500000) - offset;
     frames = frames > 0 ? frames : 0;
     if (drop && (scale == 29970 || scale == 59940)) {
         const SfdDropFrameTiming *table = scale == 29970 ? &lbl_12_rodata_C34 : &lbl_12_rodata_C54;
@@ -2631,7 +2633,7 @@ static inline void sfmpv_InitFrame(fn_12_27C58_SfdMpvFrame *frame, void **frame_
     frame->fields.view_picture_order.picture_order = 0;
     frame->fields.view_field_4C.field_4C = 0;
     frame->fields.view_field_50.field_50 = 0;
-    fn_12_33428( (u32 *)(unsigned int *)(frame->fields.view_picture_info.picture_info), -1, 20);
+    UTY_MemsetD( (u32 *)(unsigned int *)(frame->fields.view_picture_info.picture_info), -1, 20);
 }
 
 static inline void sfmpv_InitSavedFrames(b_fn_12_27C58_fn_12_27C58_SfdMpvFrameWork *work, fn_12_27C58_SfdMpvFrame *frame) {
@@ -2775,7 +2777,7 @@ static inline int ready(b_fn_12_27884_MovieModule *movie) {
     b_fn_12_27884_MovieTimeCode *output_start = &timer->output_start;
     if (I(movie, 0x2910) < 0) return 0;
     if (output_start->valid != 0) return 0;
-    if (fn_12_332DC(I(movie, 0x2910), I(movie, 0x2914), current->value, current->scale) != 0) return 0;
+    if (UTY_CmpTime(I(movie, 0x2910), I(movie, 0x2914), current->value, current->scale) != 0) return 0;
     return 1;
 }
 static inline int missing(b_fn_12_27884_MovieModule *movie, int mode) {
@@ -2794,7 +2796,7 @@ static inline int check_input(b_fn_12_27884_MovieModule *movie, int *input, int 
     int result;
     if (mode != 3) return 0;
     if ((int)SFSET_GetCond((u8 *)movie, 7) != 0) return 0;
-    result = fn_12_A374(input[0], input[1], I(movie, 0x914) * I(movie, 0x918));
+    result = MPV_CheckEmptyMacroblocks(input[0], input[1], I(movie, 0x914) * I(movie, 0x918));
     if (0 != result) I(movie, 0x95c)++;
     return result;
 }
@@ -2853,7 +2855,7 @@ static inline int check_time(b_fn_12_27884_MovieModule *movie, int mode) {
     SFTIM_GetTime(movie, &state, &value);
     if (state < 0) return 0;
     time -= duration * I(movie, 0xa48) / I(movie, 0xa4c);
-    if (fn_12_332DC(state, value, time, duration) != 0) return 0;
+    if (UTY_CmpTime(state, value, time, duration) != 0) return 0;
     I(data, 0x84)++;
     return 1;
 }
@@ -3440,11 +3442,11 @@ done:
         ch->field18 = 0;
         ch->field1c = 0;
         ch->field20 = 0;
-        fn_12_33428(ch->queue, -1, 0x14);
+        UTY_MemsetD(ch->queue, -1, 0x14);
     }
     setup->field084 = 0;
     setup->field088 = 0;
-    fn_12_33428(setup->queue, -1, 0x14);
+    UTY_MemsetD(setup->queue, -1, 0x14);
     setup->field0dc = -1;
     setup->field0e0 = 0;
     setup->field0e4 = 0x7fffffff;

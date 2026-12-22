@@ -21,7 +21,7 @@
 #include "game/main_rel/car_types.h"
 extern u8 lbl_1_rodata_EB4[124];
 extern void fn_800794F0(void *dst, void *src, s32 size);
-extern void fn_1_9AF80(u32 arg0, u32 arg1, u32 arg2);
+extern void fn_1_9AF80(uintptr_t arg0, u32 arg1, u32 arg2);
 extern u32 lbl_1_rodata_4210;
 extern void fn_80007AB4(u32 *arg0);
 extern void fn_1_9CC6C(void *arg0, s32 arg1);
@@ -34,9 +34,9 @@ extern s32 fn_8006FC1C(const char *, const char *);
 extern u32 fn_1_9D260(void);
 extern u8 lbl_1_bss_8E51D;
 extern u8 fn_1_7B074(void);
-extern void fn_80071718(u32);
-extern void fn_800711A8(u32);
-extern void fn_1_55A84(void (*callback)(void), void *arg0, s32 arg1, s32 arg2);
+extern void fn_80071718(uintptr_t);
+extern void fn_800711A8(uintptr_t);
+extern void fn_1_55A84(void (*callback)(void), void *arg0, intptr_t arg1, intptr_t arg2);
 extern void *fn_1_12F118(void);
 extern void fn_1_14F6F8(u8 arg0, u8 arg1, u8 arg2, void *arg3);
 
@@ -44,8 +44,8 @@ extern void fn_1_14F6F8(u8 arg0, u8 arg1, u8 arg2, void *arg3);
 extern u32 fn_1_584AC(void);
 extern void fn_1_862D4(u32 arg0, void *arg1);
 extern u32 fn_1_1FB80(void *arg0, s32 arg1);
-extern u32 fn_1_41488(u32 arg0, void *arg1);
-extern void fn_1_4270C(void *arg0, u32 arg1, u32 arg2);
+extern u32 game_b_strtable_find(uintptr_t arg0, void *arg1);
+extern void fn_1_4270C(void *arg0, uintptr_t arg1, u32 arg2);
 extern f32 lbl_1_rodata_4260[16];
 extern void lbl_8006D848(f32);
 #include "font.h"
@@ -308,7 +308,7 @@ void fn_1_984F0(void *object) {
     while (node != 0) {
         BurnerNode_984F0 *next = node->next;
 
-        if (node->key == (u32)object) {
+        if (node->key == (uintptr_t)object) {
             BurnerCallback_984F0 callback = *(BurnerCallback_984F0 *)(table + node->index * 0x14 + 0x4);
             callback(node, table + node->index * 0x14);
             fn_1_98840((BurnerObj *)node);
@@ -411,7 +411,7 @@ void *fn_1_986A4(void) {
 }
 
 void fn_1_987D0(BurnerObj *obj) {
-    lbl_1_bss_6EA04->used[((u32)obj - (u32)lbl_1_bss_6EA04->objs) / sizeof(BurnerObj)] = 0;
+    lbl_1_bss_6EA04->used[((uintptr_t)obj - (uintptr_t)lbl_1_bss_6EA04->objs) / sizeof(BurnerObj)] = 0;
 }
 
 void fn_1_98804(BurnerObj *obj) {
@@ -459,7 +459,7 @@ void fn_1_9885C(struct fn_1_9885C_Arg0 *arg0) {
     arg0->unk_44 = fn_1_584AC() & 1;
     lbl_8006D7DC((void *)(v0 + 124));
     lbl_8006DFC4((void *)(v0 + 236));
-    lbl_8006E1B0((void *)((u32)arg0 + 12), (void *)((u32)arg0 + 88));
+    lbl_8006E1B0((void *)((uintptr_t)arg0 + 12), (void *)((uintptr_t)arg0 + 88));
 }
 
 // fn_1_988D8: empty in retail (single blr).
@@ -468,7 +468,7 @@ void fn_1_988D8(void) {
 
 extern void fn_1_8645C(int index, void *arg);
 extern void *fn_1_868C0(s8 arg0);
-extern void *fn_1_14DDF4(u32 arg0);
+extern void *fn_1_14DDF4(uintptr_t arg0);
 extern u32 fn_1_584AC(void);
 #include "game/mode.h"
 #include "mathutil_data.h"
@@ -717,19 +717,19 @@ struct EntryTable {
 
 
 
-extern void *fn_1_5448C(fn_1_98E18_Vec *pos);
+extern void *ord_tbl_get_entry_for_pos(fn_1_98E18_Vec *pos);
 
 
 
 extern void *fn_1_868C0(s8 index);
-extern void *fn_1_14DDF4(u32 arg0);
+extern void *fn_1_14DDF4(uintptr_t arg0);
 extern u32 fn_1_584AC(void);
 
-extern void * fn_1_548AC(u32 amount);
+extern void * ord_tbl_alloc_node(u32 amount);
 void fn_1_98F28();
-extern void fn_1_5489C(void **arg0, void **arg1);
+extern void ord_tbl_insert_node(void **arg0, void **arg1);
 extern u8 lbl_1_rodata_EB4[124];
-extern void fn_1_9AF80(u32 arg0, u32 arg1, u32 arg2);
+extern void fn_1_9AF80(uintptr_t arg0, u32 arg1, u32 arg2);
 extern u32 lbl_1_rodata_4210;
 extern void fn_80007AB4(u32 *arg0);
 extern void fn_1_9CC6C(void *arg0, s32 arg1);
@@ -742,16 +742,16 @@ extern s32 fn_8006FC1C(const char *, const char *);
 extern u32 fn_1_9D260(void);
 extern u8 lbl_1_bss_8E51D;
 extern u8 fn_1_7B074(void);
-extern void fn_80071718(u32);
-extern void fn_800711A8(u32);
-extern void fn_1_55A84(void (*callback)(void), void *arg0, s32 arg1, s32 arg2);
+extern void fn_80071718(uintptr_t);
+extern void fn_800711A8(uintptr_t);
+extern void fn_1_55A84(void (*callback)(void), void *arg0, intptr_t arg1, intptr_t arg2);
 extern void * fn_1_12F118(void);
 extern void fn_1_14F6F8(u8 arg0, u8 arg1, u8 arg2, void *arg3);
 
 extern void fn_1_862D4(u32 arg0, void *arg1);
 extern u32 fn_1_1FB80(void *arg0, s32 arg1);
-extern u32 fn_1_41488(u32 arg0, void *arg1);
-extern void fn_1_4270C(void *arg0, u32 arg1, u32 arg2);
+extern u32 game_b_strtable_find(uintptr_t arg0, void *arg1);
+extern void fn_1_4270C(void *arg0, uintptr_t arg1, u32 arg2);
 extern f32 lbl_1_rodata_4260[16];
 extern void lbl_8006D848(f32);
 
@@ -782,12 +782,12 @@ void fn_1_98E18(fn_1_98E18_Burner *b) {
     lbl_8006DCA4();
     if (test_sphere_in_frustum( (fn_1_98E18_Vec *)(&p), r)) {
         lbl_8006DCA4();
-        data = fn_1_5448C(&b->pos);
-        event = (fn_1_98E18_Event *)fn_1_548AC(0xc);
+        data = ord_tbl_get_entry_for_pos(&b->pos);
+        event = (fn_1_98E18_Event *)ord_tbl_alloc_node(0xc);
         if (event != 0) {
             event->callback = fn_1_98F28;
             event->entry = b;
-            fn_1_5489C( (void **)(data), (void **)(event));
+            ord_tbl_insert_node( (void **)(data), (void **)(event));
         }
     }
 }

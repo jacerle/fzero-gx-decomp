@@ -19,11 +19,11 @@ void __DBExceptionDestination(void);
 
 void DBInit(void) {
     u32 *base;
-    u32 t0;
+    uintptr_t t0;
 
     // fzgx-allow: A1 DB hardware register
     base = (u32 *)0x80000000;  /* fzgx-allow: A2 unnamed OS/hardware memory */
-    t0 = (u32)base + 0x40;
+    t0 = (uintptr_t)base + 0x40;
     __DBInterface = (DBInterface *)t0;
     // fzgx-allow: A1 DB hardware register
     base[0x12] = (u32)__DBExceptionDestination + (u32)base;
@@ -44,6 +44,7 @@ void __DBExceptionDestinationAux(void) {
     PPCHalt();
 }
 
+#ifdef __MWERKS__
 asm void __DBExceptionDestination(void) {
     nofralloc
     mfmsr r3
@@ -51,6 +52,10 @@ asm void __DBExceptionDestination(void) {
     mtmsr r3
     b __DBExceptionDestinationAux
 }
+#else
+void __DBExceptionDestination(void) {
+}
+#endif
 
 u32 __DBIsExceptionMarked(u32 arg0) {
     return (__DBInterface->exceptionMask & (1 << (arg0 & 0xFF)));

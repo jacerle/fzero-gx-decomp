@@ -14,6 +14,7 @@
 
 #define PPC_FABS(x) __fabs(x)
 #define PPC_FABSF(x) __fabsf(x)
+#define PPC_FMADDS(a, b, c) __fmadds((a), (b), (c))
 #define PPC_FRSQRTE(x) __frsqrte(x)
 #define PPC_ABS(x) __abs(x)
 #define PPC_CNTLZW(x) __cntlzw(x)
@@ -25,6 +26,8 @@
 #define PPC_STWBRX(val, base, off) __stwbrx((val), (base), (off))
 #define PPC_DCBZ(base, off) __dcbz((base), (off))
 #define PPC_DCBT(base, off) __dcbt((base), (off))
+#define PPC_DCBF(base, off) __dcbf((base), (off))
+#define PPC_SYNC() __sync()
 
 #else
 
@@ -105,6 +108,7 @@ static inline void ppc_dcbt(const void *base, s32 off) {
 
 #define PPC_FABS(x) ppc_fabs((f64)(x))
 #define PPC_FABSF(x) ppc_fabsf((f32)(x))
+#define PPC_FMADDS(a, b, c) __builtin_fmaf((f32)(a), (f32)(b), (f32)(c))
 #define PPC_FRSQRTE(x) ppc_frsqrte((f64)(x))
 #define PPC_ABS(x) ppc_abs((s32)(x))
 #define PPC_CNTLZW(x) ppc_cntlzw((u32)(x))
@@ -116,6 +120,8 @@ static inline void ppc_dcbt(const void *base, s32 off) {
 #define PPC_STWBRX(val, base, off) ppc_stwbrx((u32)(val), (base), (off))
 #define PPC_DCBZ(base, off) ppc_dcbz((base), (off))
 #define PPC_DCBT(base, off) ppc_dcbt((base), (off))
+#define PPC_DCBF(base, off) ((void)(base), (void)(off)) /* host caches are coherent */
+#define PPC_SYNC() __sync_synchronize()
 
 #endif
 

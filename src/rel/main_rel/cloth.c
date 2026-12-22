@@ -48,7 +48,7 @@ typedef struct {
 } Obj_1_bss_85250_At18;
 typedef struct { u32 unk_0; u32 unk_4; f32 unk_8; } Obj_1_bss_85250_At20;
 typedef struct {
-    u32 unk_0; u32 unk_4; u32 unk_8; u32 unk_C;
+    u32 unk_0; u32 unk_4; u32 unk_8; void *unk_C;
     Obj_1_bss_85250_At10 *unk_10; u32 unk_14;
     Obj_1_bss_85250_At18 *unk_18; u32 unk_1C;
     Obj_1_bss_85250_At20 *unk_20; u32 unk_24;
@@ -67,18 +67,18 @@ typedef Vec3 fn_1_102C08_Vec;
 #include "game/pad_state.h"
 #include "game/game_main.h"
 
-extern u32 fn_1_435C(u32 value);
+extern uintptr_t fn_1_435C(uintptr_t value);
 extern void fn_1_3F8C(char *, void *, void *, s32);
 extern void fn_1_41A8(void);
 extern void fn_800711A8(void *);
 extern void fn_80071718(void *);
-extern u32 fn_80077B14(void *);
+extern uintptr_t fn_80077B14(void *);
 extern void *fn_80077B64(void *);
 extern void fn_1_A8EB0(s32, s32);
 extern void fn_1_A8DD4(const char *, ...);
-extern void fn_1_57714(u32);
-extern void fn_1_57720(u32, u32, u32, u32);
-extern void fn_1_57BBC(fn_1_1018BC_Vertex *, fn_1_1018BC_Vertex *);
+extern void avline_set_zmode(u32);
+extern void avline_set_blend(u32, u32, u32, u32);
+extern void avline_queue_seg(fn_1_1018BC_Vertex *, fn_1_1018BC_Vertex *);
 extern void *camera_get_state_object(void);
 extern f32 lbl_8006D188(u32);
 extern f32 lbl_8006D118(f32, f32 *);
@@ -96,8 +96,9 @@ Obj_1_bss_85250 lbl_1_bss_85250 __attribute__((aligned(16)));
 
 void cloth_calc_task(void);
 void cloth_disp_task(void);
-void cloth_build_mesh(u32 arg0);
-void cloth_swap_records(u32 arg0, u32 arg1, s32 arg2);
+extern void GXInvalidateTexAll(void);
+void cloth_build_mesh(void *arg0);
+void cloth_swap_records(uintptr_t arg0, uintptr_t arg1, s32 arg2);
 f32 cloth_point_distance_sq(Point1024C4 *a, Point1024C4 *b);
 void cloth_update_wave_mode(void);
 void cloth_update_dangle_mode(void);
@@ -116,7 +117,7 @@ void cloth_init(u32 arg0, u32 arg1) {
     p->unk_C = 0;
     p->unk_10 = 0;
     sprintf(buf, "test_model/%s/%s.tpl", ((u8 *)lbl_1_data_3EFB8) + 4, ((u8 *)lbl_1_data_3EFB8) + 4);
-    p->unk_C = (u32)fn_80071484(buf);
+    p->unk_C = fn_80071484(buf);
     sprintf(buf, "test_model/%s/%s.gma", ((u8 *)lbl_1_data_3EFB8) + p->unk_8 * 0x104 + 4, ((u8 *)lbl_1_data_3EFB8) + p->unk_8 * 0x104 + 4);
     p->unk_10 = (Obj_1_bss_85250_At10 *)fn_80070F44(buf, (void *)p->unk_C);
     GXInvalidateTexAll();
@@ -131,7 +132,7 @@ void cloth_init(u32 arg0, u32 arg1) {
     obj = *(u32 **)(((u8 *)p->unk_10) + 8) ;
     obj = *(u32 **)((u8 *)obj + idx * 8);
     if (obj != 0 && (obj[1] & 0x10)) {
-        cloth_build_mesh( (u32)(void *)(obj));
+        cloth_build_mesh(obj);
     }
 }
 
@@ -314,8 +315,8 @@ void cloth_disp_task(void) {
     if (st->unk_0 == 0) {
         return;
     }
-    fn_1_57714(0xC);
-    fn_1_57720(1, 1, 1, 0);
+    avline_set_zmode(0xC);
+    avline_set_blend(1, 1, 1, 0);
     lbl_8006DCA4();
     lbl_8006E14C(0.9999f);
     fn_80072558();
@@ -332,7 +333,7 @@ void cloth_disp_task(void) {
         } else {
             { static const fn_1_1018BC_Color c = { 0x00, 0xFF, 0x00, 0xFF }; v[1].unk_C = c; }
         }
-        fn_1_57BBC(&v[0], &v[1]);
+        avline_queue_seg(&v[0], &v[1]);
     }
 }
 
@@ -399,59 +400,59 @@ static inline f32 cloth_distance_sq(const Vec3 *a, const Vec3 *b) {
 
 struct fn_1_101BC4_Vtx { u8 pad_0[0x35]; u8 unk_35; };
 
-void cloth_build_mesh(u32 arg0) {
+void cloth_build_mesh(void *arg0) {
     Obj_1_bss_85250 *p_lbl_1_bss_85250;
-    u32 v0;
-    u32 v4;
-    u32 v2;
+    uintptr_t v0;
+    uintptr_t v4;
+    uintptr_t v2;
     f64 v3;
     f64 v5;
-    u32 v6;
+    uintptr_t v6;
     u32 *count;
-    u32 v1;
+    uintptr_t v1;
     u32 v6_2;
-    u32 v7;
-    u32 v8;
+    uintptr_t v7;
+    uintptr_t v8;
     u32 v11;
-    s32 v14;
-    u32 v12;
-    u32 v13;
-    u32 v10;
+    intptr_t v14;
+    uintptr_t v12;
+    uintptr_t v13;
+    uintptr_t v10;
     f32 v15;
     f32 v16;
-    u32 v17;
+    uintptr_t v17;
     u32 v20;
-    u32 v26;
+    uintptr_t v26;
     u32 v27;
     f32 v28;
     f64 v29;
-    u32 v33;
-    u32 v35;
-    u32 v37;
-    u32 v39;
+    uintptr_t v33;
+    uintptr_t v35;
+    uintptr_t v37;
+    uintptr_t v39;
     f64 v40;
     u32 v41;
-    u32 v44;
+    uintptr_t v44;
     f32 v46;
     f32 v45;
     u32 v47;
     u32 v48;
     u32 v49;
     f32 v50;
-    u32 v51;
-    u32 v52;
+    uintptr_t v51;
+    uintptr_t v52;
     f32 v53;
-    u32 v59;
-    u32 v60;
+    uintptr_t v59;
+    uintptr_t v60;
     f32 v62;
     p_lbl_1_bss_85250 = &lbl_1_bss_85250;
     if (arg0 != 0) {
-        v7 = (u32)p_lbl_1_bss_85250->unk_18;
+        v7 = (uintptr_t)p_lbl_1_bss_85250->unk_18;
         if (v7 != 0) {
             fn_1_46B4(__OSCurrHeap, (void *)v7, "cloth.c", 281);
             p_lbl_1_bss_85250->unk_18 = 0;
         }
-        v8 = (u32)p_lbl_1_bss_85250->unk_20;
+        v8 = (uintptr_t)p_lbl_1_bss_85250->unk_20;
         if (v8 != 0) {
             fn_1_46B4(__OSCurrHeap, (void *)v8, "cloth.c", 282);
             p_lbl_1_bss_85250->unk_20 = 0;
@@ -464,7 +465,7 @@ void cloth_build_mesh(u32 arg0) {
         v4 = 0;
         p_lbl_1_bss_85250->unk_1C = 0;
         while (v4 < *count) {
-            v10 = (u32)p_lbl_1_bss_85250->unk_18;
+            v10 = (uintptr_t)p_lbl_1_bss_85250->unk_18;
             v0 = p_lbl_1_bss_85250->unk_1C;
             v14 = -1;
             v13 = v10;
@@ -496,7 +497,7 @@ void cloth_build_mesh(u32 arg0) {
             v4++;
             v2 += 64;
         }
-        v26 = (u32)p_lbl_1_bss_85250->unk_18;
+        v26 = (uintptr_t)p_lbl_1_bss_85250->unk_18;
         v27 = 0;
         while (v27 < p_lbl_1_bss_85250->unk_1C) {
             if ((((Obj_1_bss_85250_At18 *)v26)->unk_0 & 1) != 0) {
@@ -532,10 +533,10 @@ void cloth_build_mesh(u32 arg0) {
             v26 += 68;
         }
         v2 = 0;
-        v33 = (u32)p_lbl_1_bss_85250->unk_18;
+        v33 = (uintptr_t)p_lbl_1_bss_85250->unk_18;
         while (v2 < p_lbl_1_bss_85250->unk_1C) {
             v12 = v2 + 1;
-            v1 = (u32)p_lbl_1_bss_85250->unk_18 + v2 * 68 + 68;
+            v1 = (uintptr_t)p_lbl_1_bss_85250->unk_18 + v2 * 68 + 68;
             while (v12 < p_lbl_1_bss_85250->unk_1C) {
                 if (((Obj_1_bss_85250_At18 *)v33)->unk_1 > ((Obj_1_bss_85250_At18 *)v1)->unk_1)
                     cloth_swap_records(v33, v1, 68);
@@ -546,9 +547,9 @@ void cloth_build_mesh(u32 arg0) {
             v33 += 68;
         }
         v2 = 0;
-        v1 = (u32)p_lbl_1_bss_85250->unk_18;
+        v1 = (uintptr_t)p_lbl_1_bss_85250->unk_18;
         while (v2 < p_lbl_1_bss_85250->unk_1C) {
-            v35 = (u32)p_lbl_1_bss_85250->unk_18 + v2 * 68 + 68;
+            v35 = (uintptr_t)p_lbl_1_bss_85250->unk_18 + v2 * 68 + 68;
             v6 = v2 + 1;
             while (v6 < p_lbl_1_bss_85250->unk_1C) {
                 if (((Obj_1_bss_85250_At18 *)v1)->unk_1 == ((Obj_1_bss_85250_At18 *)v35)->unk_1 &&
@@ -561,10 +562,10 @@ void cloth_build_mesh(u32 arg0) {
             v1 += 68;
         }
         v2 = 0;
-        v1 = (u32)p_lbl_1_bss_85250->unk_18;
+        v1 = (uintptr_t)p_lbl_1_bss_85250->unk_18;
         v3 = 0.00009999999747378752;
         while (v2 < p_lbl_1_bss_85250->unk_1C) {
-            v37 = (u32)p_lbl_1_bss_85250->unk_18 + v2 * 68 + 68;
+            v37 = (uintptr_t)p_lbl_1_bss_85250->unk_18 + v2 * 68 + 68;
             v6 = v2 + 1;
             while (v6 < p_lbl_1_bss_85250->unk_1C) {
                 if (((Obj_1_bss_85250_At18 *)v1)->unk_1 == ((Obj_1_bss_85250_At18 *)v37)->unk_1 &&
@@ -578,9 +579,9 @@ void cloth_build_mesh(u32 arg0) {
             v1 += 68;
         }
         v2 = 0;
-        v1 = (u32)p_lbl_1_bss_85250->unk_18;
+        v1 = (uintptr_t)p_lbl_1_bss_85250->unk_18;
         while (v2 < p_lbl_1_bss_85250->unk_1C) {
-            v39 = (u32)p_lbl_1_bss_85250->unk_18 + v2 * 68 + 68;
+            v39 = (uintptr_t)p_lbl_1_bss_85250->unk_18 + v2 * 68 + 68;
             v6 = v2 + 1;
             while (v6 < p_lbl_1_bss_85250->unk_1C) {
                 if (((Obj_1_bss_85250_At18 *)v1)->unk_1 == ((Obj_1_bss_85250_At18 *)v39)->unk_1) {
@@ -598,7 +599,7 @@ void cloth_build_mesh(u32 arg0) {
         }
         v41 = p_lbl_1_bss_85250->unk_1C;
         p_lbl_1_bss_85250->unk_28 = 0;
-        v44 = (u32)p_lbl_1_bss_85250->unk_18;
+        v44 = (uintptr_t)p_lbl_1_bss_85250->unk_18;
         p_lbl_1_bss_85250->unk_2C = 0;
         for (v11 = 0; v11 < v41 - 1; v11++) {
             if (((Obj_1_bss_85250_At18 *)v44)->unk_1 == 1 && ((Obj_1_bss_85250_At18 *)v44)->unk_45 == 1) {
@@ -621,25 +622,25 @@ void cloth_build_mesh(u32 arg0) {
         p_lbl_1_bss_85250->unk_20 = (Obj_1_bss_85250_At20 *)
             fn_1_4630(__OSCurrHeap, v49 * 24, "cloth.c", 433);
         v2 = 0;
-        v4 = (u32)p_lbl_1_bss_85250->unk_18;
+        v4 = (uintptr_t)p_lbl_1_bss_85250->unk_18;
         v6_2 = 0;
         while (v2 < p_lbl_1_bss_85250->unk_1C - 1) {
             if (((Obj_1_bss_85250_At18 *)v4)->unk_1 == 1 && ((Obj_1_bss_85250_At18 *)v4)->unk_45 == 1) {
                 v50 = ((Obj_1_bss_85250_At18 *)v4)->unk_14;
                 if (PPC_FABS((v50 - ((Obj_1_bss_85250_At18 *)v4)->unk_58)) < 0.00009999999747378752) {
                     v51 = v4 + 68;
-                    *(u32 *)((u32)p_lbl_1_bss_85250->unk_20 + v6_2 * 24) = v4;
-                    *(u32 *)((u32)p_lbl_1_bss_85250->unk_20 + v6_2 * 24 + 4) = v51;
+                    *(u32 *)((uintptr_t)p_lbl_1_bss_85250->unk_20 + v6_2 * 24) = v4;
+                    *(u32 *)((uintptr_t)p_lbl_1_bss_85250->unk_20 + v6_2 * 24 + 4) = v51;
                     v15 = cloth_point_distance_sq( (Point1024C4 *)v4, (Point1024C4 *)v51);
-                    v0 = (u32)p_lbl_1_bss_85250->unk_20;
+                    v0 = (uintptr_t)p_lbl_1_bss_85250->unk_20;
                     v53 = 1.0f;
                     *(f32 *)(v0 + v6_2 * 24 + 8) = v15;
                     v16 = 1.1f;
-                    v52 = (u32)p_lbl_1_bss_85250->unk_20;
+                    v52 = (uintptr_t)p_lbl_1_bss_85250->unk_20;
                     v28 = 0.95f;
                     *(f32 *)(v52 + v6_2 * 24 + 12) = v53;
-                    *(f32 *)((u32)p_lbl_1_bss_85250->unk_20 + v6_2 * 24 + 16) = v16;
-                    *(f32 *)((u32)p_lbl_1_bss_85250->unk_20 + v6_2 * 24 + 20) = v28;
+                    *(f32 *)((uintptr_t)p_lbl_1_bss_85250->unk_20 + v6_2 * 24 + 16) = v16;
+                    *(f32 *)((uintptr_t)p_lbl_1_bss_85250->unk_20 + v6_2 * 24 + 20) = v28;
                     v6_2++;
                 }
             }
@@ -647,26 +648,26 @@ void cloth_build_mesh(u32 arg0) {
             v4 += 68;
         }
         v2 = 0;
-        v4 = (u32)p_lbl_1_bss_85250->unk_18;
+        v4 = (uintptr_t)p_lbl_1_bss_85250->unk_18;
         v3 = 0.00009999999747378752;
         while (v2 < p_lbl_1_bss_85250->unk_1C) {
             v60 = v2 + 1;
-            v59 = (u32)p_lbl_1_bss_85250->unk_18 + v2 * 68 + 68;
+            v59 = (uintptr_t)p_lbl_1_bss_85250->unk_18 + v2 * 68 + 68;
             for (; v60 < p_lbl_1_bss_85250->unk_1C; v60++, v59 += 68) {
                 if (((Obj_1_bss_85250_At18 *)v4)->unk_1 == 1 && ((Obj_1_bss_85250_At18 *)v59)->unk_1 == 1 &&
                     PPC_FABS((((Obj_1_bss_85250_At18 *)v4)->unk_18 - ((Obj_1_bss_85250_At18 *)v59)->unk_18)) < v3) {
-                    *(u32 *)((u32)p_lbl_1_bss_85250->unk_20 + v6_2 * 24) = v4;
-                    *(u32 *)((u32)p_lbl_1_bss_85250->unk_20 + v6_2 * 24 + 4) = v59;
+                    *(u32 *)((uintptr_t)p_lbl_1_bss_85250->unk_20 + v6_2 * 24) = v4;
+                    *(u32 *)((uintptr_t)p_lbl_1_bss_85250->unk_20 + v6_2 * 24 + 4) = v59;
                     v15 = cloth_point_distance_sq( (Point1024C4 *)v4, (Point1024C4 *)v59);
-                    v0 = (u32)p_lbl_1_bss_85250->unk_20;
+                    v0 = (uintptr_t)p_lbl_1_bss_85250->unk_20;
                     v62 = 1.0f;
                     *(f32 *)(v0 + v6_2 * 24 + 8) = v15;
                     v16 = 1.1f;
-                    v52 = (u32)p_lbl_1_bss_85250->unk_20;
+                    v52 = (uintptr_t)p_lbl_1_bss_85250->unk_20;
                     v28 = 0.95f;
                     *(f32 *)(v52 + v6_2 * 24 + 12) = v62;
-                    *(f32 *)((u32)p_lbl_1_bss_85250->unk_20 + v6_2 * 24 + 16) = v16;
-                    *(f32 *)((u32)p_lbl_1_bss_85250->unk_20 + v6_2 * 24 + 20) = v28;
+                    *(f32 *)((uintptr_t)p_lbl_1_bss_85250->unk_20 + v6_2 * 24 + 16) = v16;
+                    *(f32 *)((uintptr_t)p_lbl_1_bss_85250->unk_20 + v6_2 * 24 + 20) = v28;
                     v6_2++;
                     break;
                 }
@@ -679,9 +680,9 @@ void cloth_build_mesh(u32 arg0) {
 
 
 
-void cloth_swap_records(u32 arg0, u32 arg1, s32 arg2) {
-    u32 t0;
-    t0 = (u32)fn_1_45D0(__OSCurrHeap, arg2, "cloth.c", 561);
+void cloth_swap_records(uintptr_t arg0, uintptr_t arg1, s32 arg2) {
+    uintptr_t t0;
+    t0 = (uintptr_t)fn_1_45D0(__OSCurrHeap, arg2, "cloth.c", 561);
     fn_80008BA8((void *)t0, (const void *)arg0, arg2);
     fn_80008BA8((void *)arg0, (const void *)arg1, arg2);
     fn_80008BA8((void *)arg1, (const void *)t0, arg2);

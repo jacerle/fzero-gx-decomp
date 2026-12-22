@@ -88,7 +88,7 @@ int SFBUF_RingGetSj(SfdHandle *handle, int index, SJ **output);              /* 
 int SFBUF_RingAddRead(SfdHandle *handle, int index, int amount);               /* SFBUF_RingAddRead */
 int SFBUF_RingGetRead(SfdHandle *handle, int index, SfdBufferTransfer *transfer); /* SFBUF_RingGetRead */
 int SFCON_WriteTotSmplQue(SfdHandle *handle, int samples, int sample_rate);        /* SFCON_WriteTotSmplQue */
-int fn_12_23F34(SfdHandle *handle);                                      /* SFHDS_GetMuxVerNum */
+int sfhds_GetMuxVersion(SfdHandle *handle);                                      /* SFHDS_GetMuxVerNum */
 int SFPLY_GetResetFlg(void);                                                   /* SFPLY_GetResetFlg */
 void SFTIM_GetTimeOneFrmVideo(SfdHandle *handle, int *value, int *scale);
 void SFTIM_SetTimeFn(SfdHandle *handle, SfdTimeSourceFn callback, int index); /* SFTIM_SetTimeFn */
@@ -109,8 +109,8 @@ void SFTST_SetTstFlg(SFTST_Work *work, int value);                           /* 
 s64 UTY_TmrGetFreq(void);                                                   /* UTY_GetTmrUnit */
 s64 UTY_TmrGetTick(void);                                                   /* UTY_GetTmr */
 void UTY_TmrSetMovieId(int kind);                                              /* UTY_InitTmr */
-void fn_12_33428(u32 *destination, u32 value, u32 count);                /* UTY_MemsetDword */
-void *fn_12_57F0(void *destination, const void *source, u32 size);       /* MEM_Copy */
+void UTY_MemsetD(u32 *destination, u32 value, u32 count);                /* UTY_MemsetDword */
+void *MEM_Copy(void *destination, const void *source, u32 size);       /* MEM_Copy */
 
 int SFADXT_Init(SfdHandle *handle);
 int SFADXT_Finish(SfdHandle *handle);
@@ -184,17 +184,17 @@ void SFADXT_SetSpeed(SfdHandle *handle, int speed) {
 void SFD_SetAdxtPara(SfdAdxtParameters *parameters) {
     lbl_12_bss_6990.stream_buffer_size = parameters->stream_buffer_size;
     lbl_12_bss_6990.stream_buffer_extra_size = parameters->stream_buffer_extra_size;
-    lbl_12_bss_6990.stream_buffer = (void *)(((u32)parameters->stream_buffer + 0x1F) & ~0x1F);
+    lbl_12_bss_6990.stream_buffer = (void *)(((uintptr_t)parameters->stream_buffer + 0x1F) & ~0x1F);
     lbl_12_bss_6990.maximum_channels = parameters->maximum_channels;
     lbl_12_bss_6990.decoder_work_size = parameters->decoder_work_size;
     lbl_12_bss_6990.decoder_buffer_size = parameters->decoder_buffer_size;
-    lbl_12_bss_6990.decoder_buffer = (void *)(((u32)parameters->decoder_buffer + 0x1F) & ~0x1F);
+    lbl_12_bss_6990.decoder_buffer = (void *)(((uintptr_t)parameters->decoder_buffer + 0x1F) & ~0x1F);
 }
 
 int SFADXT_Init(SfdHandle *handle) {
     ADXT_Init();
     SFA_Init();
-    fn_12_33428((u32 *)&lbl_12_bss_6990, 0, sizeof(lbl_12_bss_6990) / sizeof(u32));
+    UTY_MemsetD((u32 *)&lbl_12_bss_6990, 0, sizeof(lbl_12_bss_6990) / sizeof(u32));
     return 0;
 }
 
@@ -393,7 +393,7 @@ void sfadxt_CopyData(SfdHandle *handle, const u8 *data, int size, int *consumed)
     destination = chunk.data;
     copy_size = size < chunk.len ? size : chunk.len;
     copy_size = copy_size < 0x19000 ? copy_size : 0x19000;
-    fn_12_57F0(destination, data, copy_size);
+    MEM_Copy(destination, data, copy_size);
     if (copy_size == 0) {
         sj->interface->unget_chunk(sj, 0, &chunk);
     } else {
@@ -520,7 +520,7 @@ static int sfadxt_SearchFrmTop(SfdHandle *handle, const u8 *data, int size) {
     const u8 *position;
     const u8 *end;
     const u8 *latest_offset;
-    u32 latest_end;
+    uintptr_t latest_end;
     int found;
     const u8 *limit;
 
@@ -538,8 +538,8 @@ static int sfadxt_SearchFrmTop(SfdHandle *handle, const u8 *data, int size) {
                 int end_size;
 
                 found = 1;
-                if (ADXT_IsEndcode(position, 0x12, &end_size) != 0 && latest_end < (u32)position) {
-                    latest_end = (u32)position;
+                if (ADXT_IsEndcode(position, 0x12, &end_size) != 0 && latest_end < (uintptr_t)position) {
+                    latest_end = (uintptr_t)position;
                     latest_offset = offset;
                 }
                 break;
@@ -574,7 +574,7 @@ void sfadxt_ExcludeHdr(SfdHandle *handle, const u8 *data, int size, int *consume
     }
     if (ADXT_IsHeader(data, size, &header_size) != 0) {
         excluded = header_size;
-    } else if (fn_12_23F34(handle) >= 108) {
+    } else if (sfhds_GetMuxVersion(handle) >= 108) {
         excluded = 0;
     } else {
         excluded = sfadxt_SearchFrmTop(handle, data, size);
@@ -592,7 +592,7 @@ void sfadxt_ExcludeSilence(SfdHandle *handle, const u8 *data, int size, int *con
 
     *consumed = 0;
     work = SFADXT_WORK(handle);
-    if (fn_12_23F34(handle) >= 108) {
+    if (sfhds_GetMuxVersion(handle) >= 108) {
         work->copy = sfadxt_ExcludeHdr;
         return;
     }
@@ -629,7 +629,7 @@ static ADXTHandle *sfadxt_CreateAdxt(SfadxtWork *work) {
         decoder = ADXT_Create(work->parameters.maximum_channels, work->parameters.decoder_buffer,
                               work->parameters.decoder_buffer_size);
     } else {
-        decoder = (ADXTHandle *)lbl_12_bss_7C64.retained_adxt;
+        decoder = lbl_12_bss_7C64.retained_adxt;
     }
     if (decoder == 0) {
         return 0;
@@ -776,7 +776,7 @@ static int sfadxt_ReleaseAdxt(SfdHandle *handle, ADXTHandle *decoder) {
         return 0;
     }
     ADXT_Stop(SFADXT_WORK(handle)->decoder);
-    lbl_12_bss_7C64.retained_adxt = (int)decoder;
+    lbl_12_bss_7C64.retained_adxt = decoder;
     return 0;
 }
 

@@ -19,13 +19,13 @@ s32 fn_80005E0C(void);
 extern void fn_8006FD1C(void);
 extern s32 fn_8006FDEC(void);
 extern void fn_8006FEFC(void);
-extern u32 GXInitTexObj(u32, void *, u32, u32, u32, u32, u32, u32);
+extern u32 GXInitTexObj(uintptr_t, void *, u32, u32, u32, u32, u32, u32);
 extern void fn_800723F8(void);
 extern void GXSetTevColor(s32, GXColor);
 extern void GXSetFog(s32, f32, f32, f32, f32, GXColor);
 extern void C_MTXOrtho(Mtx44, f32, f32, f32, f32, f32, f32);
 extern void fn_800737E4(Mtx44, s32);
-void fn_80005AD0(u32 arg0);
+void fn_80005AD0(uintptr_t arg0);
 void fn_80005B10(void *arg0);
 
 /* Boot picture (640x448x2 CMPR-like texture blocks, extracted from the disc at split time). */
@@ -46,7 +46,7 @@ void fn_80005A08(void) {
 
     temp_r29 = OSGetArenaLo();
     temp_r28 = OSGetArenaHi();
-    fn_80005AD0((u32)(lbl_8015B920));
+    fn_80005AD0((uintptr_t)(lbl_8015B920));
     var_r30 = 0;
     do {
         fn_80005E0C();
@@ -71,7 +71,7 @@ void fn_80005A08(void) {
     OSSetArenaHi(temp_r28);
 }
 
-void fn_80005AD0(u32 arg0) {
+void fn_80005AD0(uintptr_t arg0) {
     u32 t0;
     t0 = GXInitTexObj(arg0, lbl_801A63D0, 640, 480, 14, 0, 0, 0);
     GXInvalidateTexAll();
@@ -156,6 +156,7 @@ void fn_80005B10(void *arg0) {
 
 /* The cache/paired-single timing loop is a CodeWarrior asm function in the original
  * (mfibatu and ps_sub in counted loops over a small-data buffer, no compiler frame). */
+#ifdef __MWERKS__
 asm s32 fn_80005E0C(void) {
     nofralloc
     la r3, lbl_801A66D0(r13)
@@ -218,4 +219,9 @@ L_80005EB8:
     bdnz L_80005E20
     blr
 }
+#else
+s32 fn_80005E0C(void) {
+    return 0;
+}
+#endif
 

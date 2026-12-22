@@ -230,10 +230,10 @@ typedef struct {
 
 
 extern u32 ARGetDMAStatus(void);
-extern void ARQPostRequest(ARQRequest *, u32, u32, u32, void *, u32, u32, ARQCallback);
+extern void ARQPostRequest(ARQRequest *, u32, u32, u32, void *, uintptr_t, u32, ARQCallback);
 extern void GXInitTexObj(void *, void *, u16, u16, u32, u32, u32, u8);
-extern u32 OSAllocFromArenaHi(u32, u32);
-extern u32 OSAllocFromArenaLo(u32, u32);
+extern uintptr_t OSAllocFromArenaHi(u32, u32);
+extern uintptr_t OSAllocFromArenaLo(u32, u32);
 
 void fn_1_4B6D4(const FontDrawPacket *pkt, const FontState *state, const FontInfo *font, f32 advance);
 void fn_1_4B788(const FontDrawPacket *pkt, const FontState *state, const FontInfo *font, f32 advance);
@@ -244,7 +244,7 @@ extern void fn_1_A8DD4(const char *, ...);
 extern void fn_1_A8E78(const char *);
 extern void fn_1_A8EB0(int, int);
 extern s32 fn_80006B70(void *, void *);
-extern u32 fn_80006D1C(MsgData *, void *, u32, u32);
+extern uintptr_t fn_80006D1C(MsgData *, void *, uintptr_t, u32);
 extern u32 fn_80006DE8(MsgData *);
 extern u32 ARQSetChunkSize(u32);
 extern u32 ARQGetChunkSize(void);
@@ -353,7 +353,7 @@ void fn_1_53B14(FontColor *color, f32 a, f32 b, f32 c, f32 d, f32 e);
 /* TU A .bss (tentative definitions: MWCC places them in first-access order) */
 s32 lbl_1_bss_3E058 = 0;
 f32 lbl_1_bss_3E05C = 0.0f;
-u32 lbl_1_bss_3E060[FONT_SLOT_COUNT];
+uintptr_t lbl_1_bss_3E060[FONT_SLOT_COUNT];
 s32 lbl_1_bss_3F60C[FONT_SLOT_COUNT];
 s32 lbl_1_bss_40BB8;
 s32 lbl_1_bss_40BBC[0x2C];
@@ -727,7 +727,7 @@ int fn_1_48A0C(int ch, s32 idx, FontInfo *font, int noLoad) {
     if (noLoad) {
         lbl_1_bss_3E060[tex] = OSAllocFromArenaLo(font->tex_size, 0x20);
     } else {
-        lbl_1_bss_3E060[tex] = (u32)fn_1_45D0(__OSCurrHeap, font->tex_size, "font.c", FONT_LINE(0x14E, 0x14D, 409));
+        lbl_1_bss_3E060[tex] = (uintptr_t)fn_1_45D0(__OSCurrHeap, font->tex_size, "font.c", FONT_LINE(0x14E, 0x14D, 409));
     }
     if (lbl_1_bss_3E060[tex] == 0) {
         OSPanic("font.c", FONT_LINE(0x150, 0x14F, 411), "cannot OSAlloc at font_test_init\n");
@@ -2330,8 +2330,9 @@ void fn_1_4AC20(FontDrawPacket *value) {
 void fn_1_4AE0C(const char* format, ...) {
     char buffer[512];
     __va_list args;
-    __builtin_va_info(&args);
+    PPC_VA_START(args, format);
     vsprintf(buffer, format, args);
+    PPC_VA_END(args);
     fn_1_4A0D8(buffer);
 }
 
@@ -2371,8 +2372,9 @@ void fn_1_4AF64(const char *format, ...) {
     char buffer[512];
     u32 previous = lbl_1_bss_3E058;
 
-    __builtin_va_info(&args);
+    PPC_VA_START(args, format);
     vsprintf(buffer, format, args);
+    PPC_VA_END(args);
 
     lbl_1_bss_3E058 = 1;
     lbl_1_bss_3E05C = 0.0f;
@@ -2689,13 +2691,13 @@ void fn_1_4B8DC(void)
     u32 size;
     char *src = "./font/fnt_asc_24x24.bin";
     MsgData msg;
-    u32 arenaHi;
+    uintptr_t arenaHi;
     void *p;
     u32 q;
     s32 flag;
     s32 tmp_call2;
 
-    arenaHi = (u32)OSGetArenaHi();
+    arenaHi = (uintptr_t)OSGetArenaHi();
 
     tmp_call2 = fn_80006B70(src, &msg);
     if (tmp_call2 == 0) {
@@ -2748,7 +2750,7 @@ void fn_1_4BA24(u8 arg0, s32 arg1, void *arg2)
     }
 
     DCInvalidateRange(arg2, len);
-    ARQPostRequest((ARQRequest *)lbl_1_bss_4BA60, 1, 1, 1, (void *)dest, (u32)arg2,
+    ARQPostRequest((ARQRequest *)lbl_1_bss_4BA60, 1, 1, 1, (void *)dest, (uintptr_t)arg2,
         len, (ARQCallback)fn_1_4B8CC);
 
     while (lbl_1_bss_4BA5C != 0) {
@@ -3193,9 +3195,10 @@ void fn_1_4CF3C(f32 x, const char *format, ...) {
     f32 adjusted;
     s32 count;
 
-    __builtin_va_info(&list);
+    PPC_VA_START(list, format);
 
     vsprintf(buffer, format, list);
+    PPC_VA_END(list);
 
     p_lbl_1_bss_4B9CC = &lbl_1_bss_4B9CC;
     saved = p_lbl_1_bss_4B9CC->scale_x;
@@ -3362,8 +3365,9 @@ u8 *fn_1_4D784(s32 hyphenate, s32 kinsoku, s32 width, u8 *out, const char *fmt, 
     s16 single;
     u8 c;
 
-    __builtin_va_info(&args);
+    PPC_VA_START(args, fmt);
     vsprintf((char *)text, fmt, args);
+    PPC_VA_END(args);
     q = line;
     i = 0;
     while ((c = *(p = text + i)) != 0) {
@@ -3508,8 +3512,9 @@ u8 *fn_1_4D784(s32 wordWrap, s32 hyphenate, s32 kinsoku, s32 width, u8 *out, con
     s16 single;
 #endif
 
-    __builtin_va_info(&args);
+    PPC_VA_START(args, fmt);
     vsprintf((char *)text, fmt, args);
+    PPC_VA_END(args);
     q = line;
     i = 0;
     while ((c = *(p = text + i)) != 0) {

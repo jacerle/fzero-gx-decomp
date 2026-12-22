@@ -21,14 +21,14 @@ void *memcpy(void *destination, const void *source, unsigned long size);
 extern int mpvhdec_ParseSeqUserData(MPVContext *context, const u8 *data, int length);
 extern s32 MPVCDEC_IntraBlocks(MPVContext *context);
 extern s32 fn_12_72F4(MPVContext *context);
-extern void fn_12_11188(MPVContext *context, s32 index, MPVBlockOffsets *offsets, MPVPlaneSet *planes);
-extern void fn_12_11204(MPVContext *context, s32 index, MPVBlockOffsets *offsets, MPVPlaneSet *planes);
-extern void fn_12_11254(MPVContext *context, s32 count);
-extern void fn_12_11860(MPVContext *context, s32 count);
-extern void fn_12_120E4(MPVContext *context);
-extern void fn_12_121BC(MPVContext *context);
-extern void fn_12_12270(MPVContext *context);
-extern void fn_12_124A0(MPVContext *context);
+extern void MPVVLC_IndexToCoord(MPVContext *context, s32 index, MPVBlockOffsets *offsets, MPVPlaneSet *planes);
+extern void MPVVLC_GetMacroblockOffset(MPVContext *context, s32 index, MPVBlockOffsets *offsets, MPVPlaneSet *planes);
+extern void MPVVLC_SetEndFrame(MPVContext *context, s32 count);
+extern void MPVUMC_CopyIntraBlocks(MPVContext *context, s32 count);
+extern void MPVUMC_ReconstructI(MPVContext *context);
+extern void MPVUMC_ReconstructP(MPVContext *context);
+extern void MPVUMC_ReconstructB(MPVContext *context);
+extern void MPVUMC_ReconstructSkipped(MPVContext *context);
 extern void fn_12_77F4(MPVContext *context, s32 index, MPVBlockOffsets *offsets, MPVPlaneSet *planes);
 extern void fn_12_7870(MPVContext *context, s32 index, MPVBlockOffsets *offsets, MPVPlaneSet *planes);
 extern void fn_12_78C0(MPVContext *context, s32 count);
@@ -43,42 +43,42 @@ extern void mpvdec_DecodeDMacroblocks(MPVContext *context, SJ *stream);
 extern void mpvdec_DecodeBMacroblocks(MPVContext *context, SJ *stream);
 extern void mpvdec_DecodePMacroblocks(MPVContext *context, SJ *stream);
 extern void mpvdec_DecodeIMacroblocks(MPVContext *context, SJ *stream);
-extern void fn_12_33364(u32 *dst, u32 *src, u32 size);
-extern void fn_12_33428(u32 *dst, u32 value, u32 count);
+extern void UTY_MemcpyD(u32 *dst, u32 *src, u32 size);
+extern void UTY_MemsetD(u32 *dst, u32 value, u32 count);
 
 static void (*const mpvhdec_tbl_768[5])(MPVContext *, SJ *) = {
     0, mpvdec_DecodeIMacroblocks, mpvdec_DecodePMacroblocks, mpvdec_DecodeBMacroblocks, mpvdec_DecodeDMacroblocks
 };
 static void (*const mpvhdec_tbl_77C[2][5])(MPVContext *, s32) = {
-    { 0, 0, fn_12_11860, fn_12_11254, 0 },
+    { 0, 0, MPVUMC_CopyIntraBlocks, MPVVLC_SetEndFrame, 0 },
     { 0, 0, fn_12_7940, fn_12_78C0, 0 }
 };
 static const MPVOffsetFunction mpvhdec_tbl_7A4[2] = {
-    fn_12_11204, fn_12_7870
+    MPVVLC_GetMacroblockOffset, fn_12_7870
 };
 static const MPVOffsetFunction mpvhdec_tbl_7AC[2] = {
-    fn_12_11188, fn_12_77F4
+    MPVVLC_IndexToCoord, fn_12_77F4
 };
 static void (*const mpvhdec_tbl_7B4[2][2][5])(MPVContext *) = {
     {
-        { 0, fn_12_124A0, fn_12_124A0, fn_12_124A0, fn_12_124A0 },
+        { 0, MPVUMC_ReconstructSkipped, MPVUMC_ReconstructSkipped, MPVUMC_ReconstructSkipped, MPVUMC_ReconstructSkipped },
         { 0, fn_12_8A10, fn_12_8A10, fn_12_89D4, fn_12_8A10 }
     },
     {
-        { 0, fn_12_124A0, fn_12_124A0, fn_12_124A0, fn_12_124A0 },
+        { 0, MPVUMC_ReconstructSkipped, MPVUMC_ReconstructSkipped, MPVUMC_ReconstructSkipped, MPVUMC_ReconstructSkipped },
         { 0, fn_12_89D4, fn_12_89D4, fn_12_89D4, fn_12_89D4 }
     }
 };
 static void (*const mpvhdec_tbl_804[2][5])(MPVContext *) = {
-    { 0, 0, fn_12_12270, fn_12_12270, 0 },
+    { 0, 0, MPVUMC_ReconstructB, MPVUMC_ReconstructB, 0 },
     { 0, 0, fn_12_87FC, fn_12_879C, 0 }
 };
 static void (*const mpvhdec_tbl_82C[2][5])(MPVContext *) = {
-    { 0, 0, 0, fn_12_121BC, 0 },
+    { 0, 0, 0, MPVUMC_ReconstructP, 0 },
     { 0, 0, 0, fn_12_873C, 0 }
 };
 static void (*const mpvhdec_tbl_854[2][5])(MPVContext *) = {
-    { 0, 0, 0, fn_12_120E4, 0 },
+    { 0, 0, 0, MPVUMC_ReconstructI, 0 },
     { 0, 0, 0, fn_12_86B8, 0 }
 };
 extern SJ *SJMEM_Create(void *data, s32 size);
@@ -105,7 +105,7 @@ SJ *stream;
     int consumed;
 
     stream->interface->get_chunk(stream, 1, 0x7FFFFFFF, &context->header_chunk);
-    words = (const u32 *)((u32)context->header_chunk.data & ~3);
+    words = (const u32 *)((uintptr_t)context->header_chunk.data & ~3);
     bit_offset = (context->header_chunk.data - (const u8 *)words) * 8;
     first_bits = words[0];
     second_word = words[1];
@@ -497,7 +497,7 @@ s32 mpvhdec_DecPicHeader(MPVContext *ctx, SJ *movie) {
 
     ctx->user_data_index = 3;
     movie->interface->get_chunk(movie, 1, 0x7fffffff, &ctx->header_chunk);
-    p = (u32 *)((u32)ctx->header_chunk.data & ~3);
+    p = (u32 *)((uintptr_t)ctx->header_chunk.data & ~3);
     shift = ((u32)ctx->header_chunk.data - (u32)p) * 8;
     word = p[1];
     p += 2;
@@ -586,7 +586,7 @@ s32 mpvhdec_DecGscSj(MPVContext *context, SJ *stream) {
     context->user_data_index = 2;
     context->condition_state.picture.group_count++;
     stream->interface->get_chunk(stream, 1, 0x7FFFFFFF, &context->header_chunk);
-    words = (const u32 *)((u32)context->header_chunk.data & ~3);
+    words = (const u32 *)((uintptr_t)context->header_chunk.data & ~3);
     word = words[1];
     bit_offset = (context->header_chunk.data - (u8 *)words) << 3;
     words += 2;
@@ -698,14 +698,14 @@ int mpvhdec_DecSeqHeader(MPVContext *context, SJ *stream) {
     u32 flag;
     u32 next;
     s32 shift;
-    u32 current;
+    uintptr_t current;
     u32 *p;
     u32 value;
-    u32 word;
+    uintptr_t word;
 
     context->user_data_index = 1;
     stream->interface->get_chunk(stream, 1, 0x7FFFFFFF, &context->header_chunk);
-    p = (u32 *)((u32)context->header_chunk.data & ~3);
+    p = (u32 *)((uintptr_t)context->header_chunk.data & ~3);
     shift = ((u32)context->header_chunk.data - (u32)p) * 8;
     word = p[1];
     p += 2;
@@ -735,7 +735,7 @@ int mpvhdec_DecSeqHeader(MPVContext *context, SJ *stream) {
             context->intra_quant_matrix[lbl_12_bss_4E00[i]] = value;
         }
     } else {
-        fn_12_33364((u32 *)context->intra_quant_matrix, (u32 *)lbl_12_bss_4DC0, 16);
+        UTY_MemcpyD((u32 *)context->intra_quant_matrix, (u32 *)lbl_12_bss_4DC0, 16);
     }
     GET_BIT(flag)
     if (flag != 0) {
@@ -744,7 +744,7 @@ int mpvhdec_DecSeqHeader(MPVContext *context, SJ *stream) {
             context->nonintra_quant_matrix[lbl_12_bss_4E00[j]] = value;
         }
     } else {
-        fn_12_33428((u32 *)context->nonintra_quant_matrix, 0x10101010, 16);
+        UTY_MemsetD((u32 *)context->nonintra_quant_matrix, 0x10101010, 16);
     }
 
     context->condition_state.picture.macroblocks_per_row = (context->condition_state.picture.width + 15) >> 4;
@@ -756,7 +756,7 @@ int mpvhdec_DecSeqHeader(MPVContext *context, SJ *stream) {
     width = context->condition_state.picture.macroblocks_per_row;
     next = context->condition_state.conditions[6] != 3;
     if (width * context->condition_state.picture.macroblock_rows < 0x654) {
-        current = (u32)context->macroblock_positions;
+        current = (uintptr_t)context->macroblock_positions;
         word = current + 0xca8;
         j = 0;
         i = 0;
@@ -840,7 +840,7 @@ static inline void mpvhdec_ConsumeDelim(MPVContext *context, SJ *stream) {
     u8 *cursor;
     stream->interface->get_chunk(
         stream, 1, 0x7FFFFFFF, &context->header_chunk);
-    p = (u32 *)((u32)context->header_chunk.data & ~3);
+    p = (u32 *)((uintptr_t)context->header_chunk.data & ~3);
     initial = p[1];
     bits = ((u32)context->header_chunk.data - (u32)p) * 8;
     p += 2;
@@ -869,7 +869,7 @@ static inline void mpvhdec_ConsumeUserData(MPVContext *context, SJ *stream) {
     u8 *cursor;
     stream->interface->get_chunk(
         stream, 1, 0x7FFFFFFF, &context->header_chunk);
-    p = (u32 *)((u32)context->header_chunk.data & ~3);
+    p = (u32 *)((uintptr_t)context->header_chunk.data & ~3);
     initial = p[1];
     bits = ((u32)context->header_chunk.data - (u32)p) * 8;
     p += 2;

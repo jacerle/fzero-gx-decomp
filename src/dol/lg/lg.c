@@ -9,8 +9,9 @@
 #include "dolphin/types.h"
 #include "dolphin/hw_regs.h"
 #include "sdk_addresses.h"
+#include "ppc_intrinsics.h"
 
-u32 __OSBusClock : FZGX_ADDR___OSBusClock;
+u32 __OSBusClock AT_ADDRESS(FZGX_ADDR___OSBusClock);
 #define OS_BUS_CLOCK __OSBusClock
 #define OS_TIMER_CLOCK (OS_BUS_CLOCK / 4)
 
@@ -236,7 +237,7 @@ s32 lbl_8019E114[11];
 extern void SIReadSteering(s32, void *);
 extern s32 SIResetSteeringAsync(s32, void *);
 extern void SIControlSteering(u32, u32, s32);
-extern u32 PADSetSamplingCallback(u32);
+extern uintptr_t PADSetSamplingCallback(uintptr_t);
 extern f64 pow(f32, f32);
 extern f64 sin(f64);
 s32 fn_8006B3F0(Fn8006B048Entry *data);
@@ -500,7 +501,7 @@ void fn_8006B188(void) {
             i++;
             off += 0x1248;
         } while (i < 4);
-        PADSetSamplingCallback((u32)fn_8006AF94);
+        PADSetSamplingCallback((uintptr_t)fn_8006AF94);
         lbl_801A6C88 = 1;
     }
 }
@@ -1154,7 +1155,7 @@ s32 fn_8006C570(LGEffect *arg0, struct LGEnvelope *arg1, s32 arg2) {
     u32 end;
 
     current = arg0->unk_2C;
-    magnitude = __abs(arg2);
+    magnitude = PPC_ABS(arg2);
     negative = (u32)arg2 >> 31;
     result = magnitude;
     duration = arg1->unk_0;

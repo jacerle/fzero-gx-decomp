@@ -237,15 +237,15 @@ void fn_800643F4(u32 cmd) {
         lbl_801A6C80->curChan = slot;
         switch (command) {
         case 0x9000: {
-            chOffset = ((u8)ch) << 5;
-            if ((*(u8 *)((u8 *)lbl_801A6C80 + chOffset + 0x589) & 0x80) && (*(u8 **)((u8 *)lbl_801A6C80 + chOffset + 0x5A4)) != NULL) {
-                layer = &(*(u16 **)((u8 *)lbl_801A6C80 + chOffset + 0x5A4))[4];
+            chOffset = ((u8)ch) * sizeof(SndSlot);
+            if ((((SndState *)((u8 *)lbl_801A6C80 + chOffset))->slot[0].unk_1 & 0x80) && ((SndState *)((u8 *)lbl_801A6C80 + chOffset))->slot[0].seq != NULL) {
+                layer = &((u16 *)((SndState *)((u8 *)lbl_801A6C80 + chOffset))->slot[0].seq)[4];
                 fn_8005DCEC(layer, ch);
-                layer = &(*(u16 **)((u8 *)lbl_801A6C80 + chOffset + 0x5A4))[5];
+                layer = &((u16 *)((SndState *)((u8 *)lbl_801A6C80 + chOffset))->slot[0].seq)[5];
                 fn_8005DCEC(layer, ch);
-                layer = &(*(u16 **)((u8 *)lbl_801A6C80 + chOffset + 0x5A4))[6];
+                layer = &((u16 *)((SndState *)((u8 *)lbl_801A6C80 + chOffset))->slot[0].seq)[6];
                 fn_8005DCEC(layer, ch);
-                layer = &(*(u16 **)((u8 *)lbl_801A6C80 + chOffset + 0x5A4))[7];
+                layer = &((u16 *)((SndState *)((u8 *)lbl_801A6C80 + chOffset))->slot[0].seq)[7];
                 fn_8005DCEC(layer, ch);
             }
             break;
@@ -255,8 +255,8 @@ void fn_800643F4(u32 cmd) {
             SndBank *bank;
             u8 *hdr;
 
-            chOffset = ((u8)ch) << 5;
-            *(u8 *)((u8 *)lbl_801A6C80 + chOffset + 0x58C) = value;
+            chOffset = ((u8)ch) * sizeof(SndSlot);
+            ((SndState *)((u8 *)lbl_801A6C80 + chOffset))->slot[0].unk_3[1] = value;
             chan = (SndState *)((u8 *)lbl_801A6C80 + chOffset);
             bank = lbl_801A6C80->chan[slot].bank;
             if (chan->slot[0].unk_1 & 2) {
@@ -285,7 +285,7 @@ void fn_800643F4(u32 cmd) {
                 }
                 v = *p;
                 if (v != 0) {
-                    chan->slot[0].seq = (u8 *)(v + (u32)hdr);
+                    chan->slot[0].seq = (u8 *)(v + (uintptr_t)hdr);
                 } else {
                     chan->slot[0].seq = NULL;
                 }
@@ -549,7 +549,7 @@ static inline u8 *SndOffset(s32 offset, u8 *base) {
     u8 *result;
 
     result = (u8 *)offset;
-    result = base + (s32)result;
+    result = base + (intptr_t)result;
     return result;
 }
 
@@ -584,7 +584,7 @@ void fn_80064E84(u8 channel, u8 index) {
         v = *(u16 *)b;
     }
     if (v != 0) {
-        lbl_801A6C80->slot[index].seq = (u8 *)(v + (u32)a);
+        lbl_801A6C80->slot[index].seq = (u8 *)(v + (uintptr_t)a);
     } else {
         lbl_801A6C80->slot[index].seq = 0;
     }
@@ -598,7 +598,7 @@ void fn_80064FDC(u8 arg0, u8 *arg1) {
     u8 v6;
     u32 v8;
     u32 v22;
-    s32 v11_2;
+    intptr_t v11_2;
     SndBank *bank;
     u32 v19;
     u8 *v23;
@@ -624,33 +624,33 @@ void fn_80064FDC(u8 arg0, u8 *arg1) {
         v5 = 255;
         if (((rec)[0]) & 0x80) {
             for (v6 = 0; v6 < 64; v6++) {
-                if (*(u8 *)(((u32)lbl_801A6C80) + (v6 << 5) + 0x588) == 0) {
+                if (*(u8 *)(((uintptr_t)lbl_801A6C80) + (v6 << 5) + 0x588) == 0) {
                     v5 = v6;
                     break;
                 }
             }
             v7 = v6 << 5;
             v8 = v5 << 5;
-            *(u8 *)(((u32)lbl_801A6C80) + v7 + 0x588) = 1;
-            *(u8 *)(((u32)lbl_801A6C80) + v7 + 0x589) = ((rec)[0]);
-            *(u8 *)(((u32)lbl_801A6C80) + v7 + 0x58c) = ((rec)[2]);
-            *(u8 *)(((u32)lbl_801A6C80) + v7 + 0x58d) = ((rec)[3]);
-            *(u8 *)(((u32)lbl_801A6C80) + v7 + 0x58e) = ((rec)[10]);
-            *(u8 *)(((u32)lbl_801A6C80) + v7 + 0x58f) = ((rec)[9]);
-            *(u8 *)(((u32)lbl_801A6C80) + v7 + 0x590) = ((rec)[11]);
-            *(u8 *)(((u32)lbl_801A6C80) + v7 + 0x591) = ((rec)[12]);
+            *(u8 *)(((uintptr_t)lbl_801A6C80) + v7 + 0x588) = 1;
+            *(u8 *)(((uintptr_t)lbl_801A6C80) + v7 + 0x589) = ((rec)[0]);
+            *(u8 *)(((uintptr_t)lbl_801A6C80) + v7 + 0x58c) = ((rec)[2]);
+            *(u8 *)(((uintptr_t)lbl_801A6C80) + v7 + 0x58d) = ((rec)[3]);
+            *(u8 *)(((uintptr_t)lbl_801A6C80) + v7 + 0x58e) = ((rec)[10]);
+            *(u8 *)(((uintptr_t)lbl_801A6C80) + v7 + 0x58f) = ((rec)[9]);
+            *(u8 *)(((uintptr_t)lbl_801A6C80) + v7 + 0x590) = ((rec)[11]);
+            *(u8 *)(((uintptr_t)lbl_801A6C80) + v7 + 0x591) = ((rec)[12]);
             tmp_call9 = ((rec)[6]);
-            *(u8 *)(((u32)lbl_801A6C80) + v7 + 0x592) = tmp_call9;
-            *(u8 *)(((u32)lbl_801A6C80) + v7 + 0x593) = ((rec)[7]);
-            *(u8 *)(((u32)lbl_801A6C80) + v7 + 0x594) = ((rec)[8]);
-            *(u8 *)(((u32)lbl_801A6C80) + v7 + 0x595) = ((rec)[13]);
-            *(u8 *)(((u32)lbl_801A6C80) + v7 + 0x596) = ((rec)[13]);
-            *(u8 *)(((u32)lbl_801A6C80) + v7 + 0x597) = ((rec)[14]);
-            *(u8 *)(((u32)lbl_801A6C80) + v7 + 0x58b) = ((rec)[1]);
-            *(u32 *)(((u32)lbl_801A6C80) + v7 + 0x5a0) = (u32)rec;
-            *(u8 *)(((u32)lbl_801A6C80) + v7 + 0x598) = SndMixVolume(v5, arg0);
-            v17 = (u8 *)(((u32)lbl_801A6C80) + v8);
-            bank = *(SndBank **)(v1 + ((u32)lbl_801A6C80) + 8);
+            *(u8 *)(((uintptr_t)lbl_801A6C80) + v7 + 0x592) = tmp_call9;
+            *(u8 *)(((uintptr_t)lbl_801A6C80) + v7 + 0x593) = ((rec)[7]);
+            *(u8 *)(((uintptr_t)lbl_801A6C80) + v7 + 0x594) = ((rec)[8]);
+            *(u8 *)(((uintptr_t)lbl_801A6C80) + v7 + 0x595) = ((rec)[13]);
+            *(u8 *)(((uintptr_t)lbl_801A6C80) + v7 + 0x596) = ((rec)[13]);
+            *(u8 *)(((uintptr_t)lbl_801A6C80) + v7 + 0x597) = ((rec)[14]);
+            *(u8 *)(((uintptr_t)lbl_801A6C80) + v7 + 0x58b) = ((rec)[1]);
+            *(u32 *)(((uintptr_t)lbl_801A6C80) + v7 + 0x5a0) = (u32)rec;
+            *(u8 *)(((uintptr_t)lbl_801A6C80) + v7 + 0x598) = SndMixVolume(v5, arg0);
+            v17 = (u8 *)(((uintptr_t)lbl_801A6C80) + v8);
+            bank = *(SndBank **)(v1 + ((uintptr_t)lbl_801A6C80) + 8);
             if (((v17)[0x589]) & 2) {
                 v19 = bank->commonOffset;
                 if (v19 != 0) *(u8 **)(v17 + 0x5a4) = (u8 *)bank + v19;
@@ -663,12 +663,12 @@ void fn_80064FDC(u8 arg0, u8 *arg1) {
                 v31 = (u16 *)v30;
                 for (v32 = 0; v32 <= v29; v32++) v31++;
                 v36 = *v31;
-                if (v36 != 0) *(u8 **)(v17 + 0x5a4) = (u8 *)(v36 + (u32)v30);
+                if (v36 != 0) *(u8 **)(v17 + 0x5a4) = (u8 *)(v36 + (uintptr_t)v30);
                 else *(u8 **)(v17 + 0x5a4) = 0;
             }
         }
         if (v5 != 255) {
-            v11_2 = ((u32)lbl_801A6C80);
+            v11_2 = ((uintptr_t)lbl_801A6C80);
             {
     u8 k;
 for (k = 0; k < 4; k++) {
@@ -730,8 +730,8 @@ void fn_80065390(void) {
     data = (u8 *)bank + bank->listOffset;
     if (bank->list[1] != 0) {
         SndStopHeldVoices(idx);
-        lbl_801A6C80->mix[idx].unk_4 = (u32)(data + bank->list[1]);
-        ptr = (u8 *)lbl_801A6C80->mix[idx].unk_4;
+        lbl_801A6C80->mix[idx].unk_4 = data + bank->list[1];
+        ptr = lbl_801A6C80->mix[idx].unk_4;
         if (ptr[1] != 0x80) {
             lbl_801A6C80->mix[idx].unk_B = ptr[1];
         }
@@ -814,7 +814,7 @@ void fn_80065528(u32 force) {
         if (!*table) {
             return;
         }
-        command = (u8 *)(state->mix[slot].unk_0 = (u32)(data + *table));
+        command = state->mix[slot].unk_0 = data + *table;
         lbl_801A6C80->mix[slot].unk_8 = selected;
         if (command[1] != 0x80) {
             lbl_801A6C80->mix[slot].unk_A = command[1];
@@ -852,8 +852,8 @@ void fn_800657F4(u8 channel) {
     if (entry != 0) {
         u8 *list;
 
-        lbl_801A6C80->mix[channel].unk_4 = (u32)(data + entry);
-        list = (u8 *)lbl_801A6C80->mix[channel].unk_4;
+        lbl_801A6C80->mix[channel].unk_4 = data + entry;
+        list = lbl_801A6C80->mix[channel].unk_4;
         if (list[1] != 0x80) {
             lbl_801A6C80->mix[channel].unk_B = list[1];
         }

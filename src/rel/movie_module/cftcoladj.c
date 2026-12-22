@@ -2,16 +2,16 @@
 /* Build setting, not a device: this unit is built with -use_lmw_stmw on, like every other C unit of movie_module
  * (79 units). Retail evidence (2026-12-04, all movie_module objects): all 113 functions that save 5 or more GPRs use
  * stmw/lmw and none saves them with individual stw or _savegpr; functions saving 1-4 GPRs use stw (MWCC's threshold
- * under this flag). In this file no function saves a GPR (fn_12_3E500 saves FPRs only), so the
+ * under this flag). In this file no function saves a GPR (CFT_InvertMtx3D saves FPRs only), so the
  * flag does not change its code; it is kept as the module setting. So the CRI Sofdec objects were built with
  * lmw/stmw on. */
 
-/* --- rel/movie_module/fn_12_3DBDC.c --- */
-/* --- rel/movie_module/fn_12_3DBDC.c --- */
-// fn_12_3DBDC: empty in retail (single blr).
-void fn_12_3DBDC(void);
+/* --- rel/movie_module/CFTFX_NoopB.c --- */
+/* --- rel/movie_module/CFTFX_NoopB.c --- */
+// CFTFX_NoopB: empty in retail (single blr).
+void CFTFX_NoopB(void);
 
-/* --- rel/movie_module/fn_12_3DBE0.c --- */
+/* --- rel/movie_module/CFTFX_Ycc420ToRgba8Tile.c --- */
 typedef struct MovieSrc {
     u32 *data;
     u8 pad4[8];
@@ -26,15 +26,15 @@ typedef struct MovieDst {
     s32 width;
 } MovieDst;
 
-void fn_12_3DBE0(MovieSrc *source, MovieDst *dest, u32 *palette);
+void CFTFX_Ycc420ToRgba8Tile(MovieSrc *source, MovieDst *dest, u32 *palette);
 
-/* --- rel/movie_module/fn_12_3DCEC.c --- */
-// fn_12_3DCEC: empty in retail (single blr).
-void fn_12_3DCEC(void);
+/* --- rel/movie_module/CFTFX_NoopA.c --- */
+// CFTFX_NoopA: empty in retail (single blr).
+void CFTFX_NoopA(void);
 
-/* --- rel/movie_module/fn_12_3DCF0.c --- */
-/* --- rel/movie_module/fn_12_3DCF0.c --- */
-/* fn_12_3DCF0, from the CC0 MK Deception decomp (cftfx.c) */
+/* --- rel/movie_module/CFTFX_Ycc420ToArgb8888Tbl.c --- */
+/* --- rel/movie_module/CFTFX_Ycc420ToArgb8888Tbl.c --- */
+/* CFTFX_Ycc420ToArgb8888Tbl, from the CC0 MK Deception decomp (cftfx.c) */
 
 typedef struct CFTYcc420Planar {
     const u8 *y;
@@ -69,18 +69,18 @@ extern void CFT_MakeInvConvTableCustom(CFTConvTable luma, CFTConvTable chroma_u,
 extern void cnvStaticYcc420plnToA256V(const CFTYcc420Planar *source,
                                       const CFTArgb8888Output *destination);
 
-u32 fn_12_3DCF0(const CFTYcc420Planar *source, const CFTArgb8888Output *destination, const u8 *table);
+u32 CFTFX_Ycc420ToArgb8888Tbl(const CFTYcc420Planar *source, const CFTArgb8888Output *destination, const u8 *table);
 
-/* --- rel/movie_module/fn_12_3DF08.c --- */
-/* fn_12_3DF08, from the CC0 MK Deception decomp (cftfx.c) */
+/* --- rel/movie_module/CFTFX_Ycc420ToArgb8888.c --- */
+/* CFTFX_Ycc420ToArgb8888, from the CC0 MK Deception decomp (cftfx.c) */
 
 
-void fn_12_3DF08(const CFTYcc420Planar *source, const CFTArgb8888Output *destination);
+void CFTFX_Ycc420ToArgb8888(const CFTYcc420Planar *source, const CFTArgb8888Output *destination);
 
-/* --- rel/movie_module/fn_12_3E09C.c --- */
-void fn_12_3E09C(const void *source, void *destination, s32 width, s32 height);
+/* --- rel/movie_module/CFTFX_Ycc420ToYuyv.c --- */
+void CFTFX_Ycc420ToYuyv(const void *source, void *destination, s32 width, s32 height);
 
-void fn_12_339B4(void *buffer, int width, int height, MwsYccPlane *output);
+void mwPlyCalcYccPlaneFromBuf(void *buffer, int width, int height, MwsYccPlane *output);
 
 static inline u32 cftPackEvenPixels(u32 luma, u16 chroma) {
     return (luma & 0xFF000000) | ((luma >> 8) & 0x0000FF00) | (((u32)chroma << 8) & 0x00FF0000) |
@@ -100,14 +100,14 @@ static inline void cftStorePixelQuad(u32 *first_output, u32 *second_output, u32 
     second_output[0] = cftPackEvenPixels(second_luma, second_chroma);
 }
 
-void fn_12_3E09C(const void *source, void *destination, s32 width, s32 height);
+void CFTFX_Ycc420ToYuyv(const void *source, void *destination, s32 width, s32 height);
 
-/* --- rel/movie_module/fn_12_3E394.c --- */
+/* --- rel/movie_module/CFT_Mat3Mul.c --- */
 typedef struct Matrix3 {
     f32 m[9];
 } Matrix3;
 
-void fn_12_3E394(const Matrix3 *a, const Matrix3 *b, Matrix3 *out) {
+void CFT_Mat3Mul(const Matrix3 *a, const Matrix3 *b, Matrix3 *out) {
     out->m[0] = a->m[0] * b->m[0] + a->m[1] * b->m[3] + a->m[2] * b->m[6];
     out->m[1] = a->m[0] * b->m[1] + a->m[1] * b->m[4] + a->m[2] * b->m[7];
     out->m[2] = a->m[0] * b->m[2] + a->m[1] * b->m[5] + a->m[2] * b->m[8];
@@ -119,10 +119,10 @@ void fn_12_3E394(const Matrix3 *a, const Matrix3 *b, Matrix3 *out) {
     out->m[8] = a->m[6] * b->m[2] + a->m[7] * b->m[5] + a->m[8] * b->m[8];
 }
 
-/* --- rel/movie_module/fn_12_3E500.c --- */
-void fn_12_3E500(CFTMtx3D matrix, CFTMtx3D inverse);
+/* --- rel/movie_module/CFT_InvertMtx3D.c --- */
+void CFT_InvertMtx3D(CFTMtx3D matrix, CFTMtx3D inverse);
 
-void fn_12_3E500(CFTMtx3D matrix, CFTMtx3D inverse) {
+void CFT_InvertMtx3D(CFTMtx3D matrix, CFTMtx3D inverse) {
     float determinant;
     float scale;
     float a;
@@ -156,10 +156,10 @@ void fn_12_3E500(CFTMtx3D matrix, CFTMtx3D inverse) {
     inverse[2][2] = scale * ((a * e - b * d) / determinant);
 }
 
-/* --- rel/movie_module/fn_12_3E688.c --- */
-void fn_12_3E688(CFTConvTable luma, CFTConvTable chroma_u, CFTConvTable chroma_v);
+/* --- rel/movie_module/CFT_BuildColorAdjTables.c --- */
+void CFT_BuildColorAdjTables(CFTConvTable luma, CFTConvTable chroma_u, CFTConvTable chroma_v);
 
-void fn_12_3E688(CFTConvTable luma, CFTConvTable chroma_u, CFTConvTable chroma_v) {
+void CFT_BuildColorAdjTables(CFTConvTable luma, CFTConvTable chroma_u, CFTConvTable chroma_v) {
     int i;
     int j;
     int v;

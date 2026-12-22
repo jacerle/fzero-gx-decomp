@@ -29,6 +29,7 @@
 #define SEL_PAL(usa, pal) (usa)
 #endif
 #include "types.h"
+#include "game/render_view.h"
 #include "rel/main_rel/part_display.h"
 #include "ppc_intrinsics.h"
 #include "rel/sel/globals.h"
@@ -109,18 +110,7 @@ extern u8 lbl_10_bss_51B7C[0x1380];
 extern u8 lbl_10_bss_52EFC[0x2700];
 
 // lbl_10_bss_5197C: .bss size 0x200, 4 refs from sel.c
-typedef struct {
-    u8 pad_0[0x30];
-    u16 unk_30;  // 2 loads, 0 stores
-    u16 unk_32;  // 2 loads, 0 stores
-    u32 unk_34;  // 2 loads, 0 stores
-    u8 pad_38[0xC];
-    f32 unk_44;  // 0 loads, 4 stores
-    u8 pad_48[0x18];
-    u32 unk_60;  // 2 loads, 0 stores
-    u8 pad_64[0x19C];
-} Obj_10_bss_5197C;
-extern Obj_10_bss_5197C lbl_10_bss_5197C;
+extern RenderView lbl_10_bss_5197C[4];
 
 // lbl_10_data_454: .data size 0x2, 3 refs from sel.c
 extern s16 lbl_10_data_454;
@@ -136,12 +126,7 @@ typedef struct {
 extern Obj_10_bss_49390 lbl_10_bss_49390;
 
 // lbl_10_bss_517EC: .bss size 0x190, 3 refs from sel.c
-typedef struct {
-    u8 pad_0[0x44];
-    f32 unk_44;  // 0 loads, 2 stores
-    u8 pad_48[0x148];
-} Obj_10_bss_517EC;
-extern Obj_10_bss_517EC lbl_10_bss_517EC;
+extern RenderView lbl_10_bss_517EC[4];
 
 // lbl_10_data_2B4: .data size 0x1A0, 3 refs from sel.c
 extern u8 lbl_10_data_2B4[0x1A0];
@@ -154,7 +139,7 @@ typedef struct {
 extern Obj_10_bss_55670 lbl_10_bss_55670;
 
 // lbl_10_bss_49384: .bss size 0x4, 2 refs from sel.c
-extern u32 lbl_10_bss_49384;
+extern uintptr_t lbl_10_bss_49384;
 
 extern u16 lbl_10_bss_51752;
 
@@ -183,7 +168,7 @@ extern s16 lbl_10_data_456;
 extern u32 lbl_10_bss_55668;
 
 // lbl_10_data_578: .data size 0x4, 2 refs from sel.c
-extern u32 lbl_10_data_578;
+extern uintptr_t lbl_10_data_578;
 
 // lbl_10_data_7B0: .data size 0x3C, 1 refs from sel.c (own data block)
 typedef struct {
@@ -299,17 +284,6 @@ typedef struct {
     f64 unk_0;
 } Sig_fn_1_B7F58_Result;
 /* fn_10_D5D4 */
-typedef struct {
-    u8 pad_0[0x30];
-    u16 unk_30;
-    u16 unk_32;
-    u32 unk_34;
-    u8 pad_38[0xC];
-    f32 unk_44;
-    u8 pad_48[0x18];
-    u32 unk_60;
-    u8 pad_64[0x19C];
-} SelView;
 /* fn_10_D5D4 */
 struct Arg0 {
     u32 unk_0;
@@ -444,14 +418,6 @@ typedef struct SelVec {
     f32 x, y, z;
 } SelVec;
 /* fn_10_12C14 */
-typedef struct SelSprite {
-    u8 pad_0[0x30];
-    u16 width;
-    u16 height;
-    u32 image;
-    u8 pad_38[0x28];
-    u32 format;
-} SelSprite;
 /* fn_10_13128 */
 typedef struct {
     f32 x;
@@ -545,7 +511,6 @@ typedef struct {
 } fn_10_18A50_Pad;
 /* fn_10_18C54 */
 /* fn_10_18DD0 */
-typedef struct Sig_fn_1_8CED0_Fn8CED0Window Sig_fn_1_8CED0_Fn8CED0Window;
 /* fn_10_18DD0 */
 typedef struct SelParam {
     s16 id;
@@ -580,16 +545,6 @@ typedef struct {
     u8 pad_66[2];
 } SelCarDesc;
 /* fn_10_1973C */
-typedef struct {
-    u8 pad_0[0x30];
-    u16 unk_30;
-    u16 unk_32;
-    u32 unk_34;
-    u8 pad_38[0xc];
-    f32 unk_44;
-    u8 pad_48[0x18];
-    u32 unk_60;
-} Obj_5197C;
 /* fn_10_19C90 */
 typedef struct {
     s16 unk_0;
@@ -626,31 +581,6 @@ enum Sig_parse_format_argument_options {
 /* fn_10_1BFC4 */
 /* fn_10_1C2D8 */
 /* fn_10_1E6F4 */
-typedef struct {
-    u32 f0;
-    u32 f4;
-    u8 pad8[8];
-    u32 f10;
-    u32 f14;
-    u32 f18;
-    u32 f1C;
-    u32 f20;
-    u32 f24;
-    u32 f28;
-    u8 pad2C[0xC];
-    u32 f38;
-    u32 f3C;
-    u32 f40;
-    u8 pad44[8];
-    u32 f4C;
-} Obj;
-/* fn_10_1E9CC */
-typedef struct {
-    u32 f0; u32 f4; u8 pad8[8]; u32 f10; u32 f14; u32 f18; u32 f1C;
-    u32 f20; u32 f24; u32 f28; u8 pad2C[0xC]; u32 f38; u32 f3C;
-    u32 f40; u8 pad44[8]; u32 f4C;
-} Sig_fn_10_1E6F4_Obj;
-/* fn_10_1E9CC */
 /* fn_10_1EF04 */
 typedef struct {
     s32 x;
@@ -663,6 +593,13 @@ typedef struct {
     s32 f1C;
     s32 f20;
 } fn_10_1EF04_Arg;
+
+/* A message dialog: the side it slides in from, its title and up to two choice panels. fn_10_1E6F4 fills it by message. */
+typedef struct SelectDialog {
+    s32 side;
+    const char *title;
+    fn_10_1EF04_Arg panels[2];
+} SelectDialog;
 /* fn_10_1EF04 */
 /* fn_10_200D8 */
 struct fn_10_200D8_Offsets { s32 a[6]; };
@@ -750,7 +687,7 @@ struct fn_10_1D314_Arg0 {
 };
 extern f32 lbl_8006D188(s32);
 extern s16 fn_10_91E8(void);
-extern u32 lbl_10_bss_51788[25];
+extern RenderView lbl_10_bss_51788[1];
 extern s32 lbl_1_bss_7180C;
 extern s16 lbl_1_bss_8CA26;
 #include "game/mode.h"
@@ -773,7 +710,7 @@ extern s32 fn_1_12F228(void);
 extern u8 fn_1_B7C00(void);
 extern void fn_1_12EF80(u32, void *, void *);
 extern int fn_1_B7E98(int index);
-extern u32 fn_1_13F8B0(u8 key);
+extern uintptr_t fn_1_13F8B0(u8 key);
 extern MachineRecord *fn_1_36AD0(void);
 extern int fn_1_B7F58(Sig_fn_1_B7F58_Result *);
 extern u32 SelComDisp(u32 arg0, f32 arg1);
@@ -850,11 +787,10 @@ extern void fn_10_139E4(void);
 extern void fn_1_508C4(FontDrawPacket *, f32, f32);
 extern u8 lbl_1_bss_8CA28;
 extern s32 fn_10_13128(fn_10_13128_SelVec *arg0, f32 arg1);
-extern void fn_1_8D1C8(void *, void *, void *);
-extern s32 fn_1_4FC50(FontDrawPacket *, u32, u16, u16, u32);
+extern s32 fn_1_4FC50(const FontDrawPacket *, u32, u16, u16, void *);
 extern void fn_1_51564(s16, s16, s16, s16, s16, s16);
 extern void fn_1_5158C(FontDrawPacket *, u32, s16, s16);
-extern u32 fn_1_53C9C(u32, u32, f32, f32, f32, f32, f32);
+extern u32 fn_1_53C9C(uintptr_t, uintptr_t, f32, f32, f32, f32, f32);
 extern void fn_10_1C2D8(struct Arg0 *arg0);
 extern s16 fn_1_12F028(s16 value);
 extern void fn_10_18C54(s32 x, s32 y, f32 t, s32 flag);
@@ -864,7 +800,6 @@ extern s32 fn_10_19924(s16 *id);
 extern s16 fn_1_12C7B8(s16 arg);
 extern void fn_1_51914(void *);
 extern void fn_1_51990(void *obj);
-extern void fn_1_8CED0(void *, u16, u16);
 extern s32 fn_10_19C90(s16 *id);
 extern f32 fn_1_520F8(s32 value);
 extern f32 fn_1_521B8(s32 value);
@@ -872,9 +807,13 @@ extern u16 fn_1_A5DB0(void);
 extern void fn_10_19EC8(const FontDrawPacket *packet, FontVertex *vertices);
 extern void fn_10_19F1C(const FontDrawPacket *packet, FontVertex *vertices);
 extern void fn_10_1B6CC(void);
+#ifdef __MWERKS__
 extern s32 vsprintf(void *arg0, const void *arg1, void *arg2);
+#else
+extern int vsprintf(char *buf, const char *format, va_list args);
+#endif
 extern void fn_1_4CE48(f32, Obj_1_bss_4B9CC *);
-extern int fn_1_D66B0(void);
+extern int bg_lig_const_zero_f(void);
 extern u8 fn_1_128DD8(u8 value);
 extern void *__cvt_fp2unsigned(f64);
 extern void *fn_1_5417C(u32 number); /* ordinal suffix of a number: font.c fn_1_541A8 reads it as u32 */
@@ -904,7 +843,7 @@ extern void fn_1_144F40(int, u8 *);
 extern void record_draw(void);
 extern u32 *fn_1_156198(u32 arg0);
 extern u64 fn_1_15AC10(void);
-extern void fn_1_1598C4(s32 arg0, u8 arg1, u8 arg2, u8 arg3, u8 arg4, u8 arg5, u8 arg6, u32 arg7, u64 arg8, u8 arg10);
+extern void fn_1_1598C4(s32 arg0, u8 arg1, u8 arg2, u8 arg3, u8 arg4, u8 arg5, u8 arg6, const void *arg7, u64 arg8, u8 arg10);
 extern void fn_1_159AE0(void);
 extern void fn_10_22998(u32 * arg0);
 extern void fn_10_10CA8(void);
@@ -926,7 +865,7 @@ extern void fn_80073A58(s32, void *, s32);
 extern void fn_800739E0(s32, s32, s32);
 extern void fn_1_870BC(fn_1_568F8_Data *, s8, fn_1_568F8_Data *, s32, u8, f32);
 extern s16 lbl_10_data_458;
-extern void fn_1_14E2DC(u32, s16, f32);
+extern void fn_1_14E2DC(uintptr_t, s16, f32);
 extern u8 lbl_10_bss_4EEC0[10368];
 extern void mathutil_mtxA_rotate_x(s32);
 extern void mathutil_mtxA_rotate_y(s32);
@@ -956,7 +895,6 @@ extern u16 fn_1_A5D88(void);
 extern void fn_1_13E080(u32, u32, u32, u32);
 extern void fn_1_52250(const FontDrawPacket *, FontVertex *);
 extern u16 fn_1_A5D9C(void);
-extern u32 fn_1_8D3F8(void *, void *, void *, void *);
 extern void fn_1_131B90(void);
 extern void fn_10_19290(const FontDrawPacket *packet, FontVertex *vertices);
 extern void fn_1_131C08(void);
@@ -972,7 +910,7 @@ extern void fn_10_21978(void);
 extern void fn_10_1D314(struct fn_10_1D314_Arg0 *arg0);
 extern u16 lbl_1_bss_8CA20;
 extern u16 lbl_1_bss_8CA22;
-extern s32 fn_10_1E6F4(s32 arg0, Obj *arg1);
+extern s32 fn_10_1E6F4(s32 arg0, SelectDialog *dialog);
 extern void fn_10_1EF04(const fn_10_1EF04_Arg *arg, f32 alpha);
 extern void fn_10_200D8(s32 arg0, s32 arg1, s32 arg2, s32 arg3, f32 arg4);
 extern void fn_1_50190(FontDrawPacket *, f32, f32, f32, f32, f32, f32);
@@ -1512,22 +1450,7 @@ void fn_10_D044(void) {
 
 #define SOFDEC_ADXT_H
 
-#define LAYOUT_CHECK_H
-
-/* Compile-time layout checks for owned types. They declare array typedefs
- * only, so they emit no code or data under MWCC: a wrong size or offset is
- * a negative array bound and fails the compile. */
-
-#define LAYOUT_CHECK_JOIN2(a, b) a##b
-
-#define LAYOUT_CHECK_JOIN(a, b) LAYOUT_CHECK_JOIN2(a, b)
-
-#define CHECK_SIZE(T, size) \
-    typedef char LAYOUT_CHECK_JOIN(layout_size_, T)[(sizeof(T) == (size)) ? 1 : -1]
-
-#define CHECK_OFFSET(T, field, offset) \
-    typedef char LAYOUT_CHECK_JOIN(LAYOUT_CHECK_JOIN(layout_offset_, T), __LINE__) \
-        [((size_t)&((T *)0)->field == (offset)) ? 1 : -1]
+#include "layout_check.h"
 
 
 #define MAX(a, b) ((a) > (b) ? (a) : (b))
@@ -1895,22 +1818,6 @@ void fn_10_E45C(void) {
 /* fzgx:begin fn_10_E600 */
 #define SOFDEC_ADXT_H
 
-#define LAYOUT_CHECK_H
-
-/* Compile-time layout checks for owned types. They declare array typedefs
- * only, so they emit no code or data under MWCC: a wrong size or offset is
- * a negative array bound and fails the compile. */
-
-#define LAYOUT_CHECK_JOIN2(a, b) a##b
-
-#define LAYOUT_CHECK_JOIN(a, b) LAYOUT_CHECK_JOIN2(a, b)
-
-#define CHECK_SIZE(T, size) \
-    typedef char LAYOUT_CHECK_JOIN(layout_size_, T)[(sizeof(T) == (size)) ? 1 : -1]
-
-#define CHECK_OFFSET(T, field, offset) \
-    typedef char LAYOUT_CHECK_JOIN(LAYOUT_CHECK_JOIN(layout_offset_, T), __LINE__) \
-        [((size_t)&((T *)0)->field == (offset)) ? 1 : -1]
 
 #define P(o) ((o)==0x44 ? 1.0f : (o)==0x48 ? 0.5f : (o)==0x4c ? 0.0f : (o)==0x58 ? 320.0f : (o)==0x74 ? 16384.0f : (o)==0x78 ? 65536.0f : (o)==0x7c ? 60.0f : (o)==0x128 ? 61.0f : (o)==0x12c ? 81.0f : (o)==0x130 ? 110.0f : (o)==0x134 ? 40.0f : (o)==0x138 ? 80.0f : (o)==0x13c ? 210.0f : (o)==0x140 ? 230.0f : (o)==0x144 ? 367.0f : (o)==0x148 ? 55.0f : (o)==0x14c ? 76.0f : (o)==0x150 ? 100.0f : (o)==0x154 ? 365.0f : (o)==0x158 ? 75.0f : (o)==0x15c ? 117.0f : (o)==0x160 ? 0.4583333432674408f : (o)==0x164 ? 165.0f : (o)==0x168 ? 155.0f : (o)==0x16c ? 87.0f : (o)==0x170 ? 184.0f : (o)==0x174 ? 90.0f : (o)==0x178 ? 381.0f : (o)==0x17c ? 475.0f : (o)==0x180 ? 174.0f : (o)==0x184 ? 423.0f : (o)==0x188 ? 194.0f : (o)==0x18c ? 8192.0f : (o)==0x190 ? 20.0f : (o)==0x194 ? -8192.0f : (o)==0x198 ? 362.0f : (o)==0x19c ? 524.0f : (o)==0x1a0 ? 72.0f : (o)==0x1a4 ? 11.0f : (o)==0x1a8 ? 0.9f : (o)==0x1ac ? 0.5416666865348816f : (o)==0x1b0 ? -4.0f : (o)==0x1b4 ? 334.0f : (o)==0x1b8 ? 341.0f : (o)==0x1bc ? -6.0f : (o)==0x1c0 ? 0.625f : (o)==0x1c4 ? 346.0f : 0.0f)
 
@@ -2491,22 +2398,6 @@ void fn_10_FF54(void) {
 /* fzgx:begin fn_10_10168 */
 #define SOFDEC_ADXT_H
 
-#define LAYOUT_CHECK_H
-
-/* Compile-time layout checks for owned types. They declare array typedefs
- * only, so they emit no code or data under MWCC: a wrong size or offset is
- * a negative array bound and fails the compile. */
-
-#define LAYOUT_CHECK_JOIN2(a, b) a##b
-
-#define LAYOUT_CHECK_JOIN(a, b) LAYOUT_CHECK_JOIN2(a, b)
-
-#define CHECK_SIZE(T, size) \
-    typedef char LAYOUT_CHECK_JOIN(layout_size_, T)[(sizeof(T) == (size)) ? 1 : -1]
-
-#define CHECK_OFFSET(T, field, offset) \
-    typedef char LAYOUT_CHECK_JOIN(LAYOUT_CHECK_JOIN(layout_offset_, T), __LINE__) \
-        [((size_t)&((T *)0)->field == (offset)) ? 1 : -1]
 
 void fn_10_10168(void) {
     RaceSelect *state;
@@ -3327,7 +3218,7 @@ void fn_10_12C14(void) {
     } else {
         pos.y -= 2.0f;
     }
-    fn_1_8D1C8(&(*((SelSprite *)&lbl_10_bss_51788)), fn_10_13128, &pos);
+    fn_1_8D1C8(lbl_10_bss_51788, (RenderViewCallback)fn_10_13128, &pos);
     packet = lbl_1_rodata_26F8;
     if ((state->flags & 0x40000000) && lbl_1_bss_8CA26 == 0) {
         offset = fn_1_B7F58( (Sig_fn_1_B7F58_Result *)(u32 *)(result)) == 1 ? 0.0f : 6.0f;
@@ -3345,8 +3236,8 @@ void fn_10_12C14(void) {
         packet.scale_y *= 2.0f;
     }
     packet.flags = 10;
-    fn_1_4FC50(&packet, ((SelSprite *)&lbl_10_bss_51788)->image, ((SelSprite *)&lbl_10_bss_51788)->width, ((SelSprite *)&lbl_10_bss_51788)->height,
-               ((SelSprite *)&lbl_10_bss_51788)->format);
+    fn_1_4FC50(&packet, lbl_10_bss_51788[0].format, lbl_10_bss_51788[0].texture_width, lbl_10_bss_51788[0].texture_height,
+               lbl_10_bss_51788[0].image);
 }
 /* fzgx:end fn_10_12C14 */
 
@@ -3588,16 +3479,16 @@ s32 fn_10_13128(fn_10_13128_SelVec *arg0, f32 arg1) {
                             for (k = 0; k < 9; k++) {
                                 other = fn_1_12F118();
                                 if (memcmp(&fn_1_36AD0()[idx], &other[k], sizeof(MachineRecord)) == 0) {
-                                    fn_1_14E2DC((u32)(lbl_10_bss_493A0 + k * 0xA20),
+                                    fn_1_14E2DC((uintptr_t)(lbl_10_bss_493A0 + k * 0xA20),
                                                 lbl_10_data_456, scale);
                                     break;
                                 }
                             }
                         } else {
-                            fn_1_14E2DC((u32)e, lbl_10_data_456, scale);
+                            fn_1_14E2DC((uintptr_t)e, lbl_10_data_456, scale);
                         }
                     } else {
-                        fn_1_14E2DC((u32)(lbl_10_bss_493A0 + idx * 0xA20), lbl_10_data_456, scale);
+                        fn_1_14E2DC((uintptr_t)(lbl_10_bss_493A0 + idx * 0xA20), lbl_10_data_456, scale);
                     }
                     if (idx >= 8 || obj->entrant.emblem_count == 0 || id >= 54) {
                         continue;
@@ -3720,12 +3611,12 @@ u32 SelComDisp(u32 arg0, f32 arg1) {
     if ((s32)(*(u32 *)&lbl_801A66B4) == 5) {
     v2 = (3.2e+02f);
     v1 = 0;
-    t5 = fn_1_53C9C(v1, (u32)"\x83}\x83V\x83\x93\x8F\xEE\x95\xF1\x82\xF0\x92\xCA\x90M\x82\xB5\x82\xC4\x82\xA2\x82\xDC\x82\xB7\x81" "B", v2, (2.4e+02f), (0.1f), (2e+01f), (1.25f));
+    t5 = fn_1_53C9C(v1, (uintptr_t)"\x83}\x83V\x83\x93\x8F\xEE\x95\xF1\x82\xF0\x92\xCA\x90M\x82\xB5\x82\xC4\x82\xA2\x82\xDC\x82\xB7\x81" "B", v2, (2.4e+02f), (0.1f), (2e+01f), (1.25f));
     v1 = t5;
     } else {
     v2 = (3.2e+02f);
     v1 = 0;
-    t6 = fn_1_53C9C(v1, (u32)"Now receiving players' data.", v2, (2.4e+02f), (0.1f), (2e+01f), (1.25f));
+    t6 = fn_1_53C9C(v1, (uintptr_t)"Now receiving players' data.", v2, (2.4e+02f), (0.1f), (2e+01f), (1.25f));
     v1 = t6;
     }
     return v1;
@@ -3749,12 +3640,12 @@ u32 SelSinglecheckDisp(u32 arg0, f32 arg1) {
     if ((s32)(*(u32 *)&lbl_801A66B4) == 5) {
     v2 = (3.2e+02f);
     v1 = 0;
-    t5 = fn_1_53C9C(v1, (u32)"\x82\xB5\x82\xCE\x82\xE7\x82\xAD\x82\xA8\x82\xDC\x82\xBF\x82\xAD\x82\xBE\x82\xB3\x82\xA2\x81" "B", v2, (2.4e+02f), (0.1f), (2e+01f), (1.25f));
+    t5 = fn_1_53C9C(v1, (uintptr_t)"\x82\xB5\x82\xCE\x82\xE7\x82\xAD\x82\xA8\x82\xDC\x82\xBF\x82\xAD\x82\xBE\x82\xB3\x82\xA2\x81" "B", v2, (2.4e+02f), (0.1f), (2e+01f), (1.25f));
     v1 = t5;
     } else {
     v2 = (3.2e+02f);
     v1 = 0;
-    t6 = fn_1_53C9C(v1, (u32)"Wait a Moment...", v2, (2.4e+02f), (0.1f), (2e+01f), (1.25f));
+    t6 = fn_1_53C9C(v1, (uintptr_t)"Wait a Moment...", v2, (2.4e+02f), (0.1f), (2e+01f), (1.25f));
     v1 = t6;
     }
     return v1;
@@ -5280,22 +5171,6 @@ void fn_10_17E44(const RaceSelect *arg0, s32 arg1, s32 arg2) {
 /* fzgx:begin fn_10_18A50 */
 #define SOFDEC_ADXT_H
 
-#define LAYOUT_CHECK_H
-
-/* Compile-time layout checks for owned types. They declare array typedefs
- * only, so they emit no code or data under MWCC: a wrong size or offset is
- * a negative array bound and fails the compile. */
-
-#define LAYOUT_CHECK_JOIN2(a, b) a##b
-
-#define LAYOUT_CHECK_JOIN(a, b) LAYOUT_CHECK_JOIN2(a, b)
-
-#define CHECK_SIZE(T, size) \
-    typedef char LAYOUT_CHECK_JOIN(layout_size_, T)[(sizeof(T) == (size)) ? 1 : -1]
-
-#define CHECK_OFFSET(T, field, offset) \
-    typedef char LAYOUT_CHECK_JOIN(LAYOUT_CHECK_JOIN(layout_offset_, T), __LINE__) \
-        [((size_t)&((T *)0)->field == (offset)) ? 1 : -1]
 
 
 #define fn_10_18A50_pads ((fn_10_18A50_Pad *)&lbl_1_bss_9F8)
@@ -5408,11 +5283,11 @@ void fn_10_18DD0(void) {
         desc.scale_y *= 2.0f;
     }
 
-    fn_1_8CED0( (void *)((Sig_fn_1_8CED0_Fn8CED0Window *)&lbl_10_bss_517EC), fn_1_A5D88() >> 1, fn_1_A5D9C() >> 1);
-    lbl_10_bss_517EC.unk_44 = 55.0f;
+    fn_1_8CED0( lbl_10_bss_517EC, fn_1_A5D88() >> 1, fn_1_A5D9C() >> 1);
+    lbl_10_bss_517EC[0].fov_y = 55.0f;
     fn_10_0(&col, &row, lbl_1_bss_8B3A0.players[param.id].car, 0);
     param.bits[param.id] = !!(lbl_10_bss_1C[row][col].unk_4 & 0x80000000);
-    fn_1_8D3F8(&lbl_10_bss_517EC, &desc, fn_1_131C08, &param);
+    fn_1_8D3F8(lbl_10_bss_517EC, &desc, (RenderViewCallback)fn_1_131C08, &param);
 }
 /* fzgx:end fn_10_18DD0 */
 
@@ -5435,7 +5310,7 @@ void fn_10_19040(void) {
     desc.unk_14 = lbl_10_data_454;
     desc.unk_1C = lbl_1_bss_8B3A0.courses[(s16)(lbl_1_bss_962 - 14)].unk_24;
     desc.idx = lbl_1_bss_8B3A0.port;
-    desc.unk_64 = (u8)fn_1_D66B0();
+    desc.unk_64 = (u8)bg_lig_const_zero_f();
     kind = lbl_1_bss_8B3A0.players[desc.idx].car;
     init = lbl_1_rodata_26F8;
     init.x = 320.0f;
@@ -5448,11 +5323,11 @@ void fn_10_19040(void) {
         init.scale_y *= 2.0f;
     }
     init.scale_x *= (init.scale_y *= 0.627451f);
-    fn_1_8CED0(&lbl_10_bss_517EC, 640, 400);
-    lbl_10_bss_517EC.unk_44 = 30.0f;
+    fn_1_8CED0(lbl_10_bss_517EC, 640, 400);
+    lbl_10_bss_517EC[0].fov_y = 30.0f;
     fn_10_0(&a, &b, kind, 0);
     desc.flags[desc.idx] = (lbl_10_bss_1C[b][a].unk_4 & 0x80000000) != 0;
-    fn_1_8D3F8(&lbl_10_bss_517EC, &init, fn_1_131C08, &desc);
+    fn_1_8D3F8(lbl_10_bss_517EC, &init, (RenderViewCallback)fn_1_131C08, &desc);
 }
 /* fzgx:end fn_10_19040 */
 
@@ -5474,22 +5349,6 @@ void fn_10_19290(const FontDrawPacket *packet, FontVertex *vertices) {
 /* fzgx:begin fn_10_19308 */
 #define SOFDEC_ADXT_H
 
-#define LAYOUT_CHECK_H
-
-/* Compile-time layout checks for owned types. They declare array typedefs
- * only, so they emit no code or data under MWCC: a wrong size or offset is
- * a negative array bound and fails the compile. */
-
-#define LAYOUT_CHECK_JOIN2(a, b) a##b
-
-#define LAYOUT_CHECK_JOIN(a, b) LAYOUT_CHECK_JOIN2(a, b)
-
-#define CHECK_SIZE(T, size) \
-    typedef char LAYOUT_CHECK_JOIN(layout_size_, T)[(sizeof(T) == (size)) ? 1 : -1]
-
-#define CHECK_OFFSET(T, field, offset) \
-    typedef char LAYOUT_CHECK_JOIN(LAYOUT_CHECK_JOIN(layout_offset_, T), __LINE__) \
-        [((size_t)&((T *)0)->field == (offset)) ? 1 : -1]
 
 /* label x: right-aligned against the screen edge, narrower in widescreen */
 
@@ -5509,7 +5368,7 @@ void fn_10_19308(void) {
     s32 flag;
     s32 w;
     s8 kind;
-    SelView *view;
+    RenderView *view;
 
     if (lbl_1_bss_8B3A0.flags & 0x100) {
         player = (s16)lbl_1_bss_8B3A0.port;
@@ -5554,17 +5413,17 @@ void fn_10_19308(void) {
         pkt3.unk_54 = (f32)(kind == 4);
         pkt3.flags = 0x0400000A;
         pkt3.vertex_callback = fn_10_12E34;
-        view = &(*((SelView *)&lbl_10_bss_5197C));
+        view = lbl_10_bss_5197C;
         if (kind == 4) {
-            fn_1_8CED0( (void *)(SelView *)(view), 0x70, 0x70);
-            view->unk_44 = 30.0f;
-            fn_1_8D1C8(view, fn_10_19924, &sel);
+            fn_1_8CED0( view, 0x70, 0x70);
+            view->fov_y = 30.0f;
+            fn_1_8D1C8(view, (RenderViewCallback)fn_10_19924, &sel);
         }
         if (lbl_1_bss_8CA28) {
             pkt3.scale_x *= 2.0f;
             pkt3.scale_y *= 2.0f;
         }
-        fn_1_4FC50(&pkt3, view->unk_34, view->unk_30, view->unk_32, view->unk_60);
+        fn_1_4FC50(&pkt3, view->format, view->texture_width, view->texture_height, view->image);
     }
 }
 #undef SEL_LABEL_X
@@ -5575,7 +5434,7 @@ void fn_10_19308(void) {
 
 void fn_10_1973C(void) {
     s8 *tab;
-    Obj_5197C *p;
+    RenderView *p;
     s16 idx;
     FontDrawPacket car;
     FontDrawPacket pkt;
@@ -5597,11 +5456,11 @@ void fn_10_1973C(void) {
     car.alpha = 0.7f;
     fn_1_51990(&car);
 
-    p = &(*(Obj_5197C *)&lbl_10_bss_5197C);
+    p = lbl_10_bss_5197C;
     if (tab[idx * 0x14] == 4) {
         fn_1_8CED0(p, fn_1_48690(pkt.image), fn_1_486C4(pkt.image));
-        p->unk_44 = 30.0f;
-        fn_1_8D1C8(p, (cb_t)fn_10_19C90, (void *)&idx);
+        p->fov_y = 30.0f;
+        fn_1_8D1C8(p, (RenderViewCallback)fn_10_19C90, (void *)&idx);
     }
 
     if (lbl_1_bss_8CA28) {
@@ -5609,7 +5468,7 @@ void fn_10_1973C(void) {
         car.scale_y *= 2.0f;
     }
 
-    fn_1_4FC50(&car, p->unk_34, p->unk_30, p->unk_32, p->unk_60);
+    fn_1_4FC50(&car, p->format, p->texture_width, p->texture_height, p->image);
 }
 /* fzgx:end fn_10_1973C */
 
@@ -5841,8 +5700,6 @@ static inline s16 fn_10_1A458_kind(s16 id) {
     return t;
 }
 
-typedef struct { u8 pad_0[0x44]; f32 unk_44; u8 pad_48[0x1C]; } fn_10_1A458_View;
-
 void fn_10_1A458(void) {
     s16 i;
     s16 a;
@@ -5895,9 +5752,9 @@ void fn_10_1A458(void) {
                     pkt2.scale_x *= 2.0f;
                     pkt2.scale_y *= 2.0f;
                 }
-                fn_1_8CED0(&((fn_10_1A458_View *)&lbl_10_bss_5197C)[n], 0x91, 0x72);
-                ((fn_10_1A458_View *)&lbl_10_bss_5197C)[n].unk_44 = 30.0f;
-                fn_1_8D3F8(&((fn_10_1A458_View *)&lbl_10_bss_5197C)[n], &pkt2, fn_10_1A760, &j);
+                fn_1_8CED0(&lbl_10_bss_5197C[n], 0x91, 0x72);
+                lbl_10_bss_5197C[n].fov_y = 30.0f;
+                fn_1_8D3F8(&lbl_10_bss_5197C[n], &pkt2, (RenderViewCallback)fn_10_1A760, &j);
                 n++;
             }
         }
@@ -6081,8 +5938,8 @@ void SelMagCardDataDisp(void) {
     config.a44 = 0.5f;
     config.a48 = 0.0f;
     config.a4c = 0.0f;
-    config.flag = (u8)fn_1_D66B0();
-    fn_1_8D3F8(&lbl_10_bss_517EC, &desc, fn_1_131C08, &config);
+    config.flag = (u8)bg_lig_const_zero_f();
+    fn_1_8D3F8(lbl_10_bss_517EC, &desc, (RenderViewCallback)fn_1_131C08, &config);
     desc = lbl_1_rodata_26F8;
     desc.x = 442.0f;
     desc.y = 200.0f;
@@ -6098,9 +5955,9 @@ void SelMagCardDataDisp(void) {
     config.a44 = 0.0f;
     config.a48 = 0.5f;
     config.a4c = 0.0f;
-    fn_1_8CED0(&lbl_10_bss_5197C, 640, 396);
-    lbl_10_bss_5197C.unk_44 = 30.0f;
-    fn_1_8D3F8(&lbl_10_bss_5197C, &desc, fn_1_131B90, &config);
+    fn_1_8CED0(lbl_10_bss_5197C, 640, 396);
+    lbl_10_bss_5197C[0].fov_y = 30.0f;
+    fn_1_8D3F8(lbl_10_bss_5197C, &desc, (RenderViewCallback)fn_1_131B90, &config);
     fn_1_134AD4();
     fn_1_13DA0C();
     fn_1_13DC54();
@@ -6519,22 +6376,6 @@ void fn_10_1BCD0(void) {
 /* fzgx:begin fn_10_1BFC4 */
 #define SOFDEC_ADXT_H
 
-#define LAYOUT_CHECK_H
-
-/* Compile-time layout checks for owned types. They declare array typedefs
- * only, so they emit no code or data under MWCC: a wrong size or offset is
- * a negative array bound and fails the compile. */
-
-#define LAYOUT_CHECK_JOIN2(a, b) a##b
-
-#define LAYOUT_CHECK_JOIN(a, b) LAYOUT_CHECK_JOIN2(a, b)
-
-#define CHECK_SIZE(T, size) \
-    typedef char LAYOUT_CHECK_JOIN(layout_size_, T)[(sizeof(T) == (size)) ? 1 : -1]
-
-#define CHECK_OFFSET(T, field, offset) \
-    typedef char LAYOUT_CHECK_JOIN(LAYOUT_CHECK_JOIN(layout_offset_, T), __LINE__) \
-        [((size_t)&((T *)0)->field == (offset)) ? 1 : -1]
 
 
 static inline const char * fn_10_1BFC4_read_pointer(const struct fn_10_1BFC4_arg2 * owner) { return owner->unk_4; }
@@ -6542,6 +6383,7 @@ static inline const char * fn_10_1BFC4_read_pointer(const struct fn_10_1BFC4_arg
 void fn_10_1BFC4(u32 arg0, u32 arg1, const struct fn_10_1BFC4_arg2 *arg2, ...) {
     char loc_D0[512];
     FontDrawPacket loc_78;
+#ifdef __MWERKS__
     Sig_parse_format_va_list loc_6C;
     u32 loc_68;
     static const GXColor color = {0xA0, 0xFF, 0x00, 0xFF};
@@ -6551,6 +6393,18 @@ void fn_10_1BFC4(u32 arg0, u32 arg1, const struct fn_10_1BFC4_arg2 *arg2, ...) {
     const char *label = fn_10_1BFC4_read_pointer(arg2);
     __builtin_va_info(&loc_6C);
     vsprintf(loc_D0, format, &loc_6C);
+#else
+    va_list loc_6C;
+    u32 loc_68;
+    static const GXColor color = {0xA0, 0xFF, 0x00, 0xFF};
+    s32 r30 = (s32)arg2->unk_0;
+    f32 f;
+    const char *format = arg2->unk_8;
+    const char *label = fn_10_1BFC4_read_pointer(arg2);
+    va_start(loc_6C, arg2);
+    vsprintf(loc_D0, format, loc_6C);
+    va_end(loc_6C);
+#endif
 
     fn_1_49410();
     fn_1_496FC((f32)(s32)(arg0 + 14), (f32)(s32)(arg1 - 4));
@@ -6690,7 +6544,7 @@ void fn_10_1C2D8(struct Arg0 *arg0) {
     loc_54 = lbl_1_rodata_26F8;
     loc_54.image = 0x9E2B;
     loc_54.flags = 5;
-    if ((s32)arg0->unk_0 == (s32)((u32)fn_1_D66B0() & 0xFF)) {
+    if ((s32)arg0->unk_0 == (s32)((u32)bg_lig_const_zero_f() & 0xFF)) {
         loc_50 = color0;
         loc_50.r = (u8)(s32)((120.0) * PPC_FABS(((f64)lbl_8006D188((s16)(lbl_801A66A0 << 9)))));
         loc_50.g = (u8)(s32)((80.0) * PPC_FABS(((f64)lbl_8006D188((s16)(lbl_801A66A0 << 9)))));
@@ -6918,7 +6772,7 @@ void fn_10_1D314(struct fn_10_1D314_Arg0 *arg0) {
     sp.image = 0x9E2B;
     sp.flags = 5;
 
-    if (arg0->unk_0 == (fn_1_D66B0() & 0xFF)) {
+    if (arg0->unk_0 == (bg_lig_const_zero_f() & 0xFF)) {
         GXColor color = {0, 0, 0, 0};
         color.r = (u8)(s32)((120.0) * PPC_FABS(lbl_8006D188((s16)(lbl_801A66A0 << 9))));
         color.g = (u8)(s32)((80.0) * PPC_FABS(lbl_8006D188((s16)(lbl_801A66A0 << 9))));
@@ -6949,7 +6803,7 @@ void fn_10_1D314(struct fn_10_1D314_Arg0 *arg0) {
         } else {
             s32 d;
             s32 n;
-            n = fn_1_D66B0();
+            n = bg_lig_const_zero_f();
             d = arg0->unk_4;
             if (d == (n & 0xFF)) {
                 s32 c;
@@ -7312,56 +7166,56 @@ void fn_10_1E67C(const char *text) {
 /* fzgx:end fn_10_1E67C */
 
 /* fzgx:begin fn_10_1E6F4 */
-s32 fn_10_1E6F4(s32 arg0, Obj *arg1) {
-    fn_80008BEC(arg1, 0, 0x50);
+s32 fn_10_1E6F4(s32 arg0, SelectDialog *dialog) {
+    fn_80008BEC(dialog, 0, sizeof(*dialog));
     if (((u32)(arg0 - 0x64) <= 1) || ((u32)(arg0 - 1) <= 2) || ((u32)(arg0 - 5) <= 1) || (arg0 == 7)) {
         switch (arg0) {
         case 1:
         case 0x64:
         case 0x65:
-            arg1->f4 = (u32)lbl_10_data_5C1C[1][lbl_801A66B4];
-            arg1->f14 = (u32)lbl_10_data_5C1C[2][lbl_801A66B4];
-            arg1->f38 = (u32)lbl_10_data_5C1C[3][lbl_801A66B4];
-            arg1->f18 = (u32)"";
-            arg1->f3C = (u32)"";
-            arg1->f1C = 6;
-            arg1->f40 = 7;
+            dialog->title = lbl_10_data_5C1C[1][lbl_801A66B4];
+            dialog->panels[0].fC = (Obj_1_bss_4B9CC *)lbl_10_data_5C1C[2][lbl_801A66B4];
+            dialog->panels[1].fC = (Obj_1_bss_4B9CC *)lbl_10_data_5C1C[3][lbl_801A66B4];
+            dialog->panels[0].f10 = "";
+            dialog->panels[1].f10 = "";
+            dialog->panels[0].f14 = 6;
+            dialog->panels[1].f14 = 7;
             if (arg0 == 1) {
-                arg1->f0 = 1;
+                dialog->side = 1;
             } else if (arg0 == 0x64) {
-                arg1->f28 = 1;
-                arg1->f4C = 2;
+                dialog->panels[0].f20 = 1;
+                dialog->panels[1].f20 = 2;
             } else if (arg0 == 0x65) {
-                arg1->f0 = 2;
-                arg1->f28 = 2;
-                arg1->f4C = 1;
+                dialog->side = 2;
+                dialog->panels[0].f20 = 2;
+                dialog->panels[1].f20 = 1;
             }
             break;
         case 2:
-            arg1->f18 = (u32)lbl_10_data_5C1C[4][lbl_801A66B4];
-            arg1->f1C = 10;
+            dialog->panels[0].f10 = lbl_10_data_5C1C[4][lbl_801A66B4];
+            dialog->panels[0].f14 = 10;
             break;
         case 3:
-            arg1->f4 = (u32)lbl_10_data_5C1C[5][lbl_801A66B4];
-            arg1->f18 = (u32)lbl_10_data_5C1C[6][lbl_801A66B4];
-            arg1->f1C = 10;
+            dialog->title = lbl_10_data_5C1C[5][lbl_801A66B4];
+            dialog->panels[0].f10 = lbl_10_data_5C1C[6][lbl_801A66B4];
+            dialog->panels[0].f14 = 10;
             break;
         case 5:
-            arg1->f4 = (u32)lbl_10_data_5C1C[5][lbl_801A66B4];
-            arg1->f18 = (u32)lbl_10_data_5C1C[7][lbl_801A66B4];
-            arg1->f1C = 10;
+            dialog->title = lbl_10_data_5C1C[5][lbl_801A66B4];
+            dialog->panels[0].f10 = lbl_10_data_5C1C[7][lbl_801A66B4];
+            dialog->panels[0].f14 = 10;
             break;
         case 6:
-            arg1->f4 = (u32)lbl_10_data_5C1C[5][lbl_801A66B4];
-            arg1->f18 = (u32)lbl_10_data_5C1C[8][lbl_801A66B4];
-            arg1->f1C = 10;
+            dialog->title = lbl_10_data_5C1C[5][lbl_801A66B4];
+            dialog->panels[0].f10 = lbl_10_data_5C1C[8][lbl_801A66B4];
+            dialog->panels[0].f14 = 10;
             break;
         case 7:
-            arg1->f0 = 1;
-            arg1->f4 = (u32)lbl_10_data_5C1C[9][lbl_801A66B4];
-            arg1->f38 = (u32)lbl_10_data_5C1C[10][lbl_801A66B4];
-            arg1->f3C = (u32)"";
-            arg1->f40 = 7;
+            dialog->side = 1;
+            dialog->title = lbl_10_data_5C1C[9][lbl_801A66B4];
+            dialog->panels[1].fC = (Obj_1_bss_4B9CC *)lbl_10_data_5C1C[10][lbl_801A66B4];
+            dialog->panels[1].f10 = "";
+            dialog->panels[1].f14 = 7;
             break;
         }
         return 1;
@@ -7380,15 +7234,14 @@ void fn_10_1E9CC(s32 arg0, u32 arg1, s32 arg2, f32 arg3) {
  f32 v1,v4,v20,v22,v17,v18;
  f32 h, w;
  FontDrawPacket pkt;
- struct LocalObj { u32 a[20]; } storage;
- struct LocalObj *pObj = &storage;
-#define loc_C (*pObj)
- if (!fn_10_1E6F4(arg0, (Obj *)((Sig_fn_10_1E6F4_Obj *)&loc_C))) return;
+ SelectDialog storage;
+ SelectDialog *dialog = &storage;
+ if (!fn_10_1E6F4(arg0, dialog)) return;
  if ((s32)arg2 != 0) {
-   if ((s32)loc_C.a[0] == 2) {
+   if (dialog->side == 2) {
      v2=(s32)(640.0f*(f32)(s32)(10-arg1)/10.0f);
    } else return;
- } else if ((s32)loc_C.a[0]==1) {
+ } else if (dialog->side==1) {
    v2=(s32)(-640.0f*(f32)(s32)arg1/10.0f);
  } else v2=0;
  v4=320.0f+(f32)v2;
@@ -7407,7 +7260,7 @@ void fn_10_1E9CC(s32 arg0, u32 arg1, s32 arg2, f32 arg3) {
  pkt.color.r=40; pkt.color.g=80; pkt.color.b=80;
  pkt.flags=6;
  fn_1_4F734(&pkt);
- if (loc_C.a[1]) {
+ if (dialog->title) {
  fn_1_49410(); fn_1_496FC(v4,90.0f);
  fn_1_495C8(1); fn_1_495B0(0x80000000);
  fn_1_49590(0.5f);
@@ -7419,34 +7272,33 @@ void fn_10_1E9CC(s32 arg0, u32 arg1, s32 arg2, f32 arg3) {
  fn_1_49514((const FontColor *) (u32 *)(GXColor *)(&loc_8));
  }
  fn_1_49738(fn_1_5233C);
- fn_1_49748(1.0f); fn_1_4A0D8((const char *)loc_C.a[1]);
+ fn_1_49748(1.0f); fn_1_4A0D8(dialog->title);
  }
- loc_C.a[2]=v2; loc_C.a[3]=121; loc_C.a[4]=104; loc_C.a[8]=176;
- loc_C.a[11]=v2; loc_C.a[12]=232; loc_C.a[13]=80; loc_C.a[17]=286;
- if ((s32)arg2) { loc_C.a[9]=0; loc_C.a[18]=0; }
- else { loc_C.a[9]=arg1; loc_C.a[18]=arg1; }
- if (loc_C.a[6] && loc_C.a[15]) {
- if ((s32)loc_C.a[10]==1) {
+ dialog->panels[0].x=v2; dialog->panels[0].y=121; dialog->panels[0].f8=104; dialog->panels[0].f18=176;
+ dialog->panels[1].x=v2; dialog->panels[1].y=232; dialog->panels[1].f8=80; dialog->panels[1].f18=286;
+ if ((s32)arg2) { dialog->panels[0].f1C=0; dialog->panels[1].f1C=0; }
+ else { dialog->panels[0].f1C=arg1; dialog->panels[1].f1C=arg1; }
+ if (dialog->panels[0].f10 && dialog->panels[1].f10) {
+ if (dialog->panels[0].f20==1) {
  f32 c, t, k, d, s;
- c=FZ_CLAMP01((f32)(s32)loc_C.a[9]/10.0f);
- loc_C.a[3]=(s32)(121.0f+32.0f*(1.0f-c));
- loc_C.a[8]=(s32)(176.0f+32.0f*(1.0f-c));
+ c=FZ_CLAMP01((f32)dialog->panels[0].f1C/10.0f);
+ dialog->panels[0].y=(s32)(121.0f+32.0f*(1.0f-c));
+ dialog->panels[0].f18=(s32)(176.0f+32.0f*(1.0f-c));
  }
- if ((s32)loc_C.a[19]==1) {
+ if (dialog->panels[1].f20==1) {
  f32 c, t, k, d, s;
- c=FZ_CLAMP01((f32)(s32)loc_C.a[18]/10.0f);
- loc_C.a[12]=(s32)(232.0f-67.0f*(1.0f-c));
- loc_C.a[17]=(s32)(286.0f-67.0f*(1.0f-c));
+ c=FZ_CLAMP01((f32)dialog->panels[1].f1C/10.0f);
+ dialog->panels[1].y=(s32)(232.0f-67.0f*(1.0f-c));
+ dialog->panels[1].f18=(s32)(286.0f-67.0f*(1.0f-c));
  }
- fn_10_1EF04( (fn_10_1EF04_Arg *)(void *)(&loc_C.a[2]),arg3); fn_10_1EF04( (fn_10_1EF04_Arg *)(void *)(&loc_C.a[11]),arg3);
- } else if (loc_C.a[6]) {
- loc_C.a[3]=175; fn_10_1EF04( (fn_10_1EF04_Arg *)(void *)(&loc_C.a[2]),arg3);
- } else if (loc_C.a[15]) {
- loc_C.a[12]=160; loc_C.a[17]=214; fn_10_1EF04( (fn_10_1EF04_Arg *)(void *)(&loc_C.a[11]),arg3);
+ fn_10_1EF04( &dialog->panels[0],arg3); fn_10_1EF04( &dialog->panels[1],arg3);
+ } else if (dialog->panels[0].f10) {
+ dialog->panels[0].y=175; fn_10_1EF04( &dialog->panels[0],arg3);
+ } else if (dialog->panels[1].f10) {
+ dialog->panels[1].y=160; dialog->panels[1].f18=214; fn_10_1EF04( &dialog->panels[1],arg3);
  }
 }
 #undef FZ_CLAMP01
-#undef loc_C
 /* fzgx:end fn_10_1E9CC */
 
 /* fzgx:begin fn_10_1EF04 */
@@ -8297,7 +8149,7 @@ void fn_10_22330(s32 show) {
             fn_1_49590(0.5f);
             /* min(1, (time - 40) / 5): the argument is written twice, as a MIN macro does */
             t = (1.0f < (time - 40.0f) / 5.0f) ? 1.0f : (time - 40.0f) / 5.0f;
-            fn_1_53C9C(0, (u32)(char *)buf, 466.0f, 453.0f, 0.00999999978f, 20.0f, (9.0f + 7.0f * t) / 24.0f);
+            fn_1_53C9C(0, (uintptr_t)(char *)buf, 466.0f, 453.0f, 0.00999999978f, 20.0f, (9.0f + 7.0f * t) / 24.0f);
         }
     }
 
@@ -8387,7 +8239,7 @@ void fn_10_2287C(void) {
         }
         fn_1_1598C4((((object->value & 0xfff)) + ((((object->value >> 12) & 0xff) * 1000) + (((object->value >> 20) & 0xff) * 60000))),
                     object->type, a, b, c, object->field_1c,
-                    lbl_10_bss_55CE0, (u32)lbl_1_bss_718E0.name, pair, 0);
+                    lbl_10_bss_55CE0, lbl_1_bss_718E0.name, pair, 0);
         fn_1_159AE0();
         fn_10_22998( (u32 *)(fn_10_2287C_SelObject *)(object));
     }
@@ -8514,12 +8366,12 @@ void fn_10_22998(u32 * arg0) {
     fn_1_496FC((3.2e+02f), (236.0f));
     fn_1_4955C((0.6666667f), (0.75f));
     fn_1_495B0(0x80000000);
-    fn_1_4AE0C((const char *)(u32)((u8 *)(u32)("Your Record PASSWORD")));
+    fn_1_4AE0C((const char *)((u8 *)("Your Record PASSWORD")));
     fn_1_496FC((216.0f), (316.0f));
     fn_1_4955C((0.5f), (0.41666666f));
-    fn_1_4AE0C((const char *)(u32)((u8 *)(u32)("MACHINE DATA")));
+    fn_1_4AE0C((const char *)((u8 *)("MACHINE DATA")));
     fn_1_496FC((4.6e+02f), (316.0f));
-    fn_1_4AE0C((const char *)(u32)((u8 *)(u32)("BEST TOTAL TIME")));
+    fn_1_4AE0C((const char *)((u8 *)("BEST TOTAL TIME")));
     fn_1_49410();
     *(GXColor *)&loc_14 = c1;
     fn_1_49514((const FontColor *)&loc_14);
@@ -8549,7 +8401,7 @@ void fn_10_22998(u32 * arg0) {
     fn_1_53B14( (s32)((void *)0), (3.2e+02f), (148.0f), (504.0f), (4e+01f), (0.101f));
     fn_1_4955C((0.625f), (0.7083333f));
     fn_1_496FC((3.2e+02f), (192.0f));
-    fn_1_4AE0C((const char *)(u32)((u8 *)(u32)("ID: %s")), ((u8 *)(fn_1_15B418())));
+    fn_1_4AE0C((const char *)((u8 *)("ID: %s")), ((u8 *)(fn_1_15B418())));
     fn_1_53B14( (s32)((void *)0), (3.2e+02f), (192.0f), (504.0f), (4e+01f), (0.101f));
     fn_1_49410();
     fn_1_495FC();

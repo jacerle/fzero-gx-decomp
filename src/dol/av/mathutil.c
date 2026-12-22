@@ -31,6 +31,7 @@ extern void fn_8006E2B0(void *, void *);
 extern f64 sin(f64);
 extern f64 acos(f64);
 extern s16 lbl_8006D2AC(f32);
+#ifdef __MWERKS__ /* entry points inside the asm functions below */
 void _return_zero(void);
 void _return_inf(void);
 void _sqrt_return_special(void);
@@ -59,7 +60,12 @@ void lbl_8006E2D0(void);
 void fn_8006E2D8(void);
 void mathutil_mtxA_rotate_x_s_c(void);
 void mathutil_mtxA_rotate_z_s_c(void);
+#else
+/* The locked cache of a host build (hw_regs.h, LC_BASE). */
+u64 host_locked_cache[0x4000 / sizeof(u64)];
+#endif
 
+#ifdef __MWERKS__
 asm void mathutil_init(void) {
     nofralloc
     li r3, 0x0
@@ -82,7 +88,11 @@ asm void mathutil_init(void) {
     mtspr GQR7, r3
     blr
 }
+#else
+void mathutil_init(void) {} /* the quantization registers only configure psq_l/psq_st */
+#endif
 
+#ifdef __MWERKS__
 asm void float_return_values(void) {
     nofralloc
     lis r0, 0x7fff
@@ -108,7 +118,11 @@ entry _rsqrt_return_special
     blt cr1, _return_inf
     b float_return_values
 }
+#else
+/* float_return_values and its entries end the asm square roots; the C below returns the values itself. */
+#endif
 
+#ifdef __MWERKS__
 asm void approx_rsqrt(void) {
     nofralloc
     fmuls f4, f2, f1
@@ -123,7 +137,51 @@ asm void approx_rsqrt(void) {
     fmuls f1, f1, f5
     blr
 }
+#else
+/* 1/sqrt(x) by two Newton steps from the hardware estimate. The host estimate is already exact to
+   double precision, so results can differ from the console in the last bits. */
+static f32 host_rsqrt(f32 x) {
+    f32 half = x * 0.5f;
+    f32 e = (f32)PPC_FRSQRTE(x);
 
+    e = e * (1.5f - e * e * half);
+    return e * (1.5f - e * e * half);
+}
+
+/* The FPSCR class test of the asm: false for zero, negatives, denormals, infinities and NaN. */
+static s32 host_is_positive_normal(f32 x) {
+    return x >= 1.17549435e-38f && x <= 3.40282347e+38f;
+}
+
+static f32 host_float_from_bits(u32 bits) {
+    union { u32 u; f32 f; } v;
+    v.u = bits;
+    return v.f;
+}
+
+/* What the shared return paths of the asm give for every other value. */
+static f32 host_sqrt_special(f32 x) {
+    if (x != x) return host_float_from_bits(0x7FFF0000);
+    return x > 3.40282347e+38f ? host_float_from_bits(0x7F800000) : 0.0f;
+}
+
+static f32 host_rsqrt_special(f32 x) {
+    if (x != x) return host_float_from_bits(0x7FFF0000);
+    return x > 3.40282347e+38f ? 0.0f : host_float_from_bits(0x7F800000);
+}
+
+static f32 host_dot(const f32 *a, const f32 *b) {
+    return a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
+}
+
+static void host_scale_to(const f32 *src, f32 *dst, f32 s) {
+    dst[0] = src[0] * s;
+    dst[1] = src[1] * s;
+    dst[2] = src[2] * s;
+}
+#endif
+
+#ifdef __MWERKS__
 asm f32 lbl_8006D0B4(register f32 p0) {
     nofralloc
     frsp f0, f1
@@ -140,7 +198,13 @@ asm f32 lbl_8006D0B4(register f32 p0) {
     fmuls f1, f1, f0
     blr
 }
+#else
+f32 lbl_8006D0B4(f32 x) {
+    return host_is_positive_normal(x) ? host_rsqrt(x) * x : host_sqrt_special(x);
+}
+#endif
 
+#ifdef __MWERKS__
 asm f32 lbl_8006D0E8(register f32 p0) {
     nofralloc
     frsp f1, f1
@@ -156,7 +220,13 @@ asm f32 lbl_8006D0E8(register f32 p0) {
     mtlr r3
     blr
 }
+#else
+f32 lbl_8006D0E8(f32 x) {
+    return host_is_positive_normal(x) ? host_rsqrt(x) : host_rsqrt_special(x);
+}
+#endif
 
+#ifdef __MWERKS__
 asm void lbl_8006D118(void) {
     nofralloc
     frsp f0, f1
@@ -192,7 +262,30 @@ L_8006D178:
     lfs f1, 0x98(r4)
     blr
 }
+#else
+/* Returns 1/sqrt(x) and stores sqrt(x). For infinities retail gives the two results swapped. */
+f32 lbl_8006D118(f32 x, f32 *root) {
+    f32 r;
 
+    if (host_is_positive_normal(x)) {
+        r = host_rsqrt(x);
+        *root = r * x;
+        return r;
+    }
+    if (x != x) {
+        *root = host_float_from_bits(0x7FFF0000);
+        return *root;
+    }
+    if (x < -3.40282347e+38f) {
+        *root = host_float_from_bits(0x7F800000);
+        return 0.0f;
+    }
+    *root = 0.0f;
+    return host_float_from_bits(0x7F800000);
+}
+#endif
+
+#ifdef __MWERKS__
 asm f32 lbl_8006D188(register s16 p0) {
     nofralloc
     andi. r5, r3, 0x4000
@@ -209,7 +302,17 @@ L_8006D198:
     fneg f1, f1
     blr
 }
+#else
+/* Sine of a 16-bit angle from the quarter-wave table. Callers pass s16 or s32. */
+f32 lbl_8006D188(s32 angle) {
+    s32 i = angle & 0x3FFF;
 
+    if (angle & 0x4000) i = 0x4000 - i;
+    return (angle & 0x8000) ? -lbl_80132820[i] : lbl_80132820[i];
+}
+#endif
+
+#ifdef __MWERKS__
 asm void lbl_8006D1B8(void) {
     nofralloc
     addi r5, r4, 0x4
@@ -244,7 +347,18 @@ L_8006D20C:
     stfs f2, 0x0(r5)
     blr
 }
+#else
+/* lbl_8006D1C4 returns the sine in f1 and the cosine in f2, for the asm callers only. */
+static void host_sin_cos(s32 angle, f32 *s, f32 *c) {
+    *s = lbl_8006D188(angle);
+    *c = lbl_8006D188(angle + 0x4000);
+}
 
+void lbl_8006D1BC(s32 angle, f32 *s, f32 *c) { host_sin_cos(angle, s, c); }
+void lbl_8006D1B8(s32 angle, f32 *sc) { host_sin_cos(angle, &sc[0], &sc[1]); }
+#endif
+
+#ifdef __MWERKS__
 asm void lbl_8006D21C(void) {
     nofralloc
     lis r4, lbl_80142840@h
@@ -261,7 +375,16 @@ L_8006D244:
     lfsx f1, r5, r4
     blr
 }
+#else
+/* Tangent of a 16-bit angle. */
+f32 lbl_8006D21C(s32 angle) {
+    s32 i = angle & 0x3FFF;
 
+    return (angle & 0x4000) ? -lbl_80142840[0x4000 - i] : lbl_80142840[i];
+}
+#endif
+
+#ifdef __MWERKS__
 asm s32 lbl_8006D24C(register f32 p0, register f32 p1) {
     nofralloc
     mfcr r6
@@ -379,6 +502,47 @@ L_8006D3C8:
     mtcrf 255, r6
     blr
 }
+#else
+/* Arc tangent of a ratio in 0..1 as a 16-bit angle: slope and intercept pairs, one per 1/4096. */
+static s32 host_atan_ratio(f32 r) {
+    s32 i = ((s32)(r * 4096.0f) & 0xFFF) * 2;
+    f32 a = r * lbl_80152860[i] + lbl_80152860[i + 1];
+
+    return (s32)(((f64)a + 6755399441055744.0) - 6755399441055744.0); /* round to nearest, as fctiw */
+}
+
+/* atan2(y, x) as a 16-bit angle. The infinite cases follow retail, which mixes up two quadrants. */
+s32 lbl_8006D24C(f32 y, f32 x) {
+    f32 ay = y < 0.0f ? -y : y;
+    f32 ax = x < 0.0f ? -x : x;
+    s32 differ = (y < 0.0f) != (x < 0.0f);
+    s32 a;
+
+    if (x != x || y != y) return 0;
+    if (ax == ay) {
+        if (ax == 0.0f) return 0;
+        return (s16)((y < 0.0f ? 0x8000 : 0) | (differ ? 0x4000 : 0) | 0x2000);
+    }
+    if (ay > 3.40282347e+38f) return (s16)((differ ? 0x8000 : 0) | 0x4000);
+    if (ax > 3.40282347e+38f) return differ ? -0x8000 : 0;
+    a = ax < ay ? 0x4000 - host_atan_ratio(ax / ay) : host_atan_ratio(ay / ax);
+    if (differ) a = 0x8000 - a;
+    if (y < 0.0f) a -= 0x8000;
+    return (s16)a;
+}
+
+/* atan(x) as a 16-bit angle. */
+s16 lbl_8006D2AC(f32 x) {
+    f32 ax = x < 0.0f ? -x : x;
+    s32 a;
+
+    if (x != x || x == 0.0f) return 0;
+    if (ax == 1.0f) a = 0x2000;
+    else if (ax > 3.40282347e+38f) a = 0x4000;
+    else a = ax > 1.0f ? 0x4000 - host_atan_ratio(1.0f / ax) : host_atan_ratio(ax);
+    return x < 0.0f ? -a : a;
+}
+#endif
 
 s16 lbl_8006D3D0(f32 x) {
     f32 c;
@@ -428,6 +592,7 @@ s16 lbl_8006D46C(f32 x) {
     return (0x4000 - angle) & 0xFFFF;
 }
 
+#ifdef __MWERKS__
 asm void lbl_8006D534(void) {
     nofralloc
     lfs f1, 0x0(r3)
@@ -459,6 +624,14 @@ asm void lbl_8006D534(void) {
     fmuls f1, f1, f7
     blr
 }
+#else
+/* Cosine of the angle between two vectors. */
+f32 lbl_8006D534(const f32 *a, const f32 *b) {
+    f32 d = host_dot(a, a) * host_dot(b, b);
+
+    return host_is_positive_normal(d) ? host_rsqrt(d) * host_dot(a, b) : host_sqrt_special(d);
+}
+#endif
 
 void lbl_8006D5A4(Vec3 *a, Vec3 *b, Vec3 *out, f32 t) {
     out->x = a->x + t * (b->x - a->x);
@@ -466,6 +639,7 @@ void lbl_8006D5A4(Vec3 *a, Vec3 *b, Vec3 *out, f32 t) {
     out->z = a->z + t * (b->z - a->z);
 }
 
+#ifdef __MWERKS__
 asm void lbl_8006D5F0(void) {
     nofralloc
     lis r6, 0xe000
@@ -500,7 +674,17 @@ L_8006D654:
     stfs f6, 0x8(r4)
     blr
 }
+#else
+/* dst = src scaled to the given length, or zero. */
+void lbl_8006D5F0(const f32 *src, f32 *dst, f32 length) {
+    f32 d = host_dot(src, src);
 
+    if (host_is_positive_normal(d)) host_scale_to(src, dst, host_rsqrt(d) * length);
+    else dst[0] = dst[1] = dst[2] = 0.0f;
+}
+#endif
+
+#ifdef __MWERKS__
 asm f32 lbl_8006D668(register void *p0) {
     nofralloc
     lis r5, 0xe000
@@ -542,7 +726,24 @@ L_8006D6E8:
     stfs f1, 0x8(r3)
     blr
 }
+#else
+/* Normalizes a vector and returns its former length. */
+f32 lbl_8006D668(void *vec) {
+    f32 *v = vec;
+    f32 d = host_dot(v, v);
+    f32 r;
 
+    if (!host_is_positive_normal(d)) {
+        v[0] = v[1] = v[2] = 0.0f;
+        return 0.0f;
+    }
+    r = host_rsqrt(d);
+    host_scale_to(v, v, r);
+    return r * d;
+}
+#endif
+
+#ifdef __MWERKS__
 asm void lbl_8006D6FC(void) {
     nofralloc
     lis r5, 0xe000
@@ -569,7 +770,14 @@ asm void lbl_8006D6FC(void) {
     fmuls f1, f1, f0
     blr
 }
+#else
+/* lbl_8006D534 without the checks. */
+f32 lbl_8006D6FC(const f32 *a, const f32 *b) {
+    return host_rsqrt(host_dot(a, a) * host_dot(b, b)) * host_dot(a, b);
+}
+#endif
 
+#ifdef __MWERKS__
 asm void lbl_8006D758(void) {
     nofralloc
     lis r3, 0xe000
@@ -584,7 +792,48 @@ asm void lbl_8006D758(void) {
     psq_st f2, 0x28(r3), 0, 0
     blr
 }
+#else
+typedef f32 HostMtx[3][4];
+#define MTXA (mathutilData->mtxA)
+#define MTXB (mathutilData->mtxB)
 
+/* Rotation part only; the translation column stays. */
+static void host_set_3x3(HostMtx m, f32 a, f32 b, f32 c, f32 d, f32 e, f32 f, f32 g, f32 h, f32 i) {
+    m[0][0] = a; m[0][1] = b; m[0][2] = c;
+    m[1][0] = d; m[1][1] = e; m[1][2] = f;
+    m[2][0] = g; m[2][1] = h; m[2][2] = i;
+}
+
+static void host_set_translation(HostMtx m, f32 x, f32 y, f32 z) {
+    m[0][3] = x;
+    m[1][3] = y;
+    m[2][3] = z;
+}
+
+static void host_copy(const void *src, void *dst) {
+    const f32 *s = src;
+    f32 *d = dst;
+    s32 i;
+
+    for (i = 0; i < 12; i++) d[i] = s[i];
+}
+
+static void host_copy_3x3(const void *src, void *dst) {
+    const f32 *s = src;
+    f32 *d = dst;
+    s32 i;
+
+    for (i = 0; i < 12; i++) if ((i & 3) != 3) d[i] = s[i];
+}
+
+/* A = identity */
+void lbl_8006D758(void) {
+    host_set_3x3(MTXA, 1, 0, 0, 0, 1, 0, 0, 0, 1);
+    host_set_translation(MTXA, 0, 0, 0);
+}
+#endif
+
+#ifdef __MWERKS__
 asm void lbl_8006D784(void) {
     nofralloc
     lis r4, 0xe000
@@ -599,7 +848,14 @@ asm void lbl_8006D784(void) {
     psq_st f2, 0x28(r3), 0, 0
     blr
 }
+#else
+void lbl_8006D784(void *mtx) {
+    host_set_3x3(mtx, 1, 0, 0, 0, 1, 0, 0, 0, 1);
+    host_set_translation(mtx, 0, 0, 0);
+}
+#endif
 
+#ifdef __MWERKS__
 asm void lbl_8006D7B0(void) {
     nofralloc
     lis r3, 0xe000
@@ -614,7 +870,12 @@ asm void lbl_8006D7B0(void) {
     psq_st f2, 0x28(r3), 1, 0
     blr
 }
+#else
+/* A = identity, keeping its translation */
+void lbl_8006D7B0(void) { host_set_3x3(MTXA, 1, 0, 0, 0, 1, 0, 0, 0, 1); }
+#endif
 
+#ifdef __MWERKS__
 asm void lbl_8006D7DC(register void *p0) {
     nofralloc
     lis r4, 0xe000
@@ -641,7 +902,16 @@ L_8006D800:
     psq_st f6, 0x0(r4), 0, 0
     blr
 }
+#else
+/* A = translation */
+void lbl_8006D7F4(f32 x, f32 y, f32 z) {
+    host_set_3x3(MTXA, 1, 0, 0, 0, 1, 0, 0, 0, 1);
+    host_set_translation(MTXA, x, y, z);
+}
+void lbl_8006D7DC(void *vec) { const f32 *v = vec; lbl_8006D7F4(v[0], v[1], v[2]); }
+#endif
 
+#ifdef __MWERKS__
 asm void fn_8006D830(void) {
     nofralloc
     lis r4, 0xe000
@@ -672,7 +942,17 @@ L_8006D86C:
     psq_st f7, 0x28(r4), 0, 0
     blr
 }
+#else
+/* A = scale */
+void lbl_8006D860(f32 x, f32 y, f32 z) {
+    host_set_3x3(MTXA, x, 0, 0, 0, y, 0, 0, 0, z);
+    host_set_translation(MTXA, 0, 0, 0);
+}
+void lbl_8006D848(f32 s) { lbl_8006D860(s, s, s); }
+void fn_8006D830(const f32 *v) { lbl_8006D860(v[0], v[1], v[2]); }
+#endif
 
+#ifdef __MWERKS__
 asm void lbl_8006D890(register s16 angle) {
     nofralloc
     mflr r4
@@ -695,7 +975,16 @@ entry lbl_8006D89C
     psq_st f10, 0x28(r4), 0, 0
     blr
 }
+#else
+/* A = rotation about x */
+void lbl_8006D89C(f32 s, f32 c) {
+    host_set_3x3(MTXA, 1, 0, 0, 0, c, -s, 0, s, c);
+    host_set_translation(MTXA, 0, 0, 0);
+}
+void lbl_8006D890(s32 angle) { f32 s, c; host_sin_cos(angle, &s, &c); lbl_8006D89C(s, c); }
+#endif
 
+#ifdef __MWERKS__
 asm void lbl_8006D8D8() {
     nofralloc
     mflr r4
@@ -717,7 +1006,16 @@ entry lbl_8006D8E4
     psq_st f5, 0x28(r4), 0, 0
     blr
 }
+#else
+/* A = rotation about y */
+void lbl_8006D8E4(f32 s, f32 c) {
+    host_set_3x3(MTXA, c, 0, s, 0, 1, 0, -s, 0, c);
+    host_set_translation(MTXA, 0, 0, 0);
+}
+void lbl_8006D8D8(s32 angle) { f32 s, c; host_sin_cos(angle, &s, &c); lbl_8006D8E4(s, c); }
+#endif
 
+#ifdef __MWERKS__
 asm void lbl_8006D91C(register s16 angle) {
     nofralloc
     mflr r4
@@ -737,7 +1035,18 @@ asm void lbl_8006D91C(register s16 angle) {
     psq_st f4, 0x28(r4), 0, 0
     blr
 }
+#else
+/* A = rotation about z */
+void lbl_8006D91C(s32 angle) {
+    f32 s, c;
 
+    host_sin_cos(angle, &s, &c);
+    host_set_3x3(MTXA, c, -s, 0, s, c, 0, 0, 0, 1);
+    host_set_translation(MTXA, 0, 0, 0);
+}
+#endif
+
+#ifdef __MWERKS__
 asm void lbl_8006D95C(void) {
     nofralloc
     mflr r4
@@ -756,7 +1065,17 @@ asm void lbl_8006D95C(void) {
     stfs f2, 0x28(r4)
     blr
 }
+#else
+/* A = rotation about y, keeping its translation */
+void lbl_8006D95C(s32 angle) {
+    f32 s, c;
 
+    host_sin_cos(angle, &s, &c);
+    host_set_3x3(MTXA, c, 0, s, 0, 1, 0, -s, 0, c);
+}
+#endif
+
+#ifdef __MWERKS__
 asm void lbl_8006D998(void) {
     nofralloc
     mflr r4
@@ -776,7 +1095,17 @@ asm void lbl_8006D998(void) {
     psq_st f4, 0x28(r4), 1, 0
     blr
 }
+#else
+/* A = rotation about z, keeping its translation */
+void lbl_8006D998(s32 angle) {
+    f32 s, c;
 
+    host_sin_cos(angle, &s, &c);
+    host_set_3x3(MTXA, c, -s, 0, s, c, 0, 0, 0, 1);
+}
+#endif
+
+#ifdef __MWERKS__
 asm void lbl_8006D9D8(void) {
     nofralloc
     lis r4, 0xe000
@@ -812,7 +1141,22 @@ L_8006D9F8:
     psq_st f9, 0x28(r4), 0, 0
     blr
 }
+#else
+/* A = A or B * translation */
+static void host_translate(HostMtx m, f32 x, f32 y, f32 z) {
+    s32 i;
 
+    for (i = 0; i < 3; i++) m[i][3] += m[i][0] * x + m[i][1] * y + m[i][2] * z;
+}
+
+void lbl_8006D9E8(f32 x, f32 y, f32 z) {
+    host_copy(MTXB, MTXA);
+    host_translate(MTXA, x, y, z);
+}
+void lbl_8006D9D8(void *vec) { const f32 *v = vec; lbl_8006D9E8(v[0], v[1], v[2]); }
+#endif
+
+#ifdef __MWERKS__
 asm void lbl_8006DA50(void) {
     nofralloc
     lis r3, 0xe000
@@ -855,7 +1199,22 @@ asm void lbl_8006DA50(void) {
     stfs f11, 0x28(r3)
     blr
 }
+#else
+/* Normalizes the three axes of A. */
+void lbl_8006DA50(void) {
+    s32 i;
 
+    for (i = 0; i < 3; i++) {
+        f32 r = host_rsqrt(MTXA[0][i] * MTXA[0][i] + MTXA[1][i] * MTXA[1][i] + MTXA[2][i] * MTXA[2][i]);
+
+        MTXA[0][i] *= r;
+        MTXA[1][i] *= r;
+        MTXA[2][i] *= r;
+    }
+}
+#endif
+
+#ifdef __MWERKS__
 asm void lbl_8006DAEC() {
     nofralloc
     lis r3, 0xe000
@@ -876,7 +1235,15 @@ asm void lbl_8006DAEC() {
     stw r4, 0x94(r3)
     blr
 }
+#else
+/* Push A on the matrix stack; pop, peek and drop follow. */
+void lbl_8006DAEC(void) {
+    mathutilData->unk_94 -= sizeof(HostMtx);
+    host_copy(MTXA, (void *)mathutilData->unk_94);
+}
+#endif
 
+#ifdef __MWERKS__
 asm void lbl_8006DB30(void) {
     nofralloc
     lis r3, 0xe000
@@ -897,7 +1264,14 @@ asm void lbl_8006DB30(void) {
     stw r4, 0x94(r3)
     blr
 }
+#else
+void lbl_8006DB30(void) {
+    host_copy((void *)mathutilData->unk_94, MTXA);
+    mathutilData->unk_94 += sizeof(HostMtx);
+}
+#endif
 
+#ifdef __MWERKS__
 asm void lbl_8006DB74(void) {
     nofralloc
     lis r4, 0xe000
@@ -915,7 +1289,11 @@ asm void lbl_8006DB74(void) {
     psq_st f5, 0x28(r3), 0, 0
     blr
 }
+#else
+void lbl_8006DB74(void *mtx) { host_copy(MTXA, mtx); }
+#endif
 
+#ifdef __MWERKS__
 asm void lbl_8006DBAC(register void *p0) {
     nofralloc
     lis r4, 0xe000
@@ -933,7 +1311,11 @@ asm void lbl_8006DBAC(register void *p0) {
     psq_st f5, 0x28(r4), 0, 0
     blr
 }
+#else
+void lbl_8006DBAC(void *mtx) { host_copy(mtx, MTXA); }
+#endif
 
+#ifdef __MWERKS__
 asm void lbl_8006DBE4(void) {
     nofralloc
     lis r3, 0xe000
@@ -952,7 +1334,11 @@ asm void lbl_8006DBE4(void) {
     psq_st f5, 0x28(r3), 0, 0
     blr
 }
+#else
+void lbl_8006DBE4(void) { host_copy((void *)mathutilData->unk_94, MTXA); }
+#endif
 
+#ifdef __MWERKS__
 asm void lbl_8006DC20(void) {
     nofralloc
     lis r3, 0xe000
@@ -961,7 +1347,11 @@ asm void lbl_8006DC20(void) {
     stw r4, 0x94(r3)
     blr
 }
+#else
+void lbl_8006DC20(void) { mathutilData->unk_94 += sizeof(HostMtx); }
+#endif
 
+#ifdef __MWERKS__
 asm u32 lbl_8006DC34(register u32 p0) {
     nofralloc
     lis r4, 0xe000
@@ -979,7 +1369,11 @@ asm u32 lbl_8006DC34(register u32 p0) {
     stfs f5, 0x28(r3)
     blr
 }
+#else
+void *lbl_8006DC34(void *mtx) { host_copy_3x3(MTXA, mtx); return mtx; }
+#endif
 
+#ifdef __MWERKS__
 asm void lbl_8006DC6C(void) {
     nofralloc
     lis r4, 0xe000
@@ -997,7 +1391,11 @@ asm void lbl_8006DC6C(void) {
     stfs f5, 0x28(r4)
     blr
 }
+#else
+void lbl_8006DC6C(void *mtx) { host_copy_3x3(mtx, MTXA); }
+#endif
 
+#ifdef __MWERKS__
 asm void lbl_8006DCA4(void) {
     nofralloc
     lis r3, 0xe000
@@ -1015,7 +1413,11 @@ asm void lbl_8006DCA4(void) {
     psq_st f5, 0x28(r3), 0, 0
     blr
 }
+#else
+void lbl_8006DCA4(void) { host_copy(MTXB, MTXA); }
+#endif
 
+#ifdef __MWERKS__
 asm void lbl_8006DCDC(void) {
     nofralloc
     lis r3, 0xe000
@@ -1033,7 +1435,11 @@ asm void lbl_8006DCDC(void) {
     psq_st f5, 0x58(r3), 0, 0
     blr
 }
+#else
+void lbl_8006DCDC(void) { host_copy(MTXA, MTXB); }
+#endif
 
+#ifdef __MWERKS__
 asm void lbl_8006DD14(void) {
     nofralloc
     psq_l f0, 0x0(r3), 0, 0
@@ -1050,7 +1456,11 @@ asm void lbl_8006DD14(void) {
     psq_st f5, 0x28(r4), 0, 0
     blr
 }
+#else
+void lbl_8006DD14(void *src, void *dst) { host_copy(src, dst); }
+#endif
 
+#ifdef __MWERKS__
 asm void lbl_8006DD48(void) {
     nofralloc
     psq_l f0, 0x0(r3), 0, 0
@@ -1067,7 +1477,11 @@ asm void lbl_8006DD48(void) {
     stfs f5, 0x28(r4)
     blr
 }
+#else
+void *lbl_8006DD48(void *src, void *dst) { host_copy_3x3(src, dst); return src; }
+#endif
 
+#ifdef __MWERKS__
 asm void lbl_8006DD7C(void) {
     nofralloc
     lis r3, 0xe000
@@ -1185,7 +1599,30 @@ asm void lbl_8006DD7C(void) {
     lfd f24, 0xe8(r3)
     blr
 }
+#else
+/* A = inverse of A */
+void lbl_8006DD7C(void) {
+    HostMtx m;
+    f32 inv;
+    s32 i, j;
 
+    host_copy(MTXA, m);
+    for (i = 0; i < 3; i++) {
+        for (j = 0; j < 3; j++) {
+            s32 r1 = (j + 1) % 3, r2 = (j + 2) % 3, c1 = (i + 1) % 3, c2 = (i + 2) % 3;
+
+            MTXA[i][j] = m[r1][c1] * m[r2][c2] - m[r2][c1] * m[r1][c2];
+        }
+    }
+    inv = 1.0f / (m[0][0] * MTXA[0][0] + m[1][0] * MTXA[0][1] + m[2][0] * MTXA[0][2]);
+    for (i = 0; i < 3; i++) {
+        MTXA[i][3] = -(m[0][3] * MTXA[i][0] + m[1][3] * MTXA[i][1] + m[2][3] * MTXA[i][2]) * inv;
+        for (j = 0; j < 3; j++) MTXA[i][j] *= inv;
+    }
+}
+#endif
+
+#ifdef __MWERKS__
 asm void lbl_8006DF44(void) {
     nofralloc
     lis r3, 0xe000
@@ -1221,7 +1658,21 @@ asm void lbl_8006DF44(void) {
     stfs f0, 0x2c(r3)
     blr
 }
+#else
+/* A = inverse of a rotation and translation */
+void lbl_8006DF44(void) {
+    HostMtx m;
+    s32 i, j;
 
+    host_copy(MTXA, m);
+    for (i = 0; i < 3; i++) {
+        for (j = 0; j < 3; j++) MTXA[i][j] = m[j][i];
+        MTXA[i][3] = -(m[0][3] * m[0][i] + m[1][3] * m[1][i] + m[2][3] * m[2][i]);
+    }
+}
+#endif
+
+#ifdef __MWERKS__
 asm void lbl_8006DFC4(void) {
     nofralloc
     lis r6, 0xe000
@@ -1285,7 +1736,26 @@ L_8006E000:
     psq_st f10, 0x28(r5), 0, 0
     blr
 }
+#else
+/* out = a * b; any of the three may be the same matrix */
+void lbl_8006DFFC(void *a, void *b, void *out) {
+    HostMtx l, r;
+    f32 (*o)[4] = out;
+    s32 i, j;
 
+    host_copy(a, l);
+    host_copy(b, r);
+    for (i = 0; i < 3; i++) {
+        for (j = 0; j < 4; j++) o[i][j] = l[i][0] * r[0][j] + l[i][1] * r[1][j] + l[i][2] * r[2][j];
+        o[i][3] += l[i][3];
+    }
+}
+void lbl_8006DFC4(void *mtx) { lbl_8006DFFC(MTXA, mtx, MTXA); }
+void lbl_8006DFD8(void *mtx) { lbl_8006DFFC(mtx, MTXA, MTXA); }
+void lbl_8006DFE8(void *mtx) { lbl_8006DFFC(MTXB, mtx, MTXA); }
+#endif
+
+#ifdef __MWERKS__
 asm void lbl_8006E0A4(void) {
     nofralloc
     lis r4, 0xe000
@@ -1332,7 +1802,15 @@ L_8006E0F0:
     stfs f8, 0x2c(r4)
     blr
 }
+#else
+/* A = A * translation, by the vector or by its negative */
+void lbl_8006E0B4(f32 x, f32 y, f32 z) { host_translate(MTXA, x, y, z); }
+void lbl_8006E0D8(f32 x, f32 y, f32 z) { host_translate(MTXA, -x, -y, -z); }
+void lbl_8006E0A4(void *vec) { const f32 *v = vec; host_translate(MTXA, v[0], v[1], v[2]); }
+void lbl_8006E0C8(Vec3 *v) { host_translate(MTXA, -v->x, -v->y, -v->z); }
+#endif
 
+#ifdef __MWERKS__
 asm void lbl_8006E13C(void) {
     nofralloc
     psq_l f1, 0x0(r3), 0, 0
@@ -1368,7 +1846,22 @@ L_8006E164:
     stfs f8, 0x28(r4)
     blr
 }
+#else
+/* A = A * scale */
+void lbl_8006E15C(f32 x, f32 y, f32 z) {
+    s32 i;
 
+    for (i = 0; i < 3; i++) {
+        MTXA[i][0] *= x;
+        MTXA[i][1] *= y;
+        MTXA[i][2] *= z;
+    }
+}
+void lbl_8006E14C(f32 s) { lbl_8006E15C(s, s, s); }
+void lbl_8006E13C(void *vec) { const f32 *v = vec; lbl_8006E15C(v[0], v[1], v[2]); }
+#endif
+
+#ifdef __MWERKS__
 asm void lbl_8006E1B0(register void *p0, register void *p1) {
     nofralloc
     lis r5, 0xe000
@@ -1417,7 +1910,25 @@ L_8006E204:
     stfs f8, 0x8(r4)
     blr
 }
+#else
+/* A * point, then A * direction (no translation) */
+void lbl_8006E1F0(void *out, f32 x, f32 y, f32 z) {
+    f32 *o = out;
+    s32 i;
 
+    for (i = 0; i < 3; i++) o[i] = MTXA[i][0] * x + MTXA[i][1] * y + MTXA[i][2] * z;
+}
+void lbl_8006E1D8(void *out, f32 x, f32 y, f32 z) {
+    f32 *o = out;
+    s32 i;
+
+    for (i = 0; i < 3; i++) o[i] = MTXA[i][0] * x + MTXA[i][1] * y + MTXA[i][2] * z + MTXA[i][3];
+}
+void lbl_8006E1B0(void *src, void *dst) { const f32 *v = src; lbl_8006E1D8(dst, v[0], v[1], v[2]); }
+void lbl_8006E1C0(void *src, void *dst) { const f32 *v = src; lbl_8006E1F0(dst, v[0], v[1], v[2]); }
+#endif
+
+#ifdef __MWERKS__
 asm void fn_8006E250(void) {
     nofralloc
     lfs f1, 0x0(r3)
@@ -1482,7 +1993,25 @@ L_8006E318:
     stfs f5, 0x8(r4)
     blr
 }
+#else
+/* Transposed rotation of A * vector: the inverse transform when A is a rotation and translation.
+   fn_8006E250 takes a point, fn_8006E2B0 a direction; fn_8006E294 gives the inverse's translation. */
+void lbl_8006E2C0(void *out, f32 x, f32 y, f32 z) {
+    f32 *o = out;
+    s32 i;
 
+    for (i = 0; i < 3; i++) o[i] = MTXA[0][i] * x + MTXA[1][i] * y + MTXA[2][i] * z;
+}
+void fn_8006E2B0(void *src, void *dst) { const f32 *v = src; lbl_8006E2C0(dst, v[0], v[1], v[2]); }
+void fn_8006E250(void *src, void *dst) {
+    const f32 *v = src;
+
+    lbl_8006E2C0(dst, v[0] - MTXA[0][3], v[1] - MTXA[1][3], v[2] - MTXA[2][3]);
+}
+void fn_8006E294(void *out) { lbl_8006E2C0(out, -MTXA[0][3], -MTXA[1][3], -MTXA[2][3]); }
+#endif
+
+#ifdef __MWERKS__
 asm void mathutil_mtxA_rotate_x(register s16 p0) {
     nofralloc
     mflr r4
@@ -1516,7 +2045,25 @@ entry mathutil_mtxA_rotate_x_s_c
     stfs f8, 0x28(r4)
     blr
 }
+#else
+/* Columns i and j of A turned by an angle: A = A * rotation */
+static void host_turn(s32 i, s32 j, f32 s, f32 c) {
+    s32 r;
 
+    for (r = 0; r < 3; r++) {
+        f32 a = MTXA[r][i];
+        f32 b = MTXA[r][j];
+
+        MTXA[r][i] = a * c + b * s;
+        MTXA[r][j] = b * c - a * s;
+    }
+}
+
+void mathutil_mtxA_rotate_x_s_c(f32 s, f32 c) { host_turn(1, 2, s, c); }
+void mathutil_mtxA_rotate_x(s32 angle) { f32 s, c; host_sin_cos(angle, &s, &c); host_turn(1, 2, s, c); }
+#endif
+
+#ifdef __MWERKS__
 asm void mathutil_mtxA_rotate_y(register s16 angle) {
     nofralloc
     mflr r4
@@ -1555,7 +2102,11 @@ asm void mathutil_mtxA_rotate_y(register s16 angle) {
     stfs f8, 0x20(r4)
     blr
 }
+#else
+void mathutil_mtxA_rotate_y(s32 angle) { f32 s, c; host_sin_cos(angle, &s, &c); host_turn(2, 0, s, c); }
+#endif
 
+#ifdef __MWERKS__
 asm void mathutil_mtxA_rotate_z(void) {
     nofralloc
     mflr r4
@@ -1589,7 +2140,12 @@ entry mathutil_mtxA_rotate_z_s_c
     stfs f8, 0x24(r4)
     blr
 }
+#else
+void mathutil_mtxA_rotate_z_s_c(f32 s, f32 c) { host_turn(0, 1, s, c); }
+void mathutil_mtxA_rotate_z(s32 angle) { f32 s, c; host_sin_cos(angle, &s, &c); host_turn(0, 1, s, c); }
+#endif
 
+#ifdef __MWERKS__
 asm void mathutil_mtxA_from_quat(register void *p0) {
     nofralloc
     lis r4, 0xe000
@@ -1635,7 +2191,21 @@ asm void mathutil_mtxA_from_quat(register void *p0) {
     stfs f2, 0x10(r4)
     blr
 }
+#else
+/* A = rotation of the unit quaternion x, y, z, w */
+void mathutil_mtxA_from_quat(void *quat) {
+    const f32 *q = quat;
+    f32 x = q[0], y = q[1], z = q[2], w = q[3];
 
+    host_set_3x3(MTXA,
+        1.0f - 2.0f * (y * y + z * z), 2.0f * (x * y - w * z), 2.0f * (x * z + w * y),
+        2.0f * (x * y + w * z), 1.0f - 2.0f * (x * x + z * z), 2.0f * (y * z - w * x),
+        2.0f * (x * z - w * y), 2.0f * (y * z + w * x), 1.0f - 2.0f * (x * x + y * y));
+    host_set_translation(MTXA, 0, 0, 0);
+}
+#endif
+
+#ifdef __MWERKS__
 asm void mathutil_quat_mult(void) {
     nofralloc
     lfs f4, 0x0(r4)
@@ -1668,7 +2238,20 @@ asm void mathutil_quat_mult(void) {
     stfs f3, 0xc(r3)
     blr
 }
+#else
+/* out = a * b */
+void mathutil_quat_mult(f32 *out, f32 *a, f32 *b) {
+    f32 ax = a[0], ay = a[1], az = a[2], aw = a[3];
+    f32 bx = b[0], by = b[1], bz = b[2], bw = b[3];
 
+    out[0] = ay * bz - az * by + ax * bw + aw * bx;
+    out[1] = az * bx - ax * bz + ay * bw + aw * by;
+    out[2] = ax * by - ay * bx + az * bw + aw * bz;
+    out[3] = aw * bw - (ax * bx + ay * by + az * bz);
+}
+#endif
+
+#ifdef __MWERKS__
 asm void func_80008378(void) {
     nofralloc
     ps_merge00 f0, f0, f1
@@ -1692,3 +2275,6 @@ L_8006E5F0:
     psq_st f1, 0x8(r3), 0, 0
     blr
 }
+#else
+/* func_80008378 is unreferenced and takes its floats from f0, which no C call can pass. */
+#endif

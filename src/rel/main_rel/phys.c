@@ -54,7 +54,6 @@ typedef unsigned short u16;
 
 
 
-typedef unsigned long size_t;
 
 typedef struct Sig_fn_1_E86FC_StringValueEntry {
     u32 value;
@@ -121,8 +120,8 @@ typedef struct {
 } HitPoint;
 
 
-extern void fn_1_57714(u8 zMode);
-extern void fn_1_57810(u32, void *, void *);
+extern void avline_set_zmode(u8 zMode);
+extern void avline_draw_strip_color(u32, void *, void *);
 extern void fn_1_DDF80(Vec3 *a, Vec3 *b, Vec3 *along, Vec3 *side, f32 along_scale, f32 side_scale);
 extern void fn_1_56298(f32 r, f32 g, f32 b, f32 a);
 extern void fn_8006EE70(const Vec3 *input, s16 *output);
@@ -130,7 +129,7 @@ extern void mathutil_mtxA_rotate_z(s32);
 extern void mathutil_mtxA_rotate_y(s32);
 extern void mathutil_mtxA_rotate_x(s32);
 extern void fn_1_E57F4(void *base, f32 value);
-extern void fn_1_DCFA4(u32);
+extern void fn_1_DCFA4(uintptr_t);
 extern void fn_1_55FF0(f32 scale);
 extern f32 fn_1_E5734(PhysObj *self);
 #include "game/game_main.h"
@@ -160,7 +159,7 @@ extern void fn_1_DF6AC(Vec3 *a, Vec3 *b, Vec3 *c, Vec3 *out_b, Vec3 *out_c, f32 
 extern void fn_1_24F10(CarBody *, f32);
 extern u8 * fn_1_14F04(void);
 extern s32 fn_1_20A5C(Vec3 *pos, f32 *out_t);
-extern s32 fn_1_15578(Vec3 *, Vec3 *, f32 *, HitPoint *, s32, s32 *, u32, s32, s32, s32);
+extern s32 fn_1_15578(Vec3 *, Vec3 *, f32 *, HitPoint *, s32, s32 *, u32, intptr_t, s32, intptr_t);
 extern s16 fn_1_DF2A4(Vec3 *pos, Vec3 *prev, void *mtx, Vec3 *point, Vec3 *normal, Vec3 *hit, Vec3 *out, f32 radius, f32 height);
 extern void fn_1_E57FC(void *object, void *source);
 extern void fn_1_E5884(void *base, void *value);
@@ -181,14 +180,11 @@ extern void fn_1_E252C(s16 arg0, s16 arg1, PhysObj * arg2);
 extern void fn_1_E2AE8(void);
 extern s16 fn_1_7B054(void);
 extern void fn_1_E5930(void *base, u64 mask);
-extern Obj_1_bss_84428 *fn_1_FB0A8(void);
+extern Obj_1_bss_84428 *bg_cas_get_state(void);
 extern void fn_1_E1C10(void);
 extern void fn_1_E87A4(f32, f32);
 #include "game/story_progress.h"
-extern void fn_1_8D168(Sig_fn_1_8D168_Fn1_8D168State *);
 extern f32 get_perspective_tan(void);
-extern void fn_1_8CED0(void* object, s32 value0, s32 value1);
-extern void fn_1_8D0A4(void* object);
 extern void C_MTXLightFrustum(f32 *out, f32 arg1, f32 arg2, f32 arg3, f32 arg4, f32 arg5, f32 arg6, f32 arg7, f32 arg8, f32 arg9);
 extern void lbl_8006DFFC(void *, void *, void *);
 extern f32 get_aspect_ratio(void);
@@ -198,7 +194,7 @@ extern void fn_1_DD890(PhysObj *);
 extern void fn_1_9CC40(void);
 
 extern s8 fn_1_A5DC4(void);
-extern void fn_1_4E92C(const FontDrawPacket *, u32, u16, u16, u32);
+extern void fn_1_4E92C(const FontDrawPacket *, u32, u16, u16, void *);
 extern void fn_1_DE9C4(PhysObj *arg0);
 extern void fn_1_DE4B0(PhysObj *obj, Vec3 *dir);
 extern void fn_1_E1934(PhysObj *obj, PhysObj *base, s16 limit);
@@ -207,7 +203,6 @@ extern s32 fn_1_DFBBC(CarBody *car, PhysObj *obj);
 extern s32 fn_1_E07B8(PhysObj *obj);
 extern void fn_1_E3C38(PhysObj *objs, s16 count);
 extern void fn_1_A8EF8(s16, s16);
-extern f32 __fabsf(f32);
 extern void fn_1_49514(void *color);
 extern void fn_1_E733C(u8 *obj, s16 count);
 extern void fn_1_E5CC4(PhysObj *objs, s16 count);
@@ -236,7 +231,7 @@ extern void * fn_1_E57D4(void *base);
 extern void * fn_1_E57DC(void *base);
 extern f32 fn_1_E57E4(void *base);
 extern f32 fn_1_E57EC(void *base);
-extern void fn_1_5773C(Vec3 *a, Vec3 *b, u8 *c);
+extern void avline_draw_seg_color(Vec3 *a, Vec3 *b, u8 *c);
 extern void fn_1_E5AE0(s16 a, s16 b, f32 w, f32 h);
 extern void fn_80077E0C(void *);
 extern void fn_80076134(void);
@@ -257,15 +252,15 @@ char *lbl_1_data_3DCC8[6] = {"PYLON", "FLAG0", "ROCK", "SROCK", "COIN", "ETANK"}
  * unit and is emitted at the end. */
 u32 lbl_1_bss_7AE88 = 0;
 s16 lbl_1_bss_7AE8C = 0;
-u32 lbl_1_bss_7AE90 = 0;
+uintptr_t lbl_1_bss_7AE90 = 0;
 s16 lbl_1_bss_7AE94 = 0;
-u32 lbl_1_bss_7AE98 = 0;
+uintptr_t lbl_1_bss_7AE98 = 0;
 s16 lbl_1_bss_7AE9C = 0;
-u32 lbl_1_bss_7AEA0 = 0;
+uintptr_t lbl_1_bss_7AEA0 = 0;
 s16 lbl_1_bss_7AEA4 = 0;
-u32 lbl_1_bss_7AEA8 = 0;
+uintptr_t lbl_1_bss_7AEA8 = 0;
 s16 lbl_1_bss_7AEAC = 0;
-u32 lbl_1_bss_7AEB0 = 0;
+uintptr_t lbl_1_bss_7AEB0 = 0;
 s16 lbl_1_bss_7AEB4 = 0;
 s16 lbl_1_bss_7B14E;
 Vec3 lbl_1_bss_7B150;
@@ -391,7 +386,7 @@ typedef struct DCFA4Sub {
     f32 unk_17C;        /* 0x17C */
 } DCFA4Sub;
 
-void fn_1_DCFA4(u32 arg0) {
+void fn_1_DCFA4(uintptr_t arg0) {
     DCFA4Obj *obj = (DCFA4Obj *)arg0;
     u64 flags;
     DCFA4Sub *v0;
@@ -420,7 +415,7 @@ void fn_1_DCFA4(u32 arg0) {
         } else {
             return;
         }
-        fn_1_57714(20);
+        avline_set_zmode(20);
         lbl_8006D758();
         lbl_8006E1B0(&obj->unk_54, &screen1);
         lbl_8006E1B0(&loc_74, &screen2);
@@ -428,7 +423,7 @@ void fn_1_DCFA4(u32 arg0) {
         fn_80072558();
         {
             GXColor color = {0, 255, 0, 255};
-            fn_1_57810(2, &screen1, &color);
+            avline_draw_strip_color(2, &screen1, &color);
         }
         psvec_sub(&loc_74, &obj->unk_54, &delta1);
         lbl_8006D784(&m1);
@@ -511,7 +506,7 @@ void fn_1_DD4DC(PhysObj *obj) {
         fn_1_556B8(lbl_1_bss_38454->entries[7].model);
     }
     fn_1_56298(0.0f, 0.0f, 0.0f, 0.0f);
-    fn_1_DCFA4((u32)obj);
+    fn_1_DCFA4((uintptr_t)obj);
     lbl_8006D784(&matrix);
     lbl_8006DBAC(&obj->unk_C4);
     mathutil_mtxA_load_translate(&mathutilData->mtxA[0][0], &matrix.m[0][3], &matrix.m[1][3], &matrix.m[2][3]);
@@ -580,7 +575,7 @@ typedef struct DD890Entry {
 } DD890Entry;
 
 void fn_1_DD890(PhysObj *arg0) {
-    u32 v0;
+    uintptr_t v0;
     f32 v1;
     f32 v7;
     f32 v11;
@@ -596,7 +591,7 @@ void fn_1_DD890(PhysObj *arg0) {
     DDMtx tempMtx;
     s16 angles[3];
     f32 length;
-    v0 = (u32)arg0;
+    v0 = (uintptr_t)arg0;
 
     if (arg0 != 0) {
     if ((FLAGS & 1ULL) == 0) {
@@ -1060,8 +1055,8 @@ void fn_1_DE9C4(PhysObj *arg0) {
     if ((arg0->unk_138 & 8192) == 0) arg0->unk_15C++;
     if (lbl_1_bss_960 == 9 && arg0->unk_A == 2) {
         next = arg0->unk_15C / 60.0f;
-        v16 = fn_1_9E194(v4, v2[4].count, v2[4].keys);
-        v17 = fn_1_9E194(next, v2[4].count, v2[4].keys);
+        v16 = bg_curve_eval_one(v4, v2[4].count, v2[4].keys);
+        v17 = bg_curve_eval_one(next, v2[4].count, v2[4].keys);
         if (v16 < v17) {
             t19 = fn_1_86254(0);
             v19 = phys_vec_distance_sq(&((CarBody *)t19)->pos, &arg0->unk_54);
@@ -2022,27 +2017,27 @@ void fn_1_E1C10(void) {
     if (lbl_1_bss_7AE94 != 0 && objs == 0) {
         objs = phys_new_table(lbl_1_bss_7AE94, 1);
     }
-    lbl_1_bss_7AE90 = (u32)objs;
+    lbl_1_bss_7AE90 = (uintptr_t)objs;
     objs = (Elem1A8 *)lbl_1_bss_7AE98;
     if (lbl_1_bss_7AE9C != 0 && objs == 0) {
         objs = phys_new_table(lbl_1_bss_7AE9C, 2);
     }
-    lbl_1_bss_7AE98 = (u32)objs;
+    lbl_1_bss_7AE98 = (uintptr_t)objs;
     objs = (Elem1A8 *)lbl_1_bss_7AEA0;
     if (lbl_1_bss_7AEA4 != 0 && objs == 0) {
         objs = phys_new_table(lbl_1_bss_7AEA4, 3);
     }
-    lbl_1_bss_7AEA0 = (u32)objs;
+    lbl_1_bss_7AEA0 = (uintptr_t)objs;
     objs = (Elem1A8 *)lbl_1_bss_7AEA8;
     if (lbl_1_bss_7AEAC != 0 && objs == 0) {
         objs = phys_new_table(lbl_1_bss_7AEAC, 4);
     }
-    lbl_1_bss_7AEA8 = (u32)objs;
+    lbl_1_bss_7AEA8 = (uintptr_t)objs;
     objs = (Elem1A8 *)lbl_1_bss_7AEB0;
     if (lbl_1_bss_7AEB4 != 0 && objs == 0) {
         objs = phys_new_table(lbl_1_bss_7AEB4, 5);
     }
-    lbl_1_bss_7AEB0 = (u32)objs;
+    lbl_1_bss_7AEB0 = (uintptr_t)objs;
 }
 
 /* fzgx-tu: fn_1_E1E9C */
@@ -2829,7 +2824,7 @@ void fn_1_E2DCC(void) {
                 obj->unk_F4.x = story->unk_14.x * story->unk_4.x;
                 obj->unk_F4.y = story->unk_14.y * story->unk_4.y;
                 obj->unk_F4.z = story->unk_14.z * story->unk_4.z;
-                /* Locked cache: the current matrix at 0xE0000000 is not a data symbol. */
+                /* Locked cache: the current matrix at LC_BASE is not a data symbol. */
                 mathutil_mtxA_get_translate_vec(&mathutilData->mtxA[0][0], &obj->unk_54);
                 obj->unk_60 = obj->unk_54;
                 fn_8006F6A8( (BgForMatrixAngles *)(s16 *)(angles));
@@ -2911,7 +2906,7 @@ void fn_1_E3324(void) {
 
     switch (lbl_1_data_2B0D4[(s16)fn_1_7B054()]) {
     case 13:
-        lbl_1_bss_7AEAC = fn_1_FB0A8()->unk_A;
+        lbl_1_bss_7AEAC = bg_cas_get_state()->unk_A;
         break;
     }
     fn_1_E3324_count_flagged_misc_triggers();
@@ -2951,15 +2946,15 @@ void fn_1_E3324(void) {
 
 /* fzgx-tu: fn_1_E35F0 */
 void fn_1_E35F0(void) {
-    u32 v0;
-    u32 v1;
-    u32 v2;
-    u32 v3;
-    u32 v4;
-    u32 v5;
+    uintptr_t v0;
+    uintptr_t v1;
+    uintptr_t v2;
+    uintptr_t v3;
+    uintptr_t v4;
+    uintptr_t v5;
     
     if ((lbl_1_bss_7AEB8.flags & ~0x7FFFFFFF) != 0) {
-    fn_1_8D168((Sig_fn_1_8D168_Fn1_8D168State *)lbl_1_bss_7AEB8.block.unk_20C);
+    fn_1_8D168(&lbl_1_bss_7AEB8.block.view);
     lbl_1_bss_7AEB8.flags = (lbl_1_bss_7AEB8.flags & 0x7FFFFFFF);
     }
     v0 = lbl_1_bss_7AE88;
@@ -3040,7 +3035,6 @@ void fn_1_E3778(void) {
 #include "rel/main_rel/globals.h"
 #include "rel/main_rel/phys.h"
 
-extern void fn_1_8D1C8(void *object, void (*callback)(void), int arg);
 
 
 typedef struct {
@@ -3112,8 +3106,8 @@ void PhysObjPostDisp(void) {
         sp8.x = (320.0f);
         sp8.y = (240.0f);
         sp8.z = (255.0f);
-        sp8.scale_x *= ((640.0f) / lbl_1_bss_7AEB8.block.unk_23C);
-        sp8.scale_y *= ((480.0f) / lbl_1_bss_7AEB8.block.unk_23E);
+        sp8.scale_x *= ((640.0f) / lbl_1_bss_7AEB8.block.view.texture_width);
+        sp8.scale_y *= ((480.0f) / lbl_1_bss_7AEB8.block.view.texture_height);
         if (fn_1_A5DC4()) {
             sp8.scale_x *= (1.27058828f);
             sp8.scale_y *= (1.27058828f);
@@ -3121,9 +3115,9 @@ void PhysObjPostDisp(void) {
         sp8.color = (GXColor){0, 0, 0, 0};
         sp8.alpha = (0.5f);
         sp8.flags = 10;
-        fn_1_4E92C(&sp8, lbl_1_bss_7AEB8.block.unk_240,
-                   lbl_1_bss_7AEB8.block.unk_23C, lbl_1_bss_7AEB8.block.unk_23E,
-                   lbl_1_bss_7AEB8.block.unk_26C);
+        fn_1_4E92C(&sp8, lbl_1_bss_7AEB8.block.view.format,
+                   lbl_1_bss_7AEB8.block.view.texture_width, lbl_1_bss_7AEB8.block.view.texture_height,
+                   lbl_1_bss_7AEB8.block.view.image);
     }
 
     fn_1_9C724();
@@ -3377,11 +3371,11 @@ void fn_1_E4A38(PhysObj *arg0, s16 arg1, s16 arg2, Cb arg3) {
     f32 *fv;
     char loc_8[0x20];
 
-    if ((u32)arg3 == (u32)fn_1_4AE0C) {
+    if ((uintptr_t)arg3 == (uintptr_t)fn_1_4AE0C) {
         fn_1_496FC((s16)arg1, (s16)arg2);
         fn_1_4955C(0.4f, 0.4f);
     } else {
-        if ((u32)arg3 == (u32)fn_1_A8DD4) {
+        if ((uintptr_t)arg3 == (uintptr_t)fn_1_A8DD4) {
             fn_1_A8EF8(arg1, arg2);
         }
     }
@@ -3557,7 +3551,7 @@ void fn_1_E52F8(PhysObj *arg0, void (*fmt)(const char *, ...))
     } else if (fmt == fn_1_A8DD4) {
         fn_1_A8EF8(a, b);
     }
-    if (__fabsf(arg0->unk_50) < 1.1920928955078125e-07) {
+    if (PPC_FABSF(arg0->unk_50) < 1.1920928955078125e-07) {
         return;
     }
     fmt("%2.2f Km/H\n", 216.0 * arg0->unk_50);
@@ -3618,7 +3612,6 @@ void * fn_1_E54A8(s16 type, s16 index) {
 }
 
 /* fzgx-tu: fn_1_E5568 */
-extern void fn_1_8D1C8(void *object, void (*callback)(void), int arg);
 
 
 typedef struct { u8 pad[0x138]; u64 flags; u8 tail[0x68]; } E5568Entry;
@@ -3907,7 +3900,7 @@ void fn_1_E5AE0(s16 a, s16 b, f32 w, f32 h) {
     f32 stepz;
     f32 cur;
 
-    fn_1_57714(6);
+    avline_set_zmode(6);
     stepx = w / a;
     stepz = h / b;
     xpos = 0.5f * -w;
@@ -3920,7 +3913,7 @@ void fn_1_E5AE0(s16 a, s16 b, f32 w, f32 h) {
         o1.x = cur;
         o1.z = zpos;
         o2.z = -zpos;
-        fn_1_5773C(&o1, &o2, (u8 *)&color);
+        avline_draw_seg_color(&o1, &o2, (u8 *)&color);
         cur += stepx;
     }
     for (i = 0; i < b + 1; i++) {
@@ -3930,7 +3923,7 @@ void fn_1_E5AE0(s16 a, s16 b, f32 w, f32 h) {
         o1.z = zpos;
         o1.x = xpos;
         o2.x = -xpos;
-        fn_1_5773C(&o1, &o2, (u8 *)&color);
+        avline_draw_seg_color(&o1, &o2, (u8 *)&color);
         zpos += stepz;
     }
 }
@@ -4464,15 +4457,15 @@ void fn_1_E7764(void) {
 
 /* fzgx-tu: fn_1_E7E00 */
 void fn_1_E7E00(void) {
-    u32 v0;
-    u32 v1;
-    u32 v2;
-    u32 v3;
-    u32 v4;
-    u32 v5;
+    uintptr_t v0;
+    uintptr_t v1;
+    uintptr_t v2;
+    uintptr_t v3;
+    uintptr_t v4;
+    uintptr_t v5;
     
     if ((lbl_1_bss_7AEB8.flags & ~0x7FFFFFFF) != 0) {
-    fn_1_8D168((Sig_fn_1_8D168_Fn1_8D168State *)lbl_1_bss_7AEB8.block.unk_20C);
+    fn_1_8D168(&lbl_1_bss_7AEB8.block.view);
     lbl_1_bss_7AEB8.flags = (lbl_1_bss_7AEB8.flags & 0x7FFFFFFF);
     }
     v0 = lbl_1_bss_7AE88;
@@ -4567,7 +4560,7 @@ void fn_1_E7F88(void) {
         }
         {
             Vec3 origin = {0.0f, 0.0f, 0.0f};
-            fn_1_5773C( (Vec3 *)(&origin), (Vec3 *)(&lbl_1_bss_7B15C), (u8 *)(E7F88Color *)(color));
+            avline_draw_seg_color( (Vec3 *)(&origin), (Vec3 *)(&lbl_1_bss_7B15C), (u8 *)(E7F88Color *)(color));
         }
     }
     E7F88Objects();
@@ -4709,16 +4702,11 @@ u32 fn_1_E86FC(StringValueTable* table, const char* string) {
 }
 
 /* fzgx-tu: fn_1_E87A4 */
-void fn_1_E87A4(f32 value0, f32 value1) {
-    s32 converted0;
-    s32 converted1;
-    void* object;
+void fn_1_E87A4(f32 width, f32 height) {
+    RenderView *view = &lbl_1_bss_7AEB8.block.view;
 
-    converted0 = value0;
-    converted1 = value1;
-    object = lbl_1_bss_7AEB8.block.unk_20C;
-    fn_1_8CED0(object, converted0, converted1);
-    fn_1_8D0A4(object);
+    fn_1_8CED0(view, width, height);
+    fn_1_8D0A4(view);
 }
 
 /* fzgx-tu: fn_1_E87FC */
@@ -5056,19 +5044,19 @@ void PhysShadowPreRend(void) {
     }
 
     camera = ((Camera *)game_camera_get());
-    lbl_1_bss_7AEB8.block.unk_250 = camera->unk_8;
+    lbl_1_bss_7AEB8.block.view.fov_y = camera->unk_8;
     camera = ((Camera *)game_camera_get());
-    camera_y = lbl_1_bss_7AEB8.block.unk_250;
-    lbl_1_bss_7AEB8.block.unk_254 = camera->unk_C;
+    camera_y = lbl_1_bss_7AEB8.block.view.fov_y;
+    lbl_1_bss_7AEB8.block.view.aspect = camera->unk_C;
 
     if (camera_y < 1.0f || camera_y > 179.0f) {
-        lbl_1_bss_7AEB8.block.unk_250 = 55.0f;
-        lbl_1_bss_7AEB8.block.unk_254 = get_aspect_ratio();
+        lbl_1_bss_7AEB8.block.view.fov_y = 55.0f;
+        lbl_1_bss_7AEB8.block.view.aspect = get_aspect_ratio();
     }
 
-    lbl_1_bss_7AEB8.block.unk_258 = 0.1f;
-    lbl_1_bss_7AEB8.block.unk_25C = 90000.0f;
-    fn_1_8D1C8(lbl_1_bss_7AEB8.block.unk_20C, (void (*)(void))fn_1_E8938, 0);
+    lbl_1_bss_7AEB8.block.view.near_plane = 0.1f;
+    lbl_1_bss_7AEB8.block.view.far_plane = 90000.0f;
+    fn_1_8D1C8(&lbl_1_bss_7AEB8.block.view, (RenderViewCallback)fn_1_E8938, NULL);
 }
 
 /* LOST CODE (docs/LOST_CODE.md): two functions that seem to draw debug lines are gone. Only a vector, colours and a

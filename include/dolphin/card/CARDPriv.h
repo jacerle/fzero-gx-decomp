@@ -8,6 +8,8 @@
 #include <dolphin/os/OSAlarm.h>
 #include <dolphin/os/OSThread.h>
 #include <dolphin/os/OSRtc.h>
+#include <dolphin/exi.h>
+#include "msl/string.h"
 
 typedef struct CARDDir {
     u8 gameName[4];
@@ -104,6 +106,10 @@ void __CARDExtHandler(s32 chan, OSContext *context);
 s32 __CARDFormatRegionAsync(s32 chan, u16 encode, CARDCallback callback);
 s32 __CARDFreeBlock(s32 chan, u16 nBlock, CARDCallback callback);
 s32 __CARDGetControlBlock(s32 chan, CARDControl **pcard);
+s32 __CARDPutControlBlock(CARDControl *card, s32 result);
+int __CARDIsOpened();
+BOOL __OSUnlockSram(BOOL commit);
+BOOL __OSUnlockSramEx(BOOL commit);
 CARDDir *__CARDGetDirBlock(CARDControl *card);
 u16 *__CARDGetFatBlock(CARDControl *card);
 s32 __CARDGetFileNo(CARDControl *card, const char *fileName, s32 *pfileNo);
@@ -130,6 +136,8 @@ void __CARDUnlockedHandler(s32 chan, OSContext *context);
 s32 __CARDUpdateDir(s32 chan, CARDCallback callback);
 s32 __CARDUpdateFatBlock(s32 chan, u16 *fat, CARDCallback callback);
 s32 __CARDVerify(CARDControl *card);
+s32 __CARDUnlock(s32 chan, u8 flashID[12]);
+s32 __CARDEnableInterrupt(s32 chan, BOOL enable);
 s32 __CARDWrite(s32 chan, u32 addr, s32 length, void *dst, CARDCallback callback);
 s32 __CARDWritePage(s32 chan, CARDCallback callback);
 

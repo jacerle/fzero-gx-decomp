@@ -12,7 +12,6 @@
 #include "font.h"
 #include "rel/main_rel/task.h"
 
-typedef unsigned long size_t;
 
 /* The work object of the name entry screen (one per screen, allocated in title_name_entry_init). */
 typedef struct {
@@ -40,7 +39,7 @@ typedef struct {
     u8 pad_38[0x2];
     u8 unk_3A; /* letter pulse ticks */
     u8 unk_3B;
-    u32 unk_3C; /* NameEntryAlphabet table */
+    void *unk_3C; /* NameEntryAlphabet table */
 } Obj_4_bss_5680_Target;
 
 /* One character page: cursor, character count, the three letter cases and the page title. */
@@ -63,8 +62,8 @@ typedef struct NameEntryRGBA {
 #include "game/name_tables.h"
 
 
-extern void fn_1_435C(u32);
-extern u32 fn_1_4060(void);
+extern void fn_1_435C(uintptr_t);
+extern uintptr_t fn_1_4060(void);
 extern void fn_1_49514(NameEntryRGBA);
 extern void *fn_800793D4(void *, s32, u32);
 void title_name_entry_fixed_letter_task();
@@ -1123,8 +1122,8 @@ static void name_entry_set_default_name(void) {
         lbl_8_bss_550->unk_E = i;
     }
 }
-extern void fn_1_435C(u32);
-extern void fn_1_411A4(u32);
+extern void fn_1_435C(uintptr_t);
+extern void game_b_load_extra_by_index(u32);
 extern void title_name_entry_line_task();
 extern void title_name_entry_main_task(void);
 extern void title_name_entry_disp_task(void);
@@ -1152,7 +1151,7 @@ void title_name_entry_init(u32 arg0, u32 arg1, u8 arg2) {
 Node *n;
 u32 i;
 u16 *clear;
-lbl_8_bss_550 = (Obj_4_bss_5680_Target *)fn_1_45D0(__OSCurrHeap, 0x40, "name_entry.c", VERSION_SELECT(0x4EF, 0x553, 0x4ED));
+lbl_8_bss_550 = (Obj_4_bss_5680_Target *)fn_1_45D0(__OSCurrHeap, sizeof(Obj_4_bss_5680_Target), "name_entry.c", VERSION_SELECT(0x4EF, 0x553, 0x4ED));
 fn_800793D4(lbl_8_bss_550, 0, 0x40);
 lbl_8_bss_550->unk_4 = arg0;
 lbl_8_bss_550->unk_8 = arg1;
@@ -1162,19 +1161,19 @@ fn_1_47F74(0x8f);
 if (lbl_1_bss_960 != 1) {
 fn_1_47F74(0x9a);
 fn_1_47F74(0x9e);
-fn_1_411A4(1);
+game_b_load_extra_by_index(1);
 }
 fn_1_435C(arg1);
 lbl_8_bss_550->unk_1C = fn_1_3F8C("name_entry_disp_main", (TaskCallback)title_name_entry_disp_task, 0, 0xa);
 #if VERSION == VERSION_PAL
-lbl_8_bss_550->unk_3C = (u32)name_entry_pages[lbl_801A66B4];
+lbl_8_bss_550->unk_3C = name_entry_pages[lbl_801A66B4];
 lbl_8_bss_550->unk_3B = name_entry_page_counts[lbl_801A66B4];
 #else
 if (lbl_801A66B4 == 5) {
-lbl_8_bss_550->unk_3C = (u32)lbl_8_data_A1E8;
+lbl_8_bss_550->unk_3C = lbl_8_data_A1E8;
 lbl_8_bss_550->unk_3B = 4;
 } else {
-lbl_8_bss_550->unk_3C = (u32)lbl_8_data_A238;
+lbl_8_bss_550->unk_3C = lbl_8_data_A238;
 lbl_8_bss_550->unk_3B = 4;
 }
 #endif
@@ -1232,7 +1231,8 @@ lbl_8_bss_555 = 0;
 
 
 
-extern s32 fn_1_14CEB8(u32);
+extern void fn_1_426C(u32);
+extern s32 fn_1_14CEB8(u8 *);
 
 s32 title_name_entry_update(void) {
     s32 bit;
@@ -1261,7 +1261,7 @@ s32 title_name_entry_update(void) {
         FLAG_CLEAR(lbl_8_bss_550->unk_0, 29);
         FLAG_CLEAR(lbl_8_bss_550->unk_0, 28);
         lbl_8_bss_550->unk_0 |= 0x80000000;
-        if (fn_1_14CEB8((u32)lbl_8_bss_550 + 0x28) != 0) {
+        if (fn_1_14CEB8((u8 *)lbl_8_bss_550 + 0x28) != 0) {
             bit = 0;
             lbl_8_bss_550->unk_0 |= 0x40000000;
             while (((u8 *)lbl_8_bss_550)[0x28 + bit * 2] != 0) {
@@ -1279,7 +1279,7 @@ s32 title_name_entry_update(void) {
 
 /* fzgx:begin title_name_entry_cleanup */
 extern void fn_1_A8F78(void);
-extern void fn_1_412A0(int value);
+extern void game_b_free_extra(int value);
 void title_name_entry_cleanup(void) {
     lbl_8_bss_554 = 1;
     fn_1_435C(lbl_8_bss_550->unk_4);
@@ -1289,7 +1289,7 @@ void title_name_entry_cleanup(void) {
 
     if (lbl_1_bss_960 != 1) {
         if (lbl_1_bss_960 != 3) {
-            fn_1_412A0(1);
+            game_b_free_extra(1);
             fn_1_48140(0x9a);
         }
         fn_1_48140(0x9e);

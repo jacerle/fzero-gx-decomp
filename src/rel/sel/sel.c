@@ -1,6 +1,8 @@
 #include "game/machine_record.h"
 #include "game/rep_memcard_tables.h"
 #include "types.h"
+#include "game/render_view.h"
+#include "game/memcard_request.h"
 #include "game/save_data.h"
 #include "game/rel_module.h"
 #include "game/race_select.h"
@@ -18,6 +20,7 @@
 #include "ppc_intrinsics.h"
 #include "sofdec/sj.h"
 #include "rel/main_rel/task.h"
+extern void fn_1_426C(u32);
 #include "rel/main_rel/task_manager.h"
 
 /* ---- sel.c: character, course and machine select (fze.sel.rel, first translation unit) ---- */
@@ -152,8 +155,8 @@ extern s32 fn_1_152970(s16 *, s16 *, s16, u32, SelCell *, s16, s16);
 extern void sound_scene_begin(void);
 extern u32 light_calc_buf_size(u16, u16, u16);
 extern void light_init_buf(void *);
-extern void fn_1_5124(u32, u32);
-extern void fn_1_411A4(u32);
+extern void fn_1_5124(uintptr_t, uintptr_t);
+extern void game_b_load_extra_by_index(u32);
 extern void fn_1_48418(int);
 extern void fn_1_479F0(s16);
 extern void fn_1_469BC(void);
@@ -166,7 +169,7 @@ extern void fn_1_46BA0(void *, u32);
 extern u32 fn_1_46ED8(void);
 extern void fn_1_46A8C(u32);
 extern void fn_1_46B44(void *, volatile void *);  /* fzgx-allow: S2 the queued callback writes its argument later (the two handle slots below) */
-extern void fn_1_41104(u32);
+extern void game_b_load_stage_by_index(u32);
 extern void fn_1_47E54(s32);
 extern void fn_1_46BFC(void);
 extern void fn_8006CE1C(f32);
@@ -182,14 +185,14 @@ extern void fn_1_12C060(void *);
 extern void sound_stream_fade_update(void);
 extern void fn_1_41A8(void);
 extern void fn_1_6400(void);
-extern void fn_1_46DC4(s32);
+extern void fn_1_46DC4(intptr_t);
 extern void ADXT_SetOutVol(void *, u32);
 extern void ADXT_Stop(void *);
 extern void sound_scene_end(void);
 extern void fn_1_1596DC(int);
 extern void fn_1_47A60(s16);
 extern void fn_1_484CC(s32);
-extern void fn_1_412A0(u32);
+extern void game_b_free_extra(u32);
 
 /* functions of this file used before their definition */
 void fn_10_834(void);
@@ -300,8 +303,8 @@ SelCell lbl_10_bss_1C[6][19];
    (0x3C0, after the 0x390-byte grid). */
 MachineRecord lbl_10_bss_3C0[9] __attribute__((aligned(32)));
 SelCarEntry *lbl_10_bss_49380;
-u32 lbl_10_bss_49384;
-u32 lbl_10_bss_49388;
+uintptr_t lbl_10_bss_49384;
+uintptr_t lbl_10_bss_49388;
 s16 lbl_10_bss_4938C;
 s8 lbl_10_bss_4938E;
 u8 lbl_10_bss_4938F;
@@ -550,14 +553,14 @@ typedef struct {
     u32 unk_0;
     u8 *unk_4;
     u8 *unk_8;
-    u32 unk_C;
+    void *unk_C;
     u8 *unk_10;
     s16 unk_14;
     s16 unk_16;
     u32 unk_18;
     u8 *unk_1C;
-    u8 *unk_20;
-    u8 *unk_24;
+    RenderView *unk_20;
+    RenderView *unk_24;
     u32 unk_28;
     u32 unk_2C;
     u32 unk_30;
@@ -894,14 +897,6 @@ typedef struct {
 } Obj_10_bss_55670;
 
 /* fn_10_C958 */
-typedef struct Fn10C958Data {
-    u8 unk00;
-    u8 unk01[3];
-    u32 unk04;
-    u8 unk08[4];
-    void *unk0c;
-    u8 unk10[20];
-} Fn10C958Data;
 
 
 /* fn_10_CF50 */
@@ -1040,7 +1035,7 @@ extern void fn_1_3F810(u8, u32);
 extern void fn_1_3F834(u8);
 extern void fn_1_3F844(u16);
 
-extern void fn_1_4A00(s32, u8, u32);
+extern void fn_1_4A00(s32, u8, uintptr_t);
 extern struct ADXTHandle *ADXT_Create(s32, void *, s32);
 extern void sound_bgm_play_new(void *, u32);
 extern void fn_1_12F1E8(s32);
@@ -1057,8 +1052,8 @@ extern int fn_1_F89E4(u8);
 u16 lbl_10_bss_5174E;
 u8 lbl_10_bss_51750;
 u16 lbl_10_bss_51752;
-extern u8 fn_1_D6690(void);
-extern u8 fn_1_D6698(void);
+extern u8 bg_lig_const_zero_b(void);
+extern u8 bg_lig_const_zero_c(void);
 extern s32 fn_1_12F228(void);
 extern u32 fn_1_EB4BC(void);
 extern u8 fn_1_B7C00(void);
@@ -1072,15 +1067,14 @@ extern void fn_1_7B4C0(void);
 u8 lbl_10_bss_51754;
 s32 lbl_10_bss_51758[4];
 s32 lbl_10_bss_51768[4][2];
-u8 lbl_10_bss_51788[0x64];
-u8 lbl_10_bss_517EC[0x190];
-u8 lbl_10_bss_5197C[0x190];
+RenderView lbl_10_bss_51788[1];
+RenderView lbl_10_bss_517EC[4];
+RenderView lbl_10_bss_5197C[4];
 
 extern void fn_1_12C0EC(void *);
 extern void fn_1_151EF8(s16 *, s16, void *, s16, s16);
 extern void fn_1_12F10C(void *);
 extern u16 fn_1_A5D88(void);
-extern void fn_1_12BF7C(void *, s16, u32, u32);
 extern void SelCarMapDisp(void);
 extern int fn_1_B7F58(s64 *);
 extern void fn_1_13F81C(void);
@@ -1093,7 +1087,7 @@ extern void fn_1_13F848(u8);
 extern void fn_1_13F974(u8);
 extern SelResult *fn_1_13F8B0(u8);
 extern fn_10_3DE0_SelObject *fn_1_13F9DC(u8);
-extern u32 fn_1_7F254(MachineRecord *, s16);
+extern uintptr_t fn_1_7F254(MachineRecord *, s16);
 extern void fn_1_FD324(void);
 extern void fn_1_FDC00(void);
 extern void fn_1_FD27C(void);
@@ -1102,7 +1096,6 @@ extern void fn_10_2323C(void);
 extern void mode_set_draw_flag(u32);
 extern void fn_1_FDFF4(void);
 extern void fn_1_4BB0(void);
-extern void fn_1_12C000(void *, s32);
 extern void fn_1_12AF7C(void);
 extern void fn_1_13F8C4(void);
 extern void fn_1_13F9F0(void);
@@ -1124,11 +1117,11 @@ extern void SelComDisp(void);
 extern u32 lbl_801A63C0;
 extern int fn_1_8623C(void);
 extern void fn_1_12B4EC(s16, s16);
-extern void fn_1_12B120(u8 *, u32, u32, s32 *, void *, s32 *);
+extern void fn_1_12B120(u8 *, uintptr_t, uintptr_t, s32 *, void *, s32 *);
 extern void fn_1_7B084(void *, int);
 extern void fn_1_9A958(int, int);
 extern void fn_1_46EA8(u32);
-extern void fn_1_4100C(void);
+extern void game_b_load_efcmdl(void);
 extern void fn_1_8001C(void);
 s32 lbl_10_bss_51B0C;
 s32 lbl_10_bss_51B10;
@@ -1138,19 +1131,19 @@ extern int fn_1_13FB24(u32);
 extern u32 fn_1_F9FEC(void);
 extern void fn_1_12F128(s16);
 extern fn_10_5E94_u32 fn_1_13FA88(fn_10_5E94_s16);
-extern u8 fn_1_D6740(u8);
-extern u8 fn_1_D66B0(void);
-extern void fn_1_D66F8(u8, s8 *, s8 *);
-extern u8 fn_1_D66B8(u8);
+extern u8 bg_lig_const_one_b(u8);
+extern u8 bg_lig_const_zero_f(void);
+extern void bg_lig_map_index(u8, s8 *, s8 *);
+extern u8 bg_lig_noop_a(u8);
 extern void fn_1_12B5B4(s16, s16);
 extern s16 fn_1_12B3BC(void *, void *, void *, void *, void *, s32 *, s32);
 extern void fn_1_7B184(s32);
 extern void fn_1_9AA2C(s32);
 extern void fn_1_12E0B8(s16, s16, void *, void *, s32, const char * *, u32);
-extern void fn_800713E0(u32, u32);
-extern void fn_1_8019C(u32);
-extern void fn_1_12B3F8(void *, u32, u32, void *, void *, void *);
-extern void fn_1_12C6BC(u32);
+extern void fn_800713E0(uintptr_t, uintptr_t);
+extern void fn_1_8019C(uintptr_t);
+extern void fn_1_12B3F8(void *, uintptr_t, uintptr_t, void *, void *, void *);
+extern void fn_1_12C6BC(uintptr_t);
 extern void fn_10_1B658(void);
 #include "game/scene_models.h"
 extern void fn_1_12AB38(void *);
@@ -1167,16 +1160,16 @@ extern void fn_1_8F494(void *);
 extern void fn_80071718(void *);
 extern void fn_10_1B65C(void);
 extern void SelMagNameInputDisp(void);
-extern u32 name_entry_init(u32, u32, u32);
+extern u32 name_entry_init(uintptr_t, uintptr_t, u32);
 extern void name_entry_confirm_default(void);
 extern s32 name_entry_update(void);
 extern void name_entry_finish(void);
 extern void SelChallengerStandbyDisp(void);
-extern u8 fn_1_D6688(void);
+extern u8 bg_lig_const_one_a(void);
 u8 lbl_10_bss_52EFC[0x2700];
 s32 lbl_10_bss_555FC;
-extern u8 fn_1_D66A8(void);
-extern u8 fn_1_D66A0(int);
+extern u8 bg_lig_const_zero_e(void);
+extern u8 bg_lig_const_zero_d(int);
 extern void SelChallengerWaitDisp(void);
 extern u32 SelCautionDisp(void);
 extern void SelCardAllDisp(void);
@@ -1189,13 +1182,13 @@ extern void fn_1_80270(void *, void *);
 extern void fn_1_80058(s8, u8 *);
 extern void fn_1_80C18(u8 *, u8 *, s8);
 extern void fn_1_14DB48(MachineRecord *, void *, u32);
-extern void fn_1_12A2D0(s32);
+extern void fn_1_12A2D0(intptr_t);
 extern void fn_1_12C5E4(void *);
 extern void fn_1_12A734(s32);
 extern void fn_1_14DBCC(void *);
 extern u32 sound_stream_fade(u32, u32);
-extern int fn_1_D6680(void);
-extern void fn_1_D66F4(void);
+extern int bg_lig_const_zero_a(void);
+extern void bg_lig_noop_b(void);
 u8 lbl_10_bss_55601;
 extern int fn_1_FA070(void);
 extern int fn_1_FA0BC(int);
@@ -1212,15 +1205,15 @@ extern void fn_1_7F58C(s16, char *, u8, s32);
 extern void fn_1_36A94(u8, MachineRecord *);
 u32 lbl_10_bss_55604;
 s16 lbl_10_bss_55608;
-extern void fn_1_130EE8(u32, u32);
+extern void fn_1_130EE8(uintptr_t, uintptr_t);
 extern s32 fn_1_1310E0(void);
-extern void fn_1_131084(u32, s32);
+extern void fn_1_131084(uintptr_t, s32);
 fn_10_B2C8_Slot lbl_10_bss_5560C[4];
 extern int fn_1_1317B4(void);
 extern int fn_1_B7C5C(void);
 extern void fn_1_131004(void);
 extern void fn_1_451E4(void);
-extern void fn_1_3308(void);
+extern void pad_update_connections(void);
 extern void reset_exec(void);
 extern s32 som_is_thread_running(void);
 extern void fn_8006FDEC(void);
@@ -1229,7 +1222,7 @@ u32 lbl_10_bss_5565C;
 s32 lbl_10_bss_55660;
 extern s32 fn_1_B7C6C(u32);
 extern u32 fn_1_B7CD4(void);
-extern void fn_1_AA6D8(int, int, void *);
+extern void fn_1_AA6D8(int, int, MemcardRequest *);
 extern void load_game_progress_from_save(void);
 u32 lbl_10_bss_55668;
 extern void fn_10_1B660(void);
@@ -1293,12 +1286,12 @@ void _prolog(void) {
     }
     lbl_10_bss_0 = (void *)fn_1_45D0(__OSCurrHeap, light_calc_buf_size(32, 32, 64), lbl_10_data_57C, 0x2AC);
     light_init_buf(lbl_10_bss_0);
-    lbl_10_bss_49384 = (u32)fn_1_45D0(__OSCurrHeap, 0x173C, lbl_10_data_57C, 0x2AD);
-    fn_1_3CF0((struct fn_1_3CF0_Mgr *)lbl_10_bss_49384, 0x80);
-    lbl_10_bss_49388 = (u32)fn_1_45D0(__OSCurrHeap, 0x173C, lbl_10_data_57C, 0x2AE);
-    fn_1_3CF0((struct fn_1_3CF0_Mgr *)lbl_10_bss_49388, 0x80);
+    lbl_10_bss_49384 = (uintptr_t)fn_1_45D0(__OSCurrHeap, TASK_MANAGER_SIZE(0x80), lbl_10_data_57C, 0x2AD);
+    fn_1_3CF0((TaskManager *)lbl_10_bss_49384, 0x80);
+    lbl_10_bss_49388 = (uintptr_t)fn_1_45D0(__OSCurrHeap, TASK_MANAGER_SIZE(0x80), lbl_10_data_57C, 0x2AE);
+    fn_1_3CF0((TaskManager *)lbl_10_bss_49388, 0x80);
     fn_1_5124(lbl_10_bss_49384, lbl_10_bss_49388);
-    fn_1_411A4(1);
+    game_b_load_extra_by_index(1);
     if (state->flags & 0x40000000) {
         fn_1_48418(2);
         fn_1_479F0(lbl_1_bss_960);
@@ -1335,8 +1328,8 @@ void _prolog(void) {
         fn_1_465D0("vehicle/vehicle_sel.arc.lz", 2);
         fn_1_46B44(fn_10_C654, lbl_1_bss_8B5F4);
         if (!(state->flags & 0x20)) {
-            fn_1_41104(1);
-            fn_1_41104(6);
+            game_b_load_stage_by_index(1);
+            game_b_load_stage_by_index(6);
             fn_1_47E54(0x9A);
             fn_1_47E54(0x9B);
             fn_1_47E54(0xBA);
@@ -1545,7 +1538,7 @@ void _epilog(void) {
     fn_1_41A8();
     fn_1_6400();
     fn_1_46BFC();
-    fn_1_46DC4((s32)"vehicle/vehicle_sel.arc.lz");
+    fn_1_46DC4((intptr_t)"vehicle/vehicle_sel.arc.lz");
 
     if (lbl_1_bss_960 != 1 || lbl_1_bss_962 != 0x10) {
         if (lbl_1_bss_6EAD0 != 0) {
@@ -1574,7 +1567,7 @@ void _epilog(void) {
         fn_1_48140(0x95);
         fn_1_484CC(2);
     }
-    fn_1_412A0(1);
+    game_b_free_extra(1);
     if (lbl_1_bss_968 == 2) {
         fn_10_D2C();
     }
@@ -2237,7 +2230,7 @@ void fn_10_21EC(void) {
                             lbl_1_bss_8B3A0.courses->unk_1A = 1;
                         }
                         fn_1_12F1E8(0);
-                        if (fn_1_D6698() != 0 || fn_1_D6690() == 0) {
+                        if (bg_lig_const_zero_c() != 0 || bg_lig_const_zero_b() == 0) {
                             if (lbl_10_bss_51752 == 1) {
                                 fn_1_7B2E8(lbl_1_bss_8B3A0.unk_90);
                                 lbl_10_bss_5174E = 180;
@@ -2324,7 +2317,7 @@ void fn_10_21EC(void) {
                 }
                 if (count > 0) {
                     fn_1_12F1E8(0);
-                    if (fn_1_D6698() != 0 || fn_1_D6690() == 0) {
+                    if (bg_lig_const_zero_c() != 0 || bg_lig_const_zero_b() == 0) {
                         if (lbl_10_bss_51752 == 1) {
                             fn_1_7B2E8(lbl_1_bss_8B3A0.unk_90);
                             lbl_10_bss_5174E = 180;
@@ -2871,7 +2864,7 @@ void fn_10_3DE0(u8 index, MachineRecord *entries, s16 slot) {
         } else {
             entry->entrant.car = value;
             *(CopyData *)object =
-                *(CopyData *)((u8 *)((u32)lbl_10_bss_49380) + value * 0x440);
+                *(CopyData *)((u8 *)lbl_10_bss_49380 + value * 0x440);
         }
 
         object->slot3ba = slot;
@@ -3038,7 +3031,7 @@ void fn_10_436C(void) {
     u8 *base;
     s32 offset;
     s16 i;
-    s32 n;
+    s16 n;
     base = (*(u8 (*)[0x50004])&(*((Obj_10_bss_0 *)&lbl_10_bss_0))) + 0x50000;
     fn_1_4BB0();
     fn_10_C594();
@@ -3072,9 +3065,9 @@ void fn_10_436C(void) {
         if (s->flags & 0x20000000) {
             n = 1;
         }
-        fn_1_12C000(base + 0x197c, n);
-        fn_1_12C000(base + 0x17ec, n);
-        fn_1_12C000(base + 0x1788, 1);
+        fn_1_12C000((RenderView *)(base + 0x197c), n);
+        fn_1_12C000((RenderView *)(base + 0x17ec), n);
+        fn_1_12C000((RenderView *)(base + 0x1788), 1);
         if (s->flags & 0x100) {
             fn_1_48140(0xa0);
         }
@@ -3509,14 +3502,14 @@ void fn_10_5230(void) {
     desc = &lbl_10_bss_51B14;
     desc->unk_4 = lbl_10_bss_51B7C;
     desc->unk_8 = lbl_10_bss_52EFC;
-    desc->unk_C = ((u32)lbl_10_bss_49380);
+    desc->unk_C = lbl_10_bss_49380;
     desc->unk_10 = lbl_10_bss_493A0;
     desc->unk_1C = (u8 *)gs2->courses + (lbl_1_bss_962 - 14) * 0x94 + 0x24;
     desc->unk_14 = lbl_10_data_454;
     desc->unk_16 = lbl_10_data_45A;
     desc->unk_18 = lbl_10_data_45C;
     desc->unk_20 = lbl_10_bss_517EC;
-    desc->unk_24 = (*(u8 (*)[0x198])&lbl_10_bss_5197C);
+    desc->unk_24 = lbl_10_bss_5197C;
     desc->unk_2C = 8;
     desc->unk_28 = 8;
     desc->unk_30 = 0xF0000000;
@@ -3562,8 +3555,8 @@ void fn_10_5230(void) {
         /* fzgx-allow: S2 retail reads unk_4 again off a fresh base after the call */
         lbl_1_bss_8B5F4[2] = lbl_1_bss_8B5F4[1];
         fn_1_46EA8(1);
-        fn_1_4100C();
-        fn_1_41104(2);
+        game_b_load_efcmdl();
+        game_b_load_stage_by_index(2);
         fn_1_47E54(0xBA);
         fn_1_47E54(0xBB);
         fn_1_8001C();
@@ -3578,8 +3571,8 @@ void fn_10_5230(void) {
         fn_1_46B44(fn_10_C654, &lbl_1_bss_8B5F4[1]);
         /* fzgx-allow: S2 retail reads unk_4 again off a fresh base after the call */
         lbl_1_bss_8B5F4[2] = lbl_1_bss_8B5F4[1];
-        fn_1_4100C();
-        fn_1_41104(2);
+        game_b_load_efcmdl();
+        game_b_load_stage_by_index(2);
         fn_1_47E54(0xBB);
         fn_1_46B44(fn_10_C654, &lbl_1_bss_8B5F4[3]);
     }
@@ -3990,24 +3983,24 @@ void fn_10_6518(void) {
         sound_se_play(0xA9120500);
     }
     gs = &lbl_1_bss_8B3A0;
-    if ((gs->flags & 0x40000000) && !fn_1_D6698()) {
+    if ((gs->flags & 0x40000000) && !bg_lig_const_zero_c()) {
         for (j = 0; j < 4; j++) {
-            if (!fn_1_D6740(j)) {
+            if (!bg_lig_const_one_b(j)) {
                 continue;
             }
-            if (j == fn_1_D66B0()) {
+            if (j == bg_lig_const_zero_f()) {
                 continue;
             }
-            fn_1_D66F8(j, &level, &slot);
+            bg_lig_map_index(j, &level, &slot);
             if (slot < 0 || slot > 3) {
                 slot = CLAMP(slot, 0, 3);
             }
             if (level >= 41) {
-                level = fn_1_36AD0()[fn_1_D66B8(j)].entrant.car;
+                level = fn_1_36AD0()[bg_lig_noop_a(j)].entrant.car;
                 if (level == 49) {
-                    fn_1_12B4EC(fn_1_D66B8(j), slot);
+                    fn_1_12B4EC(bg_lig_noop_a(j), slot);
                 } else if (level > 40) {
-                    fn_1_12B5B4(fn_1_D66B8(j), slot);
+                    fn_1_12B5B4(bg_lig_noop_a(j), slot);
                 }
             }
         }
@@ -4243,15 +4236,15 @@ void fn_10_7130(void) {
         off = value * 0x440;
         if ((lbl_10_data_45A) !=
             (s16)((lbl_10_data_45A) +
-                  *(s16 *)((u8 *)((u32)lbl_10_bss_49380) + off + 0x3b8) % 4)) {
+                  *(s16 *)((u8 *)lbl_10_bss_49380 + off + 0x3b8) % 4)) {
             fn_800713E0(
-                *(u32 *)((u8 *)((u32)lbl_10_bss_49380) + off +
+                *(u32 *)((u8 *)lbl_10_bss_49380 + off +
                          (lbl_10_data_454) * 0xc + 0x338),
-                *(u32 *)((u8 *)((u32)lbl_10_bss_49380) + off +
+                *(u32 *)((u8 *)lbl_10_bss_49380 + off +
                          lbl_10_data_45A % 4 * 4 + 0x37c));
             fn_1_8019C(*(u32 *)((u8 *)(lbl_10_bss_49380) + off +
                                 (lbl_10_data_454) * 0xc + 0x338));
-            *(s16 *)((u8 *)((u32)lbl_10_bss_49380) + off + 0x3b8) =
+            *(s16 *)((u8 *)lbl_10_bss_49380 + off + 0x3b8) =
                 lbl_10_data_45A;
         }
     }
@@ -4424,7 +4417,7 @@ void fn_10_75D4(void) {
     players->players[player].car = 0x31;
     if (!(gs->flags & (1U << 31))) {
         fn_1_12BF7C(lbl_10_bss_517EC, 1, fn_1_A5D88(), 0x1E0);
-        fn_1_12BF7C((*(u8 (*)[0x200])&lbl_10_bss_5197C), 1, fn_1_A5D88(), 0x1E0);
+        fn_1_12BF7C(lbl_10_bss_5197C, 1, fn_1_A5D88(), 0x1E0);
     }
     if (!(gs->flags & (1U << 31))) {
         const char *names[1] = {"SEL_WAIT"};
@@ -4644,8 +4637,8 @@ void fn_10_7E84(void) {
 
     flags = state->flags;
     if ((flags & (1u << 31)) == 0) {
-        fn_1_12C000(base + 0x17ec, 1);
-        fn_1_12C000(base + 0x197c, 1);
+        fn_1_12C000((RenderView *)(base + 0x17ec), 1);
+        fn_1_12C000((RenderView *)(base + 0x197c), 1);
     }
 
     if (((SelBaseTail *)base)->handle_1740 != -1) {
@@ -4844,7 +4837,7 @@ void fn_10_8600(void) {
             lbl_10_bss_14 = (-1);
             lbl_1_bss_96A = value;
         } else {
-            result = fn_1_D6688();
+            result = bg_lig_const_one_a();
             if (result != 0 || lbl_10_bss_55600 < 0xb4) {
                 if (lbl_10_bss_55600 != 0) {
                     lbl_10_bss_55600--;
@@ -4881,8 +4874,8 @@ u8 fn_10_8780(void) {
     if (lbl_10_bss_55601 == 0) {
         return 0;
     }
-    if (fn_1_D66A8() == 0) {
-        if (fn_1_D66A0(0x10) == 0) {
+    if (bg_lig_const_zero_e() == 0) {
+        if (bg_lig_const_zero_d(0x10) == 0) {
             /* Retail converges both failure paths here. */
             goto fail;
         }
@@ -4965,7 +4958,7 @@ void fn_10_8930(void) {
         if (lbl_10_bss_14 != 21) {
             lbl_1_bss_6EAB4 |= 0x24;
         }
-    } else if (fn_1_12F228() != 0 && fn_1_D66A0(13) == 0 && fn_1_D66A0(15) == 0) {
+    } else if (fn_1_12F228() != 0 && bg_lig_const_zero_d(13) == 0 && bg_lig_const_zero_d(15) == 0) {
         lbl_1_bss_8B3A0.flags |= 0x4000000;
     }
 }
@@ -5514,8 +5507,8 @@ void fn_10_9788(RaceSelect *menu) {
         sound_stream_fade(44, 60);
         break;
     case 9:
-        if (((lbl_1_bss_9F8[lbl_1_bss_8B3A0.port].held.analog >> 8) & 1) || !(u8)fn_1_D6680()) {
-            fn_1_D66F4();
+        if (((lbl_1_bss_9F8[lbl_1_bss_8B3A0.port].held.analog >> 8) & 1) || !(u8)bg_lig_const_zero_a()) {
+            bg_lig_noop_b();
             lbl_10_bss_14 = (15);
         } else {
             lbl_10_bss_14 = (21);
@@ -6358,12 +6351,12 @@ s16 fn_10_B2C8(RaceSelect *arg0) {
                 }
             } else {
                 stage = fn_1_12EF24(lbl_1_bss_8B3A0.group, 0);
-                fn_1_4100C();
+                game_b_load_efcmdl();
                 fn_1_47E54(0xBB);
                 fn_1_47E54(0x9A);
                 fn_1_47E54(0x9B);
                 fn_1_47E54(0xA1);
-                fn_1_41104(1);
+                game_b_load_stage_by_index(1);
                 sprintf(tpl, "stage/selst%02d.tpl.lz", stage);
                 sprintf(gma, "stage/selst%02d.gma.lz", stage);
                 fn_1_465D0( tpl, 1);
@@ -6609,9 +6602,9 @@ void fn_10_C298(RaceSelect *self, int index) {
 
 /* fzgx:begin fn_10_C2BC */
 void fn_10_C2BC(void) {
-    u32 value;
+    uintptr_t value;
 
-    value = ((u32)fn_1_4630(__OSCurrHeap, 0x20700, lbl_10_data_57C, SEL_LATE_LINE(0x1766)));
+    value = ((uintptr_t)fn_1_4630(__OSCurrHeap, 0x20700, lbl_10_data_57C, SEL_LATE_LINE(0x1766)));
     (*(u32 (*)[2])&lbl_10_bss_5565C)[0] = value;
     fn_1_130EE8(lbl_10_bss_49384, lbl_10_bss_49388);
     lbl_10_bss_14 = (-1);
@@ -6713,7 +6706,7 @@ void fn_10_C594(void) {
     goto check;
 body:
     fn_1_451E4();
-    fn_1_3308();
+    pad_update_connections();
     reset_exec();
     VIWaitForRetrace();
 check:
@@ -6762,7 +6755,7 @@ u8 fn_10_C694(void) {
 
 /* fzgx:begin memcard_load_calc */
 void memcard_load_calc(void) {
-    struct { u8 type; u8 pad[3]; u32 code; u32 unk_8; void *data; u8 rest[20]; } loc_8;
+    MemcardRequest loc_8;
     if (fn_1_B7C00() != 0) return;
     if ((lbl_1_bss_7180C) != 0 && fn_1_B7E98(1) != 0) {
         if (PPC_RLWNM(lbl_10_bss_55664, 5, 31, 31)) return;
@@ -6774,10 +6767,10 @@ void memcard_load_calc(void) {
             case 0:
                 if (fn_1_B7C6C(1) == 0) {
                     lbl_10_bss_5566C = 1;
-                    fn_80008BEC(&loc_8, 0, 36);
-                    loc_8.type = 1;
-                    loc_8.code = 0xA004;
-                    loc_8.data = &lbl_1_bss_718E0;
+                    fn_80008BEC(&loc_8, 0, sizeof(loc_8));
+                    loc_8.file = 1;
+                    loc_8.flags = 0xA004;
+                    loc_8.buffer = &lbl_1_bss_718E0;
                     fn_1_AA6D8(2, 4, &loc_8);
                     lbl_10_bss_55664 &= 0x7FFFFFFF;
                     lbl_10_bss_55664 |= 0x20000000;
@@ -6787,10 +6780,10 @@ void memcard_load_calc(void) {
                 lbl_10_bss_55668 = fn_1_B7CD4();
                 load_game_progress_from_save();
                 if (fn_1_B7C5C() == 0) {
-                    fn_80008BEC(&loc_8, 0, 36);
-                    loc_8.type = 3;
-                    loc_8.code = 0xA004;
-                    loc_8.data = (u8 *)&lbl_10_bss_3C0[4];
+                    fn_80008BEC(&loc_8, 0, sizeof(loc_8));
+                    loc_8.file = 3;
+                    loc_8.flags = 0xA004;
+                    loc_8.buffer = (u8 *)&lbl_10_bss_3C0[4];
                     fn_1_AA6D8(2, 4, &loc_8);
                     lbl_10_bss_55664 &= 0xDFFFFFFF;
                     lbl_10_bss_55664 |= 0x10000000;
@@ -6840,12 +6833,12 @@ void fn_10_C954(void) {
 
 /* fzgx:begin fn_10_C958 */
 void fn_10_C958(void) {
-    Fn10C958Data data;
+    MemcardRequest data;
 
-    fn_80008BEC(&data, 0, 0x24);
-    data.unk00 = 1;
-    data.unk04 = 0x2004;
-    data.unk0c = &lbl_1_bss_718E0;
+    fn_80008BEC(&data, 0, sizeof(data));
+    data.file = 1;
+    data.flags = 0x2004;
+    data.buffer = &lbl_1_bss_718E0;
     fn_1_AA6D8(2, 4, &data);
 }
 /* fzgx:end fn_10_C958 */
@@ -6869,19 +6862,12 @@ void fn_10_C9F4(void) {
 
 /* fzgx:begin fn_10_C9F8 */
 void fn_10_C9F8(void) {
-    struct {
-        u8 kind;
-        u8 pad[3];
-        u32 value;
-        u8 pad2[4];
-        u32 buffer;
-        u8 tail[0x18];
-    } local;
+    MemcardRequest local;
 
-    fn_80008BEC(&local, 0, 0x24);
-    local.kind = 3;
-    local.value = 0x2004;
-    local.buffer = (u32)(&lbl_10_bss_3C0[4]);
+    fn_80008BEC(&local, 0, sizeof(local));
+    local.file = 3;
+    local.flags = 0x2004;
+    local.buffer = &lbl_10_bss_3C0[4];
     fn_1_AA6D8(2, 1, &local);
 }
 /* fzgx:end fn_10_C9F8 */

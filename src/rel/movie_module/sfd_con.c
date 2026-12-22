@@ -28,9 +28,9 @@ void *memcpy(void *destination, const void *source, u32 size);
 void *memset(void *destination, int value, u32 size);
 u8 *mpv_find_start_code_fwd(u8 *data, int size, u32 mask);          /* MPV_SearchDelim */
 int SFADXT_IsHeader(u8 *data, int size, int *header_size);       /* ADX header test */
-void fn_12_24570(SfdHeaderState *header);
-int fn_12_24760(u8 *data, int size);                         /* SFHDS_IsSfdHeader */
-void *fn_12_57F0(void *destination, const void *source, u32 size); /* MEM_Copy */
+void sfhds_ReparseHeader(SfdHeaderState *header);
+int sfhds_CheckSfdHeader(u8 *data, int size);                         /* SFHDS_IsSfdHeader */
+void *MEM_Copy(void *destination, const void *source, u32 size); /* MEM_Copy */
 
 const int lbl_12_rodata_AB8[9] = {0, 23976, 24000, 25000, 29970, 30000, 50000, 59940, 60000};
 const int lbl_12_rodata_ADC[4] = {2, 2, 2, 1};
@@ -152,7 +152,7 @@ void sfd_AnalyzeHeaderInf(u8 *data, int size, SfdHeaderInf *inf) {
 
 static u8 *sfd_SearchPack(u8 *data, int size) {
     while (size >= 4) {
-        if (fn_12_67A4(data) == MPS_DELIM_PACK) {
+        if (MPS_ClassifyStartCodeExact(data) == MPS_DELIM_PACK) {
             return data;
         }
         data++;
@@ -218,7 +218,7 @@ static void sfd_AnalyzeSfdHeader(u8 *data, int size, SfdHeaderInf *inf) {
     tries = 0;
     step = inf->pack_size;
     for (;;) {
-        if (fn_12_24760(data, size) != 0) {
+        if (sfhds_CheckSfdHeader(data, size) != 0) {
             break;
         }
         data += step;
@@ -233,9 +233,9 @@ static void sfd_AnalyzeSfdHeader(u8 *data, int size, SfdHeaderInf *inf) {
     if (size < copy_size) {
         copy_size = size;
     }
-    fn_12_57F0(header->raw_header, data, copy_size);
+    MEM_Copy(header->raw_header, data, copy_size);
     header->raw_header_size = copy_size;
-    fn_12_24570(header);
+    sfhds_ReparseHeader(header);
     if (header->processed != 0 && header->byte_rate > 0) {
         inf->byte_rate = header->byte_rate;
     }
@@ -266,7 +266,7 @@ int sfd_AnalyzeSystemStream(u8 *data, int size, SfdHeaderInf *inf) {
 
 static u8 *sfd_SearchPacket(u8 *data, int size) {
     while (size >= 4) {
-        if (fn_12_67A4(data) == MPS_DELIM_PKET) {
+        if (MPS_ClassifyStartCodeExact(data) == MPS_DELIM_PKET) {
             return data;
         }
         data++;

@@ -16,7 +16,7 @@
 #include "rel/main_rel/globals.h"
 #include "rel/main_rel/motasglist.h"
 
-extern void fn_1_41328(void *arg0);
+extern void game_b_reloc_table(void *arg0);
 extern void lbl_8006D7B0(void);
 extern void lbl_8006D5A4(void *a, void *b, void *out, f32 t);
 extern void lbl_8006DD7C(void);
@@ -537,7 +537,7 @@ void fn_1_426AC(Fn1426ACObject *object, void *value) {
 
 void fn_1_426E4(Fn1426E4Object *object, void *value) {
     object->value = value;
-    fn_1_41328(value);
+    game_b_reloc_table(value);
 }
 
 void fn_1_4270C(void *arg0, struct fn_1_4270C_Arg1 *arg1, u32 arg2) {
@@ -545,30 +545,30 @@ void fn_1_4270C(void *arg0, struct fn_1_4270C_Arg1 *arg1, u32 arg2) {
     Fn14270CEntry *v26_2;
     u32 v2;
     s32 v4;
-    u32 v5;
+    uintptr_t v5;
     s32 v6;
     u16 v7;
     u32 v8;
     s32 v9;
     s32 v10;
     u32 v11;
-    u32 v12;
+    uintptr_t v12;
     u16 v13;
     u32 v15;
     s32 v16;
     s32 v17;
     u32 v18;
-    u32 v19;
+    uintptr_t v19;
     u16 v20;
     u32 v22;
     s32 v23;
     s32 v24;
-    u32 v26;
+    uintptr_t v26;
     u16 v27;
     Fn14270CEntry *v32;
     Fn14270CEntry *v33;
 
-    v5 = (u32)skel->anim_table->anims[arg2 & 0xFFFF];
+    v5 = (uintptr_t)skel->anim_table->anims[arg2 & 0xFFFF];
     skel->unk_28 = 0.0f;
     skel->unk_2C = 0.0f;
     skel->flags &= 778;
@@ -1186,13 +1186,10 @@ void fn_1_438AC(Fn142E74Object *arg0, Fn142E74Entry *arg1, s32 arg2) {
         } else if ((arg1->flags & 4) == 0) {
             lbl_8006DFC4(arg1->base_mtx);
         }
-        {
-            f32 *dst = &arg1->scale_x;
-            dst[0] = 1.0f;
-            dst[1] = 1.0f;
-            dst[2] = 1.0f;
-            fn_1_442D8(dst, v5, (u16)v1, v0, arg2);
-        }
+        *(f32 *)((u8 *)arg1 + 184) = 1.0f;
+        *(f32 *)((u8 *)arg1 + 188) = 1.0f;
+        *(f32 *)((u8 *)arg1 + 192) = 1.0f;
+        fn_1_442D8((u8 *)arg1 + 184, v5, (u16)v1, v0, arg2);
         arg1->scale_x *= scale.x;
         arg1->scale_y *= scale.y;
         arg1->scale_z *= scale.z;

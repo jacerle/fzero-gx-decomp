@@ -1,6 +1,7 @@
 #include "game/fog_channel.h"
 #include "dol/av_model_archive.h"
 #include "rel/main_rel/load_api.h"
+#include "rel/main_rel/som_api.h"
 #include "rel/main_rel/camera_view.h"
 #include "dolphin/gx/GXFunc.h"
 #include "dolphin/os/OSArena.h"
@@ -12,6 +13,7 @@
 /* Built with -fp_contract off (TU-wide build setting, MWCC's default; SMB1's game code from the same engine builds this way).
  * Retail fuses only the squared distances and the cross product of the math library's inline-asm kernels. */
 #include "types.h"
+#include "game/main_rel/course_work.h"
 #include "rel/main_rel/sprite_color.h"
 #include "rel/main_rel/archive_load.h"
 #include "ppc_intrinsics.h"
@@ -48,8 +50,6 @@ extern void GXInitTexObjLOD(MdlTexObj *obj, int minFilt, int magFilt, f32 minLod
 extern void fn_800738E0(s32, s32, s32);
 extern void fn_800739E0(s32, s32, s32);
 extern void fn_80073E8C(s32, s32, s32, s32, s32, s32, s32, s32, s32, s32);
-extern void som_decode_mem(void *src, void *dst);
-extern void som_decode_file_async(void *file, void *dst);
 extern void fn_1_627C(s32 index);
 extern s32 fn_1_66B8(void *pos, f32 radius);
 extern void fn_1_6898(u8 index, void *out);
@@ -70,33 +70,29 @@ extern void fn_1_9AD88(Obj_1_data_2A7E0 *obj);
 extern void *fn_1_9D260(void);
 extern void get_perspective(f32 *, f32 *, f32 *, f32 *);
 extern f32 get_perspective_tan(void);
-extern void fn_1_103090(void *ptr);
-extern void fn_1_1030A4(void *ptr);
-extern void fn_1_1030D4(void *ptr, void *arg);
-extern void fn_1_103264(void *ptr, void *arg);
-extern void fn_1_105AB8(void *base, s32 index);
-extern void fn_1_106084(u32, int, f32, f32, f32);
+extern void fn_1_105AB8(u8 *base, s32 index);
+extern void fn_1_106084(u8 *base, s32 index, f32 t, f32 num, f32 den);
 extern void fn_1_1067A8(void *obj, f32 value, f32 limit);
 extern void bg_lig_spawn_line_particle(void *obj, u32 *arg1, s16 arg2);
 
 void *fn_1_D3B6C(AvModelArchive *model);
 void fn_1_D3BE8(void *resource);
-void fn_1_D3F24(void *base);
-void fn_1_D3F88(void *base);
+void fn_1_D3F24(BgLigWork *work);
+void fn_1_D3F88(BgLigWork *work);
 s32 fn_1_D3E90(void);
-void fn_1_D4174(void *base, void *arg);
+void fn_1_D4174(BgLigWork *work, void *arg);
 void fn_1_D47D8(void *state, s32 index);
 void fn_1_D4360(void *state);
-void fn_1_D4964(u32 arg0);
+void fn_1_D4964(u8 *base);
 void fn_1_D5958(void *state);
-void fn_1_D42A8(u32, int);
+void fn_1_D42A8(f32 *distances, int index);
 void fn_1_D4FFC(u8 *base, u32 index);
 void fn_1_D47F0(void *base, u32 index);
 struct fn_1_D59A8_obj;
 void fn_1_D59A8(struct fn_1_D59A8_obj *obj);
 void fn_1_D4370(void *arg0);
 void fn_1_D41D8(void);
-void fn_1_D3FDC(void *arg0, void *arg1);
+void fn_1_D3FDC(BgLigWork *work, void *arg);
 void fn_1_D523C(void *state);
 void fn_1_D550C(void *arg);
 
@@ -204,7 +200,7 @@ void *fn_1_D38C4(void *name) {
     u32 size2;
     u32 size;
     void *data2;
-    void *aligned;
+    s32 *aligned;
     void *data;
     struct AvTextureList *result;
 
@@ -219,7 +215,7 @@ void *fn_1_D38C4(void *name) {
     size2 = (PPC_LWBRX(lbl_1_bss_3BC0, 4) + 0x1f) & ~0x1f;
 
     data = fn_1_45D0(__OSCurrHeap, ((size2 + 0x1f) & ~0x1f) + 0x20, "mdlload.c", 0x1d6);
-    aligned = (void *)(((u32)data + 0x3f) & ~0x1f);
+    aligned = (s32 *)(((uintptr_t)data + 0x3f) & ~(uintptr_t)0x1f);
     if (aligned == 0) {
         return 0;
     }
@@ -245,9 +241,9 @@ void *fn_1_D38C4(void *name) {
 
 void *fn_1_D3A4C(void *name) {
     u8 buffer[96];
-    u32 result;
+    s32 *aligned;
     u32 size;
-    u32 ptr;
+    struct AvTextureList *list;
     u32 value0;
     u32 value1;
 
@@ -261,20 +257,20 @@ void *fn_1_D3A4C(void *name) {
     value0 = PPC_LWBRX(lbl_1_bss_3BC0, 0);
     value1 = PPC_LWBRX(lbl_1_bss_3BC0, 4);
     size = (value1 + 31) & ~31;
-    ptr = (u32)fn_1_45D0(__OSCurrHeap, (((size + 31) & ~31) + 32), "mdlload.c", 470);
-    result = (ptr + 63) & ~31;
-    if (result == 0) {
+    list = fn_1_45D0(__OSCurrHeap, (((size + 31) & ~31) + 32), "mdlload.c", 470);
+    aligned = (s32 *)(((uintptr_t)list + 63) & ~(uintptr_t)31);
+    if (aligned == NULL) {
         return 0;
     }
     if (fn_1_45850(buffer) == 0) {
         return 0;
     }
 
-    som_decode_file_async(name, (void *)result);
-    DCFlushRange((void *)result, size);
-    ptr = (u32)fn_80071678((void *)result, (void *)ptr);
-    ((struct AvTextureList *)ptr)->flags = 0;
-    return (void *)ptr;
+    som_decode_file_async(name, aligned);
+    DCFlushRange(aligned, size);
+    list = fn_80071678(aligned, list);
+    list->flags = 0;
+    return list;
 }
 
 void *fn_1_D3B6C(AvModelArchive *model) {
@@ -298,20 +294,14 @@ void fn_1_D3BE8(void *resource) {
 void fn_1_D3C00(void) {
 }
 
-typedef struct MdlloadResetState {
-    u8 pad0[0xE7E0];
-    u32 count;
-    u8 padE7E4[0x1580];
-    u32 unkFD64;
-} MdlloadResetState;
 
 void fn_1_D3C04(void) {
-    MdlloadResetState *state = (MdlloadResetState *)lbl_1_data_2A7E0.unk_3C;
+    BgLigWork *state = (BgLigWork *)lbl_1_data_2A7E0.unk_3C;
 
-    state->count = 0;
+    state->spots.count = 0;
     fn_1_9A508();
     fn_1_D3F24(state);
-    state->unkFD64 = (u32)-1;
+    state->unk_FD64 = (u32)-1;
 }
 
 /* Initializes the model-loader state for every available entry. */
@@ -324,43 +314,43 @@ void fn_1_D3C58(void) {
     count = fn_1_58C4();
     for (index = 0; index < count; index++) {
         fn_1_5948(index);
-        fn_1_105AB8(&state->unk_20, index);
+        fn_1_105AB8((u8 *)&state->unk_20, index);
         fn_1_D47D8(state, index);
         fn_1_627C(index);
     }
     fn_1_D5958(state);
     fn_1_D4360(state);
-    fn_1_D4964((u32)state);
+    fn_1_D4964((u8 *)state);
 }
 
 void fn_1_D3CF4(void) {
     int count;
     int i;
-    u32 obj;
+    u8 *obj;
     void *t1;
 
-    obj = (u32)lbl_1_data_2A7E0.unk_3C;
+    obj = (u8 *)lbl_1_data_2A7E0.unk_3C;
     fn_1_9AD54();
     t1 = fn_1_9D260();
     count = fn_1_58C4();
     for (i = 0; i < count; i++) {
         fn_1_5948(i);
-        fn_1_D42A8(obj, i);
+        fn_1_D42A8((f32 *)obj, i);
         if (fn_1_D3E90() == 0) {
             fn_1_106084(obj + 0x20, i, *(f32 *)(obj + 0xC040), ((f32 *)obj)[i], 30.0f);
         }
-        fn_1_D4FFC((u8 *)obj, i);
-        fn_1_D47F0((void *)obj, i);
+        fn_1_D4FFC(obj, i);
+        fn_1_D47F0(obj, i);
         fn_1_627C(i);
     }
-    fn_1_D59A8((void *)obj);
-    fn_1_D4370((void *)obj);
+    fn_1_D59A8((struct fn_1_D59A8_obj *)obj);
+    fn_1_D4370(obj);
     fn_1_D41D8();
-    fn_1_D3FDC((void *)obj, t1);
+    fn_1_D3FDC((BgLigWork *)obj, t1);
 }
 
 void fn_1_D3DDC(void) {
-    fn_1_D3F88(lbl_1_data_2A7E0.unk_3C);
+    fn_1_D3F88((BgLigWork *)lbl_1_data_2A7E0.unk_3C);
 }
 
 /* Refreshes the model state and applies the indexed limit when loading is inactive. */
@@ -378,7 +368,7 @@ void fn_1_D3E08(void) {
         fn_1_1067A8(&model->unk_20, ((f32 *)model)[model_index], 30.0f);
     }
 
-    fn_1_D4174(model, update_value);
+    fn_1_D4174((BgLigWork *)model, update_value);
 }
 
 // fn_1_D3E8C: empty in retail (single blr).
@@ -403,97 +393,72 @@ s32 fn_1_D3E90(void) {
     return fn_1_1FB80(data, 1);
 }
 
-typedef struct MdlloadCountHeader {
+
+
+void fn_1_D3F24(BgLigWork *work) {
     s32 count;
-} MdlloadCountHeader;
+    SpotLight *light;
 
-typedef struct MdlloadResetItem {
-    u8 pad0[0x68];
-    s32 unk68;
-    u8 pad6C[0x40];
-} MdlloadResetItem;
-
-void fn_1_D3F24(void *base) {
-    s32 value;
-    s32 count;
-    char *ptr;
-
-    value = 1;
-    ptr = (char *)base + 0x10000;
-    count = ((MdlloadCountHeader *)(ptr - 0x1820))->count;
-    ptr -= 0x181c;
-
+    light = work->spots.lights;
+    count = work->spots.count;
     while (count > 0) {
-        ((MdlloadResetItem *)ptr)->unk68 = value;
-        fn_1_103090(ptr);
+        light->point_count = 1;
+        fn_1_103090(light);
         count--;
-        ptr += 0xac;
+        light++;
     }
 }
 
 // Iterate through items in a structure, calling fn_1_1030A4 on each.
-void fn_1_D3F88(void *base) {
+void fn_1_D3F88(BgLigWork *work) {
     s32 count;
-    char *ptr;
+    SpotLight *light;
 
-    ptr = (char *)base + 0x10000;
-    count = ((MdlloadCountHeader *)(ptr - 0x1820))->count;
-    ptr -= 0x181c;
-
+    light = work->spots.lights;
+    count = work->spots.count;
     while (count > 0) {
-        fn_1_1030A4(ptr);
+        fn_1_1030A4(light);
         count--;
-        ptr += 0xac;
+        light++;
     }
 }
 
-typedef struct ColorEntry {
-    u8 pad0[8];
-    u32 flags;
-    u8 padC[0x20];
-    f32 red;
-    f32 green;
-    f32 blue;
-    u8 pad38[0x74];
-} ColorEntry;
 
-void fn_1_D3FDC(void *arg0, void *arg1) {
+void fn_1_D3FDC(BgLigWork *work, void *arg) {
     s32 count;
-    ColorEntry *entry = (ColorEntry *)((u8 *)arg0 + 0xE7E4);
-    count = ((MdlloadCountHeader *)((u8 *)arg0 + 0xE7E0))->count;
+    SpotLight *light = work->spots.lights;
+    count = work->spots.count;
     while (count > 0) {
-        if ((entry->flags >> 28) & 1) {
-            entry->red = 0.65f;
-            entry->green = 0.75f;
-            entry->blue = 1.0f;
-        } else if ((entry->flags >> 29) & 1) {
-            entry->red = 1.0f;
-            entry->green = 0.0f;
-            entry->blue = 0.0f;
+        if ((light->flags >> 28) & 1) {
+            light->color.x = 0.65f;
+            light->color.y = 0.75f;
+            light->color.z = 1.0f;
+        } else if ((light->flags >> 29) & 1) {
+            light->color.x = 1.0f;
+            light->color.y = 0.0f;
+            light->color.z = 0.0f;
         } else {
-            entry->red = PPC_FABS(lbl_8006D188((182.04444885253906f * lbl_801A66A0)));
-            entry->green = PPC_FABS(lbl_8006D188((0.5 * (182.04444885253906f * lbl_801A66A0))));
-            entry->blue = PPC_FABS(lbl_8006D188((2.0 * (182.04444885253906f * lbl_801A66A0))));
+            light->color.x = PPC_FABS(lbl_8006D188((182.04444885253906f * lbl_801A66A0)));
+            light->color.y = PPC_FABS(lbl_8006D188((0.5 * (182.04444885253906f * lbl_801A66A0))));
+            light->color.z = PPC_FABS(lbl_8006D188((2.0 * (182.04444885253906f * lbl_801A66A0))));
         }
-        fn_1_1030D4(entry, arg1);
+        fn_1_1030D4(light, arg);
         count--;
-        entry++;
+        light++;
     }
 }
 
 /* Process each model-load entry in the caller-provided table. */
-void fn_1_D4174(void *base, void *arg) {
-    s32 remaining;
-    char *entry;
+void fn_1_D4174(BgLigWork *work, void *arg) {
+    s32 count;
+    SpotLight *light;
 
-    entry = (char *)base + 0x10000;
-    remaining = ((MdlloadCountHeader *)(entry - 0x1820))->count;
-    entry -= 0x181c;
-
-    while (remaining > 0) {
-        fn_1_103264(entry, arg);
-        remaining--;
-        entry += 0xac;
+    light = work->spots.lights;
+    count = work->spots.count;
+    while (count > 0) {
+        fn_1_103264(light, arg);
+        count--;
+        light++;
     }
 }
 
@@ -539,12 +504,12 @@ void fn_1_D41D8(void) {
     }
 }
 
-void fn_1_D42A8(u32 arg0, int arg1) {
+void fn_1_D42A8(f32 *distances, int index) {
     Vec3 a;
     Vec3 b;
-    fn_1_681C(arg1, &a);
-    fn_1_6898(arg1, &b);
-    ((f32 *)arg0)[arg1] = mathutil_vec_distance_sq(&a, &b) < 30.0f ? mathutil_vec_distance_sq(&a, &b) : 30.0f;
+    fn_1_681C(index, &a);
+    fn_1_6898(index, &b);
+    distances[index] = mathutil_vec_distance_sq(&a, &b) < 30.0f ? mathutil_vec_distance_sq(&a, &b) : 30.0f;
 }
 
 struct D4370State {
@@ -711,8 +676,8 @@ void fn_1_D47F0(void *base, u32 index) {
     }
 }
 
-void fn_1_D4964(u32 arg0) {
-    u8 *v0 = (u8 *)(arg0 + 0xC140);
+void fn_1_D4964(u8 *base) {
+    u8 *v0 = base + 0xC140;
     s32 loc_C8[16] = {0, 0, 14, 14, 0, 0, 14, 14, 12, 12, 9, 9, 12, 12, 9, 9};
     s32 loc_88[16] = {0, 0, -180, -180, 0, 0, -180, -180, -30, -30, 0, 0, -30, -30, 0, 0};
     s32 loc_48[16] = {0, 0, 20, -20, 0, 0, 20, -20, 10, -10, -10, 10, 10, -10, -10, 10};
@@ -770,7 +735,7 @@ void fn_1_D4964(u32 arg0) {
     }
     }
     GXInvalidateTexAll();
-    lbl_1_data_2A7E0.unk_2C=(u32)fn_1_D523C;
+    lbl_1_data_2A7E0.unk_2C[0] = (void *)fn_1_D523C;
 }
 
 struct MdlLoadState_D4FFC {
@@ -839,7 +804,7 @@ typedef struct {
     s16 unk_263A;
 } D523C_Tex;
 
-/* Callback stored by fn_1_D4964 in lbl_1_data_2A7E0.unk_2C. Does nothing when the sel entry for fn_1_5910's port is
+/* Callback stored by fn_1_D4964 in lbl_1_data_2A7E0.unk_2C[0]. Does nothing when the sel entry for fn_1_5910's port is
  * -1, when state->unk_4->unk_15 is 2, or (unless it is 1) when the five state words equal the ones saved last time;
  * otherwise saves them, issues the GX setup calls with a 2x4 texture matrix (GXLoadTexMtxImm) and advances the words. */
 void fn_1_D523C(void *arg) {

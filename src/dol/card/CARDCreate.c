@@ -3,7 +3,7 @@
 
 
 /* --- dol/CARDCreate.c --- */
-u32 __OSBusClock : FZGX_ADDR___OSBusClock;
+u32 __OSBusClock AT_ADDRESS(FZGX_ADDR___OSBusClock);
 
 OSTime OSGetTime(void);
 
@@ -100,7 +100,7 @@ s32 CARDCreateAsync(s32 chan, const char *fileName, u32 size, CARDFileInfo *file
     card->freeNo = freeNo;
     ent = &dir[freeNo];
     ent->length = (u16)(size / card->sectorSize);
-    strncpy(ent->fileName, fileName, 32);
+    strncpy((char *)ent->fileName, fileName, 32);
     card->fileInfo = fileInfo;
     fileInfo->chan = chan;
     fileInfo->fileNo = freeNo;

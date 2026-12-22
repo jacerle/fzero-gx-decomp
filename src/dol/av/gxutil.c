@@ -4,6 +4,7 @@
 #include "dol/av_display.h"
 #include "version.h"
 #include "ppc_intrinsics.h"
+#include "dolphin/base/PPCArch.h"
 #include "dolphin/gx.h"
 #include "dolphin/gx/GXPriv.h"
 #include "dol/av_vertex_format.h"
@@ -66,7 +67,7 @@ u32 lbl_8015ACBC[21] __attribute__((aligned(4))) = {
 #define WAIT_GATHER_PIPE()
 #endif
 
-extern u32 fn_800793D4(void *, u32, u32);
+extern uintptr_t fn_800793D4(void *, u32, u32);
 void fn_800725DC(GXStateColor color);
 void fn_80072614(GXStateColor color);
 extern void GXSetFog(s32, f32, f32, f32, f32, GXStateColor);
@@ -401,6 +402,7 @@ void fn_8007245C(u32 value) {
 void fn_800724C8(void) {
 }
 
+#ifdef __MWERKS__
 asm void u_gxutil_upload_some_mtx(void *matrix, s32 id) {
     nofralloc
     mr r5, r4
@@ -460,7 +462,11 @@ wait3:
 #endif
     blr
 }
+#else
+void u_gxutil_upload_some_mtx(void *matrix, s32 id) { (void)matrix; (void)id; }
+#endif
 
+#ifdef __MWERKS__
 asm void fn_80072558(void) {
     nofralloc
     lis r4, 0xe000
@@ -518,6 +524,9 @@ wait3:
 #endif
     blr
 }
+#else
+void fn_80072558(void) {}
+#endif
 
 void fn_800725DC(GXStateColor color) {
     u32 value = *(u32 *)&color;

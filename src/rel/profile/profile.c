@@ -14,6 +14,7 @@
 #include "msl/string.h"
 #include "msl/stdio.h"
 #include "types.h"
+#include "game/render_view.h"
 #include "version.h"
 #include "font.h"
 #include "rel/profile/profile_state.h"
@@ -21,10 +22,6 @@
 #include "rel/profile/profile_shared.h"
 #include "rel/profile/profile_shared.h"
 
-/* one 0x64-byte record per player panel, set up by fn_1_8CED0 */
-typedef struct {
-    u8 pad_0[0x64];
-} ProfileSlot;
 
 #include "game/game_main.h"
 #include "game/mode.h"
@@ -57,10 +54,8 @@ extern s32 fn_1_3F8C(const char *, void (*)(), void *, u32);
 extern u32 light_calc_buf_size(u16, u16, u16);
 extern void light_init_buf(u8 *buf);
 extern void sound_scene_begin(void);
-extern void fn_1_411A4(u32);
+extern void game_b_load_extra_by_index(u32);
 extern u16 fn_1_A5D88(void);
-extern void fn_1_8CED0(void *, u16, u16);
-extern void fn_1_8D0A4(void *);
 extern void DrawOrdSys(void);
 extern void LightMain(u8 *buf);
 
@@ -3730,9 +3725,9 @@ u32 lbl_16_data_82B54[41] = {
 u8 *lbl_16_bss_0 = 0;
 char *lbl_16_bss_4[41];
 ProfileMachineText *lbl_16_bss_A8[41];
-struct fn_1_3CF0_Mgr *lbl_16_bss_14C;
-struct fn_1_3CF0_Mgr *lbl_16_bss_150;
-ProfileSlot lbl_16_bss_154[2];
+TaskManager *lbl_16_bss_14C;
+TaskManager *lbl_16_bss_150;
+RenderView lbl_16_bss_154[2];
 #if VERSION == VERSION_PAL
 static FontDrawPacket drawPackets[2000]; /* the profile screen's own draw packet list */
 #endif
@@ -3859,8 +3854,8 @@ void _prolog(void) {
     lbl_16_bss_A8[40] = &machine40;
     fn_1_4BB0();
     fn_8006CE1C(0.0f);
-    lbl_16_bss_14C = fn_1_45D0(__OSCurrHeap, 0x9BC, "profile.c", VERSION_SELECT(162, 162, 159));
-    lbl_16_bss_150 = fn_1_45D0(__OSCurrHeap, 0x9BC, "profile.c", VERSION_SELECT(163, 163, 160));
+    lbl_16_bss_14C = fn_1_45D0(__OSCurrHeap, TASK_MANAGER_SIZE(0x20), "profile.c", VERSION_SELECT(162, 162, 159));
+    lbl_16_bss_150 = fn_1_45D0(__OSCurrHeap, TASK_MANAGER_SIZE(0x20), "profile.c", VERSION_SELECT(163, 163, 160));
     fn_1_3CF0(lbl_16_bss_14C, 0x20);
     fn_1_3CF0(lbl_16_bss_150, 0x20);
     fn_1_435C(lbl_16_bss_14C);
@@ -3915,7 +3910,7 @@ void _prolog(void) {
     fn_1_47F74(0x9A);
     fn_1_47F74(0x89);
     fn_1_47F74(0x93);
-    fn_1_411A4(1);
+    game_b_load_extra_by_index(1);
     for (i = 0; i < sizeof(lbl_16_bss_154) / sizeof(lbl_16_bss_154[0]); i++) {
         fn_1_8CED0(&lbl_16_bss_154[i], fn_1_A5D88(), 0x1E0);
         fn_1_8D0A4(&lbl_16_bss_154[i]);
@@ -3961,16 +3956,15 @@ extern s32 fn_1_F7BE4(s16);
 
 /* --- rel/profile/_epilog.c --- */
 
-extern u32 fn_1_412A0(u32);
+extern u32 game_b_free_extra(u32);
 #include "rel/main_rel/task_manager.h"
 extern s32 fn_1_467F4(void);
 extern u32 sound_scene_end(void);
-extern void fn_1_3308(void);
+extern void pad_update_connections(void);
 extern void fn_1_41A8(void);
 extern void fn_1_451E4(void);
 extern void fn_1_469BC(void);
 #include "rel/main_rel/heap.h"
-extern void fn_1_8D168(ProfileSlot *);
 extern void reset_exec(void);
 void _epilog(void) {
     s16 i;
@@ -3978,7 +3972,7 @@ void _epilog(void) {
     for (i = 0; i < sizeof(lbl_16_bss_154) / sizeof(lbl_16_bss_154[0]); i++) {
         fn_1_8D168(&lbl_16_bss_154[i]);
     }
-    fn_1_412A0(1);
+    game_b_free_extra(1);
     fn_1_48140(0x93);
     fn_1_48140(0x89);
     fn_1_48140(0x9a);
@@ -4033,7 +4027,7 @@ void _epilog(void) {
     fn_1_469BC();
     while (fn_1_467F4() != 0) {
         fn_1_451E4();
-        fn_1_3308();
+        pad_update_connections();
         reset_exec();
         VIWaitForRetrace();
     }
@@ -4321,7 +4315,6 @@ s16 fn_16_E20(void) {
 #include "rel/profile/profile_shared.h"
 #include "rel/profile/profile_state.h"
 
-struct Panel { u8 pad0[0xA8]; f32 depth; };
 
 
 
@@ -4337,14 +4330,14 @@ extern void fn_1_46838(s16);
 extern s16 fn_1_12C930(s16);
 extern u8 *fn_1_12D254(s32, s32);
 extern s16 fn_1_12CCB0(s16, s16);
-extern s16 fn_1_46B44(u32, u32);
+extern s16 fn_1_46B44(uintptr_t, uintptr_t);
 #include "rel/main_rel/task_manager.h"
 extern void fn_1_4A00(s32 enabled, u8 mode, void *value);
 #include "rel/main_rel/task.h"
 extern s32 fn_1_80CC4(s32, s32, s32, void *);
 extern void fn_1_12AB38(void *);
 extern void fn_1_80270(void *, void *);
-extern void fn_800713E0(void *, u32);
+extern void fn_800713E0(void *, uintptr_t);
 extern void fn_1_8019C(void *);
 extern u32 fn_1_A1964(u32);
 
@@ -4386,7 +4379,7 @@ static void profileSetPilotView(void) {
     lbl_1_bss_8B614.unk_40 = 0.0f;
     lbl_1_bss_8B614.unk_44 = 0.5f;
     lbl_1_bss_8B614.unk_48 = 0.0f;
-    ((struct Panel *)lbl_16_bss_154)->depth = 30.0f;
+    lbl_16_bss_154[1].fov_y = 30.0f;
 }
 
 /* camera of the machine page */
@@ -4528,7 +4521,7 @@ void fn_16_1038(void) {
 extern s16 fn_16_1A24(void);
 extern s16 fn_1_12C930(s16);
 extern void fn_1_8F198(void *, s32, u32, u32);
-extern int fn_1_41488(StringTable *, const char *);
+extern int game_b_strtable_find(StringTable *, const char *);
 extern void fn_1_933D8(void *, Slot *, u16);
 #include "rel/main_rel/task_manager.h"
 #include "rel/main_rel/task.h"
@@ -4561,7 +4554,7 @@ void fn_16_14D4(void) {
         Car *car;
         car = &lbl_1_bss_8B614.pilot.car;
         fn_1_8F198(car, t, lbl_1_bss_8B614.unk_5C, lbl_1_bss_8B614.unk_60);
-        name = fn_1_41488(lbl_1_bss_8B614.pilot.car.slot.field_8->table, lbl_16_data_82B34[0]);
+        name = game_b_strtable_find(lbl_1_bss_8B614.pilot.car.slot.field_8->table, lbl_16_data_82B34[0]);
         fn_1_933D8(car, &lbl_1_bss_8B614.pilot.car.slot, name);
         fn_1_435C(lbl_16_bss_14C);
         lbl_16_data_82B04 = fn_1_3F8C(lbl_16_data_82D34, RobExec, car, 8);
@@ -4678,7 +4671,7 @@ void fn_16_18CC(void) {
 
 #include "game/pad.h"
 #include "rel/profile/profile_state.h"
-extern int fn_1_41488(StringTable *, const char *);
+extern int game_b_strtable_find(StringTable *, const char *);
 extern s16 lbl_16_bss_860B8[4];
 extern s32 fn_1_95120(Slot *);
 extern s32 fn_1_FA1A8(u32);
@@ -4753,7 +4746,7 @@ s16 fn_16_1A24(void) {
     if (lbl_1_bss_8B614.busy == 4) {
         car = &lbl_1_bss_8B614.pilot.car;
         if (fn_1_95120(&car->slot) != 0) {
-            name = fn_1_41488(car->slot.field_8->table, lbl_16_data_82B34[lbl_1_bss_8B614.unk_0]);
+            name = game_b_strtable_find(car->slot.field_8->table, lbl_16_data_82B34[lbl_1_bss_8B614.unk_0]);
             fn_1_933D8(car, &car->slot, name);
             for (i = 0; i < fn_1_12CB04(lbl_1_bss_8B614.unk_C); i++) {
                 fn_1_933D8(&lbl_1_bss_8B614.partners[i].car, &lbl_1_bss_8B614.partners[i].car.slot, name);
@@ -4774,7 +4767,7 @@ extern void MachineProfileDisp(void *context);
 extern s32 fn_1_80CC4(s32,s32,s32,void *);
 extern void fn_1_12AB38(void *);
 extern void fn_1_80270(void *,void *);
-extern void fn_800713E0(void *,u32);
+extern void fn_800713E0(void *,uintptr_t);
 extern void fn_1_8019C(void *);
 
 void fn_16_1D18(void) {

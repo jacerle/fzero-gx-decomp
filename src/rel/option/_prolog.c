@@ -1,5 +1,7 @@
 /* Built with -fp_contract off (TU-wide build setting, MWCC's default; SMB1's game code from the same engine builds this way). */
 #include "types.h"
+#include "rel/main_rel/task_types.h"
+#include "game/memcard_request.h"
 #include "game/game_progress.h"
 #include "game/save_data.h"
 #include "game/rel_module.h"
@@ -38,7 +40,7 @@
 
 /* _epilog */
 struct OptHandle {
-    u32 unk_0;
+    uintptr_t unk_0;
 };
 
 /* _epilog */
@@ -116,7 +118,6 @@ typedef struct { u32 unk_0; u32 unk_4; } Sig_fn_1_B7F58_Result;
 /* fn_4_3568 */
 
 /* fn_4_3568 */
-struct fn_4_9C14_Request { u8 unk_0; u8 pad_1[3]; u32 unk_4; void *unk_8; void *unk_C; u8 pad_10[0x14]; };
 
 
 
@@ -224,7 +225,8 @@ typedef struct OptionLabel {
 /* fn_4_9B20 */
 
 
-extern void ADXT_Stop(struct ADXTHandle *);
+extern void ADXT_Stop(void *);
+extern s32 option_step_selection(u32 out0, u32 a, u32 b, s32 index, u32 select);
 extern void mode_set_draw_flag(u32);
 extern void fn_1_133DBC(void);
 extern void fn_1_134AD4(void);
@@ -233,26 +235,26 @@ extern void fn_1_13ABA8(u32);
 extern void fn_1_156884(s32);
 extern void fn_1_159440(int, int);
 extern void fn_1_1596DC(u32);
-extern void fn_1_17C8(s8 *, s8 *, StickPoint *, StickRange *);
-extern s8 fn_1_1ACC(s8, u8 *, u8 *);
-extern u8 fn_1_3BB0(u32);
+extern void pad_clamp_stick_gate(s8 *, s8 *, StickPoint *, StickRange *);
+extern s8 pad_clamp_axis(s8, u8 *, u8 *);
+extern u8 pad_get_port_map(u32);
 extern void timer_clear_flag_da4(void);
-extern u32 timer_set_flag_da6(u32);
-extern u32 fn_1_3CF0(u32, u32);
-extern u32 fn_1_3F8C(u32, u32, u32, u32);
-extern u32 fn_1_407C(u32);
-extern void fn_1_411A4(u32);
-extern void fn_1_412A0(u32);
+extern u32 timer_set_flag_da6(uintptr_t);
+extern u32 fn_1_3CF0(uintptr_t, u32);
+extern u32 fn_1_3F8C(uintptr_t, uintptr_t, uintptr_t, u32);
+extern u32 fn_1_407C(uintptr_t);
+extern void game_b_load_extra_by_index(u32);
+extern void game_b_free_extra(u32);
 extern void fn_1_41A8(void);
 extern u32 fn_1_426C(u32);
-extern u32 fn_1_435C(u32);
+extern uintptr_t fn_1_435C(uintptr_t);
 extern u32 fn_1_479F0(s16);
 extern void fn_1_47A60(u32);
 extern void fn_1_48418(int);
 extern void fn_1_484CC(u32);
 extern void fn_1_49514(GXColor);
 extern void fn_1_49528(GXColor);
-extern u32 fn_1_4A00(u32, u32, u32);
+extern u32 fn_1_4A00(u32, u32, uintptr_t);
 extern void fn_1_4D0A0(void);
 extern void fn_1_4D274(GXColor *, f32);
 extern void fn_1_4D2AC(void *, f32, f32);
@@ -270,7 +272,7 @@ extern void fn_1_53E40(void *, f32, f32, f32, f32, f32, char *);
 s32 sound_bgm_play_new(void *, s32);
 extern s8 fn_1_A5DC4(void);
 extern void fn_1_A6840(u32);
-extern void fn_1_AA6D8(u32, u32, void *);
+extern void fn_1_AA6D8(u32, u32, MemcardRequest *);
 extern u8 fn_1_B7C00(void);
 extern s32 fn_1_B7C5C(void);
 extern int fn_1_B7CD4(void);
@@ -284,10 +286,10 @@ extern u32 fn_1_B8170(u32);
 extern void fn_1_B9904(u32, u32, u32, u32);
 extern void fn_1_C34F0(void);
 extern u32 fn_1_C3688(void);
-extern u32 RumbleInit(u32);
+extern u32 RumbleInit(uintptr_t);
 extern void RumbleMain(void);
 extern u32 RumbleEnd(void);
-extern void RumbleSet(s32, u32, u32);
+extern void RumbleSet(s32, uintptr_t, uintptr_t);
 extern void RumbleSetEnableMask(u8);
 extern u32 RumbleGetEnableMask(void);
 extern s32 sync_game_progress_save(void);
@@ -295,7 +297,7 @@ extern void fn_1_F7A20(void);
 extern u32 fn_80007F70(GXColor *, GXColor *, u8, f32);
 extern GXColor fn_800081C8(GXColor, GXColor, f32);
 extern void GXSetTevColor(s32, GXColor);
-extern void ADXT_SetOutVol(struct ADXTHandle *, s32);
+extern void ADXT_SetOutVol(void *, s32);
 extern struct ADXTHandle *ADXT_Create(s32, void *, s32);
 extern void fn_8006CD20(f32, f32);
 extern void fn_8006CD2C(f32 *, f32 *);
@@ -386,7 +388,7 @@ void option_b_init(void);
 void option_b_finish(void);
 u32 option_b_update(void);
 void option_b_draw(void);
-void option_name_entry_init(u32 arg0, u32 arg1, u8 arg2);
+void option_name_entry_init(uintptr_t arg0, uintptr_t arg1, u8 arg2);
 s32 option_name_entry_update(void);
 void option_name_entry_finish(void);
 void option_name_entry_get_name(u8 *arg0);
@@ -394,8 +396,8 @@ void option_name_entry_request_close(void);
 /* .bss, in address order. Zero-initialized definitions keep their source order. */
 u16 lbl_4_bss_0 = 0;
 u8 lbl_4_bss_2 = 0;
-u32 lbl_4_bss_4 = 0;
-u32 lbl_4_bss_8 = 0;
+uintptr_t lbl_4_bss_4 = 0;
+uintptr_t lbl_4_bss_8 = 0;
 u8 lbl_4_bss_C = 0;
 u8 lbl_4_bss_D = 0;
 u8 lbl_4_bss_E = 0;
@@ -1128,15 +1130,15 @@ static void fn_4_2D4(u32 arg0, char *arg1) {
 }
 
 void _prolog(void) {
-    lbl_4_bss_4 = (u32)fn_1_45D0(__OSCurrHeap, 0xE3C, "option.c", VERSION_SELECT(0x320, 0x3B9, 0x2E4));
-    lbl_4_bss_8 = (u32)fn_1_45D0(__OSCurrHeap, 0xE3C, "option.c", VERSION_SELECT(0x321, 0x3BA, 0x2E5));
+    lbl_4_bss_4 = (uintptr_t)fn_1_45D0(__OSCurrHeap, TASK_MANAGER_SIZE(0x40), "option.c", VERSION_SELECT(0x320, 0x3B9, 0x2E4));
+    lbl_4_bss_8 = (uintptr_t)fn_1_45D0(__OSCurrHeap, TASK_MANAGER_SIZE(0x40), "option.c", VERSION_SELECT(0x321, 0x3BA, 0x2E5));
     fn_1_3CF0(lbl_4_bss_4, 0x40);
     fn_1_3CF0(lbl_4_bss_8, 0x40);
     fn_1_435C(lbl_4_bss_4);
     fn_1_435C(lbl_4_bss_8);
-    fn_1_3F8C((u32)"SelS_DispPolygonBG", (u32)fn_1_133DBC, 0, 0x11);
-    fn_1_3F8C((u32)"SelS_DispSpriteBG", (u32)fn_1_134AD4, 0, 0x11);
-    fn_1_3F8C((u32)"option_common_disp", (u32)fn_4_250, 0, 0x11);
+    fn_1_3F8C((uintptr_t)"SelS_DispPolygonBG", (uintptr_t)fn_1_133DBC, 0, 0x11);
+    fn_1_3F8C((uintptr_t)"SelS_DispSpriteBG", (uintptr_t)fn_1_134AD4, 0, 0x11);
+    fn_1_3F8C((uintptr_t)"option_common_disp", (uintptr_t)fn_4_250, 0, 0x11);
     lbl_1_bss_970.unk_0 = 0;
     lbl_1_bss_970.unk_4 = 0;
     lbl_4_bss_C = 0;
@@ -1146,7 +1148,7 @@ void _prolog(void) {
     lbl_1_bss_7167C = fn_4_800;
     lbl_1_bss_71680 = fn_4_894;
     lbl_1_bss_71684 = fn_4_9B0;
-    fn_1_411A4(1);
+    game_b_load_extra_by_index(1);
     fn_1_479F0(3);
     fn_1_48418(2);
     fn_1_159440(2, 0);
@@ -1200,7 +1202,7 @@ void fn_4_800(void) {
 // Initializes both option subsystems in sequence.
 
 void fn_4_894(void) {
-    u32 first_state;
+    uintptr_t first_state;
 
     first_state = fn_1_435C(lbl_4_bss_4);
     first_state = fn_1_407C(first_state);
@@ -1218,7 +1220,7 @@ void _epilog(void) {
     fn_1_1596DC(2);
     fn_1_484CC(2);
     fn_1_47A60(3);
-    fn_1_412A0(1);
+    game_b_free_extra(1);
     timer_clear_flag_da4();
     fn_1_435C(((struct OptHandle *)&lbl_4_bss_4)->unk_0);
     fn_1_41A8();
@@ -1287,7 +1289,7 @@ void fn_4_A0C(void) {
 
 void fn_4_D10(void) {
     fn_1_435C(lbl_4_bss_8);
-    lbl_4_bss_0 = fn_1_3F8C((u32)"option_menu_disp", (u32)fn_4_A0C, 0, 5);
+    lbl_4_bss_0 = fn_1_3F8C((uintptr_t)"option_menu_disp", (uintptr_t)fn_4_A0C, 0, 5);
     lbl_4_bss_10 = 0;
     fn_1_4A00(1, 15, lbl_4_bss_8);
 }
@@ -1301,7 +1303,7 @@ void fn_4_D7C(void) {
                 lbl_4_bss_10 = 0;
             }
         } else {
-            lbl_1_bss_970.unk_4 = fn_4_0(lbl_1_bss_970.unk_4, 0, VERSION_SELECT(2, 3, 2), -1, 0);
+            lbl_1_bss_970.unk_4 = option_step_selection(lbl_1_bss_970.unk_4, 0, VERSION_SELECT(2, 3, 2), -1, 0);
             if ((lbl_1_bss_9F8[0].pressed.buttons >> 9) & 1) {
                 sound_se_play(0xA9010200);
                 lbl_1_bss_6EAB4 |= 0x2C;
@@ -1326,7 +1328,7 @@ void fn_4_EA0(void) {
 }
 
 static void option_cal_kind(s32 port) {
-    switch (fn_1_3BB0(port)) {
+    switch (pad_get_port_map(port)) {
     default:
     case 1:
         lbl_4_bss_12 = 0;
@@ -1390,10 +1392,10 @@ static inline void fn_4_EF8_set_gate(s32 k, s32 x, s32 y) {
     lbl_4_bss_20[k].y = y;
 }
 
-/* fn_1_17C8 maps the stick position at p through the measured gate (0x20) and dead zone (0x14) */
+/* pad_clamp_stick_gate maps the stick position at p through the measured gate (0x20) and dead zone (0x14) */
 
 static inline void fn_4_EF8_remap(s8 *p) {
-    fn_1_17C8(p, p + 1, lbl_4_bss_20, &lbl_4_bss_14);
+    pad_clamp_stick_gate(p, p + 1, lbl_4_bss_20, &lbl_4_bss_14);
 }
 
 void fn_4_EF8(s32 port) {
@@ -1730,7 +1732,7 @@ void fn_4_18B8(void) {
         y0 = CLAMP(y0, -125.0f, 125.0f);
         x1 = CLAMP(x1, -125.0f, 125.0f);
         y1 = CLAMP(y1, -125.0f, 125.0f);
-        fn_1_17C8(&sx, &sy, lbl_4_bss_20, &lbl_4_bss_14);
+        pad_clamp_stick_gate(&sx, &sy, lbl_4_bss_20, &lbl_4_bss_14);
         x0 *= 0.8f;
         y0 *= 0.8f;
         x1 *= 0.8f;
@@ -1755,7 +1757,7 @@ void fn_4_18B8(void) {
     draw_marker(160.0f, 0.8f * tx, 0.8f * ty);
     option_print_stick(1, tx, ty);
 
-    fn_1_17C8(&tx, &ty, lbl_4_bss_20, &lbl_4_bss_14);
+    pad_clamp_stick_gate(&tx, &ty, lbl_4_bss_20, &lbl_4_bss_14);
     draw_marker(480.0f, tx, ty);
     option_print_stick(0, tx, ty);
 
@@ -1995,7 +1997,7 @@ void fn_4_28FC(void) {
     bar_marker(lbl_4_bss_58, 0, c5, c1);
     fn_4_2394(lbl_4_data_D6C[lbl_801A66B4], 1, 4, c0, c2, lbl_4_bss_58);
 
-    value = fn_1_1ACC(lbl_4_bss_58, &lbl_4_bss_18.x, &lbl_4_bss_1C.x);
+    value = pad_clamp_axis(lbl_4_bss_58, &lbl_4_bss_18.x, &lbl_4_bss_1C.x);
     bar_marker(1.28f * value, 1, c5, c1);
     fn_4_2394(lbl_4_data_DA0[lbl_801A66B4], 0, 4, c0, c2, value);
 
@@ -2125,7 +2127,7 @@ void fn_4_3128(void) {
 
 void fn_4_347C(void) {
     fn_1_435C(lbl_4_bss_8);
-    lbl_4_bss_0 = fn_1_3F8C((u32)"option_calib_disp", (u32)fn_4_3128, 0, 20);
+    lbl_4_bss_0 = fn_1_3F8C((uintptr_t)"option_calib_disp", (uintptr_t)fn_4_3128, 0, 20);
     fn_80008BA8(lbl_4_bss_60, lbl_1_data_2AC0, sizeof(lbl_4_bss_60));
     fn_80008BA8(lbl_4_bss_A0, lbl_1_data_2B40, sizeof(lbl_4_bss_A0));
     fn_80008BA8(lbl_4_bss_A8, lbl_1_data_2B50, sizeof(lbl_4_bss_A8));
@@ -2186,7 +2188,7 @@ void fn_4_3568(void) {
             fn_1_4A00(0, 15, lbl_4_bss_8);
             return;
         }
-        lbl_4_bss_5C = fn_4_0(lbl_4_bss_5C, 0, 1, -1, 1);
+        lbl_4_bss_5C = option_step_selection(lbl_4_bss_5C, 0, 1, -1, 1);
         if ((CAL_PADS[0].pressed.buttons >> 9) & 1) {
             sound_se_play(0xA9010200);
             lbl_4_bss_5A = 0;
@@ -2280,7 +2282,7 @@ void fn_4_3568(void) {
         lbl_4_bss_59 = lbl_1_bss_9C8[lbl_4_bss_5D].stickY;
         break;
     case 3:
-        lbl_4_bss_5C = fn_4_0(lbl_4_bss_5C, 0, 1, lbl_4_bss_5D, 1);
+        lbl_4_bss_5C = option_step_selection(lbl_4_bss_5C, 0, 1, lbl_4_bss_5D, 1);
         if (PAD_BIT(CAL_PADS[lbl_4_bss_5D].pressed.buttons, 9)) {
             sound_se_play(0xA9010200);
             lbl_4_bss_5A = 2;
@@ -2322,7 +2324,7 @@ void fn_4_3568(void) {
         }
         break;
     case 5:
-        lbl_4_bss_5C = fn_4_0(lbl_4_bss_5C, 0, 1, lbl_4_bss_5D, 1);
+        lbl_4_bss_5C = option_step_selection(lbl_4_bss_5C, 0, 1, lbl_4_bss_5D, 1);
         if (PAD_BIT(CAL_PADS[lbl_4_bss_5D].pressed.buttons, 9)) {
             sound_se_play(0xA9010200);
             lbl_4_bss_5A = 2;
@@ -2568,10 +2570,10 @@ void fn_4_4784(void) {
     lbl_4_bss_BB = 0;
     t1 = fn_1_435C(lbl_4_bss_4);
     RumbleInit(t1);
-    t3 = fn_1_3F8C((u32)"RumbleMain", (u32)RumbleMain, 0, 10);
+    t3 = fn_1_3F8C((uintptr_t)"RumbleMain", (uintptr_t)RumbleMain, 0, 10);
     lbl_4_bss_C0 = t3;
     fn_1_435C(lbl_4_bss_8);
-    t5 = fn_1_3F8C((u32)"option_rumble_disp", (u32)fn_4_467C, 0, 5);
+    t5 = fn_1_3F8C((uintptr_t)"option_rumble_disp", (uintptr_t)fn_4_467C, 0, 5);
     lbl_4_bss_0 = t5;
     lbl_4_bss_10 = 0;
     fn_1_4A00(1, 15, lbl_4_bss_8);
@@ -2594,7 +2596,7 @@ void fn_4_4834(void) {
 
     switch (lbl_4_bss_BB) {
     case 0:
-        lbl_4_bss_BD = fn_4_0(lbl_4_bss_BD, 0, 3, -1, 0);
+        lbl_4_bss_BD = option_step_selection(lbl_4_bss_BD, 0, 3, -1, 0);
         state = lbl_1_bss_9F8[0].pressed.buttons;
         if (((state >> 8) & 1) != 0) {
             sound_se_play(0xA9010100);
@@ -2636,7 +2638,7 @@ void fn_4_4834(void) {
         }
         break;
     case 2:
-        lbl_4_bss_BC = fn_4_0(lbl_4_bss_BC, 0, 1, -1, 1);
+        lbl_4_bss_BC = option_step_selection(lbl_4_bss_BC, 0, 1, -1, 1);
         state = lbl_1_bss_9F8[0].pressed.buttons;
         if (((state >> 9) & 1) != 0) {
             sound_se_play(0xA9010200);
@@ -3327,7 +3329,7 @@ void fn_4_4DF8(void) {
         GXColor bg = {0xFF, 0xFF, 0xFF, 0xA0};
         fn_1_53BD8(&bg, 320.0f, 274.0f, VERSION_SELECT(573.0f, 610.0f, 489.0f), 271.0f, 0.15f);
     }
-    kind = fn_1_3BB0(lbl_4_bss_118);
+    kind = pad_get_port_map(lbl_4_bss_118);
     fn_1_49410();
     fn_1_4955C(0.8333333f, 0.8333333f);
     fn_1_49738(fn_1_5233C);
@@ -3978,7 +3980,7 @@ fn_1_13ABA8(flags);
 
 void fn_4_6678(void) {
     fn_1_435C(lbl_4_bss_8);
-    lbl_4_bss_0 = fn_1_3F8C((u32)"option_pcust_disp", (u32)fn_4_63D4, 0, 5);
+    lbl_4_bss_0 = fn_1_3F8C((uintptr_t)"option_pcust_disp", (uintptr_t)fn_4_63D4, 0, 5);
     fn_80008BA8(lbl_4_bss_120, lbl_1_bss_AA0, sizeof(lbl_4_bss_120));
     memcpy(lbl_4_bss_270, lbl_1_data_2B60, sizeof(lbl_4_bss_270));
     lbl_4_bss_11B = 0;
@@ -4092,7 +4094,7 @@ void fn_4_6720(void) {
             fn_1_4A00(0, 15, lbl_4_bss_8);
             return;
         }
-        lbl_4_bss_11C = fn_4_0(lbl_4_bss_11C, 0, 1, -1, 1);
+        lbl_4_bss_11C = option_step_selection(lbl_4_bss_11C, 0, 1, -1, 1);
         if (PAD_BIT(lbl_1_bss_9F8[0].pressed.buttons, 9)) {
             sound_se_play(0xA9010200);
             lbl_4_bss_274 = 0;
@@ -4128,8 +4130,8 @@ void fn_4_6720(void) {
             return;
         }
         old = lbl_4_bss_11A;
-        lbl_4_bss_11A = fn_4_0(old, 0, 10, lbl_4_bss_118, 0);
-        if (lbl_4_bss_11A == 9 && fn_1_3BB0(lbl_4_bss_118) == 1) {
+        lbl_4_bss_11A = option_step_selection(old, 0, 10, lbl_4_bss_118, 0);
+        if (lbl_4_bss_11A == 9 && pad_get_port_map(lbl_4_bss_118) == 1) {
             if (old > lbl_4_bss_11A) {
                 lbl_4_bss_11A--;
             } else {
@@ -4148,7 +4150,7 @@ void fn_4_6720(void) {
                 lbl_4_bss_274 = 4;
                 return;
             }
-            lbl_4_bss_278 = fn_1_3BB0(lbl_4_bss_118);
+            lbl_4_bss_278 = pad_get_port_map(lbl_4_bss_118);
             lbl_4_bss_27C = opt_cfg_get_bit(lbl_4_bss_C4, lbl_4_bss_278, lbl_4_bss_11A);
             lbl_4_bss_274 = 3;
             return;
@@ -4173,7 +4175,7 @@ void fn_4_6720(void) {
             lbl_4_bss_274 = 7;
             return;
         }
-        type = fn_1_3BB0(lbl_4_bss_118);
+        type = pad_get_port_map(lbl_4_bss_118);
         bit = opt_cfg_get_bit(lbl_4_bss_C4, type, lbl_4_bss_11A);
         if (PAD_BIT(lbl_1_bss_9F8[lbl_4_bss_118].repeat.buttons, 0) || PAD_BIT(lbl_1_bss_9F8[lbl_4_bss_118].repeat.analog, 0)) {
             idx = opt_type_index(type);
@@ -4268,7 +4270,7 @@ void fn_4_6720(void) {
         if (PAD_BIT(lbl_1_bss_9F8[lbl_4_bss_118].pressed.buttons, 8)) {
             sound_se_play(0xA9010100);
             if (lbl_4_bss_11C == 0) {
-                idx = opt_type_index(fn_1_3BB0(lbl_4_bss_118));
+                idx = opt_type_index(pad_get_port_map(lbl_4_bss_118));
                 fn_80008BA8(&lbl_4_bss_C4[idx], &lbl_1_rodata_108[idx], sizeof(PadConfig));
                 if (idx == 1 || idx == 2) {
                     lbl_4_bss_11D = 1;
@@ -4282,7 +4284,7 @@ void fn_4_6720(void) {
             lbl_4_bss_274 = 7;
             return;
         }
-        lbl_4_bss_11C = fn_4_0(lbl_4_bss_11C, 0, 1, lbl_4_bss_118, 1);
+        lbl_4_bss_11C = option_step_selection(lbl_4_bss_11C, 0, 1, lbl_4_bss_118, 1);
         if (PAD_BIT(lbl_1_bss_9F8[lbl_4_bss_118].pressed.buttons, 9)) {
             sound_se_play(0xA9010200);
             lbl_4_bss_274 = 2;
@@ -4357,7 +4359,7 @@ void fn_4_7938(void) {
 
 void fn_4_7C38(void) {
     fn_1_435C(lbl_4_bss_8);
-    lbl_4_bss_0 = fn_1_3F8C((u32)"option_ctrl_menu_disp", (u32)fn_4_7938, 0, 5);
+    lbl_4_bss_0 = fn_1_3F8C((uintptr_t)"option_ctrl_menu_disp", (uintptr_t)fn_4_7938, 0, 5);
     lbl_4_bss_10 = 0;
     fn_1_4A00(1, 15, lbl_4_bss_8);
 }
@@ -4371,7 +4373,7 @@ void fn_4_7CA4(void) {
         }
         return;
     }
-    lbl_4_bss_C = fn_4_0(lbl_4_bss_C, 0, 2, -1, 0);
+    lbl_4_bss_C = option_step_selection(lbl_4_bss_C, 0, 2, -1, 0);
     if ((lbl_1_bss_9F8[0].pressed.buttons >> 9) & 1) {
         sound_se_play(0xA9010200);
         lbl_4_bss_10 = 75;
@@ -4422,7 +4424,7 @@ void fn_4_7DEC(void) {
 
 void fn_4_80EC(void) {
     fn_1_435C(lbl_4_bss_8);
-    lbl_4_bss_0 = fn_1_3F8C((u32)"option_card_menu_disp", (u32)fn_4_7DEC, 0, 5);
+    lbl_4_bss_0 = fn_1_3F8C((uintptr_t)"option_card_menu_disp", (uintptr_t)fn_4_7DEC, 0, 5);
     lbl_4_bss_10 = 0;
     fn_1_4A00(1, 15, lbl_4_bss_8);
 }
@@ -4436,7 +4438,7 @@ void fn_4_8158(void) {
             lbl_4_bss_10 = 0;
         }
     } else {
-        lbl_4_bss_D = fn_4_0(lbl_4_bss_D, 0, 1, -1, 0);
+        lbl_4_bss_D = option_step_selection(lbl_4_bss_D, 0, 1, -1, 0);
         if (PAD_BIT(lbl_1_bss_9F8[0].pressed.buttons, 9)) {
             sound_se_play(0xA9010200);
             lbl_4_bss_10 = 75;
@@ -4535,7 +4537,7 @@ void fn_4_869C(void) {
     lbl_4_bss_283 = lbl_1_bss_718E0.display_mode;
     lbl_4_bss_282 = lbl_1_bss_718E0.display_mode;
     fn_1_435C(lbl_4_bss_8);
-    lbl_4_bss_0 = fn_1_3F8C((u32)"option_wide_disp", (u32)fn_4_82A0, 0, 5);
+    lbl_4_bss_0 = fn_1_3F8C((uintptr_t)"option_wide_disp", (uintptr_t)fn_4_82A0, 0, 5);
     lbl_4_bss_280 = 0;
     lbl_4_bss_10 = 0;
     fn_1_4A00(1, 15, lbl_4_bss_8);
@@ -4549,7 +4551,7 @@ void fn_4_8720(void) {
             lbl_4_bss_10 = 0;
         }
     } else if (lbl_4_bss_280 != 0) {
-        lbl_4_bss_281 = fn_4_0(lbl_4_bss_281, 0, 1, -1, 1);
+        lbl_4_bss_281 = option_step_selection(lbl_4_bss_281, 0, 1, -1, 1);
         if (PAD_BIT(lbl_1_bss_9F8[0].pressed.buttons, 9)) {
             sound_se_play(0xA9010200);
             lbl_4_bss_280 = 0;
@@ -4609,7 +4611,7 @@ void fn_4_89E4(void) {
     option_b_init();
     lbl_4_bss_10 = 0;
     fn_1_435C(lbl_4_bss_8);
-    lbl_4_bss_0 = fn_1_3F8C((u32)"OptionGhostDisp", (u32)option_b_draw, 0, 5);
+    lbl_4_bss_0 = fn_1_3F8C((uintptr_t)"OptionGhostDisp", (uintptr_t)option_b_draw, 0, 5);
     fn_1_4A00(1, 15, lbl_4_bss_8);
 }
 
@@ -4768,7 +4770,7 @@ void fn_4_8DC0(void) {
     lbl_4_bss_286 = 0;
     lbl_4_bss_285 = 0;
     fn_1_435C(lbl_4_bss_8);
-    lbl_4_bss_0 = fn_1_3F8C((u32)"option_card_gdata_disp", (u32)fn_4_8B3C, 0, 5);
+    lbl_4_bss_0 = fn_1_3F8C((uintptr_t)"option_card_gdata_disp", (uintptr_t)fn_4_8B3C, 0, 5);
     lbl_4_bss_10 = 0;
     fn_1_4A00(1, 15, lbl_4_bss_8);
 }
@@ -4791,7 +4793,7 @@ static void option_card_yes_no_input(u8 *no) {
 
 /* Runs the controller-setup save screen: checks the memory card and saves the option data. */
 void fn_4_8E38(void) {
-    struct fn_4_9C14_Request request;
+    MemcardRequest request;
     char comment[0x20];
     Sig_fn_1_B7F58_Result card;
 
@@ -4808,7 +4810,7 @@ void fn_4_8E38(void) {
     }
     switch (lbl_4_bss_285) {
     case 0:
-        lbl_4_bss_286 = fn_4_0(lbl_4_bss_286, 0, 1, -1, 0);
+        lbl_4_bss_286 = option_step_selection(lbl_4_bss_286, 0, 1, -1, 0);
         if ((lbl_1_bss_9F8[0].pressed.buttons >> 8) & 1) {
             sound_se_play(0xA9010100);
             lbl_4_bss_285 = 1;
@@ -4826,10 +4828,10 @@ void fn_4_8E38(void) {
             break;
         }
         if (lbl_4_bss_286 == 0) {
-            fn_80008BEC(&request, 0, 0x24);
-            request.unk_0 = 1;
-            request.unk_4 = 0;
-            request.unk_C = &lbl_1_bss_718E0;
+            fn_80008BEC(&request, 0, sizeof(request));
+            request.file = 1;
+            request.flags = 0;
+            request.buffer = &lbl_1_bss_718E0;
             fn_1_AA6D8(2, 0, &request);
             lbl_4_bss_285 = 2;
         } else if (lbl_4_bss_286 == 1) {
@@ -4888,11 +4890,11 @@ void fn_4_8E38(void) {
     case 4:
         lbl_4_bss_2B8 = lbl_1_bss_7F0C0;
         sync_game_progress_save();
-        fn_80008BEC(&request, 0, 0x24);
+        fn_80008BEC(&request, 0, sizeof(request));
         fn_80008BEC(comment, 0, 0x20);
-        request.unk_0 = 1;
-        request.unk_8 = comment;
-        request.unk_C = &lbl_1_bss_718E0;
+        request.file = 1;
+        request.comment = comment;
+        request.buffer = &lbl_1_bss_718E0;
         if (lbl_4_bss_290 != 0) {
             if (fn_1_B7F58(&card) != 0) {
                 fn_1_F7A20();
@@ -4906,10 +4908,10 @@ void fn_4_8E38(void) {
             strcpy(lbl_1_bss_718E0.name, (char *)lbl_4_bss_294);
             fn_1_B7E14(comment);
             lbl_1_bss_718C0->timestamp = fn_1_C3688();
-            request.unk_4 = 0x10000;
+            request.flags = 0x10000;
         } else {
             fn_1_B7CE4(1, comment);
-            request.unk_4 = 0;
+            request.flags = 0;
         }
         fn_1_AA6D8(0, 0, &request);
         lbl_4_bss_285 = 5;
@@ -4998,7 +5000,7 @@ void fn_4_9AD0(void) {
 /* Opens the save screen and checks whether the memory card can take the option data. */
 void fn_4_9B20(void) {
     fn_1_435C(lbl_4_bss_8);
-    lbl_4_bss_0 = fn_1_3F8C((u32)"option_save_wait_disp", (u32)fn_4_9AD0, 0, 5);
+    lbl_4_bss_0 = fn_1_3F8C((uintptr_t)"option_save_wait_disp", (uintptr_t)fn_4_9AD0, 0, 5);
     lbl_4_bss_5618 = 1;
     lbl_4_bss_5619 = 0;
     lbl_4_bss_561A = 0;
@@ -5026,7 +5028,7 @@ void fn_4_9B20(void) {
 
 /* Runs the save-wait screen: asks to overwrite or create the save file, then writes the option data. */
 void fn_4_9C14(void) {
-    struct fn_4_9C14_Request request;
+    MemcardRequest request;
     char comment[0x20];
     Sig_fn_1_B7F58_Result card;
 
@@ -5125,11 +5127,11 @@ void fn_4_9C14(void) {
     if (lbl_4_bss_5620 != 0) {
         lbl_4_bss_2B8 = lbl_1_bss_7F0C0;
         sync_game_progress_save();
-        fn_80008BEC(&request, 0, 0x24);
+        fn_80008BEC(&request, 0, sizeof(request));
         fn_80008BEC(comment, 0, 0x20);
-        request.unk_0 = 1;
-        request.unk_8 = comment;
-        request.unk_C = &lbl_1_bss_718E0;
+        request.file = 1;
+        request.comment = comment;
+        request.buffer = &lbl_1_bss_718E0;
         if (lbl_4_bss_294[0] != 0) {
             if (fn_1_B7F58(&card) != 0) {
                 fn_1_F7A20();
@@ -5143,10 +5145,10 @@ void fn_4_9C14(void) {
             strcpy(lbl_1_bss_718E0.name, (char *)lbl_4_bss_294);
             fn_1_B7E14(comment);
             lbl_1_bss_718C0->timestamp = fn_1_C3688();
-            request.unk_4 = 0x10000;
+            request.flags = 0x10000;
         } else {
             fn_1_B7CE4(1, comment);
-            request.unk_4 = 4;
+            request.flags = 4;
         }
         fn_1_AA6D8(0, 0, &request);
         lbl_4_bss_5620 = 0;
@@ -5375,7 +5377,7 @@ void option_language_main(void) {
             lbl_4_bss_10 = 0;
         }
     } else if (option_language_confirm != 0) {
-        option_language_confirm_index = fn_4_0(option_language_confirm_index, 0, 1, -1, 1);
+        option_language_confirm_index = option_step_selection(option_language_confirm_index, 0, 1, -1, 1);
         if ((lbl_1_bss_9F8[0].pressed.buttons >> 9) & 1) {
             sound_se_play(0xA9010200);
             option_language_confirm = 0;

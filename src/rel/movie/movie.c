@@ -1,4 +1,5 @@
 #include "types.h"
+#include "rel/main_rel/task_types.h"
 #include "game/movie_display.h"
 #include "game/rel_module.h"
 #include "rel/main_rel/load_api.h"
@@ -137,14 +138,14 @@ extern s32 (*lbl_1_bss_170)(MoviePlayer *);
 extern void mode_submode_error_init(void);
 extern void mode_submode_noop_main(void);
 extern void mode_submode_noop_exit(void);
-extern void fn_1_3CF0(u32, u32);
-extern u32 timer_set_flag_da6(u32);
-extern u32 fn_1_407C(u32);
-extern u32 fn_1_435C(u32);
-extern void fn_1_41A8(u32);
+extern void fn_1_3CF0(uintptr_t, u32);
+extern u32 timer_set_flag_da6(uintptr_t);
+extern u32 fn_1_407C(uintptr_t);
+extern uintptr_t fn_1_435C(uintptr_t);
+extern void fn_1_41A8(uintptr_t);
 extern void timer_clear_flag_da4(void);
-extern s32 fn_1_3F8C(const char *, void (*)(void), u32, u32);
-extern void fn_1_4A00(s32, u8, u32);
+extern s32 fn_1_3F8C(const char *, void (*)(void), uintptr_t, u32);
+extern void fn_1_4A00(s32, u8, uintptr_t);
 extern void StaffRollStop(void);
 extern s32 StaffRollIsActive(void);
 extern s32 StaffRollIsFinished(void);
@@ -153,12 +154,12 @@ extern void StaffRollMain(void);
 extern void StaffRollDisp(void);
 extern void fn_1_479F0(s16);
 extern void fn_1_47A60(u32);
-extern void fn_1_411A4(u32);
-extern void fn_1_412A0(u32);
+extern void game_b_load_extra_by_index(u32);
+extern void game_b_free_extra(u32);
 extern void sound_scene_begin(void);
 extern void sound_scene_end(void);
 extern void fn_1_A5AA0(const char *, void *);
-extern void fn_1_A5C98(void *);
+extern void rel_unlink_module(void *);
 extern s32 fn_1_A5DC4(void);
 extern u32 fn_1_FA638(void);
 extern void fn_1_FA650(void);
@@ -182,7 +183,7 @@ extern s32 fn_1_4E92C(FontDrawPacket *, u32, s16, s16, void *);
 extern u8 fn_1_40ED4(void);
 extern void ADXT_Stop(void *);
 extern void ADXT_Pause(void *, s32);
-extern void ARQPostRequest(ARQRequest *, u32, u32, u32, u32, void *, u32, void (*)(u32));
+extern void ARQPostRequest(ARQRequest *, u32, u32, u32, uintptr_t, void *, u32, void (*)(u32));
 extern u32 GXGetTexBufferSize(u16, u16, u32, u8, u8);
 extern void GXInitTexObj(GXTexObj *, void *, u16, u16, u32, u32, u32, u8);
 extern void GXInitTexObjLOD(GXTexObj *, u32, u32, f32, f32, f32, u8, u8, u32);
@@ -192,8 +193,8 @@ extern u32 OSGetEuRgb60Mode(void);
 extern u32 VIGetNextField(void);
 extern char *strchr(const char *, int);
 extern s32 sscanf(const char *, const char *, ...);
-extern u32 fn_800068F4(void (*)(void));
-extern u32 fn_80006904(void (*)(void));
+extern uintptr_t fn_800068F4(void (*)(void));
+extern uintptr_t fn_80006904(void (*)(void));
 extern void fn_8006CE1C(f32);
 extern f32 fn_8006CD40(f32);
 extern void fn_8006CD50(void);
@@ -240,10 +241,10 @@ static s32 sTimer = 0;                  /* 0x18 */
 static u8 sAdvance = 0;                 /* 0x1C */
 static void (*sPrevMain)(void) = NULL;  /* 0x20 */
 static void (*sPrevDisp)(void) = NULL;  /* 0x24 */
-static u32 sHeap0 = 0;                  /* 0x28 */
-static u32 sHeap1 = 0;                  /* 0x2C */
-static u32 sHeap2 = 0;                  /* 0x30 */
-static u32 sHeap3 = 0;                  /* 0x34 */
+static uintptr_t sHeap0 = 0;                  /* 0x28 */
+static uintptr_t sHeap1 = 0;                  /* 0x2C */
+static uintptr_t sHeap2 = 0;                  /* 0x30 */
+static uintptr_t sHeap3 = 0;                  /* 0x34 */
 static u8 sRelInfo[8];                  /* 0x38 */
 static s8 sMode;            /* 0x40 */
 static s8 sPauseReq;        /* 0x41 */
@@ -294,14 +295,14 @@ u16 lbl_5_data_0[10] = { 0x2E4, 0x19A, 0x1F4, 0x1FE, 0x2DA, 0x140, 0x280, 0x3CA,
 
 /* fzgx:begin _prolog */
 void _prolog(void) {
-    u32 heap;
+    uintptr_t heap;
 
-    sHeap0 = (u32)fn_1_45D0(__OSCurrHeap, 0x584, "movie.c", VERSION_SELECT(244, 254, 243));
-    sHeap1 = (u32)fn_1_45D0(__OSCurrHeap, 0x584, "movie.c", VERSION_SELECT(245, 255, 244));
+    sHeap0 = (uintptr_t)fn_1_45D0(__OSCurrHeap, TASK_MANAGER_SIZE(2), "movie.c", VERSION_SELECT(244, 254, 243));
+    sHeap1 = (uintptr_t)fn_1_45D0(__OSCurrHeap, TASK_MANAGER_SIZE(2), "movie.c", VERSION_SELECT(245, 255, 244));
     fn_1_3CF0(sHeap0, 2);
     fn_1_3CF0(sHeap1, 2);
-    sHeap2 = (u32)fn_1_45D0(__OSCurrHeap, 0x584, "movie.c", VERSION_SELECT(248, 258, 247));
-    heap = (u32)fn_1_45D0(__OSCurrHeap, 0x584, "movie.c", VERSION_SELECT(249, 259, 248));
+    sHeap2 = (uintptr_t)fn_1_45D0(__OSCurrHeap, TASK_MANAGER_SIZE(2), "movie.c", VERSION_SELECT(248, 258, 247));
+    heap = (uintptr_t)fn_1_45D0(__OSCurrHeap, TASK_MANAGER_SIZE(2), "movie.c", VERSION_SELECT(249, 259, 248));
     sHeap3 = heap;
     fn_1_3CF0(sHeap2, 2);
     fn_1_3CF0(sHeap3, 2);
@@ -361,7 +362,7 @@ void _epilog(void) {
     fn_80006904(sPrevDisp);
     sPrevMain = 0;
     sPrevDisp = 0;
-    fn_1_A5C98(sRelInfo);
+    rel_unlink_module(sRelInfo);
 }
 /* fzgx:end _epilog */
 
@@ -478,7 +479,7 @@ void fn_5_37C(void) {
         fn_1_47F74(0x9a);
         fn_1_47F74(0x9b);
         fn_1_47F74(0x93);
-        fn_1_411A4(1);
+        game_b_load_extra_by_index(1);
     }
     if (sLogo) {
         fn_1_47F74(1);
@@ -579,7 +580,7 @@ void fn_5_684(void) {
         fn_1_48140(154);
         fn_1_48140(155);
         fn_1_48140(147);
-        fn_1_412A0(1);
+        game_b_free_extra(1);
     }
     if (sLogo != 0) {
         fn_1_48140(1);
@@ -614,7 +615,7 @@ void fn_5_6E8(void) {
     fn_1_47F74(154);
     fn_1_47F74(155);
     fn_1_47F74(147);
-    fn_1_411A4(1);
+    game_b_load_extra_by_index(1);
     fn_8006CE1C(0.0f);
 }
 /* fzgx:end fn_5_6E8 */
@@ -872,7 +873,7 @@ void fn_5_13B0(void) {
     fn_1_48140(154);
     fn_1_48140(155);
     fn_1_48140(147);
-    fn_1_412A0(1);
+    game_b_free_extra(1);
 }
 /* fzgx:end fn_5_13B0 */
 

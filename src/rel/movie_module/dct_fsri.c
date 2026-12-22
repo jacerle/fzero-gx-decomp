@@ -12,7 +12,7 @@ typedef struct DctFsriParams {
 } DctFsriParams;
 
 void *memset(void *dst, int value, u32 size);
-const char *fn_12_4E14(void);
+const char *DCT_GetVersion(void);
 void DCT_AcInit(void);
 void DCT_AcIdctDouble(const double *input, double *output);
 
@@ -183,6 +183,7 @@ void DCT_FsriIdctAll(DctFsriParams *params) {
 
 /* fzgx:begin fn_12_52E8 */
 /* GQR7 = s16 load and store, scale 0: frameless li/oris/mtspr leaf (docs/findings/gfze01-assembly-origin-audit.md). */
+#ifdef __MWERKS__
 asm void fn_12_52E8(void) {
     nofralloc
     li r0, 7
@@ -190,6 +191,10 @@ asm void fn_12_52E8(void) {
     mtspr GQR7, r0
     blr
 }
+#else
+void fn_12_52E8(void) {
+}
+#endif
 /* fzgx:end fn_12_52E8 */
 
 /* fzgx:begin DCT_FsriInitSparseTbl */
@@ -247,7 +252,7 @@ void DCT_FsriInitScaleTbl(float scale_table[64]) {
 
 /* fzgx:begin DCT_FsriInit */
 void DCT_FsriInit(void) {
-    lbl_12_bss_BA8 = fn_12_4E14();
+    lbl_12_bss_BA8 = DCT_GetVersion();
     dctFsriInitTbl();
     DCT_FsriInitSparseTbl();
 }

@@ -1,4 +1,6 @@
 #include "types.h"
+#include "rel/main_rel/task_types.h"
+#include "game/race_state.h"
 #include "game/game_progress.h"
 #include "game/pad_state.h"
 #include "game/movie_display.h"
@@ -24,8 +26,8 @@
 typedef struct StoryTrigger {
     u16 type;
     u16 opcode;
-    s32 unk_4;
-    s32 unk_8;
+    intptr_t unk_4;
+    intptr_t unk_8;
     s32 unk_C;
     s32 unk_10;
     f32 unk_14;
@@ -96,20 +98,6 @@ typedef struct StoryClock {
 
 #include "game/race_result.h"
 
-typedef struct GameTask {
-    u32 flags;
-    u8 pad_4[0xA4];
-    s32 (*unk_A8)(u32 *);
-    s32 (*unk_AC)(struct GameTask *);
-    s32 (*unk_B0)(void);
-    u32 unk_B4;
-    s32 (*unk_B8)(void);
-    s32 (*unk_BC)(struct GameTask *);
-    s32 (*unk_C0)(void);
-    s32 (*unk_C4)(void);
-    s32 (*unk_C8)(struct GameTask *);
-    s32 (*unk_CC)(void);
-} GameTask;
 
 
 
@@ -157,19 +145,19 @@ extern void fn_1_51678(FontDrawPacket *, u32, s16, s16, s16, s16);
 extern void fn_80006E10(const char *);
 extern void fn_8006CE1C(f32);
 extern f32 lbl_8006D188(s32);
-extern void fn_1_12F28C(u32, u8 *, s32, const char *);
-extern void fn_1_12F30C(u32, u8 *);
+extern void fn_1_12F28C(uintptr_t, u8 *, s32, const char *);
+extern void fn_1_12F30C(uintptr_t, u8 *);
 extern u32 fn_1_12F10C(u32);
 extern char *fn_1_12D254(s16, u32);
-extern void fn_1_3CF0(u32, s32);
+extern void fn_1_3CF0(uintptr_t, s32);
 extern void timer_set_flag_da6(void);
 extern void timer_clear_flag_da4(void);
 extern void fn_1_41A8(void);
 extern void fn_1_407C(void);
 extern u32 fn_1_426C(u32);
-extern u32 fn_1_435C(u32);
+extern uintptr_t fn_1_435C(uintptr_t);
 extern u32 fn_1_4404(void);
-extern void fn_1_4A00(u32, u32, u32);
+extern void fn_1_4A00(u32, u32, uintptr_t);
 extern void fn_1_4CC0(void);
 extern void fn_1_4E060(void);
 extern void fn_1_5370(s32, s32);
@@ -180,16 +168,16 @@ extern void fn_1_3EFF0(void *, s32);
 extern s32 fn_1_3F038(void);
 extern s16 fn_1_3F0C8(void);
 extern StoryClock *fn_1_3F0D8(u8, u8 *, f32 *);
-extern void fn_1_3FDA8(u32, u32);
+extern void fn_1_3FDA8(uintptr_t, uintptr_t);
 extern u8 *fn_1_40B14(void);
-extern void fn_1_41104(s32);
-extern void fn_1_411A4(s32);
-extern void fn_1_412A0(s32);
+extern void game_b_load_stage_by_index(s32);
+extern void game_b_load_extra_by_index(s32);
+extern void game_b_free_extra(s32);
 extern void fn_1_451E4(void);
 extern s32 fn_1_467F4(void);
 extern void fn_1_46A60(void);
-extern void fn_1_46B44(void *, u32 *);
-extern void fn_1_46BA0(u32, s32);
+extern void fn_1_46B44(void *, uintptr_t *);
+extern void fn_1_46BA0(uintptr_t, s32);
 extern void fn_1_46BFC(void);
 extern void fn_1_4706C(void);
 extern void fn_1_47E54(u32);
@@ -224,7 +212,7 @@ extern void mode_submode_error_init(void);
 extern void mode_submode_noop_main(void);
 extern void mode_submode_noop_exit(void);
 
-void Scenario_Init(StoryContext *context, StoryTrigger *triggers, GameTask *task);
+void Scenario_Init(StoryContext *context, StoryTrigger *triggers, RaceState *task);
 void Scenario_Main(StoryContext *context);
 void Scenario_Disp(void);
 void fn_7_244(void);
@@ -269,13 +257,13 @@ void fn_7_20F8(void);
 void fn_7_20FC(void);
 void fn_7_2100(void);
 void fn_7_2110(void);
-void fn_7_2114(GameTask *task);
-s32 fn_7_2170(GameTask *task);
-s32 fn_7_21C8(GameTask *task);
+void fn_7_2114(RaceState *task);
+s32 fn_7_2170(RaceState *task);
+s32 fn_7_21C8(RaceState *task);
 s32 fn_7_2324(void);
 s32 fn_7_232C(u32 *arg0);
 s32 fn_7_235C(void);
-s32 fn_7_2384(GameTask *task);
+s32 fn_7_2384(RaceState *task);
 s32 fn_7_23A8(void);
 s32 fn_7_24D8(void);
 s32 fn_7_2514(void);
@@ -285,7 +273,7 @@ void fn_7_33F0(void);
 void disp_pause_menu(s32 *timer);
 void fn_7_3FCC(void);
 void fn_7_4050(void);
-void fn_7_4094(u32 *handle);
+void fn_7_4094(uintptr_t *handle);
 StoryTrigger lbl_7_data_0[28] = {
     {0, 16, 2, 0, 0, 0, 0.0f},
     {4, 1, 4, 0x50, 0, 0, 0.0f},
@@ -303,7 +291,7 @@ StoryTrigger lbl_7_data_0[28] = {
     {4, 2, 0, 0, 0, 0, 0.0f},
     {0, 0, -1, 1, 0, 0, 0.0f},
     {4, 3, 0, 0, 0, 0, 0.0f},
-    {4, 4, (s32)&lbl_1_bss_9C.port, 0, 0, 0, 0.0f},
+    {4, 4, (intptr_t)&lbl_1_bss_9C.port, 0, 0, 0, 0.0f},
     {4, 5, 0, 6, 1, 0, 0.0f},
     {4, 6, 0, 0, 0, 0, 0.0f},
     {4, 15, 0, -1, 0, 0, 0.0f},
@@ -332,20 +320,20 @@ StoryTrigger lbl_7_data_2E8[4] = {
 
 StoryTrigger lbl_7_data_348[VERSION_SELECT(78, 78, 75)] = {
     {0, 0, -1, 1, 0, 0, 0.0f},
-    {4, 21, 4, (s32)(lbl_1_data_3D544), 0x20000000, 0, 0.0f},
-    {4, 21, 4, (s32)(lbl_1_data_3D544), 0x400000, 0, 0.0f},
-    {4, 21, 4, (s32)(lbl_1_data_3D544), 0x10000000, 0, 0.0f},
-    {4, 21, 4, (s32)(lbl_1_data_3D544), 0x200000, 0, 0.0f},
-    {4, 21, 3, (s32)(lbl_1_data_3D544), 0x20000, 0, 0.0f},
-    {4, 21, 3, (s32)(lbl_1_data_3D544), 0x4000, 0, 0.0f},
+    {4, 21, 4, (intptr_t)(lbl_1_data_3D544), 0x20000000, 0, 0.0f},
+    {4, 21, 4, (intptr_t)(lbl_1_data_3D544), 0x400000, 0, 0.0f},
+    {4, 21, 4, (intptr_t)(lbl_1_data_3D544), 0x10000000, 0, 0.0f},
+    {4, 21, 4, (intptr_t)(lbl_1_data_3D544), 0x200000, 0, 0.0f},
+    {4, 21, 3, (intptr_t)(lbl_1_data_3D544), 0x20000, 0, 0.0f},
+    {4, 21, 3, (intptr_t)(lbl_1_data_3D544), 0x4000, 0, 0.0f},
     {1, 8, 1, 1, -1, 0, 0.0f},
     {4, 0, 0, 1, 0x16, 0, 0.0f},
-    {4, 21, 3, (s32)(lbl_1_data_3D544), 0x800, 0, 0.0f},
+    {4, 21, 3, (intptr_t)(lbl_1_data_3D544), 0x800, 0, 0.0f},
     {4, 22, 0, -1458961408, 0, 0, 0.0f},
     {4, 17, 0, 1, 0, 0, 0.0f},
     {4, 17, 4, 0, 0, 0, 0.0f},
     {1, 7, 1, 0, 0, 0, 0.0f},
-    {4, 21, 4, (s32)(lbl_1_data_3D544), 0x800, 0, 0.0f},
+    {4, 21, 4, (intptr_t)(lbl_1_data_3D544), 0x800, 0, 0.0f},
     {0, 16, 2, 0, 0, 0, 0.0f},
     {0, 7, 8, 3, 0x12C0, 0, 0.0f},
     {4, 21, 3, 1, 0x20000000, 0, 0.0f},
@@ -366,10 +354,10 @@ StoryTrigger lbl_7_data_348[VERSION_SELECT(78, 78, 75)] = {
     {4, 0, 0, 6, 0x78, 0, 0.0f},
     {4, 17, 0, 6, 0, 0, 0.0f},
     {4, 18, 1, 0, 0, 0, 0.0f},
-    {4, 21, 4, (s32)(lbl_1_data_3D544), 0x20000, 0, 0.0f},
-    {4, 21, 3, (s32)(lbl_1_data_3D544), 0x200, 0, 0.0f},
+    {4, 21, 4, (intptr_t)(lbl_1_data_3D544), 0x20000, 0, 0.0f},
+    {4, 21, 3, (intptr_t)(lbl_1_data_3D544), 0x200, 0, 0.0f},
 #if VERSION != VERSION_JPN
-    {4, 21, 3, (s32)(lbl_1_data_3D544), 2, 0, 0.0f},
+    {4, 21, 3, (intptr_t)(lbl_1_data_3D544), 2, 0, 0.0f},
 #endif
     {4, 22, 0, -1459546624, 0, 0, 0.0f},
     {0, 0, 1, 1, 2, 0, 0.0f},
@@ -382,7 +370,7 @@ StoryTrigger lbl_7_data_348[VERSION_SELECT(78, 78, 75)] = {
     {0, 0, 1, 1, 0x20000000, 0, 0.0f},
     {0, 0, 1, 0, 3, 0, 0.0f},
     {4, 21, 3, 2, 0x80080, 0, 0.0f},
-    {4, 21, 3, (s32)(lbl_1_data_3D544), 0x80, 0, 0.0f},
+    {4, 21, 3, (intptr_t)(lbl_1_data_3D544), 0x80, 0, 0.0f},
     {4, 21, 3, 1, 1, 0, 0.0f},
     {4, 0, 0, 7, 0x78, 0, 0.0f},
     {0, 0, 1, 1, 1, 0, 0.0f},
@@ -396,9 +384,9 @@ StoryTrigger lbl_7_data_348[VERSION_SELECT(78, 78, 75)] = {
     {0, 0, 1, 1, 1, 0, 0.0f},
     {0, 7, 7, 0, 0, 0, 0.0f},
     {4, 21, 3, 2, 0x80080, 0, 0.0f},
-    {4, 21, 4, (s32)(lbl_1_data_3D544), 0x20000, 0, 0.0f},
-    {4, 21, 4, (s32)(lbl_1_data_3D544), 0x80, 0, 0.0f},
-    {4, 21, 3, (s32)(lbl_1_data_3D544), 0x100, 0, 0.0f},
+    {4, 21, 4, (intptr_t)(lbl_1_data_3D544), 0x20000, 0, 0.0f},
+    {4, 21, 4, (intptr_t)(lbl_1_data_3D544), 0x80, 0, 0.0f},
+    {4, 21, 3, (intptr_t)(lbl_1_data_3D544), 0x100, 0, 0.0f},
     {4, 0, 0, 6, 0x78, 0, 0.0f},
     {4, 17, 0, 6, 0, 0, 0.0f},
     {4, 23, 1, 0, 0, 0, 0.016666668f},
@@ -424,7 +412,7 @@ StoryTrigger lbl_7_data_A98[21] = {
     {4, 1, 6, 0x10, 0, 0, 0.0f},
     {4, 2, 0, 0, 0, 0, 0.0f},
     {4, 3, 0, 0, 0, 0, 0.0f},
-    {4, 4, (s32)&lbl_1_bss_9C.port, 0, 0, 0, 0.0f},
+    {4, 4, (intptr_t)&lbl_1_bss_9C.port, 0, 0, 0, 0.0f},
     {4, 5, 0, 6, 1, 0, 0.0f},
     {4, 5, 1, 4, 0x10, 0, 0.0f},
     {4, 6, 0, 0, 0, 0, 0.0f},
@@ -460,11 +448,11 @@ StoryTrigger lbl_7_data_CF0[9] = {
 
 StoryTrigger lbl_7_data_DC8[VERSION_SELECT(194, 194, 191)] = {
     {0, 0, -1, 1, 0, 0, 0.0f},
-    {4, 21, 4, (s32)(lbl_1_data_3D544), 0x4000000, 0, 0.0f},
-    {4, 21, 4, (s32)(lbl_1_data_3D544), 0x1000000, 0, 0.0f},
-    {4, 21, 4, (s32)(lbl_1_data_3D544), 0x10000000, 0, 0.0f},
-    {4, 21, 4, (s32)(lbl_1_data_3D544), 0x200000, 0, 0.0f},
-    {4, 21, 3, (s32)(lbl_1_data_3D544), 0x1000, 0, 0.0f},
+    {4, 21, 4, (intptr_t)(lbl_1_data_3D544), 0x4000000, 0, 0.0f},
+    {4, 21, 4, (intptr_t)(lbl_1_data_3D544), 0x1000000, 0, 0.0f},
+    {4, 21, 4, (intptr_t)(lbl_1_data_3D544), 0x10000000, 0, 0.0f},
+    {4, 21, 4, (intptr_t)(lbl_1_data_3D544), 0x200000, 0, 0.0f},
+    {4, 21, 3, (intptr_t)(lbl_1_data_3D544), 0x1000, 0, 0.0f},
     {4, 17, 2, 0, 0, 0, 0.0f},
     {4, 17, 3, 0, 0, 0, 0.0f},
     {4, 14, 1, 5, 0, 0, 0.0f},
@@ -589,20 +577,20 @@ StoryTrigger lbl_7_data_DC8[VERSION_SELECT(194, 194, 191)] = {
     {4, 7, 4, 2, 0xA, 2, 0.0f},
     {1, 7, 1, 0, 0x3C, 0, 0.0f},
     {1, 0, 1, 0, 3, 0, 0.0f},
-    {4, 21, 3, (s32)(lbl_1_data_3D544), 0x400, 0, 0.0f},
+    {4, 21, 3, (intptr_t)(lbl_1_data_3D544), 0x400, 0, 0.0f},
     {4, 22, 0, -1459218176, 0, 0, 0.0f},
     {1, 7, 1, 0, 0x36, 0, 0.0f},
-    {4, 21, 4, (s32)(lbl_1_data_3D544), 0x400, 0, 0.0f},
+    {4, 21, 4, (intptr_t)(lbl_1_data_3D544), 0x400, 0, 0.0f},
     {1, 7, 1, 0, 0x30, 0, 0.0f},
     {1, 0, 1, 0, 3, 0, 0.0f},
-    {4, 21, 3, (s32)(lbl_1_data_3D544), 0x400, 0, 0.0f},
+    {4, 21, 3, (intptr_t)(lbl_1_data_3D544), 0x400, 0, 0.0f},
     {1, 7, 1, 0, 0x2A, 0, 0.0f},
-    {4, 21, 4, (s32)(lbl_1_data_3D544), 0x400, 0, 0.0f},
+    {4, 21, 4, (intptr_t)(lbl_1_data_3D544), 0x400, 0, 0.0f},
     {1, 7, 1, 0, 0x24, 0, 0.0f},
     {1, 0, 1, 0, 3, 0, 0.0f},
-    {4, 21, 3, (s32)(lbl_1_data_3D544), 0x400, 0, 0.0f},
+    {4, 21, 3, (intptr_t)(lbl_1_data_3D544), 0x400, 0, 0.0f},
     {1, 7, 1, 0, 0x1E, 0, 0.0f},
-    {4, 21, 4, (s32)(lbl_1_data_3D544), 0x400, 0, 0.0f},
+    {4, 21, 4, (intptr_t)(lbl_1_data_3D544), 0x400, 0, 0.0f},
     {0, 3, 0, 0, 0, 0, 0.0f},
     {0, 0, 1, 0, 3, 0, 0.0f},
     {0, 4, 0, 0, 0, 0, 0.0f},
@@ -613,10 +601,10 @@ StoryTrigger lbl_7_data_DC8[VERSION_SELECT(194, 194, 191)] = {
     {4, 0, 0, 7, 0, 0, 0.0f},
     {4, 0, 0, 6, 0x78, 0, 0.0f},
     {4, 17, 0, 6, 0, 0, 0.0f},
-    {4, 21, 4, (s32)(lbl_1_data_3D544), 0x20000, 0, 0.0f},
-    {4, 21, 3, (s32)(lbl_1_data_3D544), 0x200, 0, 0.0f},
+    {4, 21, 4, (intptr_t)(lbl_1_data_3D544), 0x20000, 0, 0.0f},
+    {4, 21, 3, (intptr_t)(lbl_1_data_3D544), 0x200, 0, 0.0f},
 #if VERSION != VERSION_JPN
-    {4, 21, 3, (s32)(lbl_1_data_3D544), 2, 0, 0.0f},
+    {4, 21, 3, (intptr_t)(lbl_1_data_3D544), 2, 0, 0.0f},
 #endif
     {4, 22, 0, -1459546624, 0, 0, 0.0f},
     {4, 19, 0, 4, 0, 0, 0.0f},
@@ -641,8 +629,8 @@ StoryTrigger lbl_7_data_DC8[VERSION_SELECT(194, 194, 191)] = {
     {0, 0, 1, 1, 1, 0, 0.0f},
     {0, 7, 7, 0, 0, 0, 0.0f},
     {4, 21, 3, 2, 0x80080, 0, 0.0f},
-    {4, 21, 4, (s32)(lbl_1_data_3D544), 0x20000, 0, 0.0f},
-    {4, 21, 3, (s32)(lbl_1_data_3D544), 0x100, 0, 0.0f},
+    {4, 21, 4, (intptr_t)(lbl_1_data_3D544), 0x20000, 0, 0.0f},
+    {4, 21, 3, (intptr_t)(lbl_1_data_3D544), 0x100, 0, 0.0f},
     {4, 0, 0, 6, 0x78, 0, 0.0f},
     {4, 17, 0, 6, 0, 0, 0.0f},
     {4, 23, 1, 0, 0, 0, 0.016666668f},
@@ -667,7 +655,7 @@ StoryTrigger lbl_7_data_1FF8[30] = {
     {4, 1, 3, 0xC, 0, 0, 0.0f},
     {4, 2, 0, 0, 0, 0, 0.0f},
     {4, 3, 0, 0, 0, 0, 0.0f},
-    {4, 4, (s32)&lbl_1_bss_9C.port, 0, 0, 0, 0.0f},
+    {4, 4, (intptr_t)&lbl_1_bss_9C.port, 0, 0, 0, 0.0f},
     {4, 5, 0, 6, 1, 0, 0.0f},
     {4, 5, 1, 0x1C, 0x10, 0, 0.0f},
     {4, 5, 1, 9, 0x10, 0, 0.0f},
@@ -731,7 +719,7 @@ StoryTrigger lbl_7_data_2418[17] = {
 
 StoryTrigger lbl_7_data_25B0[VERSION_SELECT(687, 687, 684)] = {
     {0, 0, -1, 1, 0, 0, 0.0f},
-    {4, 21, 4, (s32)(lbl_1_data_3D544), 0x10000000, 0, 0.0f},
+    {4, 21, 4, (intptr_t)(lbl_1_data_3D544), 0x10000000, 0, 0.0f},
     {4, 14, 0x62, 9, 0, 0, 0.0f},
     {1, 11, 1, 2, 2, 0, 0.0f},
     {1, 16, 0, 0, 0, 0, 0.0f},
@@ -1380,10 +1368,10 @@ StoryTrigger lbl_7_data_25B0[VERSION_SELECT(687, 687, 684)] = {
     {4, 0, 0, 6, 0x78, 0, 0.0f},
     {4, 17, 0, 6, 0, 0, 0.0f},
     {4, 18, 1, 0, 0, 0, 0.0f},
-    {4, 21, 4, (s32)(lbl_1_data_3D544), 0x20000, 0, 0.0f},
-    {4, 21, 3, (s32)(lbl_1_data_3D544), 0x200, 0, 0.0f},
+    {4, 21, 4, (intptr_t)(lbl_1_data_3D544), 0x20000, 0, 0.0f},
+    {4, 21, 3, (intptr_t)(lbl_1_data_3D544), 0x200, 0, 0.0f},
 #if VERSION != VERSION_JPN
-    {4, 21, 3, (s32)(lbl_1_data_3D544), 2, 0, 0.0f},
+    {4, 21, 3, (intptr_t)(lbl_1_data_3D544), 2, 0, 0.0f},
 #endif
     {4, 22, 0, -1459546624, 0, 0, 0.0f},
     {0, 0, 1, 1, 2, 0, 0.0f},
@@ -1405,8 +1393,8 @@ StoryTrigger lbl_7_data_25B0[VERSION_SELECT(687, 687, 684)] = {
     {0, 0, 1, 1, 1, 0, 0.0f},
     {0, 7, 7, 0, 0, 0, 0.0f},
     {4, 21, 3, 2, 0x80080, 0, 0.0f},
-    {4, 21, 4, (s32)(lbl_1_data_3D544), 0x20000, 0, 0.0f},
-    {4, 21, 3, (s32)(lbl_1_data_3D544), 0x100, 0, 0.0f},
+    {4, 21, 4, (intptr_t)(lbl_1_data_3D544), 0x20000, 0, 0.0f},
+    {4, 21, 3, (intptr_t)(lbl_1_data_3D544), 0x100, 0, 0.0f},
     {4, 0, 0, 6, 0x78, 0, 0.0f},
     {4, 17, 0, 6, 0, 0, 0.0f},
     {4, 23, 1, 0, 0, 0, 0.016666668f},
@@ -1432,7 +1420,7 @@ StoryTrigger lbl_7_data_6618[49] = {
     {4, 1, 6, 0x110, 0, 0, 0.0f},
     {4, 2, 0, 0, 0, 0, 0.0f},
     {4, 3, 0, 0, 0, 0, 0.0f},
-    {4, 4, (s32)&lbl_1_bss_9C.port, 0, 0, 0, 0.0f},
+    {4, 4, (intptr_t)&lbl_1_bss_9C.port, 0, 0, 0, 0.0f},
     {4, 5, 0, 6, 1, 0, 0.0f},
     {4, 5, 1, 0x17, 0x10, 0, 0.0f},
     {4, 5, 1, 0x17, 0x20, 0, 0.0f},
@@ -1522,19 +1510,19 @@ StoryTrigger lbl_7_data_6DB0[6] = {
 StoryTrigger lbl_7_data_6E40[VERSION_SELECT(830, 827, 827)] = {
     {0, 0, -1, 1, 0, 0, 0.0f},
     {4, 21, 3, 2, 0x10, 0, 0.0f},
-    {4, 21, 4, (s32)(lbl_1_data_3D544), 0x11000000, 0, 0.0f},
-    {4, 21, 3, (s32)(lbl_1_data_3D544), 0x1010, 0, 0.0f},
+    {4, 21, 4, (intptr_t)(lbl_1_data_3D544), 0x11000000, 0, 0.0f},
+    {4, 21, 3, (intptr_t)(lbl_1_data_3D544), 0x1010, 0, 0.0f},
     {4, 0, 0, 1, 0x1E, 0, 0.0f},
     {4, 17, 2, 0, 0, 0, 0.0f},
     {4, 17, 3, 0, 0, 0, 0.0f},
     {4, 14, 0x62, 0xF, 0, 0, 0.0f},
     {1, 7, 1, 0, 0xA, 0, 0.0f},
-    {4, 21, 4, (s32)(lbl_1_data_3D544), 0x10, 0, 0.0f},
+    {4, 21, 4, (intptr_t)(lbl_1_data_3D544), 0x10, 0, 0.0f},
     {1, 7, 1, 0, 1, 0, 0.0f},
-    {4, 21, 3, (s32)(lbl_1_data_3D544), 0x10, 0, 0.0f},
+    {4, 21, 3, (intptr_t)(lbl_1_data_3D544), 0x10, 0, 0.0f},
     {4, 0, 0, 1, 0x1E, 0, 0.0f},
     {0, 2, 0, 0, 0, 0, 0.0f},
-    {4, 21, 4, (s32)(lbl_1_data_3D544), 0x10, 0, 0.0f},
+    {4, 21, 4, (intptr_t)(lbl_1_data_3D544), 0x10, 0, 0.0f},
     {4, 0, 0, 1, 0, 0, 0.0f},
     {0, 2, 0, 0, 0, 0, 0.0f},
     {0, 16, 0, 0, 0, 0, 0.0f},
@@ -2314,9 +2302,9 @@ StoryTrigger lbl_7_data_6E40[VERSION_SELECT(830, 827, 827)] = {
     {4, 0, 0, 7, 0, 0, 0.0f},
     {4, 0, 0, 6, 0x78, 0, 0.0f},
     {4, 17, 0, 6, 0, 0, 0.0f},
-    {4, 21, 3, (s32)(lbl_1_data_3D544), 0x200, 0, 0.0f},
+    {4, 21, 3, (intptr_t)(lbl_1_data_3D544), 0x200, 0, 0.0f},
 #if VERSION != VERSION_JPN
-    {4, 21, 3, (s32)(lbl_1_data_3D544), 2, 0, 0.0f},
+    {4, 21, 3, (intptr_t)(lbl_1_data_3D544), 2, 0, 0.0f},
 #endif
     {4, 22, 0, -1459546624, 0, 0, 0.0f},
     {4, 19, 0, 4, 0, 0, 0.0f},
@@ -2341,7 +2329,7 @@ StoryTrigger lbl_7_data_6E40[VERSION_SELECT(830, 827, 827)] = {
     {0, 0, 1, 1, 1, 0, 0.0f},
     {0, 7, 7, 0, 0, 0, 0.0f},
     {4, 21, 3, 2, 0x80080, 0, 0.0f},
-    {4, 21, 3, (s32)(lbl_1_data_3D544), 0x100, 0, 0.0f},
+    {4, 21, 3, (intptr_t)(lbl_1_data_3D544), 0x100, 0, 0.0f},
     {4, 0, 0, 6, 0x78, 0, 0.0f},
     {4, 17, 0, 6, 0, 0, 0.0f},
     {4, 23, 1, 0, 0, 0, 0.016666668f},
@@ -2381,7 +2369,7 @@ StoryTrigger lbl_7_data_BC20[27] = {
     {4, 1, 6, 0x40110, 0, 0, 0.0f},
     {4, 2, 0, 0, 0, 0, 0.0f},
     {4, 3, 0, 0, 0, 0, 0.0f},
-    {4, 4, (s32)&lbl_1_bss_9C.port, 0, 0, 0, 0.0f},
+    {4, 4, (intptr_t)&lbl_1_bss_9C.port, 0, 0, 0, 0.0f},
     {4, 5, 0, 6, 1, 0, 0.0f},
     {4, 6, 0, 0, 0, 0, 0.0f},
     {4, 15, 0, -1, 0, 0, 0.0f},
@@ -2418,13 +2406,13 @@ StoryTrigger lbl_7_data_BF80[6] = {
 
 StoryTrigger lbl_7_data_C010[VERSION_SELECT(99, 99, 93)] = {
     {0, 0, -1, 1, 0, 0, 0.0f},
-    {4, 21, 4, (s32)(lbl_1_data_3D544), 0x20000000, 0, 0.0f},
-    {4, 21, 4, (s32)(lbl_1_data_3D544), 0x4000000, 0, 0.0f},
-    {4, 21, 4, (s32)(lbl_1_data_3D544), 0x1000000, 0, 0.0f},
-    {4, 21, 4, (s32)(lbl_1_data_3D544), 0x400000, 0, 0.0f},
-    {4, 21, 4, (s32)(lbl_1_data_3D544), 0x200000, 0, 0.0f},
-    {4, 21, 3, (s32)(lbl_1_data_3D544), 0x20000, 0, 0.0f},
-    {4, 21, 3, (s32)(lbl_1_data_3D544), 0x1000, 0, 0.0f},
+    {4, 21, 4, (intptr_t)(lbl_1_data_3D544), 0x20000000, 0, 0.0f},
+    {4, 21, 4, (intptr_t)(lbl_1_data_3D544), 0x4000000, 0, 0.0f},
+    {4, 21, 4, (intptr_t)(lbl_1_data_3D544), 0x1000000, 0, 0.0f},
+    {4, 21, 4, (intptr_t)(lbl_1_data_3D544), 0x400000, 0, 0.0f},
+    {4, 21, 4, (intptr_t)(lbl_1_data_3D544), 0x200000, 0, 0.0f},
+    {4, 21, 3, (intptr_t)(lbl_1_data_3D544), 0x20000, 0, 0.0f},
+    {4, 21, 3, (intptr_t)(lbl_1_data_3D544), 0x1000, 0, 0.0f},
     {4, 17, 2, 0, 0, 0, 0.0f},
     {4, 17, 3, 0, 0, 0, 0.0f},
     {0, 2, 0, 0, 0, 0, 0.0f},
@@ -2432,7 +2420,7 @@ StoryTrigger lbl_7_data_C010[VERSION_SELECT(99, 99, 93)] = {
     {1, 8, 1, 5, -1, 0, 0.0f},
     {4, 0, 0, 1, 0x16, 0, 0.0f},
     {4, 0, 0, 2, 0x96, 0, 0.0f},
-    {4, 21, 3, (s32)(lbl_1_data_3D544), 0x800, 0, 0.0f},
+    {4, 21, 3, (intptr_t)(lbl_1_data_3D544), 0x800, 0, 0.0f},
     {4, 22, 0, -1458961152, 0, 0, 0.0f},
     {4, 17, 0, 1, 0, 0, 0.0f},
     {4, 17, 4, 1, 0, 0, 0.0f},
@@ -2446,7 +2434,7 @@ StoryTrigger lbl_7_data_C010[VERSION_SELECT(99, 99, 93)] = {
     {1, 8, 1, 5, -1, 0, 0.0f},
     {4, 8, 0, 9, 2, 0, 2e+01f},
     {1, 7, 1, 0, 0, 0, 0.0f},
-    {4, 21, 4, (s32)(lbl_1_data_3D544), 0x800, 0, 0.0f},
+    {4, 21, 4, (intptr_t)(lbl_1_data_3D544), 0x800, 0, 0.0f},
     {0, 0, 1, 0, 2, 0, 0.0f},
     {0, 16, 0, 0, 0, 0, 0.0f},
     {0, 7, 8, 3, 0xBB8, 0, 0.0f},
@@ -2473,7 +2461,7 @@ StoryTrigger lbl_7_data_C010[VERSION_SELECT(99, 99, 93)] = {
     {4, 17, 5, (intptr_t)&lbl_7_data_BC10[3], 0, 0, 0.0f},
     {0, 7, 3, 0, VERSION_SELECT(0, 0, 0x3C), 0, 0.0f},
     {0, 0, 1, 0, 3, 0, 0.0f},
-    {4, 21, 3, (s32)(lbl_1_data_3D544), 0x80, 0, 0.0f},
+    {4, 21, 3, (intptr_t)(lbl_1_data_3D544), 0x80, 0, 0.0f},
     {4, 16, 0, 0, 0, 0, 0.0f},
     {4, 0, 0, 7, 0x78, 0, 0.0f},
     {0, 3, 0, 0, 0, 0, 0.0f},
@@ -2491,10 +2479,10 @@ StoryTrigger lbl_7_data_C010[VERSION_SELECT(99, 99, 93)] = {
     {4, 0, 0, 7, 0, 0, 0.0f},
     {4, 0, 0, 6, 0x78, 0, 0.0f},
     {4, 17, 0, 6, 0, 0, 0.0f},
-    {4, 21, 4, (s32)(lbl_1_data_3D544), 0x20000, 0, 0.0f},
-    {4, 21, 3, (s32)(lbl_1_data_3D544), 0x200, 0, 0.0f},
+    {4, 21, 4, (intptr_t)(lbl_1_data_3D544), 0x20000, 0, 0.0f},
+    {4, 21, 3, (intptr_t)(lbl_1_data_3D544), 0x200, 0, 0.0f},
 #if VERSION != VERSION_JPN
-    {4, 21, 3, (s32)(lbl_1_data_3D544), 2, 0, 0.0f},
+    {4, 21, 3, (intptr_t)(lbl_1_data_3D544), 2, 0, 0.0f},
 #endif
     {4, 22, 0, -1459546624, 0, 0, 0.0f},
     {0, 0, 1, 1, 2, 0, 0.0f},
@@ -2507,9 +2495,9 @@ StoryTrigger lbl_7_data_C010[VERSION_SELECT(99, 99, 93)] = {
     {0, 0, 1, 1, 1, 0, 0.0f},
     {0, 7, 7, 0, 0, 0, 0.0f},
     {4, 21, 3, 2, 0x80080, 0, 0.0f},
-    {4, 21, 4, (s32)(lbl_1_data_3D544), 0x20000, 0, 0.0f},
-    {4, 21, 4, (s32)(lbl_1_data_3D544), 0x80, 0, 0.0f},
-    {4, 21, 3, (s32)(lbl_1_data_3D544), 0x100, 0, 0.0f},
+    {4, 21, 4, (intptr_t)(lbl_1_data_3D544), 0x20000, 0, 0.0f},
+    {4, 21, 4, (intptr_t)(lbl_1_data_3D544), 0x80, 0, 0.0f},
+    {4, 21, 3, (intptr_t)(lbl_1_data_3D544), 0x100, 0, 0.0f},
     {4, 0, 0, 6, 0x78, 0, 0.0f},
     {4, 17, 0, 6, 0, 0, 0.0f},
     {4, 23, 1, 0, 0, 0, 0.016666668f},
@@ -2541,7 +2529,7 @@ StoryTrigger lbl_7_data_C958[55] = {
     {4, 1, 6, 0x110, 0, 0, 0.0f},
     {4, 2, 0, 0, 0, 0, 0.0f},
     {4, 3, 0, 0, 0, 0, 0.0f},
-    {4, 4, (s32)&lbl_1_bss_9C.port, 0, 0, 0, 0.0f},
+    {4, 4, (intptr_t)&lbl_1_bss_9C.port, 0, 0, 0, 0.0f},
     {4, 5, 0, 6, 1, 0, 0.0f},
     {4, 5, 3, 0, 0x10, 0, 0.0f},
     {4, 5, 3, 0, 0x10, 0, 0.0f},
@@ -2659,8 +2647,8 @@ StoryTrigger lbl_7_data_D450[5] = {
 
 StoryTrigger lbl_7_data_D4C8[VERSION_SELECT(468, 468, 465)] = {
     {0, 0, -1, 1, 0, 0, 0.0f},
-    {4, 21, 4, (s32)(lbl_1_data_3D544), 0x3D620000, 0, 0.0f},
-    {4, 21, 3, (s32)(lbl_1_data_3D544), 0x3010, 0, 0.0f},
+    {4, 21, 4, (intptr_t)(lbl_1_data_3D544), 0x3D620000, 0, 0.0f},
+    {4, 21, 3, (intptr_t)(lbl_1_data_3D544), 0x3010, 0, 0.0f},
     {4, 0, 0, 1, 0x1E, 0, 0.0f},
     {4, 17, 1, 0, 0, 0, 0.0f},
     {4, 17, 2, 0, 0, 0, 0.0f},
@@ -2703,13 +2691,13 @@ StoryTrigger lbl_7_data_D4C8[VERSION_SELECT(468, 468, 465)] = {
     {4, 14, 0x1C, 0x15, 0, 0, 0.0f},
     {4, 14, 0x1D, 0x15, 0, 0, 0.0f},
     {1, 7, 1, 0, 0xA, 0, 0.0f},
-    {4, 21, 4, (s32)(lbl_1_data_3D544), 0x10, 0, 0.0f},
+    {4, 21, 4, (intptr_t)(lbl_1_data_3D544), 0x10, 0, 0.0f},
     {1, 7, 1, 0, 1, 0, 0.0f},
-    {4, 21, 3, (s32)(lbl_1_data_3D544), 0x10, 0, 0.0f},
+    {4, 21, 3, (intptr_t)(lbl_1_data_3D544), 0x10, 0, 0.0f},
     {4, 0, 0, 1, 0x1E, 0, 0.0f},
     {0, 2, 0, 0, 0, 0, 0.0f},
     {4, 21, 3, 2, 0x10, 0, 0.0f},
-    {4, 21, 4, (s32)(lbl_1_data_3D544), 0x10, 0, 0.0f},
+    {4, 21, 4, (intptr_t)(lbl_1_data_3D544), 0x10, 0, 0.0f},
     {4, 0, 0, 1, 0, 0, 0.0f},
     {0, 16, 0, 0, 0, 0, 0.0f},
     {4, 14, 6, 0x18, 0, 0, 0.0f},
@@ -3042,10 +3030,10 @@ StoryTrigger lbl_7_data_D4C8[VERSION_SELECT(468, 468, 465)] = {
     {4, 0, 0, 7, 0, 0, 0.0f},
     {4, 0, 0, 6, 0x78, 0, 0.0f},
     {4, 17, 0, 6, 0, 0, 0.0f},
-    {4, 21, 4, (s32)(lbl_1_data_3D544), 0x2000, 0, 0.0f},
-    {4, 21, 3, (s32)(lbl_1_data_3D544), 0x200, 0, 0.0f},
+    {4, 21, 4, (intptr_t)(lbl_1_data_3D544), 0x2000, 0, 0.0f},
+    {4, 21, 3, (intptr_t)(lbl_1_data_3D544), 0x200, 0, 0.0f},
 #if VERSION != VERSION_JPN
-    {4, 21, 3, (s32)(lbl_1_data_3D544), 2, 0, 0.0f},
+    {4, 21, 3, (intptr_t)(lbl_1_data_3D544), 2, 0, 0.0f},
 #endif
     {4, 22, 0, -1459546624, 0, 0, 0.0f},
     {0, 0, 1, 1, 2, 0, 0.0f},
@@ -3074,22 +3062,22 @@ StoryTrigger lbl_7_data_D4C8[VERSION_SELECT(468, 468, 465)] = {
     {4, 21, 3, 1, 0x40000000, 0, 0.0f},
     {4, 0, 0, 2, 0xF0, 0, 0.0f},
     {0, 7, 2, 0, 0xF0, 0, 0.0f},
-    {4, 21, 3, (s32)(lbl_1_data_3D544), 0x400, 0, 0.0f},
+    {4, 21, 3, (intptr_t)(lbl_1_data_3D544), 0x400, 0, 0.0f},
     {4, 22, 0, -1459017984, 0, 0, 0.0f},
     {4, 17, 0, 2, 0, 0, 0.0f},
     {4, 0, 0, 4, 0, 0, 0.0f},
     {0, 7, 2, 0, 0xC0, 0, 0.0f},
-    {4, 21, 4, (s32)(lbl_1_data_3D544), 0x400, 0, 0.0f},
+    {4, 21, 4, (intptr_t)(lbl_1_data_3D544), 0x400, 0, 0.0f},
     {0, 7, 2, 0, 0xB4, 0, 0.0f},
-    {4, 21, 3, (s32)(lbl_1_data_3D544), 0x400, 0, 0.0f},
+    {4, 21, 3, (intptr_t)(lbl_1_data_3D544), 0x400, 0, 0.0f},
     {4, 22, 0, -1459017984, 0, 0, 0.0f},
     {0, 7, 2, 0, 0x84, 0, 0.0f},
-    {4, 21, 4, (s32)(lbl_1_data_3D544), 0x400, 0, 0.0f},
+    {4, 21, 4, (intptr_t)(lbl_1_data_3D544), 0x400, 0, 0.0f},
     {0, 7, 2, 0, 0x78, 0, 0.0f},
-    {4, 21, 3, (s32)(lbl_1_data_3D544), 0x400, 0, 0.0f},
+    {4, 21, 3, (intptr_t)(lbl_1_data_3D544), 0x400, 0, 0.0f},
     {4, 22, 0, -1459017984, 0, 0, 0.0f},
     {0, 7, 2, 0, 0x48, 0, 0.0f},
-    {4, 21, 4, (s32)(lbl_1_data_3D544), 0x400, 0, 0.0f},
+    {4, 21, 4, (intptr_t)(lbl_1_data_3D544), 0x400, 0, 0.0f},
     {1, 7, 3, 0, 0, 0, 0.0f},
     {1, 7, 2, 5, 0, 0, 0.0f},
     {4, 0, 0, 3, 0x1E, 0, 0.0f},
@@ -3107,7 +3095,7 @@ StoryTrigger lbl_7_data_D4C8[VERSION_SELECT(468, 468, 465)] = {
     {4, 0, 0, 4, 6, 0, 0.0f},
     {4, 22, 0, -1458960896, 0, 0, 0.0f},
     {0, 7, 2, 2, 0, 0, 0.0f},
-    {4, 21, 3, (s32)(lbl_1_data_3D544), 8, 0, 0.0f},
+    {4, 21, 3, (intptr_t)(lbl_1_data_3D544), 8, 0, 0.0f},
     {0, 7, 2, 0, 0x3C, 0, 0.0f},
     {4, 16, 0, 0, 0, 0, 0.0f},
     {0, 7, 2, 0, 0, 0, 0.0f},
@@ -3115,7 +3103,7 @@ StoryTrigger lbl_7_data_D4C8[VERSION_SELECT(468, 468, 465)] = {
     {0, 0, 1, 1, 1, 0, 0.0f},
     {0, 7, 7, 0, 0, 0, 0.0f},
     {4, 21, 3, 2, 0x80080, 0, 0.0f},
-    {4, 21, 3, (s32)(lbl_1_data_3D544), 0x100, 0, 0.0f},
+    {4, 21, 3, (intptr_t)(lbl_1_data_3D544), 0x100, 0, 0.0f},
     {4, 0, 0, 6, 0x78, 0, 0.0f},
     {4, 17, 0, 6, 0, 0, 0.0f},
     {4, 23, 1, 0, 0, 0, 0.016666668f},
@@ -3145,7 +3133,7 @@ StoryTrigger lbl_7_data_100A8[53] = {
     {4, 1, 3, 0x1E, 0, 0, 0.0f},
     {4, 2, 0, 0, 0, 0, 0.0f},
     {4, 3, 0, 0, 0, 0, 0.0f},
-    {4, 4, (s32)&lbl_1_bss_9C.port, 0, 0, 0, 0.0f},
+    {4, 4, (intptr_t)&lbl_1_bss_9C.port, 0, 0, 0, 0.0f},
     {4, 5, 0, 6, 1, 0, 0.0f},
     {4, 5, 1, 0x17, 0x10, 0, 0.0f},
     {4, 5, 1, 0x18, 0x10, 0, 0.0f},
@@ -3240,7 +3228,7 @@ StoryTrigger lbl_7_data_108A0[12] = {
 
 StoryTrigger lbl_7_data_109C0[VERSION_SELECT(114, 114, 111)] = {
     {0, 0, -1, 1, 0, 0, 0.0f},
-    {4, 21, 4, (s32)(lbl_1_data_3D544), 0x10000000, 0, 0.0f},
+    {4, 21, 4, (intptr_t)(lbl_1_data_3D544), 0x10000000, 0, 0.0f},
     {4, 14, 0x62, 0x19, 0, 0, 0.0f},
     {0, 16, 0, 0, 0, 0, 0.0f},
     {4, 8, 0x1C, 9, 1, 0, 1.8e+02f},
@@ -3317,10 +3305,10 @@ StoryTrigger lbl_7_data_109C0[VERSION_SELECT(114, 114, 111)] = {
     {4, 17, 0, 6, 0, 0, 0.0f},
     {4, 18, 1, 0, 0, 0, 0.0f},
     {4, 21, 3, 2, 0x80, 0, 0.0f},
-    {4, 21, 4, (s32)(lbl_1_data_3D544), 0x20000, 0, 0.0f},
-    {4, 21, 3, (s32)(lbl_1_data_3D544), 0x200, 0, 0.0f},
+    {4, 21, 4, (intptr_t)(lbl_1_data_3D544), 0x20000, 0, 0.0f},
+    {4, 21, 3, (intptr_t)(lbl_1_data_3D544), 0x200, 0, 0.0f},
 #if VERSION != VERSION_JPN
-    {4, 21, 3, (s32)(lbl_1_data_3D544), 2, 0, 0.0f},
+    {4, 21, 3, (intptr_t)(lbl_1_data_3D544), 2, 0, 0.0f},
 #endif
     {4, 22, 0, -1459546624, 0, 0, 0.0f},
     {0, 0, 1, 1, 2, 0, 0.0f},
@@ -3341,8 +3329,8 @@ StoryTrigger lbl_7_data_109C0[VERSION_SELECT(114, 114, 111)] = {
     {0, 0, 1, 1, 1, 0, 0.0f},
     {0, 7, 7, 0, 0, 0, 0.0f},
     {4, 21, 3, 2, 0x80080, 0, 0.0f},
-    {4, 21, 4, (s32)(lbl_1_data_3D544), 0x20000, 0, 0.0f},
-    {4, 21, 3, (s32)(lbl_1_data_3D544), 0x100, 0, 0.0f},
+    {4, 21, 4, (intptr_t)(lbl_1_data_3D544), 0x20000, 0, 0.0f},
+    {4, 21, 3, (intptr_t)(lbl_1_data_3D544), 0x100, 0, 0.0f},
     {4, 0, 0, 6, 0x78, 0, 0.0f},
     {4, 17, 0, 6, 0, 0, 0.0f},
     {4, 23, 1, 0, 0, 0, 0.016666668f},
@@ -3373,7 +3361,7 @@ StoryTrigger lbl_7_data_11470[26] = {
     {4, 1, 3, 2, 0, 0, 0.0f},
     {4, 2, 0, 0, 0, 0, 0.0f},
     {4, 3, 0, 0, 0, 0, 0.0f},
-    {4, 4, (s32)&lbl_1_bss_9C.port, 0, 0, 0, 0.0f},
+    {4, 4, (intptr_t)&lbl_1_bss_9C.port, 0, 0, 0, 0.0f},
     {4, 5, 0, 6, 1, 0, 0.0f},
     {4, 5, 1, 0x1E, 0x10, 0, 0.0f},
     {4, 6, 0, 0, 0, 0, 0.0f},
@@ -3402,7 +3390,7 @@ StoryTrigger lbl_7_data_116E0[9] = {
 
 StoryTrigger lbl_7_data_117B8[VERSION_SELECT(169, 169, 166)] = {
     {0, 0, -1, 1, 0, 0, 0.0f},
-    {4, 21, 4, (s32)(lbl_1_data_3D544), 0x10000000, 0, 0.0f},
+    {4, 21, 4, (intptr_t)(lbl_1_data_3D544), 0x10000000, 0, 0.0f},
     {1, 11, 1, 2, 2, 0, 0.0f},
     {4, 14, 1, 0x1E, 0, 0, 0.0f},
     {1, 11, 1, 2, 2, 0x3C, 0.0f},
@@ -3536,9 +3524,9 @@ StoryTrigger lbl_7_data_117B8[VERSION_SELECT(169, 169, 166)] = {
     {4, 17, 0, 6, 0, 0, 0.0f},
     {4, 18, 1, 0, 0, 0, 0.0f},
     {4, 19, 0, 2, 0, 0, 0.0f},
-    {4, 21, 3, (s32)(lbl_1_data_3D544), 0x200, 0, 0.0f},
+    {4, 21, 3, (intptr_t)(lbl_1_data_3D544), 0x200, 0, 0.0f},
 #if VERSION != VERSION_JPN
-    {4, 21, 3, (s32)(lbl_1_data_3D544), 2, 0, 0.0f},
+    {4, 21, 3, (intptr_t)(lbl_1_data_3D544), 2, 0, 0.0f},
 #endif
     {4, 22, 0, -1459546624, 0, 0, 0.0f},
     {0, 0, 1, 1, 2, 0, 0.0f},
@@ -3559,7 +3547,7 @@ StoryTrigger lbl_7_data_117B8[VERSION_SELECT(169, 169, 166)] = {
     {0, 0, 1, 1, 1, 0, 0.0f},
     {0, 7, 7, 0, 0, 0, 0.0f},
     {4, 21, 3, 2, 0x80080, 0, 0.0f},
-    {4, 21, 3, (s32)(lbl_1_data_3D544), 0x100, 0, 0.0f},
+    {4, 21, 3, (intptr_t)(lbl_1_data_3D544), 0x100, 0, 0.0f},
     {4, 0, 0, 6, 0x78, 0, 0.0f},
     {4, 17, 0, 6, 0, 0, 0.0f},
     {4, 23, 1, 0, 0, 0, 0.016666668f},
@@ -3584,7 +3572,7 @@ StoryTrigger lbl_7_data_12790[19] = {
     {4, 1, 3, 1, 0, 0, 0.0f},
     {4, 2, 0, 0, 0, 0, 0.0f},
     {4, 3, 0, 0, 0, 0, 0.0f},
-    {4, 4, (s32)&lbl_1_bss_9C.port, 0, 0, 0, 0.0f},
+    {4, 4, (intptr_t)&lbl_1_bss_9C.port, 0, 0, 0, 0.0f},
     {4, 5, 0, 6, 1, 0, 0.0f},
     {4, 6, 0, 0, 0, 0, 0.0f},
     {4, 15, 0, -2, 0, 0, 0.0f},
@@ -3613,8 +3601,8 @@ StoryTrigger lbl_7_data_129A0[4] = {
 
 StoryTrigger lbl_7_data_12A00[VERSION_SELECT(47, 47, 44)] = {
     {0, 0, -1, 1, 0, 0, 0.0f},
-    {4, 21, 4, (s32)(lbl_1_data_3D544), 0x10000000, 0, 0.0f},
-    {4, 21, 4, (s32)(lbl_1_data_3D544), 0x200000, 0, 0.0f},
+    {4, 21, 4, (intptr_t)(lbl_1_data_3D544), 0x10000000, 0, 0.0f},
+    {4, 21, 4, (intptr_t)(lbl_1_data_3D544), 0x200000, 0, 0.0f},
     {0, 3, 0, 0, 0, 0, 0.0f},
     {0, 17, 1, 0, 0, 0, 0.0f},
     {0, 0, 1, 0, 3, 0, 0.0f},
@@ -3625,9 +3613,9 @@ StoryTrigger lbl_7_data_12A00[VERSION_SELECT(47, 47, 44)] = {
     {4, 17, 0, 6, 0, 0, 0.0f},
     {4, 18, 1, 0, 0, 0, 0.0f},
     {4, 21, 3, 2, 0x80, 0, 0.0f},
-    {4, 21, 3, (s32)(lbl_1_data_3D544), 0x200, 0, 0.0f},
+    {4, 21, 3, (intptr_t)(lbl_1_data_3D544), 0x200, 0, 0.0f},
 #if VERSION != VERSION_JPN
-    {4, 21, 3, (s32)(lbl_1_data_3D544), 2, 0, 0.0f},
+    {4, 21, 3, (intptr_t)(lbl_1_data_3D544), 2, 0, 0.0f},
 #endif
     {4, 22, 0, -1459546624, 0, 0, 0.0f},
     {0, 0, 1, 1, 2, 0, 0.0f},
@@ -3648,7 +3636,7 @@ StoryTrigger lbl_7_data_12A00[VERSION_SELECT(47, 47, 44)] = {
     {0, 0, 1, 1, 1, 0, 0.0f},
     {0, 7, 7, 0, 0, 0, 0.0f},
     {4, 21, 3, 2, 0x80080, 0, 0.0f},
-    {4, 21, 3, (s32)(lbl_1_data_3D544), 0x100, 0, 0.0f},
+    {4, 21, 3, (intptr_t)(lbl_1_data_3D544), 0x100, 0, 0.0f},
     {4, 0, 0, 6, 0x78, 0, 0.0f},
     {4, 17, 0, 6, 0, 0, 0.0f},
     {4, 23, 1, 0, 0, 0, 0.016666668f},
@@ -3671,7 +3659,7 @@ s32 lbl_7_data_12E6C = -1;
 
 u32 lbl_7_data_12E70 = -1;
 /* heap handle: fn_7_4094, queued through fn_1_46B44, frees the heap and writes -1 here */
-volatile u32 lbl_7_data_12E74 = -1;
+volatile uintptr_t lbl_7_data_12E74 = -1;
 
 s32 lbl_7_data_12E78 = -1;
 
@@ -4452,14 +4440,14 @@ const StoryChapter lbl_7_rodata_0[10] = {
 };
 
 u32 lbl_7_data_13A14[10] = {0xA4, 0xA4, 0xA5, 0xA6, 0xA7, 0xA8, 0xA9, 0xAA, 0xAB, 0xAC};
-u32 lbl_7_bss_0 = 0;
+uintptr_t lbl_7_bss_0 = 0;
 s32 lbl_7_bss_4 = 0;
 s32 lbl_7_bss_8 = 0;
 s32 lbl_7_bss_C = 0;
 StoryProgress *lbl_7_bss_10;
 const StoryChapter *lbl_7_bss_14;
-u32 lbl_7_bss_18;
-u32 lbl_7_bss_1C;
+uintptr_t lbl_7_bss_18;
+uintptr_t lbl_7_bss_1C;
 s32 lbl_7_bss_20;
 s32 lbl_7_bss_24;
 s32 lbl_7_bss_28;
@@ -4483,8 +4471,8 @@ void _prolog(void) {
     lbl_7_bss_14 = &lbl_7_rodata_0[lbl_7_bss_10->chapter];
     lbl_7_bss_10->unk_4 = 6;
     fn_1_A8F78();
-    lbl_7_bss_18 = (u32)fn_1_45D0(__OSCurrHeap, 0x5CC, "story_mode.c", VERSION_SELECT(333, 333, 313));
-    lbl_7_bss_1C = (u32)fn_1_45D0(__OSCurrHeap, 0x5CC, "story_mode.c", VERSION_SELECT(334, 334, 314));
+    lbl_7_bss_18 = (uintptr_t)fn_1_45D0(__OSCurrHeap, TASK_MANAGER_SIZE(4), "story_mode.c", VERSION_SELECT(333, 333, 313));
+    lbl_7_bss_1C = (uintptr_t)fn_1_45D0(__OSCurrHeap, TASK_MANAGER_SIZE(4), "story_mode.c", VERSION_SELECT(334, 334, 314));
     fn_1_3CF0(lbl_7_bss_18, 4);
     fn_1_3CF0(lbl_7_bss_1C, 4);
     lbl_7_bss_20 = 1;
@@ -4509,7 +4497,7 @@ void _prolog(void) {
         lbl_1_data_414 = lbl_1_bss_7F0C0.story[0].chapters;
         lbl_1_bss_96A = 0x86;
     }
-    lbl_7_bss_0 = (u32)fn_1_45D0(__OSCurrHeap, light_calc_buf_size(0x20, 0x20, 0x40), "story_mode.c", VERSION_SELECT(390, 390, 370));
+    lbl_7_bss_0 = (uintptr_t)fn_1_45D0(__OSCurrHeap, light_calc_buf_size(0x20, 0x20, 0x40), "story_mode.c", VERSION_SELECT(390, 390, 370));
     light_init_buf();
     fn_1_3F8C("LightMain", LightMain, (void *)lbl_7_bss_0, 2);
     lbl_1_bss_7167C = fn_7_244;
@@ -4646,8 +4634,8 @@ void fn_7_520(void) {
     fn_1_47F74(0xBA);
     fn_1_47F74(0x9A);
     fn_1_47F74(0x9B);
-    fn_1_411A4(1);
-    fn_1_411A4(6);
+    game_b_load_extra_by_index(1);
+    game_b_load_extra_by_index(6);
     fn_1_4706C();
     fn_1_46A60();
     {
@@ -4658,22 +4646,22 @@ void fn_7_520(void) {
 
 #if VERSION == VERSION_PAL
             if (size > 0x1E000) {
-                lbl_7_data_12E74 = (u32)fn_1_45D0(__OSCurrHeap, size, "story_mode.c", 608);
+                lbl_7_data_12E74 = (uintptr_t)fn_1_45D0(__OSCurrHeap, size, "story_mode.c", 608);
                 fn_1_46BA0(lbl_7_data_12E74, size);
             }
 #else
-            lbl_7_data_12E74 = (u32)fn_1_45D0(__OSCurrHeap, size, "story_mode.c", VERSION_SELECT(607, 607, 587));
+            lbl_7_data_12E74 = (uintptr_t)fn_1_45D0(__OSCurrHeap, size, "story_mode.c", VERSION_SELECT(607, 607, 587));
             fn_1_46BA0(lbl_7_data_12E74, size);
 #endif
         }
         fn_1_47E54(0xBA);
         fn_1_47E54(0x9A);
         fn_1_47E54(0x9B);
-        fn_1_41104(1);
-        fn_1_41104(6);
+        game_b_load_stage_by_index(1);
+        game_b_load_stage_by_index(6);
         if (lbl_7_data_12E74 != -1) {
             fn_1_46BFC();
-            fn_1_46B44(fn_7_4094, (u32 *)&lbl_7_data_12E74);
+            fn_1_46B44(fn_7_4094, (uintptr_t *)&lbl_7_data_12E74);
         }
         OSSetCurrentHeap(heap);
     }
@@ -4848,8 +4836,8 @@ void fn_7_D20(void) {
     s32 n;
     u32 index;
 
-    fn_1_412A0(6);
-    fn_1_412A0(1);
+    game_b_free_extra(6);
+    game_b_free_extra(1);
     fn_1_48140(100);
     fn_1_48140(155);
     fn_1_48140(154);
@@ -4943,7 +4931,7 @@ void fn_7_FB4(void) {
     index = n < 0 ? 0 : (n > 9 ? 9 : n);
     fn_1_47F74(lbl_7_data_13A14[index]);
     fn_1_465D0("vehicle/vehicle_sel.arc.lz", 1);
-    fn_1_411A4(1);
+    game_b_load_extra_by_index(1);
     fn_1_12F28C(lbl_7_bss_1C, lbl_7_bss_44, 7, (const char *)&lbl_7_bss_14->course);
     fn_1_4A00(1, 0x1E, lbl_7_bss_1C);
     arg.unk_2 = lbl_7_bss_10->unk_4;
@@ -5020,7 +5008,7 @@ void fn_7_12FC(void) {
 
     fn_7_4050();
     fn_1_12F30C(lbl_7_bss_1C, lbl_7_bss_44);
-    fn_1_412A0(1);
+    game_b_free_extra(1);
     n = lbl_7_bss_14->course - 0x24;
     index = n < 0 ? 0 : (n > 9 ? 9 : n);
     fn_1_48140(lbl_7_data_13A14[index]);
@@ -5423,22 +5411,22 @@ void fn_7_2110(void) {
 /* fzgx:end fn_7_2110 */
 
 /* fzgx:begin fn_7_2114 */
-void fn_7_2114(GameTask *task) {
+void fn_7_2114(RaceState *task) {
     lbl_7_bss_298 = 0;
     lbl_7_bss_29C = 0;
-    task->unk_AC = fn_7_21C8;
-    task->unk_C8 = fn_7_2170;
-    task->flags |= 0x100000;
+    task->unk_AC = (GameStepFn)fn_7_21C8;
+    task->unk_C8 = (GameStepFn)fn_7_2170;
+    task->unk_0 |= 0x100000;
     if (lbl_7_bss_20 != 0) {
         lbl_7_bss_20 = 0;
     } else {
-        task->flags |= 0x200;
+        task->unk_0 |= 0x200;
     }
 }
 /* fzgx:end fn_7_2114 */
 
 /* fzgx:begin fn_7_2170 */
-s32 fn_7_2170(GameTask *task) {
+s32 fn_7_2170(RaceState *task) {
     if (lbl_7_bss_14->triggers[1] != NULL) {
         Scenario_Init(&lbl_7_bss_48, lbl_7_bss_14->triggers[1], task);
         Scenario_Main(&lbl_7_bss_48);
@@ -5448,18 +5436,18 @@ s32 fn_7_2170(GameTask *task) {
 /* fzgx:end fn_7_2170 */
 
 /* fzgx:begin fn_7_21C8 */
-s32 fn_7_21C8(GameTask *task) {
+s32 fn_7_21C8(RaceState *task) {
     lbl_7_bss_298 = 0;
     lbl_7_bss_29C = 0;
-    task->unk_A8 = fn_7_232C;
-    task->unk_C4 = fn_7_23A8;
-    task->unk_B0 = fn_7_2324;
-    task->unk_BC = fn_7_2384;
-    task->unk_B8 = fn_7_24D8;
-    task->unk_CC = fn_7_235C;
-    task->unk_C0 = fn_7_2514;
+    task->unk_A8 = (GameStepFn)fn_7_232C;
+    task->unk_C4 = (s32 (*)(void))fn_7_23A8;
+    task->unk_B0 = (GameStepFn)fn_7_2324;
+    task->unk_BC = (GameStepFn)fn_7_2384;
+    task->unk_B8 = (GameStepFn)fn_7_24D8;
+    task->unk_CC = (GameModeFn)fn_7_235C;
+    task->unk_C0 = (u32 (*)())fn_7_2514;
     fn_1_5370(0, 0);
-    task->flags |= 8;
+    task->unk_0 |= 8;
     fn_7_3FCC();
     if (lbl_7_bss_14->triggers[2] != NULL) {
         Scenario_Init(&lbl_7_bss_48, lbl_7_bss_14->triggers[2], task);
@@ -5509,9 +5497,9 @@ s32 fn_7_235C(void) {
 /* fzgx:end fn_7_235C */
 
 /* fzgx:begin fn_7_2384 */
-s32 fn_7_2384(GameTask *task) {
+s32 fn_7_2384(RaceState *task) {
     if (lbl_7_bss_29C == 0) {
-        task->flags |= 0x80000;
+        task->unk_0 |= 0x80000;
     }
     return 0;
 }
@@ -6168,7 +6156,7 @@ void fn_7_4050(void) {
 /* fzgx:end fn_7_4050 */
 
 /* fzgx:begin fn_7_4094 */
-void fn_7_4094(u32 *handle) {
+void fn_7_4094(uintptr_t *handle) {
     u32 heap = fn_1_4404();
 
     if (*handle != -1) {

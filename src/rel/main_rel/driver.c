@@ -375,7 +375,7 @@ typedef struct RelModule {
 
 extern VIRetraceCallback VISetPreRetraceCallback(VIRetraceCallback callback);
 extern VIRetraceCallback VISetPostRetraceCallback(VIRetraceCallback callback);
-extern void fn_1_3920(void);
+extern void pad_update_merged(void);
 extern s16 fn_1_12C930(s16 arg0);
 extern s16 fn_1_12CCB0(s16 arg0, s16 arg1);
 extern void *fn_1_14DD68(void *arg0);
@@ -383,7 +383,7 @@ extern void fn_1_A7E60(s8 arg0, s8 arg1, FnA7E60Object *object, s32 arg3, void *
 extern void *fn_1_D3884(void *name);
 extern void fn_80006E10(const char *path);
 extern u32 fn_80077D40();
-extern u32 fn_80071470(u32, u32);
+extern uintptr_t fn_80071470(uintptr_t, u32);
 extern void fn_80071718(void *value);
 extern void fn_1_A8270(struct fn_1_A8270_Arg0 *self, s32 arg1);
 extern void fn_1_A8528(void *arg0, void *arg1);
@@ -400,25 +400,30 @@ extern void fn_1_12AB38(void *arg0);
 extern CarR29 *fn_80071268(void *, void *);
 extern void *fn_1_12AC00(void *arg0);
 extern void fn_1_12A2B8(u32 value);
-extern void fn_1_12A2D0(s32 value);
+extern void fn_1_12A2D0(intptr_t value);
 extern void fn_1_12A2C4(u32 value);
 extern void fn_1_A7B5C(A7B5C_Obj *obj, A7B5C_Src *src, s8 kind, s8 type, fn_1_A7B5C_Vec3 *pos);
 extern u32 lbl_8006D91C(u32);
 extern u32 lbl_8006D998(u32);
-extern u32 fn_80077A18(void);
+extern uintptr_t fn_80077A18(void);
 extern void fn_80077A20(struct fn_1_A8270_Rec *, void *);
 extern void fn_1_55FC4(f32 scale);
 extern void fn_1_A861C(FnA861CCamera *cam, FnA861CVehicle *veh);
 extern void fn_1_A8834(FnA8834Camera *cam, FnA8834Vehicle *veh);
-extern void fn_1_A9420(u8 value);
+extern void debug_print_set_flag_0(u8 value);
+#ifdef __MWERKS__
 extern s32 vsprintf(u32 arg0, u32 arg1, u32 arg2);
-extern int fn_1_A948C(const char *str);
+#else
+#include <stdarg.h>
+extern int vsprintf(char *buf, const char *format, va_list args);
+#endif
+extern int debug_print_puts(const char *str);
 extern void fn_8006F6A8(void *arg0);
 extern void fn_1_A89B0(fn_1_A89B0_Obj *obj, fn_1_A89B0_Arg1 *arg1, s32 side);
-extern void fn_1_A943C(u32 arg0, u32 arg1);
-extern void fn_1_A9464(u16 arg0, u16 arg1);
-extern void fn_1_A942C(u8 value);
-extern void fn_1_A96BC(void);
+extern void debug_print_set_pos_raw(u32 arg0, u32 arg1);
+extern void debug_print_set_pos(u16 arg0, u16 arg1);
+extern void debug_print_set_flag_1(u8 value);
+extern void debug_print_init(void);
 extern void fn_1_44884(Vec3 *dir);
 
 Obj_1_data_34348 lbl_1_data_34348 = {0x00, 0x01, 0x05, 0x07, 0x08, 0x0C, 0x0D, 0x10, 0x12, 0x17};
@@ -545,8 +550,8 @@ static inline void driver_copy_textures(Entry *entry, s32 variant) {
                     sprintf(buffer, driver_texture_variant_format, lbl_1_data_20D1C[index], variant);
                 }
                 resource = fn_1_D3884(buffer);
-                fn_80008BA8((void *)fn_80071470((u32)slot->unk_108->unk_8, 0),
-                            (void *)fn_80071470((u32)resource->unk_8, 0), fn_80077D40(resource));
+                fn_80008BA8((void *)fn_80071470((uintptr_t)slot->unk_108->unk_8, 0),
+                            (void *)fn_80071470((uintptr_t)resource->unk_8, 0), fn_80077D40(resource));
                 fn_80071718(resource);
             }
         }
@@ -938,7 +943,7 @@ struct Sig_fn_1_97174_Fn197174Owner {
 void fn_1_A7E60(s8 arg0, s8 arg1, FnA7E60Object *object, s32 arg3, void *arg4) {
     char buffer[0x80];
     s32 index;
-    s32 format_value;
+    intptr_t format_value;
 
     index = arg1;
     object->unk_fc = ((s32 *)lbl_1_data_26B60)[index];
@@ -953,7 +958,7 @@ void fn_1_A7E60(s8 arg0, s8 arg1, FnA7E60Object *object, s32 arg3, void *arg4) {
     }
 
     fn_1_12AB38("chara");
-    format_value = (s32)lbl_1_data_20D1C[index];
+    format_value = (intptr_t)lbl_1_data_20D1C[index];
     sprintf(buffer, driver_texture_format, format_value);
     object->unk_108 = fn_1_12AC00(buffer);
     sprintf(buffer, "%s_100.gma", format_value);
@@ -1370,7 +1375,7 @@ void fn_1_A8D4C(u32 retraceCount) {
 }
 
 void fn_1_A8D64(u32 retraceCount) {
-    fn_1_3920();
+    pad_update_merged();
 }
 
 void fn_1_A8D84(void) {
@@ -1386,41 +1391,50 @@ u32 fn_1_A8DC4(void) {
 
 void fn_1_A8DD4(const char *format, ...) {
     char buffer[0x200];
+#ifdef __MWERKS__
     Sig_parse_format_va_list args;
 
-    fn_1_A9420(0);
+    debug_print_set_flag_0(0);
     __builtin_va_info(&args);
     vsprintf((u32)buffer, (u32)(format), (u32)(Sig_parse_format_va_list *)(&args));
-    fn_1_A948C(buffer);
+#else
+    va_list args;
+
+    debug_print_set_flag_0(0);
+    va_start(args, format);
+    vsprintf(buffer, format, args);
+    va_end(args);
+#endif
+    debug_print_puts(buffer);
 }
 
-// fn_1_A8E78: Take an argument, call fn_1_A9420(0), then fn_1_A948C with original arg.
+// fn_1_A8E78: Take an argument, call debug_print_set_flag_0(0), then debug_print_puts with original arg.
 
 void fn_1_A8E78(int arg) {
-    fn_1_A9420(0);
-    fn_1_A948C( (const char *)(arg));
+    debug_print_set_flag_0(0);
+    debug_print_puts( (const char *)(arg));
 }
 
 void fn_1_A8EB0(int arg0, int arg1) {
-    fn_1_A9420(0);
-    fn_1_A943C(arg0, arg1);
+    debug_print_set_flag_0(0);
+    debug_print_set_pos_raw(arg0, arg1);
 }
 
 // Reset the current selection before applying the two provided values.
 void fn_1_A8EF8(u16 arg0, u16 arg1) {
-    fn_1_A9420(0);
-    fn_1_A9464(arg0, arg1);
+    debug_print_set_flag_0(0);
+    debug_print_set_pos(arg0, arg1);
 }
 
 // Reset the mode before forwarding the supplied value.
 void fn_1_A8F40(u8 arg0) {
-    fn_1_A9420(0);
-    fn_1_A942C(arg0);
+    debug_print_set_flag_0(0);
+    debug_print_set_flag_1(arg0);
 }
 
 void fn_1_A8F78(void) {
-    fn_1_A9420(0);
-    fn_1_A96BC();
+    debug_print_set_flag_0(0);
+    debug_print_init();
 }
 
 

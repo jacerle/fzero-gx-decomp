@@ -5,6 +5,7 @@
 #include <dolphin/os/OSInterrupt.h>
 #include <dolphin/os/OSTime.h>
 #include "sdk_addresses.h"
+extern void ICFlashInvalidate(void);
 
 typedef struct _ApploaderHeader {
     char date[16];
@@ -33,7 +34,7 @@ BOOL DVDReadAbsAsyncPrio(DVDCommandBlock *block, void *addr, s32 length, s32 off
 
 void __DVDPrepareResetAsync(DVDCBCallback callback);
 
-u32 __OSBusClock : FZGX_ADDR___OSBusClock;
+u32 __OSBusClock AT_ADDRESS(FZGX_ADDR___OSBusClock);
 
 extern BOOL __OSIsGcam;
 
@@ -47,15 +48,15 @@ ApploaderHeader lbl_8015BFA0 __attribute__((aligned(32)));
 
 
 
-extern u32 UNK_817FFFF8 : FZGX_ADDR_UNK_817FFFF8;
+extern u32 UNK_817FFFF8 AT_ADDRESS(FZGX_ADDR_UNK_817FFFF8);
 
-extern u32 UNK_817FFFFC : FZGX_ADDR_UNK_817FFFFC;
+extern u32 UNK_817FFFFC AT_ADDRESS(FZGX_ADDR_UNK_817FFFFC);
 
-extern u32 BOOT_REGION_START : FZGX_ADDR_BOOT_REGION_START;
+extern uintptr_t BOOT_REGION_START AT_ADDRESS(FZGX_ADDR_BOOT_REGION_START);
 
-extern u32 BOOT_REGION_END : FZGX_ADDR_BOOT_REGION_END;
+extern uintptr_t BOOT_REGION_END AT_ADDRESS(FZGX_ADDR_BOOT_REGION_END);
 
-extern u8 OS_REBOOT_BOOL : FZGX_ADDR_OS_REBOOT_BOOL;
+extern u8 OS_REBOOT_BOOL AT_ADDRESS(FZGX_ADDR_OS_REBOOT_BOOL);
 
 BOOL lbl_801A67C8;
 void *lbl_801A67C4;
@@ -80,6 +81,7 @@ static inline BOOL IsStreamEnabled(void) {
 
 /* Dolphin SDK os/OSReboot.c. Run is a CodeWarrior asm function in the original (sync/isync,
  * then a jump through LR to the reboot buffer, no compiler frame); the rest is C. */
+#ifdef __MWERKS__
 asm void Run(register void *entryPoint) {
     nofralloc
     sync
@@ -87,6 +89,9 @@ asm void Run(register void *entryPoint) {
     mtlr entryPoint
     blr
 }
+#else
+void Run(void *entryPoint) { (void)entryPoint; }
+#endif
 
 void Callback_OSReboot(s32 result, DVDCommandBlock *block) {
     lbl_801A67C8 = 1;
@@ -105,8 +110,8 @@ void __OSReboot(u16 resetCode, u32 bootDol) {
     UNK_817FFFFC = 0;
     UNK_817FFFF8 = 0;
     OS_REBOOT_BOOL = 1;
-    BOOT_REGION_START = (u32)lbl_801A67C0;
-    BOOT_REGION_END = (u32)lbl_801A67C4;
+    BOOT_REGION_START = (uintptr_t)lbl_801A67C0;
+    BOOT_REGION_END = (uintptr_t)lbl_801A67C4;
     OSClearContext(&exceptionContext);
     OSSetCurrentContext(&exceptionContext);
     DVDInit();

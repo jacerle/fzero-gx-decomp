@@ -7,6 +7,9 @@
 #include "dolphin/os/OSError.h"
 #include "version.h"
 #include "dolphin/hw_regs.h"
+#ifndef __MWERKS__
+#include "dolphin/gx.h" /* GXWGFifo, for the C forms of the asm kernels */
+#endif
 #include "game/vec3.h"
 #include "dol/av_material.h"
 #include "dol/av_model_archive.h"
@@ -108,11 +111,20 @@ extern void u_gxutil_upload_some_mtx(void *matrix, s32 id);
 extern u32 *const gx; /* the GX library context */
 
 void fn_80077848(void);
+#ifdef __MWERKS__
 asm void fn_80078538(void *skin);
+#else
+void fn_80078538(void *skin);
+#endif
 void fn_800786B0(AvModel *model, AvSkinList *skin, AvTexture *textures);
 void fn_80078768(AvModel *model, AvSkinList *skin, AvTexture *textures, s32 opaque);
+#ifdef __MWERKS__
 asm void fn_80078884(u32 attributes, void *vertices, void *list, u32 count);
 asm void fn_80078944(u32 attributes, void *vertices, void *list, u32 count);
+#else
+void fn_80078884(u32 attributes, void *vertices, void *list, u32 count);
+void fn_80078944(u32 attributes, void *vertices, void *list, u32 count);
+#endif
 AvMaterial *fn_800789D8(AvModel *model, AvMaterial *material, AvTexture *textures);
 void fn_80078BC4(u8 *matrices);
 void fn_80078C28(AvModel *model);
@@ -457,6 +469,7 @@ static inline u8 BeginMaterial(AvMaterial *material, AvTexture *textures) {
     return 1;
 }
 
+#ifdef __MWERKS__
 asm void fn_80078344(void *list, u32 size) {
     nofralloc
     li r6, 0x40
@@ -467,6 +480,14 @@ asm void fn_80078344(void *list, u32 size) {
     stw r4, 0x0(r7)
     blr
 }
+#else
+/* GX_CALL_DISPLAY_LIST. The command holds a 32-bit address: a port replaces this call. */
+void fn_80078344(void *list, u32 size) {
+    GXWGFifo.u8 = 0x40;
+    GXWGFifo.u32 = (u32)(uintptr_t)list;
+    GXWGFifo.u32 = size;
+}
+#endif
 
 u8 *fn_80078360(AvMaterial *material, AvTexture *textures, AvSkinList *skin, u8 *list, AvModel *model) {
     s32 i;
@@ -486,7 +507,7 @@ u8 *fn_80078360(AvMaterial *material, AvTexture *textures, AvSkinList *skin, u8 
                     fn_80078344(material->skinnedList[i], material->skinnedSize[i]);
                 } else {
                     if (model->flags & 0x20) {
-                        material->skinnedList[i] = (void *)(((u32)model->skinnedEnd + 31) & ~0x1F);
+                        material->skinnedList[i] = (void *)(((uintptr_t)model->skinnedEnd + 31) & ~0x1F);
                         fn_800723B8(material->skinnedList[i], 0x80000);
                         GXResetWriteGatherPipe();
                     }
@@ -513,6 +534,7 @@ u8 *fn_80078360(AvMaterial *material, AvTexture *textures, AvSkinList *skin, u8 
     return list;
 }
 
+#ifdef __MWERKS__
 asm void fn_80078538(void *skin) {
     nofralloc
     lwz r4, 0x4(r3)
@@ -614,6 +636,61 @@ L_800786A4:
     bne L_80078594
     blr
 }
+#else
+typedef struct HostSkin {
+    u32 count;          /* output vertices */
+    u32 sourceOffset;
+    u32 vertexOffset;
+} HostSkin;
+
+typedef struct HostSkinSource {
+    Vec3 position;
+    Vec3 normal;
+    u16 matrix;
+    f32 weight;
+} HostSkinSource;
+
+typedef struct HostSkinVertex {
+    Vec3 position;
+    Vec3 normal;
+    u8 unk_18[0x1C];
+    u8 influences;
+    u8 unk_35[0xB];
+} HostSkinVertex;
+
+/* Skins positions and normals on the CPU. The asm streams the sources through the locked cache by
+   DMA. Positions are weighted; retail adds the rotated normals without the weight. */
+void fn_80078538(void *skin) {
+    HostSkin *header = skin;
+    const HostSkinSource *src = (const HostSkinSource *)((u8 *)skin + header->sourceOffset);
+    HostSkinVertex *out = (HostSkinVertex *)((u8 *)skin + header->vertexOffset);
+    s32 count = header->count;
+
+    do {
+        s32 n = out->influences;
+        f32 p[3] = {0.0f, 0.0f, 0.0f};
+        f32 q[3] = {0.0f, 0.0f, 0.0f};
+        s32 i;
+
+        do {
+            f32 (*m)[4] = (f32 (*)[4])lbl_801A6DA4[src->matrix];
+
+            for (i = 0; i < 3; i++) {
+                p[i] += (m[i][0] * src->position.x + m[i][1] * src->position.y + m[i][2] * src->position.z + m[i][3]) * src->weight;
+                q[i] += m[i][0] * src->normal.x + m[i][1] * src->normal.y + m[i][2] * src->normal.z;
+            }
+            src++;
+        } while (--n > 0);
+        out->position.x = p[0];
+        out->position.y = p[1];
+        out->position.z = p[2];
+        out->normal.x = q[0];
+        out->normal.y = q[1];
+        out->normal.z = q[2];
+        out++;
+    } while (--count != 0);
+}
+#endif
 
 void fn_800786B0(AvModel *model, AvSkinList *skin, AvTexture *textures) {
     AvMaterial *entry;
@@ -657,6 +734,7 @@ void fn_80078768(AvModel *model, AvSkinList *skin, AvTexture *textures, s32 opaq
     }
 }
 
+#ifdef __MWERKS__
 asm void fn_80078884(u32 attributes, void *vertices, void *list, u32 count) {
     nofralloc
     lis r9, 0xcc00
@@ -715,7 +793,36 @@ L_80078934:
     bgt L_8007888C
     blr
 }
+#else
+/* Draws triangle strips of skinned vertices: a vertex count, then byte offsets. */
+void fn_80078884(u32 attributes, void *vertices, void *list, u32 count) {
+    const u32 *in = list;
+    s32 left = count;
 
+    do {
+        s32 n = *in++;
+
+        left -= n + 1;
+        GXWGFifo.u8 = 0x98;
+        GXWGFifo.u16 = n;
+        do {
+            const f32 *v = (const f32 *)((u8 *)vertices + *in++);
+            s32 i;
+
+            for (i = 0; i < 6; i++) GXWGFifo.f32 = v[i];
+            if (attributes & 0x800) GXWGFifo.u32 = *(const u32 *)&v[12];
+            for (i = 0; i < 3; i++) {
+                if (attributes & (0x2000 << i)) {
+                    GXWGFifo.f32 = v[6 + 2 * i];
+                    GXWGFifo.f32 = v[7 + 2 * i];
+                }
+            }
+        } while (--n > 0);
+    } while (left > 0);
+}
+#endif
+
+#ifdef __MWERKS__
 asm void fn_80078944(u32 attributes, void *vertices, void *list, u32 count) {
     nofralloc
     lis r9, 0xcc00
@@ -762,6 +869,31 @@ L_800789C4:
     bgt L_80078950
     blr
 }
+#else
+/* The same with 16-bit counts and offsets, positions only and packed texture coordinates. */
+void fn_80078944(u32 attributes, void *vertices, void *list, u32 count) {
+    const u16 *in = list;
+    s32 left = count;
+
+    do {
+        s32 n = *in++;
+
+        left -= n + 1;
+        GXWGFifo.u8 = 0x99;
+        GXWGFifo.u16 = n;
+        do {
+            const u32 *v = (const u32 *)((u8 *)vertices + *in++);
+            s32 i;
+
+            for (i = 0; i < 3; i++) GXWGFifo.u32 = v[i];
+            if (attributes & 0x1000) GXWGFifo.u32 = v[12];
+            for (i = 0; i < 3; i++) {
+                if (attributes & (0x2000 << i)) GXWGFifo.u32 = v[3 + i];
+            }
+        } while (--n > 0);
+    } while (left > 0);
+}
+#endif
 
 AvMaterial *fn_800789D8(AvModel *model, AvMaterial *material, AvTexture *textures) {
     u8 *next;
@@ -853,6 +985,7 @@ void fn_80078CDC(s32 skinned) {
     fn_8007264C(0, 10, 0, 4, 0);
 }
 
+#ifdef __MWERKS__
 asm void func_8008D6BC(u32 value) {
     nofralloc
     lis r5, 0xcc00
@@ -862,6 +995,9 @@ asm void func_8008D6BC(u32 value) {
     stw r3, 0x0(r5)
     blr
 }
+#else
+void func_8008D6BC(u32 value) { (void)value; }
+#endif
 
 void fn_80078D60(AvCullMode mode) {
     u32 genMode;
@@ -892,9 +1028,9 @@ void fn_80078DA8(AvModelArchive *archive, AvModelFile *file, AvTextureList *text
             entry->model = 0;
             entry->name = lbl_801A6628;
         } else {
-            model = (AvModel *)(archive->models + (u32)entry->model);
+            model = (AvModel *)(archive->models + (uintptr_t)entry->model);
             entry->model = model;
-            entry->name = archive->names + (u32)entry->name;
+            entry->name = archive->names + (uintptr_t)entry->name;
             total += model->textureCount;
         }
     }

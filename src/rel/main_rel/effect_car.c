@@ -307,7 +307,7 @@ extern void fn_1_862D4(int value, void *result);
 extern void fn_1_8636C(int index, void *arg);
 extern void fn_1_A3C78(s32 arg0, s32 arg1);
 extern void fn_1_6BFB8(u32 arg0);
-extern u32 fn_1_8627C(s32 index);
+extern uintptr_t fn_1_8627C(s32 index);
 extern u32 fn_1_1FB80(void *pos, u32 mask);
 extern void fn_1_6DD68(Fn1_6DD68Car *car, void *unused, u32 count);
 extern void fn_1_6E62C();
@@ -361,31 +361,22 @@ extern void game_camera_set_shake(s16 index, s16 mode, s32 value, const f32 *del
 char lbl_1_data_1D8A8[] = "effect_car.c";
 s8 lbl_1_bss_6C878[0x60];
 
-typedef struct Fn1_680F8Arg {
-    u8 pad_00[0x18];
-    s16 unk_18;
-    u16 unk_1a;
-    u8 pad_1c[0x18];
-    u32 unk_34;
-    u8 *unk_38;
-    u8 unk_3c[4];
-} Fn1_680F8Arg;
 
 
-void fn_1_680F8(Fn1_680F8Arg *arg) {
+void fn_1_680F8(EffectObject *arg) {
     u8 *p;
     EffectObject entry;
     u32 n;
     s32 i;
 
-    arg->unk_1a = 0xffff;
+    arg->view_mask = 0xffff;
 {
     u8 *base;
     base = arg->unk_38;
-    arg->unk_34 = (u32)fn_1_4630(__OSCurrHeap, 0x300, lbl_1_data_1D8A8, 0xc7);
-    fn_1_862D4(arg->unk_18, arg->unk_3c);
+    arg->model = fn_1_4630(__OSCurrHeap, 0x300, lbl_1_data_1D8A8, 0xc7);
+    fn_1_862D4(arg->id, &arg->pos);
     memset( &entry, 0, 0xe8);
-    entry.id = arg->unk_18;
+    entry.id = arg->id;
     entry.type = 4;
     p = base;
 }
@@ -399,14 +390,10 @@ void fn_1_680F8(Fn1_680F8Arg *arg) {
         lbl_1_bss_6C878[i * 24] = -1;
     }
 }
-typedef struct Fn1_68248Arg {
-    u8 pad0[0x34];
-    void *unk_34;
-} Fn1_68248Arg;
 
 // Register the effect resource with the shared effect manager.
-void fn_1_68248(Fn1_68248Arg *arg) {
-    fn_1_46B4(__OSCurrHeap, (arg->unk_34), lbl_1_data_1D8A8, 0xe2);
+void fn_1_68248(EffectObject *arg) {
+    fn_1_46B4(__OSCurrHeap, arg->model, lbl_1_data_1D8A8, 0xe2);
 }
 /* Clamp x to [lo, hi]. */
 static inline f32 fn_1_68284_clampf(f32 lo, f32 hi, f32 x) {
@@ -1256,8 +1243,8 @@ void fn_1_6A7A4(u32 arg0, void *arg1) {
             effect.vel.y = car->vel.y * factor;
             effect.vel.z = car->vel.z * factor;
             dot = effect.vel.x * normal->x;
-            dot = __fmadds(effect.vel.y, normal->y, dot);
-            dot = __fmadds(effect.vel.z, normal->z, dot);
+            dot = PPC_FMADDS(effect.vel.y, normal->y, dot);
+            dot = PPC_FMADDS(effect.vel.z, normal->z, dot);
             dot = -dot;
             effect.vel.x += (dot * normal->x);
             effect.vel.y += (dot * normal->y);
@@ -1627,7 +1614,7 @@ Vec3 *arg1;
 f32 arg2;
 {
     CarBody *v0;
-    s32 v1;
+    intptr_t v1;
     CarCorner *v2;
     s32 v3;
     register f32 v4;
@@ -1710,7 +1697,7 @@ f32 arg2;
     {
     if (loc_50.view_mask == 0) {
     t3 = (memset( (void *)(&loc_50), 0, 232));
-    v1 = (s32)(t3);
+    v1 = (intptr_t)(t3);
     v26 = arg0->unk_18;
     loc_50.id = v26;
     loc_50.type = 24;
@@ -1888,9 +1875,9 @@ static inline f32 fn_1_6BFB8_mag(Vec3 *v) {
     f32 s, y, z;
     s = v->x * v->x;
     y = v->y;
-    s = __fmadds(y, y, s);
+    s = PPC_FMADDS(y, y, s);
     z = v->z;
-    s = __fmadds(z, z, s);
+    s = PPC_FMADDS(z, z, s);
     return lbl_8006D0B4(s);
 }
 
@@ -2141,8 +2128,8 @@ void fn_1_6CF3C(struct fn_1_6CF3C_Arg0 *arg0, struct fn_1_6CF3C_Vec *arg1, f32 a
     while (v15) {
         v16 = arg0->unk_48.y;
         t2 = arg0->unk_48.x * arg0->unk_48.x;
-        t2 = __fmadds(v16, v16, t2);
-        t2 = lbl_8006D0B4(__fmadds(arg0->unk_48.z, arg0->unk_48.z, t2));
+        t2 = PPC_FMADDS(v16, v16, t2);
+        t2 = lbl_8006D0B4(PPC_FMADDS(arg0->unk_48.z, arg0->unk_48.z, t2));
         if (t2 > v6) {
             lbl_8006D5F0(v6, &arg0->unk_48, &arg0->unk_48);
         }
@@ -2600,7 +2587,7 @@ f32 arg2;
     register f32 v4;
     f32 v5;
     f32 v6;
-    u32 v8;
+    uintptr_t v8;
     f32 v9;
     register f32 v39;
     register f32 v38;
@@ -2675,7 +2662,7 @@ f32 arg2;
     if (arg0->unk_18 == v1 || (lbl_801A66A0 & 0x1) == 0) {
     v2 = &v0->unk_244[0];
     v3 = 4;
-    v8 = (u32)v0;
+    v8 = (uintptr_t)v0;
     do {
     if ((v2->unk_0 & 0x2) == 0) {
     v21 = arg0->unk_48.x;

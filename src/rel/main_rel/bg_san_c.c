@@ -19,10 +19,10 @@ extern void *fn_1_9D260();
 extern s16 fn_1_7B054();
 extern s16 fn_1_3F0C8(void);
 extern void fn_1_1067A8(void *arg0, f32 arg1, f32 arg2);
-extern void *fn_1_548AC(s32);
-extern void fn_1_5489C(void *, void *);
+extern void *ord_tbl_alloc_node(s32);
+extern void ord_tbl_insert_node(void *, void *);
 extern void fn_1_DB53C(void *, f32);
-extern u32 fn_1_105AB8(u32, u32);
+extern void fn_1_105AB8(u8 *base, s32 value);
 
 // fn_1_DAD68: empty in retail (single blr).
 void fn_1_DAD68(void) {
@@ -42,28 +42,20 @@ void fn_1_DAD6C(void) {
 
 extern void fn_1_627C();
 
-struct fn_1_DADA8_lbl_1_data_2A7E0 {
-    u8 pad_0[0x3C];
-    u32 unk_3C;
-};
-
 void fn_1_DADA8(void) {
-    u32 v0;
-    s32 v1;
-    u32 t0;
-    v0 = (*(struct fn_1_DADA8_lbl_1_data_2A7E0 *)&lbl_1_data_2A7E0).unk_3C;
-    t0 = fn_1_58C4();
-    v1 = 0;
-    while (v1 < (s32)t0) {
-    fn_1_5948(v1);
-    fn_1_105AB8(((v0 + 0x10000) + 17056), v1);
-    fn_1_627C(v1);
-    v1++;
+    u8 *object = (u8 *)lbl_1_data_2A7E0.unk_3C;
+    s32 index;
+    s32 count = fn_1_58C4();
+
+    for (index = 0; index < count; index++) {
+        fn_1_5948(index);
+        fn_1_105AB8(object + 0x142A0, index);
+        fn_1_627C(index);
     }
 }
 
 
-extern void fn_1_106084(void *target, s32 index, f32 x, f32 y, f32 z);
+extern void fn_1_106084(u8 *target, s32 index, f32 x, f32 y, f32 z);
 extern void fn_1_627C();
 extern void fn_1_DB138();
 
@@ -71,9 +63,9 @@ void fn_1_DAE24(void) {
     s32 count;
     f32 *value;
     s32 index;
-    u32 object;
+    u8 *object;
 
-    object = (u32)lbl_1_data_2A7E0.unk_3C;
+    object = (u8 *)lbl_1_data_2A7E0.unk_3C;
     fn_1_9AD54();
     count = fn_1_58C4();
     value = (f32 *)object;
@@ -81,7 +73,7 @@ void fn_1_DAE24(void) {
         fn_1_5948(index);
         if (fn_1_7B054() == 42) {
             if (fn_1_3F0C8() != 39) {
-                fn_1_106084((void *)(object + 0x142a0), index,
+                fn_1_106084(object + 0x142a0, index,
                     0.0f, *value, 30.0f);
             }
         }
@@ -217,7 +209,7 @@ typedef struct BgSanAllocation {
     void *unk_08;
 } BgSanAllocation;
 
-extern void *fn_1_5448C(BgSanPosition *position);
+extern void *ord_tbl_get_entry_for_pos(BgSanPosition *position);
 extern void fn_1_DB53C(void *, f32);
 
 // Builds a scaled position event when the object is active.
@@ -231,12 +223,12 @@ void fn_1_DB198(BgSanObject *object, void *arg1) {
         position.unk_04 = (((f32 *)object->unk_14)[4] + object->unk_828) * 0.5f;
         position.unk_08 = (((f32 *)object->unk_14)[5] + object->unk_82c) * 0.5f;
         lbl_8006DCA4();
-        result = fn_1_5448C(&position);
-        allocation = (BgSanAllocation *)fn_1_548AC(12);
+        result = ord_tbl_get_entry_for_pos(&position);
+        allocation = (BgSanAllocation *)ord_tbl_alloc_node(12);
         if (allocation != 0) {
             allocation->unk_04 = (void (*)(void))fn_1_DB53C;
             allocation->unk_08 = arg1;
-            fn_1_5489C(result, allocation);
+            ord_tbl_insert_node(result, allocation);
         }
     }
 }
@@ -674,7 +666,7 @@ void fn_1_DB9B0(void *arg0) {
                 fn_1_681C(fn_1_5910(), &loc_8);
                 v43 = v13;
                 v13 = (v13 + 8) % 128;
-                v52 = (DB9B0Point *)((u32)v0 + (v43 << 4) + 2056);
+                v52 = (DB9B0Point *)((uintptr_t)v0 + (v43 << 4) + 2056);
                 psvec_sub(&v52->pos, &loc_8, &loc_44);
                 psvec_sub(&v52->pos, (v0 + (v13 << 4) + 2056), &loc_38);
                 DB9B0_cross(&loc_44, &loc_38, &loc_20);

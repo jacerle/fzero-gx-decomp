@@ -28,7 +28,9 @@ struct lconv {
     char int_n_sign_posn;
 };
 
+#ifdef __MWERKS__
 typedef char LConvSizeCheck[sizeof(struct lconv) == 0x38 ? 1 : -1];
+#endif
 
 enum __ReadProcActions {
     __GetAChar,
@@ -90,7 +92,8 @@ typedef struct __InStrCtrl {
     int NullCharDetected;
 } __InStrCtrl;
 
-static double fabs(double x) { return __fabs(x); }
+#include "ppc_intrinsics.h"
+static double fabs(double x) { return PPC_FABS(x); }
 
 double strtod(const char *str, char **end);
 double atof(const char *str);

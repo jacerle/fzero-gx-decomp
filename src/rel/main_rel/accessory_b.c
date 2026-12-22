@@ -62,7 +62,7 @@ typedef struct {
 
 extern void C_MTXOrtho(Mtx44 *, f32, f32, f32, f32, f32, f32);
 extern s32 camera_get_state(void);
-extern void fn_1_3EF14(void *);
+extern void fn_1_3EF14(RaceState *);
 extern s16 fn_1_3F0C8(void);
 extern u32 fn_1_3F7E0(void);
 extern s32 fn_1_40B20(void);
@@ -71,9 +71,9 @@ extern void fn_1_49514(void *);
 extern void fn_1_52070(u32);
 extern void fn_1_520A0(void);
 extern void fn_1_520CC(void);
-extern void *fn_1_5448C(void *);
-extern void fn_1_5489C(void *, void *);
-extern void *fn_1_548AC(u32);
+extern void *ord_tbl_get_entry_for_pos(void *);
+extern void ord_tbl_insert_node(void *, void *);
+extern void *ord_tbl_alloc_node(u32);
 extern void *fn_1_55210(void *);
 extern s32 fn_1_6B48(u32 index);
 extern s32 fn_1_6EC0(u8);
@@ -89,7 +89,7 @@ extern f32 fn_1_8CAF4(s16, u32);
 extern void get_perspective(f32 *, f32 *, f32 *, f32 *);
 extern f32 get_perspective_tan(void);
 extern f32 get_perspective_inv_tan(void);
-extern u8 fn_1_D66BC(void *, void *);
+extern u8 bg_lig_callback_a(void *, void *);
 extern u32 fn_1_EB0B0(void);
 extern u8 *fn_1_F1C54(u32);
 extern s32 fn_1_F1D60(void);
@@ -498,7 +498,7 @@ void accessory_b_draw_overhead_tags(void) {
  struct Vec3 v14;
  struct Vec3 v8;
  u8 o48[0x18];
- u8 buf[5296];
+ RaceState race;
  u8 *sub;
  s32 n;
  s32 mode = 1;
@@ -518,11 +518,11 @@ void accessory_b_draw_overhead_tags(void) {
  }
  {
  if (fn_1_F2F34() != 0) return;
- fn_1_3EF14(buf);
+ fn_1_3EF14(&race);
  val=get_perspective_tan();
  n=fn_1_40B20();
  if (lbl_1_bss_960 == 9) mode=lbl_1_bss_9C.unk_7;
- for(i=0;i<buf[9];i++) {
+ for(i=0;i<race.unk_9;i++) {
  o=(struct Obj_t *)fn_1_86254(i);
  if(o->unk_0 & 0x8000880) continue;
  sub=(u8 *)o->unk_49C;
@@ -536,7 +536,7 @@ void accessory_b_draw_overhead_tags(void) {
  fn_1_862A8(i,&v20);
  if(idx!=-1) {
  if(((0)[lbl_1_bss_89780]) != 0) {
- if(fn_1_D66BC((void *)(u8)idx,o48)!=0) {
+ if(bg_lig_callback_a((void *)(u8)idx,o48)!=0) {
  accessory_b_draw_marker_tag((void *)o->unk_14C,(void *)&v20,(void *)o48,(void *)0,0,self,0,val);
  continue;
  }
@@ -600,8 +600,8 @@ void accessory_b_draw_marker_tag(void *arg0, struct Vec3 *arg1, u8 *arg2, void *
         lbl_8006DBAC(arg0);
     }
     lbl_8006D7B0();
-    if (__fabsf(arg1->x) > 0.00009999999747378752 ||
-        __fabsf(arg1->y) > 0.00009999999747378752) {
+    if (PPC_FABSF(arg1->x) > 0.00009999999747378752 ||
+        PPC_FABSF(arg1->y) > 0.00009999999747378752) {
         arg1->z = 0.0f;
         lbl_8006D668(arg1);
         mathutil_mtxA_rotate_z_s_c(-arg1->x, arg1->y);
@@ -645,7 +645,7 @@ void accessory_b_draw_marker_tag(void *arg0, struct Vec3 *arg1, u8 *arg2, void *
     lbl_8006E14C(v2);
     if (arg2 != 0) {
         arg2[0x10] = 0;
-        arg4 = fn_1_548AC(0x50);
+        arg4 = ord_tbl_alloc_node(0x50);
         if (arg4 != 0) {
 {
     u32 loc_8[3] = {0, 0, 0};
@@ -654,7 +654,7 @@ void accessory_b_draw_marker_tag(void *arg0, struct Vec3 *arg1, u8 *arg2, void *
             data->unk_38 = 1.0f / v2;
             data->unk_04 = (void *)accessory_b_draw_tag_text;
             strcpy(data->unk_3C, (const char *)arg2);
-            fn_1_5489C(fn_1_5448C(loc_8), data);
+            ord_tbl_insert_node(ord_tbl_get_entry_for_pos(loc_8), data);
 }
         }
     } else {
