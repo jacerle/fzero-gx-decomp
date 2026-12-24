@@ -62,12 +62,19 @@ isolated git worktrees.
 
 - **Isolated worktrees + symlinked `orig/` and `build/`:** gitignored
   `orig/` and `build/` are absent in fresh worktrees. Have each worker run
-  `ln -sfn /home/erlend/Projects/fzero-gx-decomp/orig orig && ln -sfn /home/erlend/Projects/fzero-gx-decomp/build build && ln -sfn /home/erlend/Projects/fzero-gx-decomp/build.ninja build.ninja`
-  first so MWCC and `tryfile.py` work without copying data or touching `main`.
+  `tools/worktree_link.sh` first so MWCC and `tryfile.py` work without copying
+  data or touching `main`.
 - **Never run `ninja` concurrently in worker worktrees:** workers verify only
   their own file with `tools/sdk_run.sh python3 tools/consolidate/tryfile.py`;
-  the coordinator runs `ninja` (`16 files OK`) and `diff_fn.py` serially on
-  `main` after cherry-picking.
+  the coordinator runs `ninja` (`16 files OK`), `fzgx lint`, and `diff_fn.py`
+  serially on `main` after cherry-picking.
+- **Pre-flight candidate check:** before spawning a parallel R5 batch, run a
+  quick read-only grep/census so workers only get files with unblocked
+  candidates (and assign `include/rel/` when a header owns the signature).
+- **`tryfile.py` symbol/relocation-only diffs:** tightening `void*` to
+  `const char*` or a typed callback can emit `code identical; sections differ:
+  (symbols/relocations only)` across all 3 regions; skip those patterns instead
+  of looping on trial-and-revert.
 - **`tryfile.py --vs-build`:** `build/` only contains `GFZE01` built `.o` files
   (no `GFZJ01`/`GFZP01`), so `--vs-build` reports missing objects for the other
   regions. Workers should use `tryfile.py` against `main` as a fast filter, and
