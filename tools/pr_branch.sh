@@ -42,6 +42,12 @@ printf '%s\n' "$out" | grep -q '16 files OK' || { echo "GFZE01: build did not en
 ok=$(build/tools/dtk shasum -c config/GFZE01/build.sha1 | grep -c ': OK$' || true)
 [ "$ok" = 16 ] || { echo "dtk shasum: $ok/16" >&2; exit 1; }
 lint=$(uv run tools/fzgx.py lint 2>&1) || { printf '%s\n' "$lint" | tail -5 >&2; exit 1; }
+c11_tmp=$(mktemp -d)
+mkdir -p "$c11_tmp/assets"
+echo 0 > "$c11_tmp/assets/boot_picture_image.inc"
+find src -type f -name '*.c' -exec gcc -std=c11 -fsyntax-only \
+  -DBUILD_VERSION=0 -DVERSION_GFZE01 -Iinclude -Ibuild/GFZE01/include -I"$c11_tmp" {} + >/dev/null || { rm -rf "$c11_tmp"; echo "host-c11 failed" >&2; exit 1; }
+rm -rf "$c11_tmp"
 for v in GFZJ01 GFZP01; do python3 configure.py --version "$v" >/dev/null; done
 
 head=$(git rev-parse HEAD)
