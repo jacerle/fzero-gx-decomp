@@ -66,6 +66,9 @@ def cmd_queue(args: argparse.Namespace) -> int:
         if args.min <= len(defs) <= args.max:
             rows.append((len(defs), str(path.relative_to(ROOT))))
     rows.sort()
+    if not rows:
+        print("0 renameable fn_ functions remaining.")
+        return 0
     for count, rel in rows[: args.limit]:
         print(f"{count:4d}  {rel}")
     return 0

@@ -62,7 +62,7 @@ isolated git worktrees.
 
 - **Isolated worktrees + symlinked `orig/` and `build/`:** gitignored
   `orig/` and `build/` are absent in fresh worktrees. Have each worker run
-  `ln -sfn /home/erlend/Projects/fzero-gx-decomp/orig orig && ln -sfn /home/erlend/Projects/fzero-gx-decomp/build build`
+  `ln -sfn /home/erlend/Projects/fzero-gx-decomp/orig orig && ln -sfn /home/erlend/Projects/fzero-gx-decomp/build build && ln -sfn /home/erlend/Projects/fzero-gx-decomp/build.ninja build.ninja`
   first so MWCC and `tryfile.py` work without copying data or touching `main`.
 - **Never run `ninja` concurrently in worker worktrees:** workers verify only
   their own file with `tools/sdk_run.sh python3 tools/consolidate/tryfile.py`;
