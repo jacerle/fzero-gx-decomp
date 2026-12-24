@@ -1,9 +1,10 @@
 #include "types.h"
-#include "sofdec/cft_argb.h"
+#include "byte_order.h"
+#include "sofdec/cft_ycc.h"
 #include "sofdec/cft_y84c44_ppc.h"
 #include "sofdec/cft_yuyv_ppc.h"
 
-const char lbl_12_rodata_2E10[] = "\nCRI CFT/GC Ver.1.29 Build:May  9 2003 15:17:25\n";
+const char cft_version_string[] = "\nCRI CFT/GC Ver.1.29 Build:May  9 2003 15:17:25\n";
 
 /* Split the luma range into two ramps with half and full opacity. */
 void CFT_InitSplitLumaArgbTable(CFTArgbTable *table) {
@@ -112,7 +113,7 @@ void CFT_InitAlphaRampArgbTable(s32 reverse, s32 lo, s32 hi, CFTArgbTable *table
  * The rows of a tile are read at a variable offset from the first row's pointer; the compiler turns the
  * three offsets of each plane into pointers of their own. stride, stride2 and stride3 are used by both
  * halves, in bytes for luma and in words for chroma. */
-void CFT_Ycc420plnToY84C44(const CFTYcc420Planar *src, u8 *dst_y, register u32 *c_output, s32 width, s32 height) {
+void CFT_Ycc420plnToY84C44(CFTYcc420Planar *src, u8 *dst_y, register u32 *c_output, s32 width, s32 height) {
     register f64 *y_output = (f64 *)dst_y;
     register const f64 *y_row;
     const u32 *cb_row;
@@ -173,13 +174,13 @@ void CFT_Ycc420plnToY84C44(const CFTYcc420Planar *src, u8 *dst_y, register u32 *
     for (tile_y = 0; tile_y < rows; tile_y++) {
         for (tile_x = 0; tile_x < count; tile_x++) {
             CFT_CACHE_ZERO(c_output, next);
-#define STORE_CHROMA_ROW(offset)                                         \
-    cr = cr_row[offset];                                                 \
-    cb = cb_row[offset];                                                 \
-    *++c_output = (cb & 0xff000000) | ((cr >> 8) & 0x00ff0000) |         \
-                  ((cb >> 8) & 0x0000ff00) | ((cr >> 16) & 0x000000ff);  \
-    *++c_output = ((cb << 16) & 0xff000000) | ((cr << 8) & 0x00ff0000) | \
-                  ((cb << 8) & 0x0000ff00) | (cr & 0x000000ff)
+#define STORE_CHROMA_ROW(offset)                                              \
+    cr = BE32(cr_row[offset]);                                                \
+    cb = BE32(cb_row[offset]);                                                \
+    *++c_output = BE32((cb & 0xff000000) | ((cr >> 8) & 0x00ff0000) |         \
+                       ((cb >> 8) & 0x0000ff00) | ((cr >> 16) & 0x000000ff)); \
+    *++c_output = BE32(((cb << 16) & 0xff000000) | ((cr << 8) & 0x00ff0000) | \
+                       ((cb << 8) & 0x0000ff00) | (cr & 0x000000ff))
             STORE_CHROMA_ROW(0);
             STORE_CHROMA_ROW(stride);
             STORE_CHROMA_ROW(stride2);
@@ -194,15 +195,6 @@ void CFT_Ycc420plnToY84C44(const CFTYcc420Planar *src, u8 *dst_y, register u32 *
     }
 }
 
-typedef struct CFTYcc422Output {
-    u8 *data;
-    u32 width;
-    u32 height;
-    u32 buffer_width;
-    u32 line_step;
-    s32 reserved_14;
-    u32 buffer_height;
-} CFTYcc422Output;
 
 
 /* CRI CFT/GC: Ycc420 planar -> Ycc422 (YUYV) packed through lookup tables. `y_hi` points at four
@@ -229,27 +221,27 @@ typedef struct CFTYcc422Output {
  *   scaled-index temporaries in source order and colours them in reverse; retail's registers in
  *   these two pairs (row 1's high index in r3, row 0's in r4) need row 1's low index scaled before
  *   its high index. With `d1 |= y_lo[i]` after the store instead, 59 of 265 words differ. */
-void CFT_Ycc420plnToYcc422Tbl(const CFTYcc420Planar *src, CFTYcc422Output *dst, const u32 *y_hi) {
+void CFT_Ycc420plnToYcc422Tbl(CFTYcc420Planar *src, CFTYcc422Output *dst, u32 *y_hi) {
     register s32 prefetch;
     u32 a;
-    uintptr_t d0;
+    u32 first_row_word;
     const u32 *y_lo;
     const u32 *cb_tbl;
     const u32 *cr_tbl;
     s32 width;
     u32 row_bytes;
-    u32 *out0;
-    u32 *out1;
+    u32 *out_row;
+    u32 *out_next_row;
     u32 *row_end;
     u32 *out_end;
-    register const u32 *y0;
-    register const u32 *y1;
+    register const u32 *luma_row;
+    register const u32 *luma_next_row;
     const u32 *cb;
     const u32 *cr;
     u32 b;
     u32 u;
     u32 v;
-    uintptr_t d1;
+    u32 second_row_word;
     u32 c;
     u32 height;
     u32 buf_width;
@@ -267,13 +259,13 @@ void CFT_Ycc420plnToYcc422Tbl(const CFTYcc420Planar *src, CFTYcc422Output *dst, 
     cb_tbl = y_lo + 256;
     cr_tbl = cb_tbl + 256;
     prefetch = 0x20;
-    y0 = (const u32 *)src->y - 1;
-    y1 = y0 + src->y_stride / sizeof(u32);
+    luma_row = (const u32 *)src->y - 1;
+    luma_next_row = luma_row + src->y_stride / sizeof(u32);
     cb = (const u32 *)src->cb - 1;
     cr = (const u32 *)src->cr - 1;
     /* All six pointers start one word early: the loop uses pre-increment accesses. */
-    out0 = (u32 *)dst->data;
-    out0--;
+    out_row = (u32 *)dst->pixels;
+    out_row--;
     buf_width = dst->buffer_width;
     if (buf_width == 0) {
         buf_width = 640;
@@ -288,182 +280,182 @@ void CFT_Ycc420plnToYcc422Tbl(const CFTYcc420Planar *src, CFTYcc422Output *dst, 
     if (width > dst->buffer_width) {
         width = dst->buffer_width;
     } else {
-        out0 += (dst->buffer_width - dst->width) * 2 / 2 / 4;
+        out_row += (dst->buffer_width - dst->width) * 2 / 2 / 4;
     }
     height = dst->height;
     if (height > dst->buffer_height) {
         height = dst->buffer_height;
     } else {
-        out0 += dst->buffer_width * (dst->buffer_height - height * dst->line_step) / 4;
+        out_row += dst->buffer_width * (dst->buffer_height - height * dst->line_step) / 4;
     }
     line_step = dst->line_step;
     /* Bytes written per output row: two bytes per pixel, in whole words. */
     row_bytes = width * 2 * sizeof(u16) / 2 / sizeof(u32) * sizeof(u32);
-    out1 = out0 + dst->buffer_width * line_step / 2;
+    out_next_row = out_row + dst->buffer_width * line_step / 2;
     y_skip = src->y_stride / 4 * 2 - width / 4;
     c_skip = (src->cb_stride - width / 2) / 4;
     out_skip = (line_step * (dst->buffer_width * 2) - width) / 2;
-    out_end = out0 + line_step * (dst->buffer_width / 2 * height);
-    while (out_end > out0) {
-        row_end = (u32 *)((u8 *)out0 + row_bytes);
-        while (row_end > out0) {
-            CFT_CACHE_TOUCH(y0, prefetch);
-            u = *++cb;
-            v = *++cr;
-            a = *++y0;
-            b = *++y1;
+    out_end = out_row + line_step * (dst->buffer_width / 2 * height);
+    while (out_end > out_row) {
+        row_end = (u32 *)((u8 *)out_row + row_bytes);
+        while (row_end > out_row) {
+            CFT_CACHE_TOUCH(luma_row, prefetch);
+            u = BE32(*++cb);
+            v = BE32(*++cr);
+            a = BE32(*++luma_row);
+            b = BE32(*++luma_next_row);
             /* Pair 1: luma bytes 3 and 2 of the first words, chroma byte 3. */
             j = u >> 24;
             i = a >> 24;
-            d0 = y_hi[i];
+            first_row_word = y_hi[i];
             i = b >> 24;
-            d1 = y_hi[i];
+            second_row_word = y_hi[i];
             k = v >> 24;
             i = (a >> 16) & 0xFF;
             c = cb_tbl[j];
             c |= cr_tbl[k];
-            d0 |= c;
-            d1 |= c;
-            d0 |= y_lo[i];
-            *++out0 = d0;
+            first_row_word |= c;
+            second_row_word |= c;
+            first_row_word |= y_lo[i];
+            *++out_row = BE32(first_row_word);
             i = (b >> 16) & 0xFF;
-            d1 |= y_lo[i];
-            *++out1 = d1;
+            second_row_word |= y_lo[i];
+            *++out_next_row = BE32(second_row_word);
             /* Pair 2: luma bytes 1 and 0, chroma byte 2: chroma, row 0, row 1 (see above). */
             j = (u >> 16) & 0xFF;
             c = cb_tbl[j];
             k = (v >> 16) & 0xFF;
             c |= cr_tbl[k];
             i = (a >> 8) & 0xFF;
-            d0 = y_hi[i];
-            d0 |= c;
+            first_row_word = y_hi[i];
+            first_row_word |= c;
             i = a & 0xFF;
-            d0 |= y_lo[i];
+            first_row_word |= y_lo[i];
             i = b & 0xFF;
             lo1 = &y_lo[i];
             i = (b >> 8) & 0xFF;
-            d1 = y_hi[i];
-            *++out0 = d0;
-            d1 |= c;
-            d1 |= *lo1;
-            *++out1 = d1;
-            a = *++y0;
-            b = *++y1;
+            second_row_word = y_hi[i];
+            *++out_row = BE32(first_row_word);
+            second_row_word |= c;
+            second_row_word |= *lo1;
+            *++out_next_row = BE32(second_row_word);
+            a = BE32(*++luma_row);
+            b = BE32(*++luma_next_row);
             /* Pair 3: luma bytes 3 and 2 of the second words, chroma byte 1. */
             j = (u >> 8) & 0xFF;
             i = a >> 24;
-            d0 = y_hi[i];
+            first_row_word = y_hi[i];
             i = b >> 24;
-            d1 = y_hi[i];
+            second_row_word = y_hi[i];
             k = (v >> 8) & 0xFF;
             i = (a >> 16) & 0xFF;
             c = cb_tbl[j];
             c |= cr_tbl[k];
-            d0 |= c;
-            d1 |= c;
-            d0 |= y_lo[i];
-            *++out0 = d0;
+            first_row_word |= c;
+            second_row_word |= c;
+            first_row_word |= y_lo[i];
+            *++out_row = BE32(first_row_word);
             i = (b >> 16) & 0xFF;
-            d1 |= y_lo[i];
-            *++out1 = d1;
+            second_row_word |= y_lo[i];
+            *++out_next_row = BE32(second_row_word);
             /* Pair 4: luma bytes 1 and 0, chroma byte 0. */
             j = u & 0xFF;
             i = (a >> 8) & 0xFF;
-            d0 = y_hi[i];
+            first_row_word = y_hi[i];
             i = (b >> 8) & 0xFF;
-            d1 = y_hi[i];
+            second_row_word = y_hi[i];
             k = v & 0xFF;
             i = a & 0xFF;
             c = cb_tbl[j];
             c |= cr_tbl[k];
-            d0 |= c;
-            d1 |= c;
-            d0 |= y_lo[i];
-            *++out0 = d0;
+            first_row_word |= c;
+            second_row_word |= c;
+            first_row_word |= y_lo[i];
+            *++out_row = BE32(first_row_word);
             i = b & 0xFF;
-            d1 |= y_lo[i];
-            *++out1 = d1;
-            CFT_CACHE_TOUCH(y1, prefetch);
-            u = *++cb;
-            v = *++cr;
-            a = *++y0;
-            b = *++y1;
+            second_row_word |= y_lo[i];
+            *++out_next_row = BE32(second_row_word);
+            CFT_CACHE_TOUCH(luma_next_row, prefetch);
+            u = BE32(*++cb);
+            v = BE32(*++cr);
+            a = BE32(*++luma_row);
+            b = BE32(*++luma_next_row);
             /* Pair 5: luma bytes 3 and 2 of the first words, chroma byte 3. */
             j = u >> 24;
             i = a >> 24;
-            d0 = y_hi[i];
+            first_row_word = y_hi[i];
             i = b >> 24;
-            d1 = y_hi[i];
+            second_row_word = y_hi[i];
             k = v >> 24;
             i = (a >> 16) & 0xFF;
             c = cb_tbl[j];
             c |= cr_tbl[k];
-            d0 |= c;
-            d1 |= c;
-            d0 |= y_lo[i];
-            *++out0 = d0;
+            first_row_word |= c;
+            second_row_word |= c;
+            first_row_word |= y_lo[i];
+            *++out_row = BE32(first_row_word);
             i = (b >> 16) & 0xFF;
-            d1 |= y_lo[i];
-            *++out1 = d1;
+            second_row_word |= y_lo[i];
+            *++out_next_row = BE32(second_row_word);
             /* Pair 6: luma bytes 1 and 0, chroma byte 2: chroma, row 0, row 1 (see above). */
             j = (u >> 16) & 0xFF;
             c = cb_tbl[j];
             k = (v >> 16) & 0xFF;
             c |= cr_tbl[k];
             i = (a >> 8) & 0xFF;
-            d0 = y_hi[i];
-            d0 |= c;
+            first_row_word = y_hi[i];
+            first_row_word |= c;
             i = a & 0xFF;
-            d0 |= y_lo[i];
+            first_row_word |= y_lo[i];
             i = b & 0xFF;
             lo1 = &y_lo[i];
             i = (b >> 8) & 0xFF;
-            d1 = y_hi[i];
-            *++out0 = d0;
-            d1 |= c;
-            d1 |= *lo1;
-            *++out1 = d1;
-            a = *++y0;
-            b = *++y1;
+            second_row_word = y_hi[i];
+            *++out_row = BE32(first_row_word);
+            second_row_word |= c;
+            second_row_word |= *lo1;
+            *++out_next_row = BE32(second_row_word);
+            a = BE32(*++luma_row);
+            b = BE32(*++luma_next_row);
             /* Pair 7: luma bytes 3 and 2 of the second words, chroma byte 1. */
             j = (u >> 8) & 0xFF;
             i = a >> 24;
-            d0 = y_hi[i];
+            first_row_word = y_hi[i];
             i = b >> 24;
-            d1 = y_hi[i];
+            second_row_word = y_hi[i];
             k = (v >> 8) & 0xFF;
             i = (a >> 16) & 0xFF;
             c = cb_tbl[j];
             c |= cr_tbl[k];
-            d0 |= c;
-            d1 |= c;
-            d0 |= y_lo[i];
-            *++out0 = d0;
+            first_row_word |= c;
+            second_row_word |= c;
+            first_row_word |= y_lo[i];
+            *++out_row = BE32(first_row_word);
             i = (b >> 16) & 0xFF;
-            d1 |= y_lo[i];
-            *++out1 = d1;
+            second_row_word |= y_lo[i];
+            *++out_next_row = BE32(second_row_word);
             /* Pair 8: luma bytes 1 and 0, chroma byte 0. */
             j = u & 0xFF;
             i = (a >> 8) & 0xFF;
-            d0 = y_hi[i];
+            first_row_word = y_hi[i];
             i = (b >> 8) & 0xFF;
-            d1 = y_hi[i];
+            second_row_word = y_hi[i];
             k = v & 0xFF;
             i = a & 0xFF;
             c = cb_tbl[j];
             c |= cr_tbl[k];
-            d0 |= c;
-            d1 |= c;
-            d0 |= y_lo[i];
-            *++out0 = d0;
+            first_row_word |= c;
+            second_row_word |= c;
+            first_row_word |= y_lo[i];
+            *++out_row = BE32(first_row_word);
             i = b & 0xFF;
-            d1 |= y_lo[i];
-            *++out1 = d1;
+            second_row_word |= y_lo[i];
+            *++out_next_row = BE32(second_row_word);
         }
-        out0 += out_skip;
-        out1 += out_skip;
-        y0 += y_skip;
-        y1 += y_skip;
+        out_row += out_skip;
+        out_next_row += out_skip;
+        luma_row += y_skip;
+        luma_next_row += y_skip;
         cb += c_skip;
         cr += c_skip;
     }
@@ -474,18 +466,18 @@ void CFT_Ycc420plnToYcc422Tbl(const CFTYcc420Planar *src, CFTYcc422Output *dst, 
  * four words of each luma row (16 pixels) per iteration. The packing itself is the inline-assembly kernel
  * in sofdec/cft_yuyv_ppc.h, which is why a, b, u, v, row0 and row1 are register variables.
  *
- * The cache prefetch is CFT_CACHE_TOUCH from sofdec/cft_cache_ppc.h (inline assembly, as in the sibling
+ * The cache prefetch is CFT_CACHE_TOUCH from sofdec/cft_y84c44_ppc.h (inline assembly, as in the sibling
  * converters CFT_Ycc420plnToY84C44 and CFT_Ycc420plnToYcc422Tbl), so prefetch, y0 and y1 are register variables too. Retail shows
  * a function that got no IR-level optimisation: it reloads dst->buffer_width and src->y_stride in every
  * block, keeps the prefetch distance in a register set at entry, and has the scaled pointer steps hoisted
  * by the back end. The declaration order and the order of the five set-up statements before the loop give
  * retail's registers. */
-void CFT_Ycc420plnToYcc422(const CFTYcc420Planar *src, CFTYcc422Output *dst) {
+void CFT_Ycc420plnToYcc422(CFTYcc420Planar *src, CFTYcc422Output *dst) {
     register s32 prefetch;
-    u32 *out0;
-    u32 *out1;
-    register const u32 *y0;
-    register const u32 *y1;
+    u32 *out_row;
+    u32 *out_next_row;
+    register const u32 *luma_row;
+    register const u32 *luma_next_row;
     const u32 *cb;
     const u32 *cr;
     u32 *row_end;
@@ -504,73 +496,73 @@ void CFT_Ycc420plnToYcc422(const CFTYcc420Planar *src, CFTYcc422Output *dst) {
 
     prefetch = 0x20;
     width = src->y_stride;
-    y0 = (const u32 *)src->y - 1;
-    y1 = y0 + width / sizeof(u32);
+    luma_row = (const u32 *)src->y - 1;
+    luma_next_row = luma_row + width / sizeof(u32);
     cb = (const u32 *)src->cb - 1;
     cr = (const u32 *)src->cr - 1;
-    out0 = (u32 *)dst->data - 1;
+    out_row = (u32 *)dst->pixels - 1;
     if (width > dst->buffer_width) {
         width = dst->buffer_width;
     } else {
-        out0 += (dst->buffer_width - dst->width) * 2 / 2 / 4;
+        out_row += (dst->buffer_width - dst->width) * 2 / 2 / 4;
     }
     if (dst->height > dst->buffer_height) {
         height = dst->buffer_height;
     } else {
         height = dst->height;
-        out0 += dst->buffer_width * (dst->buffer_height - dst->height * dst->line_step) / 4;
+        out_row += dst->buffer_width * (dst->buffer_height - dst->height * dst->line_step) / 4;
     }
-    out1 = out0 + dst->buffer_width * dst->line_step / 2;
+    out_next_row = out_row + dst->buffer_width * dst->line_step / 2;
     y_skip = src->y_stride / 4 * 2 - width / 4;
     c_skip = (src->cb_stride - width / 2) / 4;
     out_skip = (dst->line_step * (dst->buffer_width * 2) - width) / 2;
-    out_end = out0 + dst->line_step * (dst->buffer_width / 2 * height);
-    while (out_end > out0) {
-        row_end = out0 + width * 2 * sizeof(u16) / 2 / sizeof(u32);
-        while (row_end > out0) {
-            CFT_CACHE_TOUCH(y0, prefetch);
-            u = *++cb;
-            v = *++cr;
-            a = *++y0;
-            b = *++y1;
+    out_end = out_row + dst->line_step * (dst->buffer_width / 2 * height);
+    while (out_end > out_row) {
+        row_end = out_row + width * 2 * sizeof(u16) / 2 / sizeof(u32);
+        while (row_end > out_row) {
+            CFT_CACHE_TOUCH(luma_row, prefetch);
+            u = BE32(*++cb);
+            v = BE32(*++cr);
+            a = BE32(*++luma_row);
+            b = BE32(*++luma_next_row);
             CFT_YUYV_PACK_C0_Y01(row0, row1, u, v, a, b);
-            *++out0 = row0;
-            *++out1 = row1;
+            *++out_row = BE32(row0);
+            *++out_next_row = BE32(row1);
             CFT_YUYV_PACK_C1_Y23(row0, row1, u, v, a, b);
-            a = *++y0;
-            b = *++y1;
-            *++out0 = row0;
-            *++out1 = row1;
+            a = BE32(*++luma_row);
+            b = BE32(*++luma_next_row);
+            *++out_row = BE32(row0);
+            *++out_next_row = BE32(row1);
             CFT_YUYV_PACK_C2_Y01(row0, row1, u, v, a, b);
-            *++out0 = row0;
-            *++out1 = row1;
+            *++out_row = BE32(row0);
+            *++out_next_row = BE32(row1);
             CFT_YUYV_PACK_C3_Y23(row0, row1, u, v, a, b);
-            *++out0 = row0;
-            *++out1 = row1;
-            CFT_CACHE_TOUCH(y1, prefetch);
-            u = *++cb;
-            v = *++cr;
-            a = *++y0;
-            b = *++y1;
+            *++out_row = BE32(row0);
+            *++out_next_row = BE32(row1);
+            CFT_CACHE_TOUCH(luma_next_row, prefetch);
+            u = BE32(*++cb);
+            v = BE32(*++cr);
+            a = BE32(*++luma_row);
+            b = BE32(*++luma_next_row);
             CFT_YUYV_PACK_C0_Y01(row0, row1, u, v, a, b);
-            *++out0 = row0;
-            *++out1 = row1;
+            *++out_row = BE32(row0);
+            *++out_next_row = BE32(row1);
             CFT_YUYV_PACK_C1_Y23(row0, row1, u, v, a, b);
-            a = *++y0;
-            b = *++y1;
-            *++out0 = row0;
-            *++out1 = row1;
+            a = BE32(*++luma_row);
+            b = BE32(*++luma_next_row);
+            *++out_row = BE32(row0);
+            *++out_next_row = BE32(row1);
             CFT_YUYV_PACK_C2_Y01(row0, row1, u, v, a, b);
-            *++out0 = row0;
-            *++out1 = row1;
+            *++out_row = BE32(row0);
+            *++out_next_row = BE32(row1);
             CFT_YUYV_PACK_C3_Y23(row0, row1, u, v, a, b);
-            *++out0 = row0;
-            *++out1 = row1;
+            *++out_row = BE32(row0);
+            *++out_next_row = BE32(row1);
         }
-        out0 += out_skip;
-        out1 += out_skip;
-        y0 += y_skip;
-        y1 += y_skip;
+        out_row += out_skip;
+        out_next_row += out_skip;
+        luma_row += y_skip;
+        luma_next_row += y_skip;
         cb += c_skip;
         cr += c_skip;
     }
@@ -581,7 +573,7 @@ void CFT_Ycc420plnToYcc422(const CFTYcc420Planar *src, CFTYcc422Output *dst) {
  * verified instruction streams, including the still-unrecovered C loops.
  * This variant uses the caller's conversion table. */
 #ifdef __MWERKS__
-asm void fn_12_3CB74(const CFTYcc420Planar *src, CFTArgb8888Output *dst, const CFTArgbTable *table) {
+asm void CFT_Ycc420plnToArgb8888Tbl(const CFTYcc420Planar *src, CFTArgb8888Output *dst, const CFTArgbTable *table) {
     nofralloc
     stwu r1, -0x150(r1)
     stfd f31, 0x140(r1)
@@ -972,42 +964,41 @@ static inline u8 cft_clamp_u8(f32 v) {
     return (u8)iv;
 }
 
-void fn_12_3CB74(const CFTYcc420Planar *src, CFTArgb8888Output *dst, const CFTArgbTable *table) {
-    s32 w = dst->plane.width;
-    s32 h = dst->plane.height;
-    u8 *out_row = (u8 *)dst->plane.pixels;
-    const u8 *y_row = src->y;
-    const u8 *cb_row = src->cb;
-    const u8 *cr_row = src->cr;
+/* Stores one pixel of a GX_TF_RGBA8 tile: 4x4 alpha and red pairs, then 4x4 green and blue pairs. */
+static inline void cft_store_tile_pixel(u8 *tile, s32 pixel, f32 alpha, f32 red, f32 green, f32 blue) {
+    tile[pixel * 2] = cft_clamp_u8(alpha);
+    tile[pixel * 2 + 1] = cft_clamp_u8(red);
+    tile[pixel * 2 + 0x20] = cft_clamp_u8(green);
+    tile[pixel * 2 + 0x21] = cft_clamp_u8(blue);
+}
+
+void CFT_Ycc420plnToArgb8888Tbl(const CFTYcc420Planar *src, CFTArgb8888Output *dst, const CFTArgbTable *table) {
+    s32 width = src->y_stride / 4 * 4;
+    s32 height = dst->plane.height / 4 * 4;
+    s32 tile_row_size = (width / 4 + (dst->plane.pitch - src->y_stride) / 4) * 0x40;
     s32 row;
     s32 col;
-    for (row = 0; row < h; row++) {
-        u8 *out = out_row;
-        const u8 *cb = cb_row + (row >> 1) * src->cb_stride;
-        const u8 *cr = cr_row + (row >> 1) * src->cr_stride;
-        for (col = 0; col < w; col++) {
-            const f32 *ye = &table->planes.y[y_row[col] * CFT_CHANNELS];
-            const f32 *cbe = &table->planes.cb[cb[col >> 1] * CFT_CHANNELS];
-            const f32 *cre = &table->planes.cr[cr[col >> 1] * CFT_CHANNELS];
-            out[col * 4 + 0] = cft_clamp_u8(ye[CFT_ALPHA] + cbe[CFT_ALPHA] + cre[CFT_ALPHA]);
-            out[col * 4 + 1] = cft_clamp_u8(ye[CFT_RED] + cbe[CFT_RED] + cre[CFT_RED]);
-            out[col * 4 + 2] = cft_clamp_u8(ye[CFT_GREEN] + cbe[CFT_GREEN] + cre[CFT_GREEN]);
-            out[col * 4 + 3] = cft_clamp_u8(ye[CFT_BLUE] + cbe[CFT_BLUE] + cre[CFT_BLUE]);
+    for (row = 0; row < height; row++) {
+        u8 *tiles = (u8 *)dst->plane.pixels + row / 4 * tile_row_size;
+        for (col = 0; col < width; col++) {
+            const f32 *y = &table->planes.y[src->y[row * src->y_stride + col] * CFT_CHANNELS];
+            const f32 *cb = &table->planes.cb[src->cb[row / 2 * src->cb_stride + col / 2] * CFT_CHANNELS];
+            const f32 *cr = &table->planes.cr[src->cr[row / 2 * src->cb_stride + col / 2] * CFT_CHANNELS];
+            cft_store_tile_pixel(tiles + col / 4 * 0x40, row % 4 * 4 + col % 4, y[CFT_ALPHA], y[CFT_RED] + cr[CFT_RED],
+                                 y[CFT_RED] + (cr[CFT_GREEN] + cb[CFT_GREEN]), y[CFT_RED] + cb[CFT_BLUE]);
         }
-        y_row += src->y_stride;
-        out_row += dst->plane.pitch;
     }
 }
 #endif
 
-extern f32 lbl_12_bss_1CC80[256];
+extern f32 cft_ycc_cr_r[256];
 
 /* The second converter uses the five static tables initialized below.
  * Its alpha load relocates to the shared 255.0f literal, 0x58 bytes
  * from the CFT banner in this object's read-only section. */
 #define CFT_ALPHA_OFFSET 0x58
 #ifdef __MWERKS__
-asm void fn_12_3D144(const CFTYcc420Planar *src, CFTArgb8888Output *dst) {
+asm void CFT_Ycc420plnToArgb8888(const CFTYcc420Planar *src, CFTArgb8888Output *dst) {
     nofralloc
     stwu r1, -0x120(r1)
     stfd f31, 0x110(r1)
@@ -1034,11 +1025,11 @@ asm void fn_12_3D144(const CFTYcc420Planar *src, CFTArgb8888Output *dst) {
     psq_st f21, 0x78(r1), 0, 0
     stmw r15, 0x2c(r1)
     li r0, 0x4
-    lis r5, lbl_12_rodata_2E10+CFT_ALPHA_OFFSET@ha
-    lis r6, lbl_12_bss_1CC80@ha
-    lfs f21, lbl_12_rodata_2E10+CFT_ALPHA_OFFSET@l(r5)
+    lis r5, cft_version_string+CFT_ALPHA_OFFSET@ha
+    lis r6, cft_ycc_cr_r@ha
+    lfs f21, cft_version_string+CFT_ALPHA_OFFSET@l(r5)
     oris r0, r0, 0x4
-    addi r8, r6, lbl_12_bss_1CC80@l
+    addi r8, r6, cft_ycc_cr_r@l
     mtspr 916, r0
     lwz r6, 0xc(r3)
     li r29, 0x0
@@ -1330,53 +1321,44 @@ static_check_row:
 #undef CFT_ALPHA_OFFSET
 #else
 #undef CFT_ALPHA_OFFSET
-extern f32 lbl_12_bss_1DC80[256];
-extern f32 lbl_12_bss_1D880[256];
-extern f32 lbl_12_bss_1D480[256];
-extern f32 lbl_12_bss_1D080[256];
-extern f32 lbl_12_bss_1CC80[256];
+extern f32 cft_ycc_y_r[256];
+extern f32 cft_ycc_cb_g[256];
+extern f32 cft_ycc_cb_b[256];
+extern f32 cft_ycc_cr_g[256];
+extern f32 cft_ycc_cr_r[256];
 
-void fn_12_3D144(const CFTYcc420Planar *src, CFTArgb8888Output *dst) {
-    s32 w = dst->plane.width;
-    s32 h = dst->plane.height;
-    u8 *out_row = (u8 *)dst->plane.pixels;
-    const u8 *y_row = src->y;
-    const u8 *cb_row = src->cb;
-    const u8 *cr_row = src->cr;
+void CFT_Ycc420plnToArgb8888(const CFTYcc420Planar *src, CFTArgb8888Output *dst) {
+    s32 width = src->y_stride / 4 * 4;
+    s32 height = dst->plane.height / 4 * 4;
+    s32 tile_row_size = (width / 4 + (dst->plane.pitch - src->y_stride) / 4) * 0x40;
     s32 row;
     s32 col;
-    for (row = 0; row < h; row++) {
-        u8 *out = out_row;
-        const u8 *cb = cb_row + (row >> 1) * src->cb_stride;
-        const u8 *cr = cr_row + (row >> 1) * src->cr_stride;
-        for (col = 0; col < w; col++) {
-            f32 yv = lbl_12_bss_1DC80[y_row[col]];
-            u8 cbi = cb[col >> 1];
-            u8 cri = cr[col >> 1];
-            out[col * 4 + 0] = 255;
-            out[col * 4 + 1] = cft_clamp_u8(yv + lbl_12_bss_1CC80[cri]);
-            out[col * 4 + 2] = cft_clamp_u8(yv + lbl_12_bss_1D880[cbi] + lbl_12_bss_1D080[cri]);
-            out[col * 4 + 3] = cft_clamp_u8(yv + lbl_12_bss_1D480[cbi]);
+    for (row = 0; row < height; row++) {
+        u8 *tiles = (u8 *)dst->plane.pixels + row / 4 * tile_row_size;
+        for (col = 0; col < width; col++) {
+            f32 y = cft_ycc_y_r[src->y[row * src->y_stride + col]];
+            u8 cb = src->cb[row / 2 * src->cb_stride + col / 2];
+            u8 cr = src->cr[row / 2 * src->cb_stride + col / 2];
+            cft_store_tile_pixel(tiles + col / 4 * 0x40, row % 4 * 4 + col % 4, 255.0f, y + cft_ycc_cr_r[cr],
+                                 y + (cft_ycc_cb_g[cb] + cft_ycc_cr_g[cr]), y + cft_ycc_cb_b[cb]);
         }
-        y_row += src->y_stride;
-        out_row += dst->plane.pitch;
     }
 }
 #endif
 
-/* Keep the initializer's existing deferred compilation setting local.
- * Deferring the entire file emits the assembly routines before the C
- * converters. The table definitions follow CRI CFT_version/CFT_dummy
- * and the CC0 MK Deception layout, with reverse BSS emission. */
+/* Deferred code generation is CRI's build setting, as in cftfx.c and mpv_lib.c: the .bss is in reverse
+ * declaration order. */
+/* PRAGMA POSITION STRIPPED-FUNCTION STAND-IN, not original code: it starts here because the two converters
+ * above are still whole-function asm. It moves to the build flags when they match as C. */
 #pragma defer_codegen on
-const char *lbl_12_bss_1E080;                             /* CFT_dummy */
-f32 lbl_12_bss_1DC80[256] __attribute__((aligned(32))); /* y__r */
-f32 lbl_12_bss_1D880[256];                                /* cb_g */
-f32 lbl_12_bss_1D480[256];                                /* cb_b */
-f32 lbl_12_bss_1D080[256];                                /* cr_g */
-f32 lbl_12_bss_1CC80[256];  /* cr_r */
+const char *CFT_dummy;                             /* CFT_dummy */
+f32 cft_ycc_y_r[256] __attribute__((aligned(32))); /* y__r */
+f32 cft_ycc_cb_g[256];                                /* cb_g */
+f32 cft_ycc_cb_b[256];                                /* cb_b */
+f32 cft_ycc_cr_g[256];                                /* cr_g */
+f32 cft_ycc_cr_r[256];  /* cr_r */
 
-const char *lbl_12_data_E98[2] = { lbl_12_rodata_2E10, 0 };
+const char *cft_version_table[2] = { cft_version_string, 0 };
 
 /* CFT_Ycc420plnToArgb8888Init. Loop based on the CC0 Shadow the Hedgehog
  * reconstruction (src/CRI/cftcnv.c, fn_80409D20).
@@ -1391,12 +1373,12 @@ void CFT_Ycc420plnToArgb8888Init(void) {
     s32 level;
     f32 luma;
 
-    lbl_12_bss_1E080 = lbl_12_data_E98[0];
-    y = lbl_12_bss_1DC80;
-    cb_g = lbl_12_bss_1D880;
-    cb_b = lbl_12_bss_1D480;
-    cr_r = lbl_12_bss_1CC80;
-    cr_g = lbl_12_bss_1D080;
+    CFT_dummy = cft_version_table[0];
+    y = cft_ycc_y_r;
+    cb_g = cft_ycc_cb_g;
+    cb_b = cft_ycc_cb_b;
+    cr_r = cft_ycc_cr_r;
+    cr_g = cft_ycc_cr_g;
     for (i = 0; i < 256; i++, y++, cb_g++, cb_b++, cr_r++, cr_g++) {
         level = i - 16;
         luma = 1.164f * (f32)level;

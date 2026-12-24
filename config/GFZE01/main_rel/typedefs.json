@@ -2,43 +2,49 @@
  "__char_strings__": [
   "objput"
  ],
- "camera_state": {
-  "self": "CameraState"
+ "free_camera": {
+  "type": "CameraState"
  },
  "game_camera_entries": {
-  "target": "GameCameraEntry"
+  "type": "GameCamera *"
  },
- "lbl_1_bss_10D8": {
-  "self": "CameraParameters"
+ "free_camera_keys": {
+  "type": "CameraState[2]"
  },
- "lbl_1_bss_8B3A0": {
+ "race_select": {
   "type": "RaceSelect"
  },
- "lbl_1_bss_6EA80": {
+ "peek_z_list": {
   "type": "PeekZNode *"
  },
- "lbl_1_bss_6EA84": {
+ "ptclput_pair_quads": {
+  "type": "BackgroundQuad *"
+ },
+ "ptclput_pair_materials": {
+  "type": "AvModel *"
+ },
+ "peek_z_list_tail": {
   "type": "PeekZNode **"
  },
- "lbl_1_bss_6C7A4": {
-  "fields": {
-   "20": "uintptr_t",
-   "24": "uintptr_t"
-  }
+ "objput_state": {
+  "type": "ObjPutState"
  },
- "lbl_1_bss_3C30": {
+ "camera_manager": {
+  "type": "CameraManager *"
+ },
+ "game_race_state": {
   "type": "RaceState"
  },
  "live_camera": {
-  "target": "LiveCamera"
+  "type": "LiveCamera *"
  },
- "lbl_1_data_44F4": {
+ "live_camera_table_num": {
   "type": "s32"
  },
- "lbl_1_bss_17C4": {
-  "target": "Obj_1_bss_17C4_At0"
+ "live_camera_table": {
+  "type": "LiveCameraKey *"
  },
- "lbl_1_data_3FFBC": {
+ "accessory_joint_ids": {
   "array": {
    "size": 4,
    "dims": [
@@ -46,10 +52,10 @@
    ]
   }
  },
- "lbl_1_bss_7F0C0": {
+ "game_progress": {
   "type": "GameProgress"
  },
- "lbl_1_data_47B4": {
+ "live_camera_mounted_shot_presets": {
   "self": "LiveCameraEntry",
   "array": {
    "size": 32,
@@ -64,7 +70,7 @@
    "1C": "s32"
   }
  },
- "lbl_1_data_4AA0": {
+ "live_camera_sweep_shot_presets": {
   "self": "LiveCameraPreset",
   "array": {
    "size": 32,
@@ -76,7 +82,7 @@
    "0": "Vec3"
   }
  },
- "lbl_1_bss_897AC": {
+ "archive_table": {
   "arrays": {
    "0": {
     "size": 108,
@@ -86,51 +92,53 @@
    }
   }
  },
- "lbl_1_bss_7AD78": {
+ "bg_san_flags": {
   "type": "CourseFlag [2]"
  },
- "lbl_1_bss_84428": {
+ "bg_cas_coin_spawner": {
   "fields": {
    "10": "Vec3",
    "1C": "Vec3"
-  }
+  },
+  "self": "Obj_1_bss_84428"
  },
- "lbl_1_data_2CD8": {
+ "fade_color": {
   "type": "GXColor"
  },
- "lbl_1_data_2CDC": {
+ "fade_work": {
   "fields": {
    "8": "GXColor"
-  }
+  },
+  "self": "FadeWork"
  },
- "lbl_1_bss_9F8": {
+ "pad_buttons": {
   "type": "GamePad[4]"
  },
- "lbl_1_bss_D58": {
+ "pad_any_buttons": {
   "type": "GamePad"
  },
- "lbl_1_bss_8FD68": {
+ "game_result_viewports": {
   "type": "f32[4][4]"
  },
- "lbl_1_bss_77380": {
+ "memcard_files": {
   "type": "McFile [2][128]"
  },
- "lbl_1_data_3E52C": {
+ "ghost_state_id": {
   "type": "s32"
  },
- "lbl_1_data_3E530": {
+ "ghost_next_state": {
   "type": "s32"
  },
- "lbl_1_data_3E538": {
+ "ghost_saved_state": {
   "type": "s32"
  },
- "lbl_1_data_3E434": {
+ "ghost_disp_state_funcs": {
   "type": "void (*[17])(void)"
  },
- "lbl_1_data_3E53C": {
+ "ghost_staff_car_types": {
   "type": "s32[30]"
  },
- "lbl_1_data_3E5B4": {
+ "ghost_staff_times": {
   "type": "u32[30]"
  },
  "lbl_1_data_3E894": {
@@ -139,114 +147,64 @@
  "lbl_1_data_3E89C": {
   "type": "char[4]"
  },
- "lbl_1_bss_6EAD0": {
+ "sound_streams": {
   "type": "SoundStreams *"
  },
- "lbl_1_data_33F1C": {
+ "sound_str_file": {
   "type": "char[8]"
  },
- "lbl_1_data_2A7E0": {
-  "arrays": {
-   "2": {
-    "size": 4
-   },
-   "8C": {
-    "size": 16
-   }
-  },
-  "elem_2": "BackgroundColor",
-  "elem_8C": "BackgroundFog",
-  "fields": {
-   "0": "s16",
-   "1C": "f32[4]",
-   "2C": "void *[3]",
-   "38": "u32",
-   "40": "u32",
-   "44": "u32",
-   "48": "u32",
-   "4C": "u32",
-   "50": "u32",
-   "54": "u32",
-   "58": "u32",
-   "5C": "u32",
-   "6": "u8[4]",
-   "60": "u32",
-   "64": "s32",
-   "68": "struct OrdTblNode *",
-   "6C": "u32",
-   "70": "u8",
-   "74": "u32",
-   "78": "u8 *",
-   "7C": "u32",
-   "80": "u32",
-   "84": "s32",
-   "88": "u32",
-   "9C": "f32",
-   "A0": "u16",
-   "C": "u32[4]"
-  },
-  "fields_2": {
-   "0": "u8",
-   "1": "u8",
-   "2": "u8",
-   "3": "u8"
-  },
-  "fields_8C": {
-   "0": "s32",
-   "4": "s32",
-   "8": "f32",
-   "C": "f32"
-  }
+ "current_background": {
+  "type": "BackgroundState"
  },
- "lbl_1_bss_7AE88": {
+ "phys_pylon_objs": {
   "type": "u32",
   "omit": true
  },
- "lbl_1_bss_7AE8C": {
+ "phys_pylon_count": {
   "type": "s16",
   "omit": true
  },
- "lbl_1_bss_7AE90": {
+ "phys_flag0_objs": {
   "type": "u32",
   "omit": true
  },
- "lbl_1_bss_7AE94": {
+ "phys_flag0_count": {
   "type": "s16",
   "omit": true
  },
- "lbl_1_bss_7AE98": {
+ "phys_rock_objs": {
   "type": "u32",
   "omit": true
  },
- "lbl_1_bss_7AE9C": {
+ "phys_rock_count": {
   "type": "s16",
   "omit": true
  },
- "lbl_1_bss_7AEA0": {
+ "phys_srock_objs": {
   "type": "u32",
   "omit": true
  },
- "lbl_1_bss_7AEA4": {
+ "phys_srock_count": {
   "type": "s16",
   "omit": true
  },
- "lbl_1_bss_7AEA8": {
+ "phys_coin_objs": {
   "type": "u32",
   "omit": true
  },
- "lbl_1_bss_7AEAC": {
+ "phys_coin_count": {
   "type": "s16",
   "omit": true
  },
- "lbl_1_bss_7AEB0": {
+ "phys_etank_objs": {
   "type": "u32",
   "omit": true
  },
- "lbl_1_bss_7AEB4": {
+ "phys_etank_count": {
   "type": "s16",
   "omit": true
  },
- "lbl_1_bss_7AEB8": {
+ "phys_shadow": {
   "type": "u32",
   "omit": true
  },
@@ -254,128 +212,521 @@
   "type": "u32[164]",
   "omit": true
  },
- "lbl_1_bss_7B14C": {
+ "phys_test_param_cursor": {
   "type": "u16[26]",
   "omit": true
  },
- "lbl_1_bss_A48": {
+ "pad_axes": {
   "type": "PadPortAxes[4]"
  },
- "lbl_1_data_1E5C0": {
+ "light_menu_def": {
   "type": "LightDef"
  },
- "lbl_1_data_20D1C": {
+ "rob_chara_file_names": {
   "type": "char *[45]"
  },
- "lbl_1_data_2BD54": {
+ "background_course_names_by_language": {
   "type": "char *[111][6]"
  },
- "lbl_1_bss_38454": {
+ "common_models": {
   "type": "AvModelArchive *"
  },
- "lbl_1_bss_38458": {
+ "effect_models": {
   "type": "AvModelArchive *"
  },
- "lbl_1_bss_A88": {
+ "pad_controls": {
   "type": "PadControl[4]"
  },
- "lbl_1_bss_718C0": {
+ "memcard_race_settings": {
   "type": "SaveRaceSelect *"
  },
- "lbl_1_bss_718E0": {
+ "memcard_game_data": {
   "type": "SaveData"
  },
- "lbl_1_data_2AC0": {
+ "pad_main_stick_gates": {
   "type": "StickPoint[4][8]"
  },
- "lbl_1_data_2B40": {
+ "pad_main_stick_dead_zones": {
   "type": "StickRange[4]"
  },
- "lbl_1_data_2B50": {
+ "pad_axis_max_ranges": {
   "type": "StickRange[4]"
  },
- "lbl_1_data_2B58": {
+ "pad_axis_dead_zones": {
   "type": "StickRange[4]"
  },
- "lbl_1_data_2B60": {
+ "pad_wheel_steering_settings": {
   "type": "u8[4]"
  },
- "lbl_1_bss_AA0": {
+ "pad_configs": {
   "type": "PadConfig[4][3]"
  },
- "lbl_1_bss_84420": {
+ "game_progress_extra": {
   "type": "ProgressExtra *"
  },
- "lbl_1_bss_6D82C": {
+ "car_common_textures": {
   "type": "void *"
  },
- "lbl_1_data_21078": {
+ "rob_chara_names_japanese": {
   "type": "char *[45]"
  },
- "lbl_1_data_212A8": {
+ "rob_chara_names": {
   "type": "char *[45]"
  },
- "lbl_1_data_2AA24": {
+ "background_venue_names": {
   "type": "char *[22]"
  },
- "lbl_1_data_2AB54": {
+ "background_venue_names_jp": {
   "type": "char *[22]"
  },
- "lbl_1_data_418D4": {
+ "sels_wait_messages": {
   "type": "const char *[6]"
  },
- "lbl_1_bss_525C": {
+ "game_race_result": {
   "type": "RaceResult"
  },
- "lbl_1_bss_5138": {
+ "game_prize_message": {
   "type": "TicketMessage"
  },
- "lbl_1_bss_26B80": {
+ "game_grid_slots": {
   "type": "GridSlot [30]"
  },
- "lbl_1_bss_5480": {
+ "game_machine_records": {
   "type": "MachineRecord [4]"
  },
- "lbl_1_bss_7EFD8": {
+ "replay_state": {
   "type": "ReplayState"
  },
- "lbl_1_data_28060": {
+ "machine_parameters": {
   "type": "MachineParameterTable"
  },
- "lbl_1_data_3D544": {
+ "hud_flags": {
   "type": "u32 [4]"
  },
- "lbl_1_data_1A2B4": {
+ "bitmap_chara_by_chara_id": {
   "type": "u32 [44]"
  },
- "lbl_1_bss_26B1E": {
+ "game_goal_view_mask": {
   "type": "u8"
  },
- "lbl_1_bss_84": {
+ "hud_story_source": {
   "type": "HudSource"
  },
- "lbl_1_bss_7ADE8": {
-  "type": "BgForCamera"
+ "fix_camera_pose": {
+  "type": "FixCamera"
  },
- "lbl_1_bss_8B5F4": {
-  "type": "u32 [8]"
+ "game_save_aram_cursors": {
+  "type": "volatile u32 [8]"
  },
- "lbl_1_bss_6D620": {
+ "stage_view_fogs": {
   "type": "FogChannel [4]"
  },
- "lbl_1_data_2A8D8": {
+ "background_course_lights": {
   "type": "LightPair *[21]"
  },
- "lbl_1_data_2A92C": {
+ "background_car_lights": {
   "type": "LightPair *[21]"
  },
- "lbl_1_data_345D4": {
+ "driver_poses": {
   "type": "DriverPose [44]"
  },
- "lbl_1_bss_6C848": {
+ "effect_pool": {
   "type": "EffectObject *"
  },
- "lbl_1_bss_6C84C": {
+ "effect_pool2": {
   "type": "EffectObject *"
+ },
+ "stcoli_data": {
+  "type": "CourseFile *"
+ },
+ "stcoli_cell_states": {
+  "type": "CourseCellState *"
+ },
+ "cloth_test_state": {
+  "type": "s32"
+ },
+ "driver_list": {
+  "type": "Driver **"
+ },
+ "background_model_archive": {
+  "type": "AvModelArchive *"
+ },
+ "background_texture_list": {
+  "type": "struct AvTextureList *"
+ },
+ "screen_effect_image_formats": {
+  "type": "ScreenImageFormat[11]"
+ },
+ "screen_effect_mode_images": {
+  "type": "ScreenEffectImages[38]"
+ },
+ "live_camera_shot_init_funcs": {
+  "type": "void (*[7])(LiveCamera *camera)"
+ },
+ "rep_memcard_next_state": {
+  "type": "s32"
+ },
+ "rep_memcard_data": {
+  "type": "void *"
+ },
+ "rep_memcard_menu": {
+  "type": "MemcardFileMenu"
+ },
+ "rep_memcard_state": {
+  "type": "s32"
+ },
+ "check_behind_cars": {
+  "type": "u32 [4]"
+ },
+ "check_behind_dists": {
+  "type": "f32 [4]"
+ },
+ "sprite_wide_anchor_enabled": {
+  "type": "s32"
+ },
+ "sprite_wide_anchor_x": {
+  "type": "s32"
+ },
+ "font_table": {
+  "type": "FontInfo [44]"
+ },
+ "sprite_last_mask": {
+  "type": "FontDrawPacket *"
+ },
+ "sprite_buf_count": {
+  "type": "u16"
+ },
+ "font_furigana_markup": {
+  "type": "s32"
+ },
+ "sprite_buf": {
+  "type": "FontDrawPacket *"
+ },
+ "sprite_offset_y": {
+  "type": "s32"
+ },
+ "font_glyph_dma_busy": {
+  "type": "volatile s32"
+ },
+ "font_file_dma_busy": {
+  "type": "volatile s32"
+ },
+ "frustum_saved": {
+  "type": "Frustum"
+ },
+ "sprite_offset_x": {
+  "type": "s32"
+ },
+ "sprite_saved_wide_anchor_enabled": {
+  "type": "s32"
+ },
+ "sprite_saved_wide_anchor_x": {
+  "type": "s32"
+ },
+ "sprite_alpha_scale": {
+  "type": "f32"
+ },
+ "game_initialized": {
+  "type": "u8"
+ },
+ "game_submode_timer": {
+  "type": "s32"
+ },
+ "game_capture_buffer": {
+  "type": "void *"
+ },
+ "game_menu_cursor": {
+  "type": "s8"
+ },
+ "scene_model_names": {
+  "type": "char *[8]"
+ },
+ "game_racer_balances": {
+  "type": "s16 [30]"
+ },
+ "game_arrow_timers": {
+  "type": "u16 [4]"
+ },
+ "game_pause_menu_open": {
+  "type": "s32"
+ },
+ "game_next_mode": {
+  "type": "s16"
+ },
+ "story_progress": {
+  "type": "StoryProgress"
+ },
+ "motasglist_null_key": {
+  "type": "MotaKey"
+ },
+ "rob_test_cursor": {
+  "type": "s32"
+ },
+ "rob_test_is_part_info_on": {
+  "type": "s32"
+ },
+ "emb_projection_unused_u32": {
+  "type": "u32"
+ },
+ "emb_projection_draw_disabled": {
+  "type": "u8"
+ },
+ "emb_projection_current_view": {
+  "type": "EmbProjectionView *[2]"
+ },
+ "emb_projection_view_counts": {
+  "type": "u8 [4]"
+ },
+ "bg_big_noops_enabled": {
+  "type": "s32"
+ },
+ "load_queue_write_index": {
+  "type": "s32"
+ },
+ "load_aram_end": {
+  "type": "u32"
+ },
+ "load_aram_read_busy": {
+  "type": "volatile s32"
+ },
+ "load_stream_read_state": {
+  "type": "volatile s32"
+ },
+ "game_face_event": {
+  "type": "s32"
+ },
+ "game_face_disp_events": {
+  "type": "s32 [2]"
+ },
+ "game_start_flags_keep_mask": {
+  "type": "s32"
+ },
+ "game_fail_record_messages": {
+  "type": "char *[6]"
+ },
+ "light_scene_def_null": {
+  "type": "LightDef"
+ },
+ "ghost_file_menu": {
+  "type": "MemcardFileMenu"
+ },
+ "ghost_list_requested": {
+  "type": "s32"
+ },
+ "ghost_aram_transfer_done": {
+  "type": "volatile s32"
+ },
+ "ghost_list_frames": {
+  "type": "GhostFrame *[127]"
+ },
+ "debug_print_enabled": {
+  "type": "s32"
+ },
+ "debug_print_font_types": {
+  "type": "u32 [3]"
+ },
+ "rel_loader_module_names": {
+  "type": "char *[18]"
+ },
+ "game_view_end_timers": {
+  "type": "u16 [4]"
+ },
+ "font_furigana_visible": {
+  "type": "s32"
+ },
+ "effect_next_serial": {
+  "type": "s16"
+ },
+ "effect_unused_index_table": {
+  "type": "u32 [372]"
+ },
+ "effect_smoke_count": {
+  "type": "s32"
+ },
+ "effect_bg_thunder01_fade_frames": {
+  "type": "s32"
+ },
+ "effect_car_front_thunder_out_shape": {
+  "type": "f32 [15][2]"
+ },
+ "result_ranking_scroll_page": {
+  "type": "s32"
+ },
+ "result_list_order": {
+  "type": "u8 *"
+ },
+ "game_exit_requested": {
+  "type": "s32"
+ },
+ "result_list_race_shown": {
+  "type": "s32"
+ },
+ "result_list_count": {
+  "type": "u8"
+ },
+ "result_list_total_shown": {
+  "type": "s32"
+ },
+ "result_name_entry_pending": {
+  "type": "s32"
+ },
+ "rep_memcard_data_size": {
+  "type": "u32"
+ },
+ "hud_course_view_course_name_x": {
+  "type": "f32"
+ },
+ "starter_compo_jpeg_work": {
+  "type": "uintptr_t"
+ },
+ "get_line_samples": {
+  "type": "u8 *"
+ },
+ "get_line_unread_minus_one": {
+  "type": "s16"
+ },
+ "fog_state": {
+  "type": "CourseFogState"
+ },
+ "game_main_event_manager": {
+  "type": "TaskManager *"
+ },
+ "game_draw_event_manager": {
+  "type": "TaskManager *"
+ },
+ "game_ui_event_manager": {
+  "type": "TaskManager *"
+ },
+ "load_slots": {
+  "type": "LoadSlot [0x400]"
+ },
+ "car_test_scene": {
+  "type": "CarTest *"
+ },
+ "enemy_ctrl_cpu_slots": {
+  "type": "CpuSlot *"
+ },
+ "avline_buffered_lines": {
+  "type": "AvLine *"
+ },
+ "avline_state": {
+  "type": "AvLineState"
+ },
+ "prog_question": {
+  "type": "ProgScan *"
+ },
+ "objput_tex_mtx_state": {
+  "type": "ObjPutTexMtxState"
+ },
+ "font_text_bounds": {
+  "type": "FontBounds"
+ },
+ "font_test_state": {
+  "type": "FontViewer"
+ },
+ "font_highlight_bounds": {
+  "type": "FontBounds"
+ },
+ "rob_test_motion_list": {
+  "type": "RobMotionQueue *"
+ },
+ "bg_big_waters": {
+  "type": "BgBigWater [5]"
+ },
+ "stcoli_sect_patches": {
+  "type": "StcoliEntry *[36]"
+ },
+ "custom_memcard_garage_buffer": {
+  "type": "CustomMemcardAsync"
+ },
+ "ghost_list": {
+  "type": "GhostSlot [127]"
+ },
+ "debug_print_entry": {
+  "type": "PrintEntry"
+ },
+ "game_result_views": {
+  "type": "GameResultView [4]"
+ },
+ "cmd_code_pads": {
+  "type": "CmdCodePad [4]"
+ },
+ "bg_win_strings": {
+  "type": "BgWinStrings"
+ },
+ "effect_car_front_thunder_shape": {
+  "type": "FrontThunderOffset [14]"
+ },
+ "burner_pool": {
+  "type": "BurnerPool *"
+ },
+ "burner_types": {
+  "type": "BurnerType [2]"
+ },
+ "background_handlers": {
+  "type": "BackgroundHandlers [22]"
+ },
+ "current_perspective": {
+  "type": "Perspective"
+ },
+ "saved_perspective": {
+  "type": "Perspective"
+ },
+ "start_gate_state": {
+  "type": "StartGateState"
+ },
+ "sprite_objects": {
+  "type": "Sprite [64]"
+ },
+ "live_camera_shot_ease": {
+  "type": "CamEase"
+ },
+ "effect_exit_funcs": {
+  "type": "EffectHandler [69]"
+ },
+ "effect_update_funcs": {
+  "type": "EffectHandler [69]"
+ },
+ "effect_init_funcs": {
+  "type": "EffectHandler [69]"
+ },
+ "coli_test_funcs": {
+  "type": "ColiTestFn [33]"
+ },
+ "font_state": {
+  "type": "FontState"
+ },
+ "font_saved_state": {
+  "type": "FontState"
+ },
+ "font_char_counts": {
+  "type": "s32 [0x2C]"
+ },
+ "font_chars": {
+  "type": "u16 []"
+ },
+ "font_glyph_heaps": {
+  "type": "s32 []"
+ },
+ "game_racer_cars": {
+  "type": "s8 [0x20]"
+ },
+ "rob_test_name_str_gazelle": {
+  "type": "char []"
+ },
+ "rel_loader_module": {
+  "type": "RelModule"
+ },
+ "face_entries": {
+  "type": "FaceListEntry *"
+ },
+ "force_effect_wheels": {
+  "type": "ForceEffectWheel[4]"
+ },
+ "emb_projection_facing_mask_tex": {
+  "type": "GXTexObj"
+ },
+ "sprite_pixels_tex_obj": {
+  "type": "GXTexObj"
  }
 }

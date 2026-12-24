@@ -1,3 +1,4 @@
+#include "dolphin/gx/GXInternal.h"
 #include <dolphin/gx.h>
 #include <dolphin/gx/GXPriv.h>
 #include <types.h>
@@ -5,7 +6,6 @@
 #include "types.h"
 #include "dolphin/hw_regs.h"
 
-void __GXSetGenMode(void);
 
 GXRenderModeObj GXNtsc480IntDf = {
     VI_TVMODE_NTSC_INT,
@@ -155,7 +155,6 @@ void GXSetDispCopyDst(u16 wd, u16 ht) {
     SET_REG_FIELD(gx->cpDispStride,  8, 24, 0x4D);
 }
 
-extern void __GetImageTileCount(s32 fmt, u16 width, u16 height, u32 *row_tiles, u32 *col_tiles, u32 *cmp_tiles);
 
 void GXSetTexCopyDst(u16 wd, u16 ht, GXTexFmt fmt, GXBool mipmap) {
     u32 rowTiles;
@@ -188,7 +187,7 @@ void GXSetTexCopyDst(u16 wd, u16 ht, GXTexFmt fmt, GXBool mipmap) {
     peTexFmtH = (peTexFmt >> 3) & 1;
     !peTexFmt;
     SET_REG_FIELD(gx->cpTex, 1, 3, peTexFmtH);
-    peTexFmt = peTexFmt & 7;
+    peTexFmt &= 7;
     __GetImageTileCount(fmt, wd, ht, &rowTiles, &colTiles, &cmpTiles);
 
     gx->cpTexStride = 0;
@@ -520,9 +519,9 @@ void GXCopyTex(void* dest, GXBool clear) {
 static inline void set_x2(u16 value) { gx->bpSentNot = value; }
 
 void GXClearBoundingBox(void) {
-    GXWGFifo.u8 = 0x61;
-    GXWGFifo.u32 = 0x550003FF;
-    GXWGFifo.u8 = 0x61;
-    GXWGFifo.u32 = 0x560003FF;
+    GX_WRITE_U8(0x61);
+    GX_WRITE_U32(0x550003FF);
+    GX_WRITE_U8(0x61);
+    GX_WRITE_U32(0x560003FF);
     set_x2(((GXBool)0));
 }

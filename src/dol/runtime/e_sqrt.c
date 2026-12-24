@@ -9,14 +9,15 @@
  * ====================================================
  *
  * The Japan and PAL math libraries have sqrt as a function; the USA build inlines it (e_pow.c). */
+#include "msl/float_limits.h"
 #include "types.h"
 #include "msl/errno.h"
+#include "msl/double_words.h"
 
-extern unsigned long __float_nan[]; /* MSL */
 
-#define NAN (*(float *)__float_nan)
-#define __HI(x) *(int *)&x
-#define __LO(x) *(1 + (int *)&x)
+#define NAN MSL_FLOAT_NAN
+#define __HI(x) DOUBLE_HI(int, x)
+#define __LO(x) DOUBLE_LO(int, x)
 
 static const double one = 1.0, tiny = 1.0e-300;
 

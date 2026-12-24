@@ -1,195 +1,150 @@
 /* Built with -fp_contract off (TU-wide build setting, MWCC's default; SMB1's game code from the same engine builds this way). */
+#include "rel/main_rel/bg_win.h"
+#include "dol/av.h"
+#include "game/main_rel/course_work.h"
 #include "types.h"
 #include "msl/string.h"
 #include "dolphin/os/OSError.h"
 #include "rel/main_rel/globals.h"
+#include "game/main_rel/course_work.h"
 #include "ppc_intrinsics.h"
 
 /* String-resource layout shared by the endian conversion and name lookup.
- * bg_win_load_string_table swaps header words 08..18 and both words of each 8-byte row;
- * bg_win_lookup_string identifies the name length/offset and result offset fields. */
-typedef struct {
-    u32 length;
-    u32 name_offset;
-} BgWinStringEntry;
+ * bg_win_set_string_table swaps header words 08..18 and both words of each 8-byte row;
+ * bg_win_translate_string identifies the name length/offset and result offset fields. */
 
-typedef struct {
-    u32 unk_0;
-    u32 value_offset;
-} BgWinStringResult;
 
-typedef struct {
-    u8 pad_00[0x08];
-    u32 count;
-    u32 entries_offset;
-    u32 results_offset;
-    u32 unk_14;
-    u32 unk_18;
-} BgWinStringTable;
 
-/* The loaded string table, kept as an address word. */
-typedef struct {
-    void *unk_0;
-    u32 unk_4;
-    u8 pad_8[0x8];
-} BgWinStrings;
+#include "game/main_rel/bg_win_types.h"
 
-typedef struct { u32 x; u32 y; u32 z; } fn_1_15B70C_Vec3;
-typedef struct {
-    u8 pad_0[0x04];
-    fn_1_15B70C_Vec3 grp[5];
-    u8 pad_40[0x0C];
-    u32 *ptr_4C;
-    u32 *ptr_50;
-    u32 *ptr_54;
-    u32 *ptr_58;
-    u8 cnt_5C;
-    u8 cnt_5D;
-    u8 cnt_5E;
-    u8 pad_5F;
-    u32 *ptr_60[5];
-    u32 *ptr_74[20];
-    u32 *ptr_C4[20];
-} fn_1_15B70C_Obj;
-typedef struct {
-    u8 pad_0[0x0C];
-    fn_1_15B70C_Vec3 vec;
-    u8 pad_18[0x24];
-    u32 unk_3C;
-} fn_1_15B70C_Entry;
-extern s32 fn_8006FC1C(const char *a, const char *b);
-BgWinStrings lbl_1_bss_8F8D0;
+BgWinStrings bg_win_strings;
 
-s32 bg_win_register_entry(s32 kind, fn_1_15B70C_Entry *entry) {
-    fn_1_15B70C_Obj *obj;
+s32 bg_win_gx_register_entry(s32 kind, CourseObject *entry) {
+    BgWinGxWork *obj;
 
-    obj = (fn_1_15B70C_Obj *)lbl_1_data_2A7E0.unk_3C;
+    obj = current_background.work;
     switch (kind) {
     case 0:
-        obj->grp[0] = entry->vec;
+        obj->positions[WIN_POS_UNREAD] = entry->pos;
         break;
     case 1:
-        obj->grp[1] = entry->vec;
+        obj->positions[WIN_POS_OTHER_ROBS] = entry->pos;
         break;
     case 2:
-        entry->unk_3C = 0;
-        obj->grp[2] = entry->vec;
-        obj->ptr_4C = (u32 *)entry;
-        if (obj->cnt_5D < 20) {
-            obj->ptr_74[obj->cnt_5D] = (u32 *)entry;
+        entry->matrix = 0;
+        obj->positions[WIN_POS_FIRST_PLACE] = entry->pos;
+        obj->place_objects[0] = entry;
+        if (obj->podium_count < 20) {
+            obj->podium_objects[obj->podium_count] = entry;
         }
-        obj->cnt_5D++;
+        obj->podium_count++;
         break;
     case 3:
-        entry->unk_3C = 0;
-        obj->grp[3] = entry->vec;
-        obj->ptr_50 = (u32 *)entry;
-        if (obj->cnt_5D < 20) {
-            obj->ptr_74[obj->cnt_5D] = (u32 *)entry;
+        entry->matrix = 0;
+        obj->positions[WIN_POS_SECOND_PLACE] = entry->pos;
+        obj->place_objects[1] = entry;
+        if (obj->podium_count < 20) {
+            obj->podium_objects[obj->podium_count] = entry;
         }
-        obj->cnt_5D++;
+        obj->podium_count++;
         break;
     case 4:
-        entry->unk_3C = 0;
-        obj->grp[4] = entry->vec;
-        obj->ptr_54 = (u32 *)entry;
-        if (obj->cnt_5D < 20) {
-            obj->ptr_74[obj->cnt_5D] = (u32 *)entry;
+        entry->matrix = 0;
+        obj->positions[WIN_POS_THIRD_PLACE] = entry->pos;
+        obj->place_objects[2] = entry;
+        if (obj->podium_count < 20) {
+            obj->podium_objects[obj->podium_count] = entry;
         }
-        obj->cnt_5D++;
+        obj->podium_count++;
         break;
     case 5:
-        entry->unk_3C = 0;
-        obj->ptr_58 = (u32 *)entry;
-        if (obj->cnt_5D < 20) {
-            obj->ptr_74[obj->cnt_5D] = (u32 *)entry;
+        entry->matrix = 0;
+        obj->place_objects[3] = entry;
+        if (obj->podium_count < 20) {
+            obj->podium_objects[obj->podium_count] = entry;
         }
-        obj->cnt_5D++;
+        obj->podium_count++;
         break;
     case 6:
-        if (obj->cnt_5C < 5) {
-            obj->ptr_60[obj->cnt_5C] = (u32 *)entry;
+        if (obj->podium_spot_count < 5) {
+            obj->podium_spot_objects[obj->podium_spot_count] = entry;
         }
-        obj->cnt_5C++;
+        obj->podium_spot_count++;
     case 7:
-        if (obj->cnt_5D < 20) {
-            obj->ptr_74[obj->cnt_5D] = (u32 *)entry;
+        if (obj->podium_count < 20) {
+            obj->podium_objects[obj->podium_count] = entry;
         }
-        obj->cnt_5D++;
+        obj->podium_count++;
         break;
     case 8:
     case 9:
     case 10:
-        if (obj->cnt_5E < 20) {
-            obj->ptr_C4[obj->cnt_5E] = (u32 *)entry;
+        if (obj->ground_count < 20) {
+            obj->ground_objects[obj->ground_count] = entry;
         }
-        obj->cnt_5E++;
+        obj->ground_count++;
         break;
     default:
         break;
     }
-    if (obj->cnt_5E >= 20) {
+    if (obj->ground_count >= 20) {
         OSPanic("bg_win.c", 0x163, "win gr over");
     }
-    if (obj->cnt_5D >= 20) {
+    if (obj->podium_count >= 20) {
         OSPanic("bg_win.c", 0x164, "win bg over");
     }
     return 1;
 }
 
 static inline u32 swap32(u32 value) {
-    u32 temp;
+    u32 stored_value;
 
-    temp = value;
-    return PPC_LWBRX(&temp, 0);
+    stored_value = value;
+    return PPC_LWBRX(&stored_value, 0);
 }
 
-void bg_win_load_string_table(BgWinStringTable *obj) {
+void bg_win_set_string_table(BgWinStringTable *obj) {
     u32 count;
 
-    lbl_1_bss_8F8D0.unk_0 = obj;
+    bg_win_strings.table = obj;
     if (obj != 0) {
         obj->count = swap32(obj->count);
         obj->entries_offset = swap32(obj->entries_offset);
         obj->results_offset = swap32(obj->results_offset);
-        obj->unk_14 = swap32(obj->unk_14);
-        obj->unk_18 = swap32(obj->unk_18);
+        obj->unread_swapped_14 = swap32(obj->unread_swapped_14);
+        obj->unread_swapped_18 = swap32(obj->unread_swapped_18);
 
-        count = 0;
-        while (count < obj->count) {
+        for (count = 0; count < obj->count; count++) {
             BgWinStringEntry *a = (BgWinStringEntry *)((u8 *)obj + obj->entries_offset) + count;
             BgWinStringResult *b = (BgWinStringResult *)((u8 *)obj + obj->results_offset) + count;
 
             a->name_offset = swap32(a->name_offset);
             a->length = swap32(a->length);
             b->value_offset = swap32(b->value_offset);
-            b->unk_0 = swap32(b->unk_0);
+            b->unread_swapped_word = swap32(b->unread_swapped_word);
 
-            count++;
         }
     }
 }
 
-char *bg_win_lookup_string(char *name) {
+char *bg_win_translate_string(char *name) {
     u32 index;
     BgWinStringTable *table;
     u32 name_length;
 
-    table = (BgWinStringTable *)lbl_1_bss_8F8D0.unk_0;
+    table = bg_win_strings.table;
     if (table == 0) {
         return name;
     }
 
     name_length = ((u32)strlen(name));
-    index = 0;
-    while (index < table->count) {
+    for (index = 0; index < table->count; index++) {
         BgWinStringEntry *entry = (BgWinStringEntry *)((u8 *)table + table->entries_offset) + index;
         if (name_length == entry->length &&
-            fn_8006FC1C((char *)table + entry->name_offset, name) != 0) {
+            mathutil_str_equal((char *)table + entry->name_offset, name) != 0) {
             u32 result_offset = ((BgWinStringResult *)((u8 *)table + table->results_offset))[index].value_offset;
             return (char *)table + result_offset;
         }
-        index++;
     }
     return name;
 }

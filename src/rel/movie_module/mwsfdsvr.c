@@ -1,39 +1,17 @@
+#include "sofdec/adx_lib.h"
+#include "sofdec/mwsfd.h"
+#include "sofdec/lsc.h"
+#include "sofdec/sfd_lib.h"
 #include "sofdec/mwply.h"
 
 /* mwsfdsvr.c (CRI MWPLY): server functions of the player. The library is compiled with deferred
  * inlining, so this file is in the opposite order of the retail code. The call that retail does
  * not keep is marked; its message is in the retail .rodata of this file. */
 
-extern int ADXM_IsSetupThrd(void);                                    /* ADXM_IsSetupThrd */
-extern void ADXM_WaitVsync(void);                                   /* ADXM_WaitVsync */
-extern int LSC_GetNumStm(LSC *loader);                             /* LSC_GetNumStm */
-extern int SFD_SetConcatPlay(SfdHandle *sfd);                          /* SFD_SetConcatPlay */
-extern int SFD_TermSupply(SfdHandle *sfd);                          /* SFD_TermSupply */
-extern int SFD_ExecOne(SfdHandle *sfd);                          /* SFD_ExecOne */
-extern int SFD_IsHnSvrWait(SfdHandle *sfd);                          /* SFD_IsHnSvrWait */
-extern void SFD_VbIn(void);                                   /* SFD_VbIn */
-extern int SFD_IsSvrWait(void);
-extern int SFD_GetHnStat(SfdHandle *sfd);                          /* SFD_GetHnStat */
-extern void mwPlyRestoreRsc(void);                                   /* mwPlyRestoreRsc */
-extern void mwPlySaveRsc(void);                                   /* mwPlySaveRsc */
-extern int MWSFLSC_IsFsStatErr(LSC *loader);                             /* MWSFLSC_IsFsStatErr */
-extern void MWSFSVM_GotoIdleBorder(void);                                   /* MWSFSVM_GotoIdleBorder */
-extern int MWSFSVM_TestAndSet(int *lock);                               /* MWSFSVM_TestAndSet */
-extern void MWSFSVM_UnlockCb0(int state);
-extern int MWSFSVM_LockCb0(void);
-extern void MWSFSVM_UnlockCb1(int state);
-extern int MWSFSVM_LockCb1(void);
-extern int MWSTM_GetStat(ADXStream *stream);                       /* MWSTM_GetStat */
-extern int MWSTM_ReqStart(ADXStream *stream);                       /* MWSTM_ReqStart */
-extern void MWSTM_SetFileRange(ADXStream *stream, const char *filename, int offset, int length, int end_position); /* MWSTM_SetFileRange */
-extern int MWSTM_IsFsStatErr(ADXStream *stream);                       /* MWSTM_IsFsStatErr */
-extern void MWSFSEE_ChkSupply(MwsPlayer *player);                      /* MWSFSEE_ChkSupply */
-extern void MWSFCRE_SetSupplySj(MwsPlayer *player);                      /* MWSFCRE_SetSupplySj */
-extern void mwPlySfdStart(MwsPlayer *player);                      /* mwPlySfdStart */
 
-MwsPlayer *lbl_12_bss_1CC60; /* mwsfd_hn_last */
-int lbl_12_bss_1CC5C; /* mwg_vcnt */
-int lbl_12_bss_1CC58; /* mwg_field_no */
+MwsPlayer *mwsfd_hn_last; /* mwsfd_hn_last */
+int mwg_vcnt; /* mwg_vcnt */
+int mwg_field_no; /* mwg_field_no */
 
 int mwsfd_ExecSvrHndl(void *object);
 int mwSfdExecSvrHndl(MwsPlayer *player);
@@ -47,8 +25,8 @@ static inline int mwsfsvr_StartStream(MwsPlayer *player) {
     if (player->supply_sj != 0) {
         player->supply_sj->interface->reset(player->supply_sj);
     }
-    MWSTM_SetFileRange(player->stream, player->filename, player->file_offset, player->file_length,
-                player->file_end_position);
+    MWSTM_SetFileRange(player->stream, player->filename, player->file_directory, player->file_offset,
+                player->file_sectors);
     if (MWSTM_ReqStart(player->stream) == -1) {
         player->status = 4;
         MWSFLIB_SetErrCode(-0x66);
@@ -74,11 +52,11 @@ static inline void mwsfsvr_ExecStart(MwsPlayer *player) {
     int state;
 
     if (player->start_requested == 1) {
-        state = MWSFSVM_LockCb0();
+        state = MWSFSVM_LockType5();
         if (mwsfsvr_StartStream(player) == 1) {
             player->start_requested = 0;
         }
-        MWSFSVM_UnlockCb0(state);
+        MWSFSVM_UnlockType5(state);
     }
 }
 
@@ -142,12 +120,12 @@ int mwSfdExecDecSvrHndl(MwsPlayer *player) {
 static inline void mwsfsvr_Vsync(void) {
     MwsLibraryWork *work;
 
-    lbl_12_bss_1CC58++;
-    lbl_12_bss_1CC5C++;
-    if (lbl_12_bss_1B9DC == 1) {
+    mwg_field_no++;
+    mwg_vcnt++;
+    if (mwsfd_init_flag == 1) {
         work = MWSFLIB_GetLibWorkPtr();
         if (MWSFSVM_TestAndSet(&work->vsync_lock) != 0) {
-            if (lbl_12_bss_1B9DC == 1) {
+            if (mwsfd_init_flag == 1) {
                 SFD_VbIn();
             }
             work->vsync_lock = 0;
@@ -159,9 +137,9 @@ int MWSFSVR_VsyncThrdProc(void *object) {
     int state;
 
     if (ADXM_IsSetupThrd() == 1) {
-        state = MWSFSVM_LockCb1();
+        state = MWSFSVM_LockType3();
         mwsfsvr_Vsync();
-        MWSFSVM_UnlockCb1(state);
+        MWSFSVM_UnlockType3(state);
         return 0;
     }
     return 0;
@@ -176,9 +154,9 @@ int MWSFSVR_MainThrdProc(void *object) {
             result = MWSFSVR_DecodeServer(object);
         }
     } else {
-        state = MWSFSVM_LockCb1();
+        state = MWSFSVM_LockType3();
         mwsfsvr_Vsync();
-        MWSFSVM_UnlockCb1(state);
+        MWSFSVM_UnlockType3(state);
         result = MWSFSVR_DecodeServer(object);
     }
     return result;
@@ -227,9 +205,9 @@ int MWSFSVR_DecodeServer(void *object) {
     MwsLibraryWork *work;
     MwsPlayer *player;
     int i;
-    int server_wait;
+    int server_busy;
 
-    if (lbl_12_bss_1B9DC != 1) {
+    if (mwsfd_init_flag != 1) {
         return 0;
     }
     work = MWSFLIB_GetLibWorkPtr();
@@ -244,13 +222,13 @@ int MWSFSVR_DecodeServer(void *object) {
         }
     }
     mwsfsvr_SetSvrFlg(0);
-    server_wait = SFD_IsSvrWait() != 1;
+    server_busy = SFD_IsSvrWait() != 1;
     mwsfsvr_LeaveServer();
-    return server_wait;
+    return server_busy;
 }
 
 int mwSfdExecSvrHndl(MwsPlayer *player) {
-    if (lbl_12_bss_1B9DC != 1) {
+    if (mwsfd_init_flag != 1) {
         return 0;
     }
     if (player == 0) {
@@ -278,7 +256,7 @@ int mwsfd_ExecSvrHndl(void *object) {
         player->in_mwply_server = 0;
         return 0;
     }
-    lbl_12_bss_1CC60 = player;
+    mwsfd_hn_last = player;
     player->in_sfd_server = 1;
     SFD_ExecOne(sfd);
     player->in_sfd_server = 0;

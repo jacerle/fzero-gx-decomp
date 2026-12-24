@@ -1,17 +1,9 @@
+#include "sofdec/adx_lib.h"
 #include "sofdec/mwply.h"
 
 /* mwstm.c (CRI MWPLY): the file stream of a player. The library is compiled with deferred inlining,
  * so this file is in the opposite order of the retail code. */
 
-extern void ADXSTM_SetBufSize(ADXStream *stream, int minimum, int maximum);
-extern void ADXSTM_SetEos(ADXStream *stream, int end_position);
-extern void ADXSTM_StopNw(ADXStream *stream);
-extern int ADXSTM_Start(ADXStream *stream);
-extern int ADXSTM_GetStat(ADXStream *stream);
-extern void ADXSTM_ReleaseFileNw(ADXStream *stream);
-extern void ADXSTM_BindFileNw(ADXStream *stream, const char *filename, int offset, int length, int end_position);
-extern void ADXSTM_Destroy(ADXStream *stream);
-extern ADXStream *ADXSTM_Create(SJ *sj, int priority);
 
 int MWSTM_InitStatic(void) {
     return 0;
@@ -39,10 +31,10 @@ void MWSTM_Destroy(ADXStream *stream) {
     ADXSTM_Destroy(stream);
 }
 
-void MWSTM_SetFileRange(ADXStream *stream, const char *filename, int offset, int length, int end_position) {
+void MWSTM_SetFileRange(ADXStream *stream, const char *filename, void *directory, int offset, int sector_count) {
     ADXSTM_ReleaseFileNw(stream);
-    ADXSTM_BindFileNw(stream, filename, offset, length, end_position);
-    ADXSTM_SetEos(stream, end_position);
+    ADXSTM_BindFileNw(stream, filename, directory, offset, sector_count);
+    ADXSTM_SetEos(stream, sector_count);
 }
 
 int MWSTM_ReqStart(ADXStream *stream) {

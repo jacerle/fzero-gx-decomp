@@ -3,10 +3,22 @@
 
 #include "rel/main_rel/task_types.h"
 
-extern void *lbl_1_bss_DAC;
+extern void *event_manager; /* the current manager */
 
-void fn_1_3CF0(TaskManager *manager, u32 count);
-TaskManager *fn_1_434C(void);
-TaskManager *fn_1_435C(TaskManager *manager);
+/* main.rel's task scheduler (_prolog_d.c). Tasks are created in the current manager. */
+void event_init(TaskManager *manager, u32 count);          /* set up a manager of TASK_MANAGER_SIZE(count) bytes */
+s32 event_set(const char *name, TaskCallback callback, void *context, u32 priority); /* create a task; its id */
+void event_remove(u32 id);                                    /* remove a task */
+void event_set_level_skip_mask(u32 mask);                                /* the priorities that do not run */
+void event_set_run_mask(u32 mask);
+u32 event_get_run_mask(void);
+TaskManager *event_get_manager(void);                              /* the current manager */
+TaskManager *event_set_manager(TaskManager *manager);              /* make `manager` current; the previous one */
+void event_free_current_node(void);
+void event_set_create_mask(u32 mask);
+void event_clear_create_mask(void);
+
+void fade_begin(s32 enabled, u8 mode, TaskManager *manager); /* alloc.c: screen fade, run as a task of `manager` */
+void camera_manager_create(TaskManager *main, TaskManager *disp);       /* camera.c: start the camera manager */
 
 #endif

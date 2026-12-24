@@ -1,85 +1,73 @@
-/* Built with -fp_contract off (TU-wide build setting, MWCC's default; SMB1's game code from the same engine builds this way). */
+#include "rel/main_rel/sel_static_disp_c_api.h"
+#include "rel/main_rel/sel_static_disp_b_api.h"
+#include "rel/main_rel/font_api.h"
+#include "dol/lg.h"
+#include "dolphin/gx/GXStruct.h"
 #include "types.h"
 #include "game/race_state.h"
 #include "rel/main_rel/bitmap_api.h"
 #include "rel/main_rel/sound_se.h"
 #include "font.h"
 
-typedef struct { u8 r, g, b, a; } Color8;
 
 
 #include "game/mode.h"
 #include "game/pad.h"
-extern GamePad lbl_1_bss_9F8[4];
-extern u8 lbl_1_bss_8E51D;
+extern GamePad pad_buttons[4];
+extern u8 result_mode;
 #include "game/game_main.h"
+#include "rel/main_rel/camera_api.h"
+#include "rel/main_rel/game_api.h"
+#include "rel/main_rel/ranking_api.h"
+#include "rel/main_rel/enemy_ctrl_api.h"
+#include "game/language.h"
 
-extern u32 fn_1_D0790(void);
-extern u32 fn_1_5370(u32, u32);
-extern u32 fn_1_3EB78(u32, uintptr_t, uintptr_t, u32);
-extern void fn_1_3ED8C(void *, u8, u8, u8, u8, u8, u32);
-extern void fn_1_3EF08(u8);
-extern void fn_1_3EF8C(u8);
-extern void fn_1_3EFF0(uintptr_t, u8);
-extern void fn_1_3F02C(uintptr_t);
-extern s32 fn_1_1555B0(s32);
-extern void fn_1_14A1AC(u8);
-extern void fn_1_14BC40(void);
-extern void fn_1_1554D0(void);
-extern void fn_1_14BCBC(void *, u32);
-extern u32 fn_1_144F40(u32, void *);
-extern void fn_1_4D0A0(void);
-extern void fn_1_4D0D4(Color8 *, f32);
-extern int fn_1_3F038(void);
-extern void fn_8006CE1C(f32);
-extern void fn_1_3F894(void);
-extern void fn_1_15555C(void);
-extern void fn_1_14BD74(void);
+extern void game_init_race_state(void *, u8, u8, u8, u8, u8, u32);
 
-u8 lbl_8_data_A0C0 = 36;
+u8 title_ranking_last_course = 36;
 
-u8 lbl_8_bss_540 = 0;
-s32 lbl_8_bss_544 = 0;
-s32 lbl_8_bss_548 = 0;
-s32 lbl_8_bss_54C = 0;
+u8 title_ranking_course = 0;
+s32 title_ranking_start_timer = 0;
+s32 title_ranking_frames_left = 0;
+s32 title_ranking_was_operated = 0;
 
-int title_operation_task_a8_cb(void) {
+s32 title_ranking_race_update(RaceState *race) {
     return 0;
 }
 
-int title_operation_task_cc_cb(void) {
+s32 title_ranking_race_check_end(RaceState *race) {
     return 0;
 }
 
-int title_operation_task_c4_cb(void) {
+s32 title_ranking_race_update_paused(void) {
     return 2;
 }
 
-s32 title_operation_task_ac_cb(void) {
-    fn_1_D0790();
+s32 title_ranking_race_start(RaceState *race) {
+    hud_hide_all();
     return 0;
 }
 
-void title_operation_setup_task(RaceState *task) {
-    task->unk_A8 = (GameStepFn)title_operation_task_a8_cb;
-    task->unk_C4 = (s32 (*)(void))title_operation_task_c4_cb;
-    task->unk_CC = (GameModeFn)title_operation_task_cc_cb;
-    task->unk_AC = (GameStepFn)title_operation_task_ac_cb;
-    task->unk_0 = task->unk_0 | 513;
-    task->unk_0 = (task->unk_0 | 0x200000) | 256;
-    task->unk_0 = task->unk_0 | 32768;
-    task->unk_0 = task->unk_0 | 0x1000000;
-    fn_1_5370(1, 0);
+void title_ranking_race_setup(RaceState *race) {
+    race->race_update = title_ranking_race_update;
+    race->race_update_paused = title_ranking_race_update_paused;
+    race->check_race_end = title_ranking_race_check_end;
+    race->race_start_init = title_ranking_race_start;
+    race->flags |= 513;
+    race->flags = (race->flags | 0x200000) | 256;
+    race->flags |= 32768;
+    race->flags |= 0x1000000;
+    camera_set_type(1, 0);
 }
 
-void title_operation_task_noop(void) {
+void title_ranking_race_exit(RaceState *state) {
 }
 
-void title_operation_init(void) {
-    lbl_8_bss_544 = 4;
+void title_ranking_screen_init(void) {
+    title_ranking_start_timer = 4;
 }
 
-void title_operation_update(void) {
+void title_ranking_screen_update(void) {
     const char *msgs[6] = {
         "By inputting data with the Paddle lever, view\nchange button and/or start button during the\nran"    "king display, you can sort by best laps,\nmaximum speed and machine type ranking. ",
         "GER", "FRA", "SPA", "ITA",
@@ -91,90 +79,84 @@ void title_operation_update(void) {
     f64 curve;
     f32 alpha;
     f64 t;
-    Color8 c2;
 
-    if (lbl_8_bss_544 == 1) {
-        n = lbl_8_data_A0C0 + 1;
+    if (title_ranking_start_timer == 1) {
+        n = title_ranking_last_course + 1;
         m = n > 36 ? 31 : (n < 31 ? 36 : n);
-        lbl_8_bss_540 = m;
-        lbl_8_data_A0C0 = m;
-        fn_1_3EF8C(6);
-        fn_1_3ED8C(0, 3, 1, lbl_8_data_A0C0, 10, 10, 0);
-        fn_1_3EB78(0, 0, 0, 0);
-        fn_1_3EFF0((uintptr_t)title_operation_setup_task, 1);
-        fn_1_3F02C((uintptr_t)title_operation_task_noop);
-        fn_1_3EF08(0);
-        fn_1_14A1AC(lbl_1_bss_8E51D);
-        fn_1_14BC40();
-        fn_1_1554D0();
-        fn_1_1555B0(lbl_8_bss_540);
-        lbl_8_bss_548 = 1020;
-        lbl_8_bss_54C = 0;
-        fn_1_47F74(149);
-        fn_1_47F74(151);
-        fn_1_47F74(152);
+        title_ranking_course = m;
+        title_ranking_last_course = m;
+        game_set_race_mode(6);
+        game_init_race_state(0, 3, 1, title_ranking_last_course, 10, 10, 0);
+        game_set_player_cars(0, 0, 0, 0);
+        game_request_start(title_ranking_race_setup, 1);
+        game_set_exit_callback(title_ranking_race_exit);
+        game_set_demo_player_car_count(0);
+        result_list_set_page_rows(result_mode);
+        result_ranking_init();
+        ranking_alloc();
+        ranking_load_course(title_ranking_course);
+        title_ranking_frames_left = 1020;
+        title_ranking_was_operated = 0;
+        bitmap_load(149);
+        bitmap_load(151);
+        bitmap_load(152);
     }
-    if (lbl_8_bss_544-- > 0) {
+    if (title_ranking_start_timer-- > 0) {
         return;
     }
-    if (lbl_8_bss_54C == 0 && lbl_8_bss_548 == 989.0) {
+    if (title_ranking_was_operated == 0 && title_ranking_frames_left == 989.0) {
         sound_se_play(0xA9121C00);
     }
-    if (lbl_8_bss_54C == 0) {
-        curve = lbl_8_bss_548 < 795.0 ? (f32)(lbl_8_bss_548 - 795.0) / 15.0
-              : (lbl_8_bss_548 > 975.0 ? (f32)(lbl_8_bss_548 - 975.0) / 15.0 : 0.0);
+    if (title_ranking_was_operated == 0) {
+        curve = title_ranking_frames_left < 795.0 ? (f32)(title_ranking_frames_left - 795.0) / 15.0
+              : (title_ranking_frames_left > 975.0 ? (f32)(title_ranking_frames_left - 975.0) / 15.0 : 0.0);
         x = 320.0 + (640.0 * curve);
-        t = (lbl_8_bss_548 < 780.0 || 990.0 < lbl_8_bss_548) ? 0.0
-          : ((795.0 < lbl_8_bss_548 && lbl_8_bss_548 < 975.0) ? 1.0
-          : ((780.0 <= lbl_8_bss_548 && lbl_8_bss_548 <= 795.0) ? (f32)(lbl_8_bss_548 - 780.0) / 15.0
-          : (f32)(990.0 - lbl_8_bss_548) / 15.0));
+        t = (title_ranking_frames_left < 780.0 || 990.0 < title_ranking_frames_left) ? 0.0
+          : ((795.0 < title_ranking_frames_left && title_ranking_frames_left < 975.0) ? 1.0
+          : ((780.0 <= title_ranking_frames_left && title_ranking_frames_left <= 795.0) ? (f32)(title_ranking_frames_left - 780.0) / 15.0
+          : (f32)(990.0 - title_ranking_frames_left) / 15.0));
         alpha = t;
         alpha *= alpha;
-        fn_1_49410();
-        fn_1_495B0(0x80000000);
-        fn_1_49590(0.5f);
-        fn_1_495C8(9);
-        fn_1_496FC(x, 240.0f);
-        fn_1_4954C(0.0f);
-        if (lbl_801A66B4 == 5) {
-            fn_1_4955C(1.0f, 1.0f);
+        font_reset();
+        font_enable_flags(0x80000000);
+        font_set_space_scale(0.5f);
+        font_set_align(9);
+        font_set_pos(x, 240.0f);
+        font_set_z(0.0f);
+        if (main_language == LANGUAGE_JAPANESE) {
+            font_set_scale(1.0f, 1.0f);
         } else {
-            fn_1_4955C(0.8333333f, 0.8333333f);
+            font_set_scale(0.8333333f, 0.8333333f);
         }
-        fn_1_495A0(alpha);
-        fn_1_4D0A0();
-        fn_1_49738(fn_1_5233C);
-        fn_1_49748(5.0f);
-        fn_1_4A0D8(msgs[lbl_801A66B4]);
-        {
-            Color8 c = { 0xFF, 0xFF, 0xFF, 0x00 };
-            c.a = 255.0f * alpha;
-            c2 = c;
-            fn_1_4D0D4(&c2, 20.0f);
+        font_set_alpha(alpha);
+        font_begin_text_bounds();
+        font_set_vertex_callback(sprite_outline_callback);
+        font_set_vertex_callback_param(5.0f);
+        font_print(msgs[main_language]);
+        font_draw_frame((GXColor){0xFF, 0xFF, 0xFF, 255.0f * alpha}, 20.0f);
+    }
+    result_ranking_update(&title_ranking_course, 0);
+    if (PAD_BIT(pad_buttons[1].pressed.buttons, 3) || PAD_BIT(pad_buttons[1].pressed.buttons, 2) || PAD_BIT(pad_buttons[1].pressed.buttons, 0)
+        || PAD_BIT(pad_buttons[1].pressed.buttons, 1) || PAD_BIT(pad_buttons[0].pressed.buttons, 11) || PAD_BIT(pad_buttons[0].pressed.buttons, 9)
+        || PAD_BIT(pad_buttons[0].pressed.buttons, 8)) {
+        if (0 == title_ranking_was_operated) {
+            title_ranking_frames_left += 1800.0;
+            title_ranking_was_operated = 1;
         }
     }
-    fn_1_14BCBC(&lbl_8_bss_540, 0);
-    if (PAD_BIT(lbl_1_bss_9F8[1].pressed.buttons, 3) || PAD_BIT(lbl_1_bss_9F8[1].pressed.buttons, 2) || PAD_BIT(lbl_1_bss_9F8[1].pressed.buttons, 0)
-        || PAD_BIT(lbl_1_bss_9F8[1].pressed.buttons, 1) || PAD_BIT(lbl_1_bss_9F8[0].pressed.buttons, 11) || PAD_BIT(lbl_1_bss_9F8[0].pressed.buttons, 9)
-        || PAD_BIT(lbl_1_bss_9F8[0].pressed.buttons, 8)) {
-        if (0 == lbl_8_bss_54C) {
-            lbl_8_bss_548 += 1800.0;
-            lbl_8_bss_54C = 1;
-        }
-    }
-    fn_1_144F40(10, &lbl_8_bss_540);
-    if (fn_1_3F038()) {
-        lbl_1_bss_96A = 0x9e;
-    } else if (lbl_8_bss_548-- < 0) {
-        fn_8006CE1C(1.0f);
-        fn_1_3F894();
+    result_draw_list(10, &title_ranking_course);
+    if (game_run_frame()) {
+        mode_next_submode = SMD_TITLE_LOGO;
+    } else if (title_ranking_frames_left-- < 0) {
+        screen_fade_set_alpha(1.0f);
+        game_request_immediate_exit();
     }
 }
 
-void title_operation_cleanup(void) {
-    fn_1_48140(149);
-    fn_1_48140(152);
-    fn_1_48140(151);
-    fn_1_15555C();
-    fn_1_14BD74();
+void title_ranking_screen_exit(void) {
+    bitmap_free(149);
+    bitmap_free(152);
+    bitmap_free(151);
+    ranking_free();
+    result_ranking_exit();
 }

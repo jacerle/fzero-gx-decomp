@@ -1,3 +1,8 @@
+#include "game/interview_script.h"
+#include "rel/main_rel/spline_api.h"
+#include "dol/render.h"
+#include "rel/main_rel/bitmap_api.h"
+#include "rel/main_rel/ranking_d_api.h"
 #include "types.h"
 #include "font.h"
 #include "game/rep_memcard_tables.h"
@@ -5,410 +10,394 @@
 #include "msl/string.h"
 #include "rel/main_rel/heap.h"
 #include "version.h"
-
-/* replay data loaded from or saved to the memory card, 0x4C bytes */
-typedef struct {
-    u32 unk_0;
-    u8 unk_4;
-    u8 pad_5[0x3];
-    void *unk_8;
-    u32 unk_C;
-    u32 unk_10;
-    s8 unk_14;
-    u8 pad_15[0x37];
-} RepMemcardReplay;
+#include "rel/main_rel/task_manager.h"
+#include "game/memcard_menu.h"
 
 /* message text state, 0x130 bytes (0x12C in Japan) */
 typedef struct {
-    u32 unk_0;
-    u32 unk_4;
-    u32 unk_8;
-    void *unk_C;
-    u8 *unk_10;
-    u32 unk_14;
-    u32 unk_18;
-    u32 unk_1C;
-    u32 unk_20;
-    u32 unk_24;
-    f32 unk_28;
+    u32 frame;
+    u32 wait;
+    u32 flags;
+    InterviewScript *script;
+    u8 *cursor;
+    u32 typed_len;
+    u32 row;
+    u32 write_pos;
+    u32 x;
+    u32 y;
+    f32 scale;
 #if VERSION != VERSION_JPN
-    f32 unk_2C; /* share of the text width the lines are centred by: always half in Japan */
+    f32 line_spacing; /* extra space between lines as a share of the line height: always half in Japan */
 #endif
-    u32 unk_30;
+    u32 char_interval;
     u8 text[0xFC];
-} RepMemcardText;
-
-typedef struct {
-    u8 pad_0[0x134];
-    u8 *unk_134;
-} RepMemcardSource;
+} SubtitleState;
 
 #include "game/mode.h"
+#include "rel/main_rel/memcard_api.h"
+#include "rel/main_rel/driver_api.h"
 
 extern s32 atoi(u8 *text);
 #if VERSION == VERSION_PAL
-extern s32 fn_80008E30(u32); /* GFZP01: frame-rate conversion; the USA build has an empty stub */
 #endif
 extern f64 atof(u8 *text);
-extern s32 fn_1_3F8C(void *name, void (*func)(void), intptr_t arg2, s32 arg3);
-extern void fn_1_426C(s32 id);
-extern void fn_1_435C(uintptr_t arg0);
-extern void fn_1_48418(s32 arg0);
-extern void fn_1_484CC(s32 arg0);
-extern void fn_1_A8EB0(s32 x, s32 y);
-extern u8 fn_1_B7C00(void);
-extern void fn_1_B9BE0(void);
-extern void fn_1_B9C0C(void);
-extern void fn_1_B9DE8(RepMemcardReplay *replay);
-extern s32 fn_1_BA144(RepMemcardReplay *replay);
-extern void fn_1_BC29C(RepMemcardReplay *replay);
-extern void fn_1_BC310(RepMemcardReplay *replay);
-extern void fn_1_C0510(void *arg0, u32 arg1, uintptr_t arg2);
-extern void fn_1_C1394(RepMemcardReplay *replay);
-extern s32 fn_1_FA638(void);
-extern void fn_1_159440(s32 arg0, s32 arg1);
-extern void fn_1_1596DC(s32 arg0);
+extern void bitmap_destroy_heap(s32 index);
+#ifdef __MWERKS__
+#else
+#endif
 
-void RepMemcardEvent(void);
-void fn_1_1548A8(void);
-void fn_1_154930(void);
-void fn_1_1549B8(void);
-void fn_1_154A08(void);
-void fn_1_154BE4(void);
-void fn_1_154F1C(void);
-void fn_1_154FA8(void);
-void fn_1_155120(void);
-u8 *fn_1_15530C(u8 *text);
+void RepMemcardEvent(void *context);
+void rep_memcard_state_init(void);
+void rep_memcard_state_wait(void);
+void rep_memcard_state_action_init(void);
+void rep_memcard_state_action(void);
+void rep_memcard_state_finish(void);
+void subtitle_clear(void);
+void subtitle_set_unread_flag(void);
+void subtitle_type_next(void);
+u8 *subtitle_read_command(u8 *text);
 
 /* state handlers and their names */
-void (*lbl_1_data_49A18[5])(void) = {fn_1_1548A8, fn_1_154930, fn_1_1549B8, fn_1_154A08, fn_1_154BE4};
-char *lbl_1_data_49A94[5] = {"REP_MEMCARD_INIT", "REP_MEMCARD_WAIT", "REP_MEMCARD_ACTION_INIT", "REP_MEMCARD_ACTION",
+void (*rep_memcard_state_funcs[5])(void) = {rep_memcard_state_init, rep_memcard_state_wait, rep_memcard_state_action_init, rep_memcard_state_action, rep_memcard_state_finish};
+/* States, named by rep_memcard_state_names. */
+enum {
+    REP_MEMCARD_INIT,
+    REP_MEMCARD_WAIT,
+    REP_MEMCARD_ACTION_INIT,
+    REP_MEMCARD_ACTION,
+    REP_MEMCARD_FINISH,
+};
+char *rep_memcard_state_names[5] = {"REP_MEMCARD_INIT", "REP_MEMCARD_WAIT", "REP_MEMCARD_ACTION_INIT", "REP_MEMCARD_ACTION",
                              "REP_MEMCARD_FINISH"};
-s32 lbl_1_data_49AA8 = -1;  /* event id */
-s32 lbl_1_data_49AAC = -1;  /* previous state */
-s32 lbl_1_data_49AB0 = -1;  /* current state */
-s32 lbl_1_data_49AB4 = -1;  /* next state */
+s32 rep_memcard_event_id = -1;  /* event id */
+s32 rep_memcard_prev_state = -1;  /* previous state */
+s32 rep_memcard_state = -1;  /* current state */
+s32 rep_memcard_next_state = -1;  /* next state */
 
-void *lbl_1_bss_8ED90 = 0;  /* saved replay data */
-u32 lbl_1_bss_8ED94 = 0;    /* its size */
-void *lbl_1_bss_8ED98 = 0;
-uintptr_t lbl_1_bss_8ED9C = 0;
-u8 lbl_1_bss_8EDA0 = 0;
-RepMemcardReplay lbl_1_bss_8EDA4;
-RepMemcardText lbl_1_bss_8EDF0;
+void *rep_memcard_data = 0;  /* saved replay data */
+u32 rep_memcard_data_size = 0;    /* its size */
+void *rep_memcard_buffer = 0;
+TaskManager *rep_memcard_event_manager = 0;
+u8 rep_memcard_canceled = 0;
+MemcardFileMenu rep_memcard_menu;
+SubtitleState subtitle_state __attribute__((aligned(8)));
 
-void fn_1_154708(uintptr_t arg0) {
-    lbl_1_bss_8ED9C = arg0;
-    lbl_1_data_49AA8 = -1;
-    fn_1_435C(arg0);
-    lbl_1_data_49AA8 = fn_1_3F8C("RepMemcardEvent", RepMemcardEvent, 0, 18);
-    lbl_1_data_49AAC = -1;
-    lbl_1_data_49AB0 = -1;
-    lbl_1_data_49AB4 = -1;
-    lbl_1_bss_8EDA0 = 0;
-    lbl_1_bss_8ED98 = 0;
-    lbl_1_bss_8ED90 = 0;
-    lbl_1_bss_8ED94 = 0;
-    fn_1_B9BE0();
+void rep_memcard_init(TaskManager *event_manager) {
+    rep_memcard_event_manager = event_manager;
+    rep_memcard_event_id = -1;
+    event_set_manager(event_manager);
+    rep_memcard_event_id = event_set("RepMemcardEvent", RepMemcardEvent, 0, 18);
+    rep_memcard_prev_state = -1;
+    rep_memcard_state = -1;
+    rep_memcard_next_state = -1;
+    rep_memcard_canceled = 0;
+    rep_memcard_buffer = 0;
+    rep_memcard_data = 0;
+    rep_memcard_data_size = 0;
+    memcard_init_file_lists();
 }
 
-void RepMemcardEvent(void) {
-    if (lbl_1_data_49AB4 >= 0) {
-        lbl_1_data_49AAC = lbl_1_data_49AB0;
-        lbl_1_data_49AB0 = lbl_1_data_49AB4;
-        lbl_1_data_49AB4 = -1;
+void RepMemcardEvent(void *context) {
+    if (rep_memcard_next_state >= 0) {
+        rep_memcard_prev_state = rep_memcard_state;
+        rep_memcard_state = rep_memcard_next_state;
+        rep_memcard_next_state = -1;
     }
-    if (lbl_1_data_49AB0 >= 0) {
-        lbl_1_data_49A18[lbl_1_data_49AB0]();
-    }
-}
-
-void fn_1_1547FC(void) {
-    fn_1_B9C0C();
-    if (lbl_1_bss_8ED90 != 0) {
-        fn_1_46B4(__OSCurrHeap, lbl_1_bss_8ED90, "rep_memcard.c", 0x73);
-        lbl_1_bss_8ED90 = 0;
-        lbl_1_bss_8ED94 = 0;
-    }
-    lbl_1_data_49AAC = -1;
-    lbl_1_data_49AB0 = -1;
-    lbl_1_data_49AB4 = -1;
-    if (lbl_1_data_49AA8 != -1) {
-        fn_1_435C(lbl_1_bss_8ED9C);
-        fn_1_426C(lbl_1_data_49AA8);
-        lbl_1_bss_8ED9C = 0;
-        lbl_1_data_49AA8 = -1;
+    if (rep_memcard_state >= 0) {
+        rep_memcard_state_funcs[rep_memcard_state]();
     }
 }
 
-// Initialize the tow settings and select the mode-dependent input value.
-void fn_1_1548A8(void) {
+void rep_memcard_exit(void) {
+    memcard_free_file_lists();
+    if (rep_memcard_data != 0) {
+        alloc_free_to_heap(__OSCurrHeap, rep_memcard_data, "rep_memcard.c", 0x73);
+        rep_memcard_data = 0;
+        rep_memcard_data_size = 0;
+    }
+    rep_memcard_prev_state = -1;
+    rep_memcard_state = -1;
+    rep_memcard_next_state = -1;
+    if (rep_memcard_event_id != -1) {
+        event_set_manager(rep_memcard_event_manager);
+        event_remove(rep_memcard_event_id);
+        rep_memcard_event_manager = 0;
+        rep_memcard_event_id = -1;
+    }
+}
+
+// Open the file menu with the options this mode allows.
+void rep_memcard_state_init(void) {
     s16 mode;
-    RepMemcardReplay *replay;
+    MemcardFileMenu *replay;
 
-    fn_1_B9BE0();
-    fn_1_B9DE8(&lbl_1_bss_8EDA4);
-    replay = &lbl_1_bss_8EDA4;
-    mode = lbl_1_bss_960;
-    replay->unk_0 = 0x20;
-    if (mode == 0xc) {
-        replay->unk_4 = 0xa;
+    memcard_init_file_lists();
+    memcard_init_file_menu(&rep_memcard_menu);
+    replay = &rep_memcard_menu;
+    mode = mode_current;
+    replay->flags = 0x20;
+    if (mode == MD_REPLAY) {
+        replay->options = 0xa;
     } else {
-        replay->unk_4 = 9;
+        replay->options = 9;
     }
-    if (mode != 2) {
-        fn_1_48418(2);
-        fn_1_159440(2, 0);
+    if (mode != MD_GAME) {
+        bitmap_create_heap(2);
+        bitmap_cache_open(2, 0);
     }
-    lbl_1_data_49AB4 = 1;
+    rep_memcard_next_state = REP_MEMCARD_WAIT;
 }
 
-void fn_1_154930(void) {
+void rep_memcard_state_wait(void) {
     s8 result;
 
-    result = fn_1_BA144(&lbl_1_bss_8EDA4);
+    result = memcard_update_file_menu(&rep_memcard_menu);
     if (result == 0) {
-        lbl_1_data_49AB4 = 2;
+        rep_memcard_next_state = REP_MEMCARD_ACTION_INIT;
     } else if (result == 1) {
-        lbl_1_data_49AB4 = 4;
-        lbl_1_bss_8EDA0 = 1;
-        fn_1_1596DC(2);
-        fn_1_484CC(2);
+        rep_memcard_next_state = REP_MEMCARD_FINISH;
+        rep_memcard_canceled = 1;
+        bitmap_cache_close(2);
+        bitmap_destroy_heap(2);
     } else {
-        fn_1_BC310(&lbl_1_bss_8EDA4);
+        memcard_draw_file_menu(&rep_memcard_menu);
     }
 }
 
-// Copy the tow state into the active settings and advance the tow mode.
-void fn_1_1549B8(void) {
-    lbl_1_bss_8EDA4.unk_8 = lbl_1_bss_8ED90;
-    lbl_1_bss_8EDA4.unk_C = lbl_1_bss_8ED94;
-    lbl_1_bss_8EDA4.unk_10 = 5;
-    fn_1_C0510(&lbl_1_bss_8EDA4, lbl_1_bss_8ED94, (uintptr_t)lbl_1_bss_8ED90);
-    lbl_1_data_49AB4 = 3;
+// Give the replay to the menu, start the chosen action, next state = action.
+void rep_memcard_state_action_init(void) {
+    rep_memcard_menu.buffer = rep_memcard_data;
+    rep_memcard_menu.size = rep_memcard_data_size;
+    rep_memcard_menu.file_type = 5;
+    memcard_start_file_action(&rep_memcard_menu);
+    rep_memcard_next_state = REP_MEMCARD_ACTION;
 }
 
 /* REP_MEMCARD_ACTION: wait for the memory-card task, then keep (or drop) the loaded replay. */
-void fn_1_154A08(void) {
+void rep_memcard_state_action(void) {
     void *buf;
-    s8 state;
+    s8 action;
 
-    if (fn_1_B7C00()) {
+    if (memcard_get_busy_slots()) {
         return;
     }
-    if (lbl_1_bss_8ED98 != 0) {
-        fn_1_46B4(__OSCurrHeap, lbl_1_bss_8ED98, "rep_memcard.c", 0xcd);
+    if (rep_memcard_buffer != 0) {
+        alloc_free_to_heap(__OSCurrHeap, rep_memcard_buffer, "rep_memcard.c", 0xcd);
     }
-    state = lbl_1_bss_8EDA4.unk_14;
-    if (state == 1) {
-        fn_1_B9C0C();
-        fn_1_BC29C(&lbl_1_bss_8EDA4);
-        lbl_1_data_49AB4 = 4;
-    } else if (state == 2) {
-        if (lbl_1_bss_8ED90 != 0) {
-            fn_1_46B4(__OSCurrHeap, lbl_1_bss_8ED90, "rep_memcard.c", 0xda);
+    action = rep_memcard_menu.action;
+    if (action == 1) {
+        memcard_free_file_lists();
+        memcard_free_file_menu(&rep_memcard_menu);
+        rep_memcard_next_state = REP_MEMCARD_FINISH;
+    } else if (action == 2) {
+        if (rep_memcard_data != 0) {
+            alloc_free_to_heap(__OSCurrHeap, rep_memcard_data, "rep_memcard.c", 0xda);
         }
-        if ((s32)lbl_1_bss_8EDA4.unk_C != 0) {
-            buf = fn_1_4630(__OSCurrHeap, lbl_1_bss_8EDA4.unk_C, "rep_memcard.c", 0xdf);
-            fn_80008BA8(buf, (void *)lbl_1_bss_8EDA4.unk_8, lbl_1_bss_8EDA4.unk_C);
-            fn_1_B9C0C();
-            if (lbl_1_bss_8EDA4.unk_8 != 0) {
-                fn_1_46B4(__OSCurrHeap, (void *)lbl_1_bss_8EDA4.unk_8, "rep_memcard.c", 0xe9);
-                lbl_1_bss_8EDA4.unk_8 = 0;
+        if ((s32)rep_memcard_menu.size != 0) {
+            buf = alloc_zeroed_from_heap(__OSCurrHeap, rep_memcard_menu.size, "rep_memcard.c", 0xdf);
+            mem_util_copy(buf, rep_memcard_menu.buffer, rep_memcard_menu.size);
+            memcard_free_file_lists();
+            if (rep_memcard_menu.buffer != 0) {
+                alloc_free_to_heap(__OSCurrHeap, rep_memcard_menu.buffer, "rep_memcard.c", 0xe9);
+                rep_memcard_menu.buffer = 0;
             }
-            lbl_1_bss_8ED90 = fn_1_4630(__OSCurrHeap, lbl_1_bss_8EDA4.unk_C, "rep_memcard.c", 0xee);
-            lbl_1_bss_8ED94 = lbl_1_bss_8EDA4.unk_C;
-            lbl_1_bss_8EDA4.unk_C = 0;
-            fn_80008BA8(lbl_1_bss_8ED90, buf, lbl_1_bss_8ED94);
-            fn_1_46B4(__OSCurrHeap, buf, "rep_memcard.c", 0xf9);
+            rep_memcard_data = alloc_zeroed_from_heap(__OSCurrHeap, rep_memcard_menu.size, "rep_memcard.c", 0xee);
+            rep_memcard_data_size = rep_memcard_menu.size;
+            rep_memcard_menu.size = 0;
+            mem_util_copy(rep_memcard_data, buf, rep_memcard_data_size);
+            alloc_free_to_heap(__OSCurrHeap, buf, "rep_memcard.c", 0xf9);
         }
-        lbl_1_data_49AB4 = 4;
-        fn_1_BC29C(&lbl_1_bss_8EDA4);
-    } else if (state == 8) {
-        fn_1_C1394(&lbl_1_bss_8EDA4);
-        lbl_1_data_49AB4 = 1;
+        rep_memcard_next_state = REP_MEMCARD_FINISH;
+        memcard_free_file_menu(&rep_memcard_menu);
+    } else if (action == 8) {
+        memcard_finish_file_action(&rep_memcard_menu);
+        rep_memcard_next_state = REP_MEMCARD_WAIT;
     }
 }
 
-void fn_1_154BE4(void) {
-    if (lbl_1_bss_8EDA4.unk_14 != 2 && lbl_1_bss_8ED90 != 0) {
-        fn_1_46B4(__OSCurrHeap, lbl_1_bss_8ED90, "rep_memcard.c", 0x10D);
-        lbl_1_bss_8ED90 = 0;
-        lbl_1_bss_8ED94 = 0;
+void rep_memcard_state_finish(void) {
+    if (rep_memcard_menu.action != 2 && rep_memcard_data != 0) {
+        alloc_free_to_heap(__OSCurrHeap, rep_memcard_data, "rep_memcard.c", 0x10D);
+        rep_memcard_data = 0;
+        rep_memcard_data_size = 0;
     }
-    fn_1_B9C0C();
-    fn_1_1596DC(2);
-    fn_1_484CC(2);
-    lbl_1_data_49AAC = -1;
-    lbl_1_data_49AB0 = -1;
-    lbl_1_data_49AB4 = -1;
+    memcard_free_file_lists();
+    bitmap_cache_close(2);
+    bitmap_destroy_heap(2);
+    rep_memcard_prev_state = -1;
+    rep_memcard_state = -1;
+    rep_memcard_next_state = -1;
 }
 
-s32 fn_1_154C84(void) {
-    if (lbl_1_data_49AB0 == 4) {
+s32 rep_memcard_is_busy(void) {
+    if (rep_memcard_state == REP_MEMCARD_FINISH) {
         return 0;
     }
-    if (lbl_1_data_49AB0 != -1 || lbl_1_data_49AB4 != -1) {
+    if (rep_memcard_state != -1 || rep_memcard_next_state != -1) {
         return 1;
     }
     return 0;
 }
 
-void fn_1_154CC4(s32 state) {
-    lbl_1_data_49AB4 = state;
+void rep_memcard_set_next_state(s32 state) {
+    rep_memcard_next_state = state;
 }
 
-void fn_1_154CD0(void *data, u32 size) {
-    if (lbl_1_bss_8ED90 != 0) {
-        fn_1_46B4(__OSCurrHeap, lbl_1_bss_8ED90, "rep_memcard.c", 0x12f);
-        lbl_1_bss_8ED90 = 0;
-        lbl_1_bss_8ED94 = 0;
+void rep_memcard_set_data(void *data, u32 size) {
+    if (rep_memcard_data != 0) {
+        alloc_free_to_heap(__OSCurrHeap, rep_memcard_data, "rep_memcard.c", 0x12f);
+        rep_memcard_data = 0;
+        rep_memcard_data_size = 0;
     }
-    lbl_1_bss_8ED90 = fn_1_4630(__OSCurrHeap, size, "rep_memcard.c", 0x133);
-    fn_80008BA8(lbl_1_bss_8ED90, data, size);
-    lbl_1_bss_8ED94 = size;
+    rep_memcard_data = alloc_zeroed_from_heap(__OSCurrHeap, size, "rep_memcard.c", 0x133);
+    mem_util_copy(rep_memcard_data, data, size);
+    rep_memcard_data_size = size;
 }
 
-/* Saves the pending memory-card data and clears the pending state. */
-u32 fn_1_154D84(void *dest) {
-    if (lbl_1_bss_8ED90 == 0) {
+/* Copies the loaded replay to dest and frees it; 0 if there is none. */
+u32 rep_memcard_take_data(void *dest) {
+    if (rep_memcard_data == 0) {
         return 0;
     }
     if (dest == 0) {
         return 0;
     }
-    fn_80008BA8(dest, lbl_1_bss_8ED90, lbl_1_bss_8ED94);
-    fn_1_46B4(__OSCurrHeap, lbl_1_bss_8ED90, "rep_memcard.c", 0x13f);
-    lbl_1_bss_8ED90 = 0;
-    lbl_1_bss_8ED94 = 0;
+    mem_util_copy(dest, rep_memcard_data, rep_memcard_data_size);
+    alloc_free_to_heap(__OSCurrHeap, rep_memcard_data, "rep_memcard.c", 0x13f);
+    rep_memcard_data = 0;
+    rep_memcard_data_size = 0;
     return 1;
 }
 
-u8 fn_1_154E24(void) {
-    return lbl_1_bss_8EDA0;
+u8 rep_memcard_is_canceled(void) {
+    return rep_memcard_canceled;
 }
 
-void *fn_1_154E34(u32 *size) {
-    *size = lbl_1_bss_8ED94;
-    return lbl_1_bss_8ED90;
+void *rep_memcard_get_data(s32 *size) {
+    *size = rep_memcard_data_size;
+    return rep_memcard_data;
 }
 
-void fn_1_154E4C(void) {
-    memset(&lbl_1_bss_8EDF0, 0, sizeof(lbl_1_bss_8EDF0));
-    lbl_1_bss_8EDF0.unk_C = 0;
-    lbl_1_bss_8EDF0.unk_28 = 1.0f;
-    lbl_1_bss_8EDF0.unk_30 = 2;
-    lbl_1_bss_8EDF0.unk_8 &= ~2;
-    lbl_1_bss_8EDF0.unk_10 = 0;
-    lbl_1_bss_8EDF0.unk_20 = 80;
-    lbl_1_bss_8EDF0.unk_24 = 385;
+void subtitle_init(void) {
+    memset(&subtitle_state, 0, sizeof(subtitle_state));
+    subtitle_state.script = 0;
+    subtitle_state.scale = 1.0f;
+    subtitle_state.char_interval = 2;
+    subtitle_state.flags &= ~2;
+    subtitle_state.cursor = 0;
+    subtitle_state.x = 80;
+    subtitle_state.y = 385;
 #if VERSION != VERSION_JPN
-    lbl_1_bss_8EDF0.unk_2C = 0.5f;
-    fn_1_154FA8();
+    subtitle_state.line_spacing = 0.5f;
+    subtitle_set_unread_flag();
 #endif
 }
 
-void fn_1_154ED0(RepMemcardSource *src) {
-    fn_1_154F1C();
-    lbl_1_bss_8EDF0.unk_C = src;
-    lbl_1_bss_8EDF0.unk_10 = src->unk_134;
-    lbl_1_bss_8EDF0.unk_0 = 0;
-    lbl_1_bss_8EDF0.unk_4 = 0;
+void subtitle_start(InterviewScript *src) {
+    subtitle_clear();
+    subtitle_state.script = src;
+    subtitle_state.cursor = src->text;
+    subtitle_state.frame = 0;
+    subtitle_state.wait = 0;
 }
 
 /* Reset the message state and clear its text buffer. */
-// Reset the memory-card state and clear its backing buffer.
-void fn_1_154F1C(void) {
-    lbl_1_bss_8EDF0.unk_1C = 0;
-    lbl_1_bss_8EDF0.unk_14 = 0;
-    lbl_1_bss_8EDF0.unk_18 = 0;
-    memset(lbl_1_bss_8EDF0.text, 0, 250);
-    lbl_1_bss_8EDF0.text[0] = 0;
+void subtitle_clear(void) {
+    subtitle_state.write_pos = 0;
+    subtitle_state.typed_len = 0;
+    subtitle_state.row = 0;
+    memset(subtitle_state.text, 0, 250);
+    subtitle_state.text[0] = 0;
 }
 
-// Stores the two memory-card state values used by the replication subsystem.
-void fn_1_154F74(u32 x, u32 y) {
-    lbl_1_bss_8EDF0.unk_20 = x;
-    lbl_1_bss_8EDF0.unk_24 = y;
+void subtitle_set_pos(u32 x, u32 y) {
+    subtitle_state.x = x;
+    subtitle_state.y = y;
 }
 
 #if VERSION != VERSION_JPN
-// Stores the current float value in the memory-card state.
-void fn_1_154F88(f32 value) {
-    lbl_1_bss_8EDF0.unk_2C = value;
+// Extra space between lines, as a share of the line height.
+void subtitle_set_line_spacing(f32 value) {
+    subtitle_state.line_spacing = value;
 }
 
-void fn_1_154F98(u32 value) {
-    lbl_1_bss_8EDF0.unk_30 = value;
+void subtitle_set_char_interval(u32 value) {
+    subtitle_state.char_interval = value;
 }
 
-void fn_1_154FA8(void) {
-    lbl_1_bss_8EDF0.unk_8 |= 4;
+void subtitle_set_unread_flag(void) {
+    subtitle_state.flags |= 4;
 }
 
-void fn_1_154FC0(void) {
-    lbl_1_bss_8EDF0.unk_8 &= ~4;
+void subtitle_clear_unread_flag(void) {
+    subtitle_state.flags &= ~4;
 }
 #endif
 
-void fn_1_154FD8(void) {
-    RepMemcardText *obj;
+void subtitle_update(void) {
+    SubtitleState *obj;
     f32 value;
     f32 ratio;
 
-    obj = &lbl_1_bss_8EDF0;
-    if ((obj->unk_8 & 1) == 0) {
-        obj->unk_0++;
-        if ((s32)obj->unk_4 != 0) {
-            obj->unk_4--;
+    obj = &subtitle_state;
+    if ((obj->flags & 1) == 0) {
+        obj->frame++;
+        if ((s32)obj->wait != 0) {
+            obj->wait--;
         }
     }
-    if ((s32)obj->unk_4 <= 0) {
-        if (((s32)obj->unk_0 % (s32)obj->unk_30) == 0) {
-            fn_1_155120();
+    if ((s32)obj->wait <= 0) {
+        if (((s32)obj->frame % (s32)obj->char_interval) == 0) {
+            subtitle_type_next();
         }
     }
-    fn_1_496FC((s32)obj->unk_20, (s32)obj->unk_24);
-    fn_1_4955C(obj->unk_28, obj->unk_28);
-    fn_1_495FC();
-    value = fn_1_4B090((const char *)obj->text);
-    ratio = value / (fn_1_4B16C((const char *)obj->text));
+    font_set_pos((s32)obj->x, (s32)obj->y);
+    font_set_scale(obj->scale, obj->scale);
+    font_enable_shadow();
+    value = font_get_height((const char *)obj->text);
+    ratio = value / (font_get_line_count((const char *)obj->text));
 #if VERSION != VERSION_JPN
-    fn_1_4966C(0.0f, ratio * obj->unk_2C);
-    if (fn_1_FA638() != 0) {
-        fn_1_4AF64((const char *)obj->text);
+    font_set_spacing(0.0f, ratio * obj->line_spacing);
+    if (game_progress_is_subtitles_on() != 0) {
+        font_printf_furigana_markup((const char *)obj->text);
     }
 #else
-    fn_1_4966C(0.0f, 0.5f * ratio);
-    fn_1_4AF64((const char *)obj->text);
+    font_set_spacing(0.0f, 0.5f * ratio);
+    font_printf_furigana_markup((const char *)obj->text);
 #endif
-    fn_1_49614();
+    font_disable_shadow();
 }
 
-/* REVIEW NOTE: put_rep_text is inferred: the code in it is in fn_1_155120 twice, with the same statements in the same
- * order. F-Zero AX has the same two copies (main.dol 8017b360 and 8017b44c) and the same statement order in the
- * rest of the function; nothing is copied from it. */
-/* add a character to the text and move past it; a character with the top bit set is two bytes long */
-static inline void put_rep_text(RepMemcardText *state, u8 ch) {
+/* REVIEW NOTE: the two helpers are inferred. Retail has the code of subtitle_type_char in subtitle_type_next twice, with the
+ * same statements in the same order (F-Zero AX too: main.dol 8017b360 and 8017b44c; nothing is copied from it). In the loop
+ * it loads the cursor again for the character although the loop test has just loaded it, so the character is read
+ * from the object by name, as this file's other accessors do, and the rest through the pointer. */
+static inline u8 subtitle_get_char(void) {
+    return *subtitle_state.cursor;
+}
+
+/* add the current character to the text and move past it; a character with the top bit set is two bytes long */
+static inline void subtitle_type_char(SubtitleState *state) {
+    u8 ch = subtitle_get_char();
     u8 next;
 
     if (!(ch & 0x80)) {
-        state->unk_10++;
-        state->unk_14++;
-        state->text[state->unk_1C] = ch;
+        state->cursor++;
+        state->typed_len++;
+        state->text[state->write_pos] = ch;
     } else {
-        next = state->unk_10[1];
-        state->unk_10 += 2;
-        state->unk_14 += 2;
-        state->text[state->unk_1C] = ch;
-        state->text[state->unk_1C + 1] = next;
+        next = state->cursor[1];
+        state->cursor += 2;
+        state->typed_len += 2;
+        state->text[state->write_pos] = ch;
+        state->text[state->write_pos + 1] = next;
     }
 }
 
 /* Type the next character of the message: an escape sequence, a run in brackets (all at once), or one character. */
-void fn_1_155120(void) {
-    RepMemcardText *state = &lbl_1_bss_8EDF0;
-    u8 ch = *state->unk_10;
+void subtitle_type_next(void) {
+    SubtitleState *state = &subtitle_state;
+    u8 ch = subtitle_get_char();
 
     if (ch == 0) {
         return;
@@ -417,57 +406,43 @@ void fn_1_155120(void) {
     case 0:
         break;
     case '\\':
-        state->unk_10 = fn_1_15530C(state->unk_10 + 1);
+        state->cursor = subtitle_read_command(state->cursor + 1);
         break;
     case '[':
-        fn_1_A8EB0(20, 20);
-        while ((ch = *state->unk_10) != ']') {
-            /* WARNING: compiler-diff device, not original code (circumstantial evidence below; owner may downgrade). The character is read through the object's name here and through
-             * `state` everywhere else. Retail loads the cursor and the character again at the top of the loop
-             * body, right after the loop test loaded them, and then still uses the test's copy of the cursor for
-             * the second byte. MWCC merges two reads of one expression when nothing is stored between them, so
-             * retail's second load means the original named the object in two different ways (through a pointer
-             * and by name). That is the original's habit elsewhere: game.c fn_1_2E268 holds `state =
-             * &lbl_1_bss_3C30` and still writes `lbl_1_bss_3C30.unk_1394[id] = i` beside `state->unk_D4[i]`, and
-             * its retail code materialises the object's address a second time (lis/addi) for the named store
-             * (sel.c fn_10_834 and print.c debug_print_puts mix the two the same way). Which site used
-             * which spelling is not known; this one is the only assignment found that gives 0 lines (the
-             * inline function's second-byte read goes through `state` and merges with the test's load).
-             * Measured: `*state->unk_10` or `ch` here 36 and 10 lines; the object named in the test and
-             * `state` here 2 (second-byte base register); the object named in the test and `ch` here 10, and in the test and here 10; a macro
-             * pair for the test and the read, or a local holding the character, is the same code as written. */
-            put_rep_text(state, *lbl_1_bss_8EDF0.unk_10);
-            state->unk_1C = state->unk_14 + state->unk_18 * 30;
+        debug_text_set_pos_in_cells(20, 20);
+        while ((ch = *state->cursor) != ']') {
+            subtitle_type_char(state);
+            state->write_pos = state->typed_len + state->row * 30;
         }
-        state->unk_10++;
-        state->unk_14++;
-        state->text[state->unk_1C] = ch;
-        state->unk_1C = state->unk_14 + state->unk_18 * 30;
+        state->cursor++;
+        state->typed_len++;
+        state->text[state->write_pos] = ch;
+        state->write_pos = state->typed_len + state->row * 30;
         break;
     case '\n':
-        state->unk_14++;
-        state->unk_10++;
-        state->text[state->unk_1C] = '\n';
+        state->typed_len++;
+        state->cursor++;
+        state->text[state->write_pos] = '\n';
         break;
     default:
-        put_rep_text(state, ch);
+        subtitle_type_char(state);
         break;
     }
-    state->unk_1C = state->unk_14 + state->unk_18 * 30;
+    state->write_pos = state->typed_len + state->row * 30;
 }
 
-u8 *fn_1_15530C(u8 *text) {
-    RepMemcardText *obj = &lbl_1_bss_8EDF0;
+u8 *subtitle_read_command(u8 *text) {
+    SubtitleState *obj = &subtitle_state;
 
     switch (*text) {
     case 'l':
     {
         u8 *dest;
-        obj->unk_1C = 0;
+        obj->write_pos = 0;
         dest = obj->text;
-        obj->unk_14 = 0;
+        obj->typed_len = 0;
         text++;
-        obj->unk_18 = 0;
+        obj->row = 0;
         memset(dest, 0, 0xFA);
         *dest = 0;
         break;
@@ -481,9 +456,9 @@ u8 *fn_1_15530C(u8 *text) {
             text++;
         }
 #if VERSION == VERSION_PAL
-        obj->unk_4 = (s16)fn_80008E30((s32)(60.0f * value));
+        obj->wait = (s16)tv_scale_frame_count((s32)(60.0f * value));
 #else
-        obj->unk_4 = (s16)(60.0f * value);
+        obj->wait = (s16)(60.0f * value);
 #endif
         break;
     }
@@ -492,18 +467,18 @@ u8 *fn_1_15530C(u8 *text) {
         s32 value;
         text++;
 #if VERSION == VERSION_PAL
-        value = fn_80008E30(atoi(text));
+        value = tv_scale_frame_count(atoi(text));
 #else
         value = atoi(text);
 #endif
         while ((*text >= '0' && *text <= '9') || *text == '.') {
             text++;
         }
-        value = value - obj->unk_0;
+        value -= obj->frame;
         if (value >= 0) {
-            obj->unk_4 = value;
+            obj->wait = value;
         } else {
-            obj->unk_4 = 0;
+            obj->wait = 0;
         }
         break;
     }
@@ -529,7 +504,7 @@ u8 *fn_1_15530C(u8 *text) {
         while ((*text >= '0' && *text <= '9') || *text == '.') {
             text++;
         }
-        obj->unk_28 = value;
+        obj->scale = value;
         break;
     }
     default:
@@ -540,96 +515,24 @@ u8 *fn_1_15530C(u8 *text) {
 }
 
 
-const u8 lbl_1_rodata_D5B8[6][6] __attribute__((aligned(8))) = {
+const u8 sel_ax_course_lap_counts[6][6] __attribute__((aligned(8))) = {
     0x08U, 0x0AU, 0x0FU, 0x14U, 0x1EU, 0x28U, 0x06U, 0x08U, 0x0AU, 0x0FU, 0x14U, 0x1EU, 0x04U, 0x06U, 0x08U, 0x0AU, 0x0FU, 0x14U, 0x03U, 0x05U, 0x07U, 0x09U, 0x0AU, 0x0FU, 0x03U, 0x05U, 0x07U, 0x09U, 0x0AU, 0x0FU, 0x03U, 0x05U, 0x07U, 0x09U, 0x0AU, 0x0FU
 };
 
-const RepMemcardWindowSpec lbl_1_rodata_D5DC[6] __attribute__((aligned(4))) = {
-    {
-        {0x00U, 0x46U, 0x00U, 0x4BU, 0x00U, 0x7DU, 0x00U, 0xAFU, 0x01U, 0x13U, 0x01U, 0x77U, 0x00U, 0x16U, 0x00U, 0x00U, 0x00U, 0x00U, 0x00U, 0x00U, 0x00U, 0x02U, 0x00U, 0x46U, 0x00U, 0x4BU, 0x00U, 0x7DU, 0x00U, 0xAFU, 0x01U, 0x13U, 0x01U, 0x77U, 0x00U, 0x15U, 0x00U, 0x00U, 0x00U, 0x00U, 0x00U, 0x00U, 0x00U, 0x02U},
-        {
-        0x0046U,
-        {0x00U, 0x4BU, 0x00U, 0x7DU, 0x00U, 0xAFU, 0x01U, 0x13U, 0x01U, 0x77U},
-        0x0014U,
-        0x0000U,
-        0x0000U,
-        0x0000U,
-        0x0002U
-    },
-        {0x00U, 0x46U, 0x00U, 0x4BU, 0x00U, 0x7DU, 0x00U, 0xAFU, 0x01U, 0x13U, 0x01U, 0x77U, 0x00U, 0x13U, 0x00U, 0x00U, 0x00U, 0x00U, 0x00U, 0x00U, 0x00U, 0x02U, 0x00U, 0x46U, 0x00U, 0x4BU, 0x00U, 0x7DU, 0x00U, 0xAFU, 0x01U, 0x13U, 0x01U, 0x77U, 0x00U, 0x12U, 0x00U, 0x00U, 0x00U, 0x00U, 0x00U, 0x00U, 0x00U, 0x02U}
-    },
-    {
-        {0x00U, 0x46U, 0x00U, 0x55U, 0x00U, 0x64U, 0x00U, 0x96U, 0x00U, 0xC8U, 0x01U, 0x2CU, 0x00U, 0x19U, 0x00U, 0x00U, 0x00U, 0x00U, 0x00U, 0x00U, 0x00U, 0x02U, 0x00U, 0x46U, 0x00U, 0x55U, 0x00U, 0x64U, 0x00U, 0x96U, 0x00U, 0xC8U, 0x01U, 0x2CU, 0x00U, 0x18U, 0x00U, 0x00U, 0x00U, 0x00U, 0x00U, 0x00U, 0x00U, 0x02U},
-        {
-        0x0046U,
-        {0x00U, 0x55U, 0x00U, 0x64U, 0x00U, 0x96U, 0x00U, 0xC8U, 0x01U, 0x2CU},
-        0x0017U,
-        0x0000U,
-        0x0000U,
-        0x0000U,
-        0x0002U
-    },
-        {0x00U, 0x46U, 0x00U, 0x55U, 0x00U, 0x64U, 0x00U, 0x96U, 0x00U, 0xC8U, 0x01U, 0x2CU, 0x00U, 0x16U, 0x00U, 0x00U, 0x00U, 0x00U, 0x00U, 0x00U, 0x00U, 0x02U, 0x00U, 0x46U, 0x00U, 0x55U, 0x00U, 0x64U, 0x00U, 0x96U, 0x00U, 0xC8U, 0x01U, 0x2CU, 0x00U, 0x14U, 0x00U, 0x00U, 0x00U, 0x00U, 0x00U, 0x00U, 0x00U, 0x02U}
-    },
-    {
-        {0x00U, 0x3CU, 0x00U, 0x46U, 0x00U, 0x5AU, 0x00U, 0x64U, 0x00U, 0x78U, 0x00U, 0x96U, 0x00U, 0x2CU, 0x00U, 0x00U, 0x00U, 0x00U, 0x00U, 0x00U, 0x00U, 0x02U, 0x00U, 0x3CU, 0x00U, 0x46U, 0x00U, 0x5AU, 0x00U, 0x64U, 0x00U, 0x78U, 0x00U, 0x96U, 0x00U, 0x2AU, 0x00U, 0x00U, 0x00U, 0x00U, 0x00U, 0x00U, 0x00U, 0x02U},
-        {
-        0x003CU,
-        {0x00U, 0x46U, 0x00U, 0x5AU, 0x00U, 0x64U, 0x00U, 0x78U, 0x00U, 0x96U},
-        0x0028U,
-        0x0000U,
-        0x0000U,
-        0x0000U,
-        0x0002U
-    },
-        {0x00U, 0x3CU, 0x00U, 0x46U, 0x00U, 0x5AU, 0x00U, 0x64U, 0x00U, 0x78U, 0x00U, 0x96U, 0x00U, 0x26U, 0x00U, 0x00U, 0x00U, 0x00U, 0x00U, 0x00U, 0x00U, 0x02U, 0x00U, 0x3CU, 0x00U, 0x46U, 0x00U, 0x5AU, 0x00U, 0x64U, 0x00U, 0x78U, 0x00U, 0x96U, 0x00U, 0x24U, 0x00U, 0x00U, 0x00U, 0x00U, 0x00U, 0x00U, 0x00U, 0x02U}
-    },
-    {
-        {0x00U, 0x3CU, 0x00U, 0x55U, 0x00U, 0x6EU, 0x00U, 0x87U, 0x00U, 0x96U, 0x00U, 0xD7U, 0x00U, 0x1EU, 0x00U, 0x15U, 0x00U, 0x00U, 0x00U, 0x00U, 0x00U, 0x03U, 0x00U, 0x3CU, 0x00U, 0x55U, 0x00U, 0x6EU, 0x00U, 0x87U, 0x00U, 0x96U, 0x00U, 0xD7U, 0x00U, 0x1DU, 0x00U, 0x14U, 0x00U, 0x00U, 0x00U, 0x00U, 0x00U, 0x03U},
-        {
-        0x003CU,
-        {0x00U, 0x55U, 0x00U, 0x6EU, 0x00U, 0x87U, 0x00U, 0x96U, 0x00U, 0xD7U},
-        0x001CU,
-        0x0013U,
-        0x0000U,
-        0x0000U,
-        0x0003U
-    },
-        {0x00U, 0x3CU, 0x00U, 0x55U, 0x00U, 0x6EU, 0x00U, 0x87U, 0x00U, 0x96U, 0x00U, 0xD7U, 0x00U, 0x1BU, 0x00U, 0x12U, 0x00U, 0x00U, 0x00U, 0x00U, 0x00U, 0x03U, 0x00U, 0x3CU, 0x00U, 0x55U, 0x00U, 0x6EU, 0x00U, 0x87U, 0x00U, 0x96U, 0x00U, 0xD7U, 0x00U, 0x1AU, 0x00U, 0x11U, 0x00U, 0x00U, 0x00U, 0x00U, 0x00U, 0x03U}
-    },
-    {
-        {0x00U, 0x3CU, 0x00U, 0x78U, 0x00U, 0xA5U, 0x00U, 0xD2U, 0x00U, 0xEBU, 0x01U, 0x5EU, 0x00U, 0x1CU, 0x00U, 0x1EU, 0x00U, 0x19U, 0x00U, 0x00U, 0x00U, 0x04U, 0x00U, 0x3CU, 0x00U, 0x78U, 0x00U, 0xA5U, 0x00U, 0xD2U, 0x00U, 0xEBU, 0x01U, 0x5EU, 0x00U, 0x1BU, 0x00U, 0x1DU, 0x00U, 0x18U, 0x00U, 0x00U, 0x00U, 0x04U},
-        {
-        0x003CU,
-        {0x00U, 0x78U, 0x00U, 0xA5U, 0x00U, 0xD2U, 0x00U, 0xEBU, 0x01U, 0x5EU},
-        0x001AU,
-        0x001CU,
-        0x0017U,
-        0x0000U,
-        0x0004U
-    },
-        {0x00U, 0x3CU, 0x00U, 0x78U, 0x00U, 0xA5U, 0x00U, 0xD2U, 0x00U, 0xEBU, 0x01U, 0x5EU, 0x00U, 0x19U, 0x00U, 0x1BU, 0x00U, 0x16U, 0x00U, 0x00U, 0x00U, 0x04U, 0x00U, 0x3CU, 0x00U, 0x78U, 0x00U, 0xA5U, 0x00U, 0xD2U, 0x00U, 0xEBU, 0x01U, 0x5EU, 0x00U, 0x18U, 0x00U, 0x1AU, 0x00U, 0x15U, 0x00U, 0x00U, 0x00U, 0x04U}
-    },
-    {
-        {0x00U, 0x3CU, 0x00U, 0x83U, 0x00U, 0xBFU, 0x00U, 0xFBU, 0x01U, 0x19U, 0x01U, 0xAFU, 0x00U, 0x22U, 0x00U, 0x22U, 0x00U, 0x1CU, 0x00U, 0x00U, 0x00U, 0x05U, 0x00U, 0x3CU, 0x00U, 0x83U, 0x00U, 0xBFU, 0x00U, 0xFBU, 0x01U, 0x19U, 0x01U, 0xAFU, 0x00U, 0x21U, 0x00U, 0x21U, 0x00U, 0x1BU, 0x00U, 0x00U, 0x00U, 0x05U},
-        {
-        0x003CU,
-        {0x00U, 0x83U, 0x00U, 0xBFU, 0x00U, 0xFBU, 0x01U, 0x19U, 0x01U, 0xAFU},
-        0x0020U,
-        0x0020U,
-        0x001AU,
-        0x0000U,
-        0x0005U
-    },
-        {0x00U, 0x3CU, 0x00U, 0x83U, 0x00U, 0xBFU, 0x00U, 0xFBU, 0x01U, 0x19U, 0x01U, 0xAFU, 0x00U, 0x1FU, 0x00U, 0x1FU, 0x00U, 0x19U, 0x00U, 0x00U, 0x00U, 0x05U, 0x00U, 0x3CU, 0x00U, 0x83U, 0x00U, 0xBFU, 0x00U, 0xFBU, 0x01U, 0x19U, 0x01U, 0xAFU, 0x00U, 0x1EU, 0x00U, 0x1EU, 0x00U, 0x18U, 0x00U, 0x00U, 0x00U, 0x05U}
-    }
+const RepMemcardWindowSpec sel_ax_course_window_specs[6] __attribute__((aligned(4))) = {
+    {{{70, {75, 125, 175, 275, 375}, 22, 0, 0, 0, 2}, {70, {75, 125, 175, 275, 375}, 21, 0, 0, 0, 2}, {70, {75, 125, 175, 275, 375}, 20, 0, 0, 0, 2}, {70, {75, 125, 175, 275, 375}, 19, 0, 0, 0, 2}, {70, {75, 125, 175, 275, 375}, 18, 0, 0, 0, 2}}},
+    {{{70, {85, 100, 150, 200, 300}, 25, 0, 0, 0, 2}, {70, {85, 100, 150, 200, 300}, 24, 0, 0, 0, 2}, {70, {85, 100, 150, 200, 300}, 23, 0, 0, 0, 2}, {70, {85, 100, 150, 200, 300}, 22, 0, 0, 0, 2}, {70, {85, 100, 150, 200, 300}, 20, 0, 0, 0, 2}}},
+    {{{60, {70, 90, 100, 120, 150}, 44, 0, 0, 0, 2}, {60, {70, 90, 100, 120, 150}, 42, 0, 0, 0, 2}, {60, {70, 90, 100, 120, 150}, 40, 0, 0, 0, 2}, {60, {70, 90, 100, 120, 150}, 38, 0, 0, 0, 2}, {60, {70, 90, 100, 120, 150}, 36, 0, 0, 0, 2}}},
+    {{{60, {85, 110, 135, 150, 215}, 30, 21, 0, 0, 3}, {60, {85, 110, 135, 150, 215}, 29, 20, 0, 0, 3}, {60, {85, 110, 135, 150, 215}, 28, 19, 0, 0, 3}, {60, {85, 110, 135, 150, 215}, 27, 18, 0, 0, 3}, {60, {85, 110, 135, 150, 215}, 26, 17, 0, 0, 3}}},
+    {{{60, {120, 165, 210, 235, 350}, 28, 30, 25, 0, 4}, {60, {120, 165, 210, 235, 350}, 27, 29, 24, 0, 4}, {60, {120, 165, 210, 235, 350}, 26, 28, 23, 0, 4}, {60, {120, 165, 210, 235, 350}, 25, 27, 22, 0, 4}, {60, {120, 165, 210, 235, 350}, 24, 26, 21, 0, 4}}},
+    {{{60, {131, 191, 251, 281, 431}, 34, 34, 28, 0, 5}, {60, {131, 191, 251, 281, 431}, 33, 33, 27, 0, 5}, {60, {131, 191, 251, 281, 431}, 32, 32, 26, 0, 5}, {60, {131, 191, 251, 281, 431}, 31, 31, 25, 0, 5}, {60, {131, 191, 251, 281, 431}, 30, 30, 24, 0, 5}}},
 };
 
-const u32 lbl_1_rodata_D870[6] __attribute__((aligned(8))) = {
+const u32 sel_ax_course_target_times[6] __attribute__((aligned(8))) = {
     0x0020C000U, 0x00219000U, 0x0021C000U, 0x0021A000U, 0x0032A000U, 0x0040D000U
 };
 
-const RepMemcardPair lbl_1_rodata_D888[6] __attribute__((aligned(8))) = {
+const RepMemcardPair sel_ax_course_booster_params[6] __attribute__((aligned(8))) = {
     {
         0x0000001EU,
         0x0000000AU
@@ -656,6 +559,6 @@ const RepMemcardPair lbl_1_rodata_D888[6] __attribute__((aligned(8))) = {
     }
 };
 
-const u16 lbl_1_rodata_D8B8[8] __attribute__((aligned(8))) = {
+const u16 sel_ax_course_speed_minimums[8] __attribute__((aligned(8))) = {
     0x06A4U, 0x0640U, 0x0640U, 0x05DCU, 0x05DCU, 0x0000U, 0x0000U, 0x0000U
 };

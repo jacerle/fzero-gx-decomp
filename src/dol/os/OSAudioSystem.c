@@ -7,7 +7,7 @@
 
 
 /* --- dol/OSAudioSystem.c --- */
-void *memcpy(void *dest, const void *src, size_t n);
+#include "msl/string.h"
 
 
 /* DSP startup program copied to the audio initialization buffer. */
@@ -23,11 +23,11 @@ u8 DSPInitCode[128] = {
 };
 
 void __OSInitAudioSystem(void) {
-    u32 r28;
-    u16 r3;
-    u32 padding;
-    memcpy((void *)((u8 *)OSGetArenaHi() - 128), (void *)FZGX_ADDR___OSAudioInitBuffer, 128);
-    memcpy((void *)FZGX_ADDR___OSAudioInitBuffer, (void *)DSPInitCode, 128);
+    u32 start_tick;
+    u16 dsp_status;
+    u8 err_flag;
+    memcpy(((u8 *)OSGetArenaHi() - 128), (void *)FZGX_ADDR___OSAudioInitBuffer, 128);
+    memcpy((void *)FZGX_ADDR___OSAudioInitBuffer, DSPInitCode, 128);
     DCFlushRange((void *)FZGX_ADDR___OSAudioInitBuffer, 128);
     __DSPRegs[9] = 0x43;
     __DSPRegs[5] = 0x8AC;
@@ -40,61 +40,66 @@ void __OSInitAudioSystem(void) {
     *(u32 *)&__DSPRegs[16] = 0x1000000;
     *(u32 *)&__DSPRegs[18] = 0;
     *(u32 *)&__DSPRegs[20] = 0x20;
-    r3 = __DSPRegs[5];
-    while (!(r3 & 0x20))
-        r3 = __DSPRegs[5];
-    __DSPRegs[5] = r3;
-    r28 = OSGetTick();
-    while ((s32)(OSGetTick() - r28) < 0x892)
+    dsp_status = __DSPRegs[5];
+    while (!(dsp_status & 0x20))
+        dsp_status = __DSPRegs[5];
+    __DSPRegs[5] = dsp_status;
+    start_tick = OSGetTick();
+    while ((s32)(OSGetTick() - start_tick) < 0x892)
         ;
     *(u32 *)&__DSPRegs[16] = 0x1000000;
     *(u32 *)&__DSPRegs[18] = 0;
     *(u32 *)&__DSPRegs[20] = 0x20;
-    r3 = __DSPRegs[5];
-    while (!(r3 & 0x20))
-        r3 = __DSPRegs[5];
-    __DSPRegs[5] = r3;
+    dsp_status = __DSPRegs[5];
+    while (!(dsp_status & 0x20))
+        dsp_status = __DSPRegs[5];
+    __DSPRegs[5] = dsp_status;
     __DSPRegs[5] &= ~0x800;
     while ((__DSPRegs[5]) & 0x400)
         ;
     __DSPRegs[5] &= ~4;
-    r3 = __DSPRegs[2];
-    while (!(r3 & 0x8000))
-        r3 = __DSPRegs[2];
-    (void)__DSPRegs[3];
-    (void)(r3 != 0x8000); // Retain the mailbox halfword conversion.
+    err_flag = 0;
+    dsp_status = __DSPRegs[2];
+    while (!(dsp_status & 0x8000))
+        dsp_status = __DSPRegs[2];
+    /* The DSP program must answer with this message. The SDK's debug build asserts here (dolsdk2001 has the check, the flag
+     * and the text "DSP returns invalid message"); in the release only the conversion of the high half is left. */
+    if (((dsp_status << 16) | __DSPRegs[3]) != 0x80544348) { // fzgx-allow: A1 DSP mail value, not a pointer
+        err_flag = 1;
+    }
 
     __DSPRegs[5] |= 4;
     __DSPRegs[5] = 0x8AC;
     __DSPRegs[5] |= 1;
     while (__DSPRegs[5] & 1)
         ;
-    memcpy((void *)FZGX_ADDR___OSAudioInitBuffer, (void *)((u8 *)OSGetArenaHi() - 128), 128);
+    memcpy((void *)FZGX_ADDR___OSAudioInitBuffer, ((u8 *)OSGetArenaHi() - 128), 128);
 }
 
 void __OSStopAudioSystem(void) {
-    u32 r28;
+    u16 status;
+    u32 start;
+
     __DSPRegs[5] = 0x804;
-    r28 = __DSPRegs[27];
-    __DSPRegs[27] = r28 & ~0x8000;
-    r28 = (__DSPRegs[5]);
-    while (r28 & (0x400)) {
-        r28 = (__DSPRegs[5]);
-    };
-    r28 = (__DSPRegs[5]);
-    while (r28 & (0x200)) {
-        r28 = (__DSPRegs[5]);
-    };
+    __DSPRegs[27] = __DSPRegs[27] & ~0x8000;
+    status = __DSPRegs[5];
+    while (status & 0x400) {
+        status = __DSPRegs[5];
+    }
+    status = __DSPRegs[5];
+    while (status & 0x200) {
+        status = __DSPRegs[5];
+    }
     __DSPRegs[5] = 0x8ac;
     __DSPRegs[0] = 0;
     while (((__DSPRegs[2] << 16) | __DSPRegs[3]) & 0x80000000)
         ;
-    r28 = OSGetTick();
-    while ((s32)(OSGetTick() - r28) < 0x2c)
+    start = OSGetTick();
+    while ((s32)(OSGetTick() - start) < 0x2c)
         ;
     __DSPRegs[5] |= 1;
-    r28 = (__DSPRegs[5]);
-    while (r28 & (0x001)) {
-        r28 = (__DSPRegs[5]);
-    };
+    status = __DSPRegs[5];
+    while (status & 1) {
+        status = __DSPRegs[5];
+    }
 }

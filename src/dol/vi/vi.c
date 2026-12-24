@@ -1,4 +1,10 @@
 /* Dolphin SDK VI library: vi.c (build of Sep  5 2002). */
+#include "dolphin/os/OSInternal.h"
+#include "dolphin/os/OSRtc.h"
+#include "dolphin/os/OSInterrupt.h"
+#include "dolphin/si.h"
+#include "dolphin/os/OSError.h"
+#include "dolphin/card/CARDPriv.h"
 #include "dolphin/gx/GXRenderMode.h"
 #include "version.h"
 #include <dolphin/os.h>
@@ -152,17 +158,8 @@ typedef struct HorVer_s {
 #define IS_LOWER_16MB(x) ((x) < 16 * 1024 * 1024)
 
 
-extern int __cntlzw(unsigned int);
+#include "ppc_intrinsics.h"
 
-void OSSleepThread(OSThreadQueue *queue);
-void OSWakeupThread(OSThreadQueue *queue);
-void OSInitThreadQueue(OSThreadQueue *queue);
-void OSReport(const char *msg, ...);
-void OSRegisterVersion(const char *id);
-OSSram *__OSLockSram(void);
-BOOL __OSUnlockSram(BOOL commit);
-__OSInterruptHandler __OSSetInterruptHandler(__OSInterrupt interrupt, __OSInterruptHandler handler);
-void SIRefreshSamplingRate(void);
 
 #if VERSION == VERSION_PAL
 const char *__VIVersion = "<< Dolphin SDK - VI\trelease build: Apr 17 2003 12:33:22 (0x2301) >>";
@@ -228,11 +225,11 @@ static s32 cntlzd(u64 bit) {
 
     hi = (u32)(bit >> 32);
     lo = (u32)(bit & 0xFFFFFFFF);
-    value = __cntlzw(hi);
+    value = PPC_CNTLZW(hi);
     if (value < 32) {
         return value;
     }
-    return 32 + __cntlzw(lo);
+    return 32 + PPC_CNTLZW(lo);
 }
 
 static BOOL VISetRegs(void) {
@@ -641,9 +638,9 @@ static void calcFbbs(uintptr_t bufAddr, u16 panPosX, u16 panPosY, u8 wordPerLine
     *tfbb = bufAddr + xoffInWords * 32 + bytesPerLine * panPosY;
     *bfbb = (xfbMode == VI_XFBMODE_SF) ? *tfbb : (*tfbb + bytesPerLine);
     if (dispPosY % 2 == 1) {
-        u32 tmp = *tfbb;
+        u32 swap_address = *tfbb;
         *tfbb = *bfbb;
-        *bfbb = tmp;
+        *bfbb = swap_address;
     }
     *tfbb = *tfbb & 0x3FFFFFFF;
     *bfbb = *bfbb & 0x3FFFFFFF;

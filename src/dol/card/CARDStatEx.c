@@ -3,23 +3,6 @@
 #include "dolphin/card.h"
 #include "dolphin/card/CARDPriv.h"
 
-typedef struct CARDStatExEntry {
-    u8 name[4];
-    u8 company[2];
-    u8 unk_6;
-    u8 gameVersion;
-    u8 fileName[0x20];
-    u32 unk_28;
-    u32 unk_2c;
-    u16 unk_30;
-    u16 unk_32;
-    u8 unk_34;
-    u8 unk_35;
-    u8 pad_36[6];
-    u32 unk_3c;
-} CARDStatExEntry;
-
-extern CARDDir *fn_8002C4BC(CARDControl *card);
 s32 __CARDGetStatusEx(s32 chan, s32 fileNo, void *out) {
     CARDControl *card;
     s32 result;
@@ -33,7 +16,7 @@ s32 __CARDGetStatusEx(s32 chan, s32 fileNo, void *out) {
     if (result < 0) {
         return result;
     }
-    entry = fn_8002C4BC(card);
+    entry = __CARDGetDirBlock(card);
     entry += fileNo;
 #if VERSION == VERSION_PAL
     access = __CARDIsReadable(card, entry);
@@ -49,11 +32,11 @@ s32 __CARDGetStatusEx(s32 chan, s32 fileNo, void *out) {
     return __CARDPutControlBlock(card, access);
 }
 
-s32 __CARDSetStatusExAsync(s32 chan, s32 fileNo, CARDStatExEntry *src, CARDCallback callback) {
+s32 __CARDSetStatusExAsync(s32 chan, s32 fileNo, CARDDir *src, CARDCallback callback) {
     CARDControl *card;
-    CARDStatExEntry *base;
+    CARDDir *base;
     s32 ret;
-    CARDStatExEntry *ent;
+    CARDDir *ent;
     s32 i;
     s32 result;
 
@@ -64,12 +47,12 @@ s32 __CARDSetStatusExAsync(s32 chan, s32 fileNo, CARDStatExEntry *src, CARDCallb
     if (result < 0) {
         return result;
     }
-    base = (CARDStatExEntry *)fn_8002C4BC(card);
+    base = __CARDGetDirBlock(card);
     ent = base + fileNo;
 #if VERSION == VERSION_PAL
-    result = __CARDIsWritable(card, (CARDDir *)ent);
+    result = __CARDIsWritable(card, ent);
 #else
-    result = __CARDAccess(card, (CARDDir *)ent);
+    result = __CARDAccess(card, ent);
 #endif
     if (result < 0) {
         return __CARDPutControlBlock(card, result);
@@ -87,20 +70,20 @@ s32 __CARDSetStatusExAsync(s32 chan, s32 fileNo, CARDStatExEntry *src, CARDCallb
         }
     }
 #if VERSION == VERSION_PAL
-    if (src->unk_34 & 0x20) {
-        memset(src->name, 0, sizeof(src->name));
+    if (src->permission & 0x20) {
+        memset(src->gameName, 0, sizeof(src->gameName));
         memset(src->company, 0, sizeof(src->company));
     }
-    if (src->unk_34 & 0x40) {
-        memset(src->name, 0, sizeof(src->name));
+    if (src->permission & 0x40) {
+        memset(src->gameName, 0, sizeof(src->gameName));
     }
 #endif
     if (memcmp(ent->fileName, src->fileName, 0x20) != 0 ||
-        memcmp(ent->name, src->name, 4) != 0 ||
+        memcmp(ent->gameName, src->gameName, 4) != 0 ||
         memcmp(ent->company, src->company, 2) != 0) {
         for (i = 0; i < 0x7f; i++) {
-            if (i != fileNo && base->name[0] != 0xff &&
-                memcmp(base->name, src->name, 4) == 0 &&
+            if (i != fileNo && base->gameName[0] != 0xff &&
+                memcmp(base->gameName, src->gameName, 4) == 0 &&
                 memcmp(base->company, src->company, 2) == 0 &&
                 memcmp(base->fileName, src->fileName, 0x20) == 0) {
                 return __CARDPutControlBlock(card, -7);
@@ -108,17 +91,17 @@ s32 __CARDSetStatusExAsync(s32 chan, s32 fileNo, CARDStatExEntry *src, CARDCallb
             base++;
         }
         memcpy(ent->fileName, src->fileName, 0x20);
-        memcpy(ent->name, src->name, 4);
+        memcpy(ent->gameName, src->gameName, 4);
         memcpy(ent->company, src->company, 2);
     }
-    ent->unk_28 = src->unk_28;
-    ent->gameVersion = src->gameVersion;
-    ent->unk_2c = src->unk_2c;
-    ent->unk_30 = src->unk_30;
-    ent->unk_32 = src->unk_32;
-    ent->unk_3c = src->unk_3c;
-    ent->unk_34 = src->unk_34;
-    ent->unk_35 = src->unk_35;
+    ent->time = src->time;
+    ent->bannerFormat = src->bannerFormat;
+    ent->iconAddr = src->iconAddr;
+    ent->iconFormat = src->iconFormat;
+    ent->iconSpeed = src->iconSpeed;
+    ent->commentAddr = src->commentAddr;
+    ent->permission = src->permission;
+    ent->copyTimes = src->copyTimes;
     ret = __CARDUpdateDir(chan, callback);
     if (ret < 0) {
         __CARDPutControlBlock(card, ret);

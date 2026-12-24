@@ -1,3 +1,4 @@
+#include "dolphin/gx/GXInternal.h"
 #include <dolphin/gx.h>
 #include <dolphin/gx/GXPriv.h>
 #include <types.h>
@@ -6,8 +7,6 @@
 #include "psvec_fifo.h"
 #include "psvec_copy6.h"
 #include "dolphin/hw_regs.h"
-
-/* Built with -fp_contract off (extra_cflags in units.json): retail never fuses the viewport depth offset. */
 
 #if VERSION != VERSION_PAL
 /* Follows zeldaret/tp (CC0, dcb97bedc84a9a4be8a1475298f1816b09a7eb6e, libs/dolphin/src/gx/GXTransform.c), where it
@@ -88,34 +87,34 @@ void GXSetProjection(const Mtx44 proj, GXProjectionType type) {
         gx->projMtx[3] = proj[1][2];
     }
     reg = 0x00061020;
-    GXWGFifo.u8 = (u8)(0x10);
-    GXWGFifo.u32 = (u32)(reg);
+    GX_WRITE_U8(0x10);
+    GX_WRITE_U32(reg);
     do {
-        GXWGFifo.f32 = (f32)(gx->projMtx[0]);
+        GX_WRITE_F32(gx->projMtx[0]);
         ;
     } while (0);
     do {
-        GXWGFifo.f32 = (f32)(gx->projMtx[1]);
+        GX_WRITE_F32(gx->projMtx[1]);
         ;
     } while (0);
     do {
-        GXWGFifo.f32 = (f32)(gx->projMtx[2]);
+        GX_WRITE_F32(gx->projMtx[2]);
         ;
     } while (0);
     do {
-        GXWGFifo.f32 = (f32)(gx->projMtx[3]);
+        GX_WRITE_F32(gx->projMtx[3]);
         ;
     } while (0);
     do {
-        GXWGFifo.f32 = (f32)(gx->projMtx[4]);
+        GX_WRITE_F32(gx->projMtx[4]);
         ;
     } while (0);
     do {
-        GXWGFifo.f32 = (f32)(gx->projMtx[5]);
+        GX_WRITE_F32(gx->projMtx[5]);
         ;
     } while (0);
     do {
-        GXWGFifo.u32 = (u32)(gx->projType);
+        GX_WRITE_U32(gx->projType);
     } while (0);
     gx->bpSentNot = ((GXBool)1);
 }
@@ -135,30 +134,26 @@ void GXGetProjectionv(f32 *out) {
     Copy6Floats(gx->projMtx, &out[1]);
 }
 #else
-extern u32 __cvt_fp2unsigned(f32);
 
 void GXSetProjectionv(f32* values) {
-    u32 first = __cvt_fp2unsigned(values[0]);
-    GXData * context = gx;
+    gx->projType = (u32)values[0];
+    gx->projMtx[0] = values[1];
+    gx->projMtx[1] = values[2];
+    gx->projMtx[2] = values[3];
+    gx->projMtx[3] = values[4];
+    gx->projMtx[4] = values[5];
+    gx->projMtx[5] = values[6];
 
-    context->projType = first;
-    context->projMtx[0] = values[1];
-    context->projMtx[1] = values[2];
-    context->projMtx[2] = values[3];
-    context->projMtx[3] = values[4];
-    context->projMtx[4] = values[5];
-    context->projMtx[5] = values[6];
-
-    GXWGFifo.u8 = 0x10;
-    GXWGFifo.u32 = 0x00061020;
-    GXWGFifo.f32 = context->projMtx[0];
-    GXWGFifo.f32 = context->projMtx[1];
-    GXWGFifo.f32 = context->projMtx[2];
-    GXWGFifo.f32 = context->projMtx[3];
-    GXWGFifo.f32 = context->projMtx[4];
-    GXWGFifo.f32 = context->projMtx[5];
-    GXWGFifo.u32 = context->projType;
-    context->bpSentNot = 1;
+    GX_WRITE_U8(0x10);
+    GX_WRITE_U32(0x00061020);
+    GX_WRITE_F32(gx->projMtx[0]);
+    GX_WRITE_F32(gx->projMtx[1]);
+    GX_WRITE_F32(gx->projMtx[2]);
+    GX_WRITE_F32(gx->projMtx[3]);
+    GX_WRITE_F32(gx->projMtx[4]);
+    GX_WRITE_F32(gx->projMtx[5]);
+    GX_WRITE_U32(gx->projType);
+    gx->bpSentNot = 1;
 }
 
 void GXGetProjectionv(f32* out) {
@@ -179,8 +174,8 @@ void GXLoadPosMtxImm(const f32 mtx[3][4], u32 id) {
 
     addr = id * 4;
     reg = addr | 0xB0000;
-    GXWGFifo.u8 = 0x10;
-    GXWGFifo.u32 = reg;
+    GX_WRITE_U8(0x10);
+    GX_WRITE_U32(reg);
     WriteMTXPS4x3(mtx, &GXWGFifo);
 }
 
@@ -190,8 +185,8 @@ void GXLoadNrmMtxImm(const f32 mtx[3][4], u32 id) {
 
     addr = id * 3 + 0x400;
     reg = addr | 0x80000;
-    GXWGFifo.u8 = 0x10;
-    GXWGFifo.u32 = reg;
+    GX_WRITE_U8(0x10);
+    GX_WRITE_U32(reg);
     WriteMTXPS3x3from3x4(mtx, &GXWGFifo);
 }
 
@@ -218,8 +213,8 @@ void GXLoadTexMtxImm(const f32 mtx[3][4], u32 id, s32 type) {
         count = 12;
     }
     command = (count - 1) << 16;
-    GXWGFifo.u8 = 0x10;
-    GXWGFifo.u32 = addr | command;
+    GX_WRITE_U8(0x10);
+    GX_WRITE_U32(addr | command);
     if (type == 0) {
         WriteMTXPS4x3(mtx, &GXWGFifo);
     } else {
@@ -277,7 +272,6 @@ void GXSetViewportJitter(f32 left, f32 top, f32 width, f32 height, f32 near_z, f
     gx->bpSentNot = 1;
 }
 #else
-extern void __GXSetRange(f32 near_z, f32 side_x);
 
 void GXSetViewportJitter(f32 left, f32 top, f32 width, f32 height, f32 near_z, f32 far_z, u32 field) {
     f32 sx;
@@ -311,14 +305,14 @@ void GXSetViewportJitter(f32 left, f32 top, f32 width, f32 height, f32 near_z, f
     if (gx->fgRange != 0) {
         __GXSetRange(near_z, gx->fgSideX);
     }
-    GXWGFifo.u8 = 0x10;
-    GXWGFifo.u32 = 0x5101a;
-    GXWGFifo.f32 = sx;
-    GXWGFifo.f32 = sy;
-    GXWGFifo.f32 = sz;
-    GXWGFifo.f32 = ox;
-    GXWGFifo.f32 = oy;
-    GXWGFifo.f32 = oz;
+    GX_WRITE_U8(0x10);
+    GX_WRITE_U32(0x5101a);
+    GX_WRITE_F32(sx);
+    GX_WRITE_F32(sy);
+    GX_WRITE_F32(sz);
+    GX_WRITE_F32(ox);
+    GX_WRITE_F32(oy);
+    GX_WRITE_F32(oz);
     gx->bpSentNot = 1;
 }
 #endif
@@ -389,10 +383,10 @@ void GXSetScissorBoxOffset(s32 x, s32 y) {
 }
 
 void GXSetClipMode(GXClipMode mode) {
-    GXWGFifo.s8 = GX_FIFO_CMD_LOAD_XF_REG;
-    GXWGFifo.s32 = (GX_XF_REG_CLIPDISABLE);
+    GX_WRITE_U8(GX_FIFO_CMD_LOAD_XF_REG);
+    GX_WRITE_U32(GX_XF_REG_CLIPDISABLE);
     ;
-    GXWGFifo.s32 = (mode);
+    GX_WRITE_U32(mode);
     ;
     gx->bpSentNot = ((GXBool)1);
 }
@@ -401,24 +395,24 @@ void GXSetClipMode(GXClipMode mode) {
 
 void __GXSetMatrixIndex(GXAttr index) {
     if (index < GX_VA_TEX4MTXIDX) {
-        GXWGFifo.s8 = GX_FIFO_CMD_LOAD_CP_REG;
-        GXWGFifo.s8 = (GX_CP_REG_MTXIDXA);
-        GXWGFifo.s32 = (gx->matIdxA);
+        GX_WRITE_U8(GX_FIFO_CMD_LOAD_CP_REG);
+        GX_WRITE_U8(GX_CP_REG_MTXIDXA);
+        GX_WRITE_U32(gx->matIdxA);
         ;
-        GXWGFifo.s8 = GX_FIFO_CMD_LOAD_XF_REG;
-        GXWGFifo.s32 = (GX_XF_REG_MATRIXINDEX0);
+        GX_WRITE_U8(GX_FIFO_CMD_LOAD_XF_REG);
+        GX_WRITE_U32(GX_XF_REG_MATRIXINDEX0);
         ;
-        GXWGFifo.s32 = (gx->matIdxA);
+        GX_WRITE_U32(gx->matIdxA);
         ;
     } else {
-        GXWGFifo.s8 = GX_FIFO_CMD_LOAD_CP_REG;
-        GXWGFifo.s8 = (GX_CP_REG_MTXIDXB);
-        GXWGFifo.s32 = (gx->matIdxB);
+        GX_WRITE_U8(GX_FIFO_CMD_LOAD_CP_REG);
+        GX_WRITE_U8(GX_CP_REG_MTXIDXB);
+        GX_WRITE_U32(gx->matIdxB);
         ;
-        GXWGFifo.s8 = GX_FIFO_CMD_LOAD_XF_REG;
-        GXWGFifo.s32 = (GX_XF_REG_MATRIXINDEX1);
+        GX_WRITE_U8(GX_FIFO_CMD_LOAD_XF_REG);
+        GX_WRITE_U32(GX_XF_REG_MATRIXINDEX1);
         ;
-        GXWGFifo.s32 = (gx->matIdxB);
+        GX_WRITE_U32(gx->matIdxB);
         ;
     }
     gx->bpSentNot = ((GXBool)1);

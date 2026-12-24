@@ -1,4 +1,14 @@
-/* Built with -fp_contract off (TU-wide build setting, MWCC's default; SMB1's game code from the same engine builds this way). */
+#include "rel/main_rel/frustum_api.h"
+#include "dol/render.h"
+#include "dol/mathutil_angle.h"
+#include "game/mtx34.h"
+#include "rel/main_rel/replay_api.h"
+#include "rel/main_rel/_prolog_b_api.h"
+#include "game/main_rel/live_camera_types.h"
+#include "game/game_camera.h"
+#include "minmax.h"
+#include "game/main_rel/car_types.h"
+#include "game/driver.h"
 #include "types.h"
 #include "game/pad_state.h"
 #include "rel/main_rel/camera_view.h"
@@ -11,6 +21,13 @@
 #include "psvec.h"
 #include "game/vec3.h"
 #include "version.h"
+#include "rel/main_rel/perspective.h"
+#include "rel/main_rel/screen.h"
+#include "rel/main_rel/camera_api.h"
+#include "rel/main_rel/game_api.h"
+#include "rel/main_rel/spline_api.h"
+#include "rel/main_rel/driver_api.h"
+#include "rel/main_rel/screen_effect_api.h"
 
 
 
@@ -20,196 +37,35 @@ typedef signed short s16;
 
 typedef unsigned char u8;
 
-typedef struct camera_reset_transition_Camera {
-u8 pad_00[0xA4];
-s16 unk_A4;
-} camera_reset_transition_Camera;
 
 
 
 typedef float f32;
 
-typedef struct Transform {
-u8 pad_08[0x8];
-f32 unk_08;
-u8 pad_0c[0xc];
-f32 unk_18;
-u8 pad_1c[0xc];
-f32 unk_28;
-u8 pad_2c[0x24];
-u8 unk_50[0x2c];
-u32 unk_7C;
-} Transform;
-
-typedef struct camera_update_transition_Camera {
-u8 pad_00[0x78];
-s16 unk_78;
-u8 pad_7A[0x2A];
-s16 unk_A4;
-} camera_update_transition_Camera;
-
-typedef struct CameraTarget {
-    u8 pad_000[0x394];
-    void *data;
-} CameraTarget;
 
 
-typedef struct {
-    f32 x, y, z;
-} CamVec;
-
-typedef struct {
-    f32 x;
-    f32 y;
-    f32 z;
-} Fn183D28Vec3;
-
-typedef Vec3 fn_1_8D08_Vec;
-
-typedef struct fn_1_90E0_Vec3 {
-f32 x;
-f32 y;
-f32 z;
-} fn_1_90E0_Vec3;
 
 
-typedef struct camera_get_position_delta_Vec3 {
-    f32 x;
-    f32 y;
-    f32 z;
-} camera_get_position_delta_Vec3;
 
-typedef struct fn_1_8B10_CameraObject {
-    s16 pad_00;
-    s16 kind;
-    u8 pad_04[0xA0];
-    s16 index;
-} fn_1_8B10_CameraObject;
+
+
 
 typedef struct CameraOutput {
-    f32 x0;
     f32 y0;
-    s16 flags0;
+    f32 z0;
+    s16 pitch0;
     u8 pad_0A[2];
-    f32 x1;
     f32 y1;
-    s16 flags1;
+    f32 z1;
+    s16 pitch1;
     u8 pad_16[2];
-    f32 x2;
     f32 y2;
-    s16 flags2;
+    f32 z2;
+    s16 pitch2;
 } CameraOutput;
 
 #include "game/vec3.h"
-
-typedef struct {
-    u8 pad_0[0x214];
-    u16 unk_214;
-} ABACState;
-
-typedef struct Sig_camera_get_target_orientation_camera_get_target_orientation_CameraObject {
-u8 pad_0[0xEC];
-f32 unk_EC[3][4];
-u8 pad_11C[0xAC];
-f32 unk_1C8;
-u8 pad_1CC[0x2D0];
-Transform *unk_49C;
-u8 pad_4A0[0x38];
-f32 unk_4D8;
-u8 pad_4DC[0xB0];
-u32 unk_58C;
-u8 pad_590[4];
-f32 unk_594[3][4];
-} Sig_camera_get_target_orientation_camera_get_target_orientation_CameraObject;
-
-typedef fn_1_90E0_Vec3 V90;
-
-struct C90 {
-u8 pad_0[0x50];
-V90 unk_50;
-u8 pad_5C[0x20];
-u32 unk_7C;
-u8 pad_80[0x88];
-f32 unk_108;
-};
-
-typedef struct {
-    u8 pad_0[2];
-    s16 unk_2;
-    u8 pad_4[0xA2];
-    s16 unk_A6;
-    s16 unk_A8;
-} ABACObject;
-
-typedef struct camera_get_target_orientation_CameraObject {
-    u8 pad_49c[0x49c];
-    Transform *unk_49C;
-} camera_get_target_orientation_CameraObject;
-
-typedef struct LiveCameraVec {
-    f32 values[3];
-} LiveCameraVec;
-
-typedef struct LiveCamera_fn_1_B4D4 {
-    u8 pad_00[0x10];
-    LiveCameraVec position;
-    u8 pad_1C[0xC];
-    LiveCameraVec position2;
-    u8 pad_34[0x74];
-    s16 unk_A8;
-    u8 pad_AA[0x62];
-    s32 unk_10C;
-    s32 timer;
-    LiveCameraVec saved;
-    LiveCameraVec offset;
-    LiveCameraVec velocity;
-    LiveCameraVec saved2;
-    LiveCameraVec offset2;
-    LiveCameraVec velocity2;
-} LiveCamera_fn_1_B4D4;
-
-
-typedef struct { f32 x, y, z; } Vec;
-
-typedef struct {
-u8 pad_0[0x8];
-f32 unk_8;
-u8 pad_C[0x6C];
-s16 unk_78;
-u8 pad_7A[0x12];
-Vec unk_8C;
-Vec unk_98;
-s16 unk_A4;
-u8 pad_A6[0x13E];
-Vec unk_1E4;
-f32 unk_1F0;
-f32 unk_1F4;
-u8 pad_1F8[2];
-s16 unk_1FA;
-} fn_1_AEB8_Camera;
-
-typedef struct {
-    u8 pad_0[0x2];
-    s16 unk_2;
-    u8 pad_4[0x4];
-    f32 unk_8;
-    u8 pad_C[0x4];
-    CamVec unk_10;
-    u8 pad_1C[0xC];
-    CamVec unk_28;
-    f32 unk_34[3][4];
-    u8 pad_64[0x14];
-    s16 unk_78;
-    u8 pad_7A[0x12];
-    CamVec unk_8C;
-    CamVec unk_98;
-    s16 unk_A4;
-    u8 pad_A6[0x14A];
-    f32 unk_1F0;
-    f32 unk_1F4;
-    u8 pad_1F8[0x2];
-    s16 unk_1FA;
-} fn_1_AFC8_Camera;
+#include "game/mode.h"
 
 
 
@@ -217,131 +73,88 @@ typedef struct {
 
 
 
-extern void *fn_1_868C0(s8 index);
-extern s8 fn_1_A5DC4(void);
-extern f32 camera_update_clearance_lerp(void *arg0);
-extern s32 fn_1_F2F34(void);
-extern void mathutil_mtxA_rotate_x(s16);
-extern u8 fn_1_FA4C0(void);
-extern void fn_1_862D4(s32, void *);
-extern void fn_1_8636C(int index, void *arg);
-extern void fn_1_8A0C(s16 index);
-extern void camera_get_view_preset(fn_1_8B10_CameraObject *camera, CameraOutput *output);
-extern void fn_8006F038(fn_1_90E0_Vec3 *arg0, fn_1_90E0_Vec3 *arg1, s16 arg2);
-extern u16 fn_1_86678(int index);
-extern u8 pad_get_port_map(u32 arg0);
-extern void *fn_1_86254(int index);
-extern void *fn_1_8627C(s32 index);
-extern f32 fn_1_8652C(int index);
-extern u32 fn_1_864E8(int index);
-extern void camera_update_mode_state(void *);
-extern void camera_handle_view_input(ABACObject *arg0);
-extern s32 camera_get_state(void);
-extern void camera_get_position_delta(u32 index, camera_get_position_delta_Vec3 *out);
-extern u32 fn_1_8677C(u32 arg0);
-extern f32 fn_1_8655C(int index);
-extern f32 camera_get_target_orientation(camera_get_target_orientation_CameraObject *camera);
-extern s16 fn_1_8683C(int index);
-extern void fn_1_869E0(int index, u32 *out);
-extern f32 fn_1_86574(int index);
-extern s16 fn_1_7B054(void);
-extern void fn_1_FA450(s32 value);
-extern void camera_update_spring_offset(LiveCamera_fn_1_B4D4 *camera);
-extern void camera_reset_transition(camera_reset_transition_Camera *);
-extern void camera_update_transition(camera_update_transition_Camera *);
-extern u16 fn_1_8664C(int index);
-extern void fn_1_A8EB0(int arg0, int arg1);
-extern void fn_1_A8E78(const char *arg);
-extern f32 get_aspect_ratio(void);
-extern void fn_1_862A8(int,void *);
-extern void frustum_set_camera(void *,void *,f32,f32,f32,f32);
-extern void frustum_get(u8 *data);
-extern void fn_80008C20(void *,void *,void *);
-extern void fn_8006E2B0(void *,void *);
-extern void fn_8006EE70(void *,void *);
-extern void fn_8006EFB4(void *,void *,f32);
-extern void mathutil_mtxA_rotate_y(s32);
-extern void fn_80008DB4(void *,void *,void *,f32);
-extern void lbl_8006D5A4(void *,void *,void *,f32);
-extern s32 fn_80007D58(f32 *arg0);
-extern s32 fn_80007CDC(f32 *arg0);
-extern void fn_8006EDBC(void *,void *,s16 *,s16 *);
-extern void lbl_8006D1BC(s16,f32 *,f32 *);
-extern void lbl_8006D8E4(f32,f32);
-extern void mathutil_mtxA_rotate_x_s_c(f32,f32);
-extern s16 lbl_8006D24C(f32,f32);
-extern void fn_8006F1F0(void *,void *,void *);
-extern void fn_8006F4E0(s16 *arg0);
-extern int fn_1_20A5C(void *, void *);
-extern u32 fn_1_15578(void *, void *, void *, void *, u32, void *, u32, uintptr_t, u32, uintptr_t);
-extern s16 camera_get_entry_field_0xa8(u32 index);
-extern void camera_set_entry_field_0xa8(u8 index, s16 value);
-extern s16 camera_get_entry_field_0xa4(u32 index);
-extern void fn_1_715C(u8 index, s16 value);
-extern s32 fn_1_40BB4(void);
-extern void fn_1_8658C(u8 index, camera_get_position_delta_Vec3 *out);
-extern void camera_load_transition_preset(void *camera);
-extern void camera_blend_transition_preset(fn_1_AFC8_Camera *cam);
-extern void fn_1_863E4(int index, void *arg);
+
+
+
+
+
+
+
+
+
+
+
+
+extern void *car_get_data(s8 index);
+extern f32 camera_update_uphill_blend(GameCamera *camera);
+extern void car_get_body_mtx(int index, void *mtx);
+extern void camera_get_view_preset(GameCamera *camera, CameraOutput *output);
+#ifdef __MWERKS__
+extern u16 car_get_port(int index);
+#else
+extern u8 car_get_port(int index);
+#endif
+extern CarBody *car_get_body(int index);
+extern CarProgress *car_get_progress(s32 index);
+extern f32 car_get_speed(int index);
+extern u32 car_get_flags(int index);
+extern void camera_update_view_state(GameCamera *);
+extern void camera_update_view_preset(GameCamera *cam);
+extern void camera_get_car_move(u32 index, Vec3 *out);
+extern u32 car_has_drifting_corner(u32 index);
+extern f32 car_get_camera_follow_rate(int index);
+extern f32 camera_calc_road_forward_cos(CarBody *body);
+extern s16 car_get_camera_road_up_flag(int index);
+extern void car_get_road_up(int index, u32 *out);
+extern f32 car_get_camera_up_rate(int index);
+extern void game_camera_update_shake(GameCamera *camera);
+extern void camera_reset_goal_moves(GameCamera *);
+extern void camera_update_goal_moves(GameCamera *);
+extern u16 car_get_restart_timer(int index);
+extern void car_get_ground_normal(int,void *);
+extern void mathutil_mtxA_from_look_dir(void *,void *,void *);
+extern int coli_find_nearest_sect(void *, void *);
+extern void car_get_prev_pos(s32 index, Vec3 *out);
+extern void camera_load_goal_move(GameCamera *camera);
+extern void camera_blend_goal_move(GameCamera *cam);
+extern void car_get_tilt_mtx(int index, void *mtx);
 #include "mathutil_data.h"
 #include "game/scene_work.h"
-extern u32 lbl_1_bss_F5C;
-extern void fn_1_8840(void);
-extern s8 fn_1_86634(s32 index);
-typedef struct CameraData {
-    u8 pad_000[0x118];
-    f32 x;
-    f32 y;
-} CameraData;
-
-typedef struct fn_1_8B10_CameraEntry {
-    f32 x;
-    f32 y;
-    s16 flags0;
-    u8 pad_0A[2];
-    f32 x1;
-    f32 y1;
-    s16 flags1;
-    u8 pad_16[2];
-    f32 x2;
-    f32 y2;
-    s16 flags2;
-    u8 pad_22[2];
-} fn_1_8B10_CameraEntry;
+extern u32 pause_flags;
+extern s8 car_get_camera_slot(s32 index);
 
 
 
 
+void camera_get_view_preset(GameCamera *camera, CameraOutput *output) {
+    Car *target;
+    Driver *driver;
 
-void camera_get_view_preset(fn_1_8B10_CameraObject *camera, CameraOutput *output) {
-    CameraTarget *target;
-    CameraData *data;
-
-    target = ((CameraTarget *)fn_1_868C0(camera->kind));
-    if (camera->index == 0 && target != 0 && (data = target->data) != 0) {
-        output->x0 = 0.3f + data->x;
-        output->y0 = data->y;
-        output->flags0 = 0;
-        output->x1 = 0.3f + data->x;
-        output->y1 = data->y;
-        output->flags1 = 0;
-        output->x2 = 0.3f + data->x;
-        output->y2 = data->y;
-        output->flags2 = 0x1AAA;
+    target = (car_get_data(camera->car_index));
+    if (camera->view_preset == 0 && target != 0 && (driver = target->drivers[0]) != 0) {
+        output->y0 = 0.3f + driver->seat.y;
+        output->z0 = driver->seat.z;
+        output->pitch0 = 0;
+        output->y1 = 0.3f + driver->seat.y;
+        output->z1 = driver->seat.z;
+        output->pitch1 = 0;
+        output->y2 = 0.3f + driver->seat.y;
+        output->z2 = driver->seat.z;
+        output->pitch2 = 0x1AAA;
     } else {
-        output->x0 = (*(fn_1_8B10_CameraEntry (*)[])&lbl_1_data_36EC)[camera->index].x;
-        output->y0 = (*(fn_1_8B10_CameraEntry (*)[])&lbl_1_data_36EC)[camera->index].y;
-        output->flags0 = (*(fn_1_8B10_CameraEntry (*)[])&lbl_1_data_36EC)[camera->index].flags0;
-        output->x1 = (*(fn_1_8B10_CameraEntry (*)[])&lbl_1_data_36EC)[camera->index].x1;
-        output->y1 = (*(fn_1_8B10_CameraEntry (*)[])&lbl_1_data_36EC)[camera->index].y1;
-        output->flags1 = (*(fn_1_8B10_CameraEntry (*)[])&lbl_1_data_36EC)[camera->index].flags1;
-        output->x2 = (*(fn_1_8B10_CameraEntry (*)[])&lbl_1_data_36EC)[camera->index].x2;
-        output->y2 = (*(fn_1_8B10_CameraEntry (*)[])&lbl_1_data_36EC)[camera->index].y2;
-        output->flags2 = (*(fn_1_8B10_CameraEntry (*)[])&lbl_1_data_36EC)[camera->index].flags2;
+        output->y0 = camera_view_preset_offsets[camera->view_preset].view[0].y;
+        output->z0 = camera_view_preset_offsets[camera->view_preset].view[0].z;
+        output->pitch0 = camera_view_preset_offsets[camera->view_preset].view[0].pitch;
+        output->y1 = camera_view_preset_offsets[camera->view_preset].view[1].y;
+        output->z1 = camera_view_preset_offsets[camera->view_preset].view[1].z;
+        output->pitch1 = camera_view_preset_offsets[camera->view_preset].view[1].pitch;
+        output->y2 = camera_view_preset_offsets[camera->view_preset].view[2].y;
+        output->z2 = camera_view_preset_offsets[camera->view_preset].view[2].z;
+        output->pitch2 = camera_view_preset_offsets[camera->view_preset].view[2].pitch;
 
-        if (fn_1_A5DC4() != 0) {
+        if (screen_is_wide() != 0) {
             f32 adjust;
-            switch (camera->index) {
+            switch (camera->view_preset) {
             case 1:
                 adjust = 0.3f;
                 break;
@@ -355,9 +168,9 @@ void camera_get_view_preset(fn_1_8B10_CameraObject *camera, CameraOutput *output
                 adjust = 0.3f;
                 break;
             }
-            output->x0 -= adjust;
-            output->x1 -= adjust;
-            output->x2 -= adjust;
+            output->y0 -= adjust;
+            output->y1 -= adjust;
+            output->y2 -= adjust;
         }
     }
 }
@@ -377,662 +190,561 @@ void camera_get_view_preset(fn_1_8B10_CameraObject *camera, CameraOutput *output
 #endif  // GAME_MAIN_REL_CAR_TYPES_H
 
 
-typedef struct Sig_fn_1_8B10_CameraOutput {
-    f32 x0;
-    f32 y0;
-    s16 flags0;
-    u8 pad_0A[2];
-    f32 x1;
-    f32 y1;
-    s16 flags1;
-    u8 pad_16[2];
-    f32 x2;
-    f32 y2;
-    s16 flags2;
-} Sig_fn_1_8B10_CameraOutput;
-typedef struct Sig_fn_1_8B10_fn_1_8B10_CameraObject {
-    s16 pad_00;
-    s16 kind;
-    u8 pad_04[0xA0];
-    s16 index;
-} Sig_fn_1_8B10_fn_1_8B10_CameraObject;
 
 
-typedef struct fn_1_8D08_Camera {
-    s16 unk_00;
-    s16 index;            /* 0x02 */
-    s16 unk_04;
-    s16 angle;            /* 0x06 */
-    f32 unk_08;
-    f32 unk_0C;
-    fn_1_8D08_Vec pos;    /* 0x10 */
-    u8 pad_1C[0xC];
-    fn_1_8D08_Vec look;   /* 0x28 */
-    f32 mtx[3][4];        /* 0x34 */
-    fn_1_8D08_Vec unk_64;
-    f32 lerp;             /* 0x70 */
-    u8 pad_74[4];
-    s16 unk_78;
-    u8 pad_7A[2];
-    f32 unk_7C;
-    f32 unk_80;
-    f32 unk_84;
-    s32 unk_88;
-    fn_1_8D08_Vec target; /* 0x8C */
-    fn_1_8D08_Vec unk_98;
-    s16 mode;             /* 0xA4 */
-    s16 prevMode;         /* 0xA6 */
-    u16 unk_A8;
-    u8 pad_AA[0x1E4 - 0xAA];
-    fn_1_8D08_Vec unk_1E4;
-    f32 unk_1F0;
-    f32 unk_1F4;
-    s16 unk_1F8;
-    s16 unk_1FA;
-} fn_1_8D08_Camera;
 
 
 /* translate the locked-cache matrix A */
 
 /* look point: matrix A applied to (0, 0, -10) */
 #define camera_update_look(cam) { \
-    mathutil_mtxA_point_z(-10.0f, (Vec3 *)&cam->look); \
+    mathutil_mtxA_point_z(-10.0f, (Vec3 *)&cam->intr); \
 }
 
-void camera_reset_view(fn_1_8D08_Camera *cam, f32 arg1) {
-    Sig_fn_1_8B10_CameraOutput out;
+void camera_reset_view(GameCamera *cam, f32 asp) {
+    CameraOutput out;
     f32 mtx[3][4];
-    fn_1_8D08_Vec pos;
+    Vec3 pos;
 
-    cam->unk_A8 = 0;
-    cam->mode = 1;
-    if ((u32)fn_1_58C4() == 1 && (s32)fn_1_F2F34() == 0) {
-        cam->mode = fn_1_FA4C0();
+    cam->state = 0;
+    cam->view_preset = 1;
+    if ((u32)camera_get_view_count() == 1 && (s32)replay_is_playing() == 0) {
+        cam->view_preset = game_progress_get_view_preset();
     }
-    cam->prevMode = cam->mode;
-    camera_get_view_preset( (fn_1_8B10_CameraObject *)((Sig_fn_1_8B10_fn_1_8B10_CameraObject *)cam), (CameraOutput *)(Sig_fn_1_8B10_CameraOutput *)(&out));
-    fn_1_862D4(cam->index, &pos);
-    fn_1_8636C(cam->index, cam->mtx);
-    lbl_8006DC6C(cam->mtx);
-    mathutil_mtxA_set_translate((Vec3 *)&pos);
-    {
-        fn_1_8D08_Vec up = {0.0f, 1.0f, 0.0f};
-        lbl_8006E1C0((void *)&up, (void *)&cam->unk_64);
-    }
-    {
-        fn_1_8D08_Vec target = {0.0f, 0.0f, 0.0f};
-        target.y = out.x0;
-        target.z = out.y0;
-        cam->target = target;
-    }
-    cam->angle = out.flags0;
-    cam->unk_08 = 55.0f;
-    cam->unk_0C = arg1;
-    cam->unk_84 = 0.0f;
-    cam->unk_78 = 0;
-    cam->unk_7C = 0.0f;
-    cam->unk_80 = 0.0f;
-    cam->unk_88 = 0;
-    lbl_8006DC6C(cam->mtx);
+    cam->saved_view_preset = cam->view_preset;
+    camera_get_view_preset( cam, &out);
+    car_get_pos(cam->car_index, &pos);
+    car_get_body_mtx(cam->car_index, &cam->mtx);
+    mathutil_mtxA_set_3x3(cam->mtx);
     mathutil_mtxA_set_translate(&pos);
-    lbl_8006E1B0( (void *)((Fn183D28Vec3 *)&cam->target), (void *)((Fn183D28Vec3 *)&cam->pos));
-    lbl_8006DC6C(cam->mtx);
+    {
+        Vec3 up = {0.0f, 1.0f, 0.0f};
+        mathutil_mtxA_tf_vec(&up, &cam->up_vec);
+    }
+    {
+        Vec3 offset = {0.0f, 0.0f, 0.0f};
+        offset.y = out.y0;
+        offset.z = out.z0;
+        cam->offset = offset;
+    }
+    cam->pitch = out.pitch0;
+    cam->pers = 55.0f;
+    cam->asp = asp;
+    cam->prev_speed = 0.0f;
+    cam->state_timer = 0;
+    cam->pos_drop = 0.0f;
+    cam->intr_drop = 0.0f;
+    cam->boost_frames = 0;
+    mathutil_mtxA_set_3x3(cam->mtx);
+    mathutil_mtxA_set_translate(&pos);
+    mathutil_mtxA_tf_point( (&cam->offset), (&cam->pos));
+    mathutil_mtxA_set_3x3(cam->mtx);
     mathutil_mtxA_set_translate(&cam->pos);
-    mathutil_mtxA_rotate_x(cam->angle);
+    mathutil_mtxA_rotate_x(cam->pitch);
     camera_update_look(cam);
-    cam->unk_1E4 = cam->pos;
-    cam->unk_1F0 = 0.0f;
-    cam->unk_1F4 = 0.0f;
-    cam->unk_1FA = 0;
-    cam->unk_1F8 = -1;
+    cam->blend_start_pos = cam->pos;
+    cam->blend_t = 0.0f;
+    cam->blend_speed = 0.0f;
+    cam->roll = 0;
+    cam->blend_timer = -1;
     {
-        fn_1_8D08_Vec forward = {0.0f, 0.0f, -1.0f};
-        cam->unk_98 = forward;
+        Vec3 forward = {0.0f, 0.0f, -1.0f};
+        cam->intr_offset = forward;
     }
     {
-        fn_1_8D08_Vec pos2;
-        fn_1_862D4(cam->index, &pos2);
-        fn_1_8636C(cam->index, mtx);
-        lbl_8006DC6C(mtx);
-        mathutil_mtxA_set_translate(&pos2);
+        Vec3 car_pos;
+        car_get_pos(cam->car_index, &car_pos);
+        car_get_body_mtx(cam->car_index, mtx);
+        mathutil_mtxA_set_3x3(mtx);
+        mathutil_mtxA_set_translate(&car_pos);
     }
-    cam->lerp = camera_update_clearance_lerp( (void *)(fn_1_8D08_Camera *)(cam));
-    cam->unk_78 = 0;
-    if (cam->mode < 5) {
-        cam->target.y = cam->target.y + (f32)(cam->lerp * (out.x2 - cam->target.y));
-        cam->target.z = cam->target.z + (f32)(cam->lerp * (out.y2 - cam->target.y));
+    cam->uphill_blend = camera_update_uphill_blend(cam);
+    cam->state_timer = 0;
+    if (cam->view_preset < 5) {
+        cam->offset.y = cam->offset.y + (f32)(cam->uphill_blend * (out.y2 - cam->offset.y));
+        cam->offset.z = cam->offset.z + (f32)(cam->uphill_blend * (out.z2 - cam->offset.y));
         {
-            f64 angle = cam->angle;
+            f64 angle = cam->pitch;
             f32 delta;
-            f32 weight = cam->lerp;
+            f32 weight = cam->uphill_blend;
             f32 step;
             f64 half;
-            delta = out.flags2 - cam->angle;
+            delta = out.pitch2 - cam->pitch;
             step = weight * delta;
             half = step / 2.0;
-            cam->angle = angle + half;
+            cam->pitch = angle + half;
         }
-        lbl_8006DC6C(cam->mtx);
+        mathutil_mtxA_set_3x3(cam->mtx);
         mathutil_mtxA_set_translate(&pos);
-        lbl_8006E1B0( (void *)((Fn183D28Vec3 *)&cam->target), (void *)((Fn183D28Vec3 *)&cam->pos));
-        lbl_8006DC6C(cam->mtx);
+        mathutil_mtxA_tf_point( (&cam->offset), (&cam->pos));
+        mathutil_mtxA_set_3x3(cam->mtx);
         mathutil_mtxA_set_translate(&cam->pos);
-        mathutil_mtxA_rotate_x(cam->angle);
+        mathutil_mtxA_rotate_x(cam->pitch);
         camera_update_look(cam);
     }
-    fn_1_8A0C(((s32)fn_1_5910()));
+    game_camera_stop_shake(((s32)camera_get_current_view()));
 }
 
-typedef struct {
-    u32 x;
-    u32 y;
-    u32 z;
-} Triple;
-typedef struct M90 { f32 m[3][4]; } M90;
-struct fn_1_90E0_Arg0 {
-u8 pad_0[2];
-s16 unk_2;
-s16 unk_4, unk_6;
-f32 unk_8, unk_C;
-V90 unk_10, unk_1C, unk_28;
-M90 unk_34;
-V90 unk_64;
-f32 unk_70, unk_74;
-s16 unk_78;
-u8 pad_7A[2];
-f32 unk_7C, unk_80, unk_84;
-s32 unk_88;
-V90 unk_8C;
-u8 pad_98[0xC];
-s16 unk_A4, unk_A6, unk_A8;
-u8 pad_AA[2];
-M90 unk_AC, unk_DC;
-u8 pad_10C[0xD4];
-s32 unk_1E0;
-V90 unk_1E4;
-f32 unk_1F0, unk_1F4;
-s16 unk_1F8, unk_1FA;
-};
-typedef struct Output90 {
-f32 x0, y0; s16 a0; u8 pad_A[2];
-f32 x1, y1; s16 a1; u8 pad_16[2];
-f32 x2, y2; s16 a2; u8 pad_22[2];
-} Output90;
 
 /* camera.c .data before GameCameraExec's jump table, in retail order */
-u8 lbl_1_data_3678[0xC] = {
+u8 camera_unused_ascending_bytes[0xC] = {
     0x00, 0x01, 0x05, 0x07, 0x08, 0x0C, 0x0D, 0x10, 0x12, 0x17, 0x00, 0x00
 };
-static char lbl_1_data_3684[9] = "OVERTAKE";
-static char lbl_1_data_3690[5] = "JUMP";
-static char lbl_1_data_3698[9] = "ENEMYHIT";
-static char lbl_1_data_36A4[8] = "WALLHIT";
-static char lbl_1_data_36AC[11] = "SIDEBYSIDE";
-static char lbl_1_data_36B8[6] = "START";
-static char lbl_1_data_36C0[5] = "GOAL";
-static char lbl_1_data_36C8[4] = "LAP";
-static char *lbl_1_data_36CC[8] = {
-    lbl_1_data_3684, lbl_1_data_3690, lbl_1_data_3698, lbl_1_data_36A4,
-    lbl_1_data_36AC, lbl_1_data_36B8, lbl_1_data_36C0, lbl_1_data_36C8
+static char camera_view_str_overtake[9] = "OVERTAKE";
+static char camera_view_str_jump[5] = "JUMP";
+static char camera_view_str_enemyhit[9] = "ENEMYHIT";
+static char camera_view_str_wallhit[8] = "WALLHIT";
+static char camera_view_str_sidebyside[11] = "SIDEBYSIDE";
+static char camera_view_str_start[6] = "START";
+static char camera_view_str_goal[5] = "GOAL";
+static char camera_view_str_lap[4] = "LAP";
+static char *camera_view_replay_event_names[8] = {
+    camera_view_str_overtake, camera_view_str_jump, camera_view_str_enemyhit, camera_view_str_wallhit,
+    camera_view_str_sidebyside, camera_view_str_start, camera_view_str_goal, camera_view_str_lap
 };
 /* the table of camera_get_view_preset */
-u32 lbl_1_data_36EC[0x36] = {
-    0x3FC00000, 0x0, 0xFF2C0000, 0x3FC00000, 0x0, 0xFF2C0000, 0x3FC00000, 0x0,
-    0x1AAA0000, 0x403C28F6, 0x40E6147B, 0xF7EF0000, 0x40800000, 0x40A00000, 0xFA000000, 0x404F5C29,
-    0x410EB852, 0x9000000, 0x40F33333, 0x4144CCCD, 0xF2000000, 0x410CCCCD, 0x40BCCCCD, 0xEF000000,
-    0x40833333, 0x41100000, 0x10000000, VERSION_SELECT(0x41480000, 0x41480000, 0x415028F6), 0x416B0A3D, 0xEE080000, VERSION_SELECT(0x41480000, 0x41480000, 0x415028F6), 0x416B0A3D,
-    0xEE080000, 0x41080000, 0x41A80000, 0x13000000, 0x3FC00000, 0x40C00000, 0xFCDE0000, 0x3FE66666,
-    0x4089999A, 0x660000, 0x40133333, 0x40E00000, 0x11050000, 0x40C00000, 0x41200000, 0xF4F90000,
-    0x40C00000, 0x4124CCCD, 0xFD080000, 0x40923D71, 0x41711EB8, 0x11050000
+CameraViewSet camera_view_preset_offsets[6] = {
+    {{{1.5f, 0.0f, -212}, {1.5f, 0.0f, -212}, {1.5f, 0.0f, 6826}}},
+    {{{2.94f, 7.19f, -2065}, {4.0f, 5.0f, -1536}, {3.24f, 8.92f, 2304}}},
+    {{{7.6f, 12.3f, -3584}, {8.8f, 5.9f, -4352}, {4.1f, 9.0f, 4096}}},
+#if VERSION == VERSION_JPN
+    {{{13.01f, 14.69f, -4600}, {13.01f, 14.69f, -4600}, {8.5f, 21.0f, 4864}}},
+#else
+    {{{12.5f, 14.69f, -4600}, {12.5f, 14.69f, -4600}, {8.5f, 21.0f, 4864}}},
+#endif
+    {{{1.5f, 6.0f, -802}, {1.8f, 4.3f, 102}, {2.3f, 7.0f, 4357}}},
+    {{{6.0f, 10.0f, -2823}, {6.0f, 10.3f, -760}, {4.57f, 15.07f, 4357}}},
 };
 /* the table of GameCameraExec */
-static u32 lbl_1_data_37C4[0x60] = {
-    0x3F000000, 0x3FC00000, 0x40A00000, 0x3F000000, 0x3FC00000, 0x0, 0x20000000, 0x0,
-    0xBF000000, 0x3FC00000, 0x40A00000, 0xBF000000, 0x3FC00000, 0x0, 0xE0000000, 0x0,  /* fzgx-allow: A1 retail data: the s16 angle pair -0x2000, 0 */
-    0x40800000, 0x41200000, 0xC1500000, 0x0, 0x3E4CCCCD, 0x41500000, 0x15550000, 0x0,  /* fzgx-allow: A1 retail data bytes */
-    0xC0800000, 0x41200000, 0xC1500000, 0x0, 0x3E4CCCCD, 0x41500000, 0xEAAB0000, 0x0,  /* fzgx-allow: A1 retail data bytes */
-    0x40800000, 0x3F000000, 0x40A00000, 0x0, 0x3F666666, 0x0, 0xE380000, 0x0,
-    0xC0800000, 0x3F000000, 0x40A00000, 0x80000000, 0x3F666666, 0x0, 0xF1C80000, 0x0,  /* fzgx-allow: A1 retail data bytes */
-    0x41000000, 0x40400000, 0xC0A00000, 0x0, 0x40000000, 0x0, 0x0, 0x0,  /* fzgx-allow: A1 retail data bytes */
-    0xC1000000, 0x40400000, 0xC0A00000, 0x0, 0x40000000, 0x0, 0x0, 0x0,  /* fzgx-allow: A1 retail data bytes */
-    0xC0200000, 0x40000000, 0x41000000, 0xBF800000, 0x3FE66666, 0xBF800000, 0x0, 0x0,  /* fzgx-allow: A1 retail data bytes */
-    0x40200000, 0x40000000, 0x41000000, 0x3F800000, 0x3FE66666, 0xBF800000, 0x0, 0x0,
-    0xBFC00000, 0x40000000, 0xC0733333, 0x3E4CCCCD, 0x3FCCCCCD, 0x0, 0x0, 0x0,  /* fzgx-allow: A1 retail data bytes */
-    0x3FC00000, 0x40000000, 0xC0733333, 0xBE4CCCCD, 0x3FCCCCCD, 0x0, 0x0, 0x0  /* fzgx-allow: A1 retail data bytes */
+static GameCameraPose camera_view_input_offsets[12] = {
+    {{0.5f, 1.5f, 5.0f}, {0.5f, 1.5f, 0.0f}, 8192, 0},
+    {{-0.5f, 1.5f, 5.0f}, {-0.5f, 1.5f, 0.0f}, -8192, 0},
+    {{4.0f, 10.0f, -13.0f}, {0.0f, 0.2f, 13.0f}, 5461, 0},
+    {{-4.0f, 10.0f, -13.0f}, {0.0f, 0.2f, 13.0f}, -5461, 0},
+    {{4.0f, 0.5f, 5.0f}, {0.0f, 0.9f, 0.0f}, 3640, 0},
+    {{-4.0f, 0.5f, 5.0f}, {-0.0f, 0.9f, 0.0f}, -3640, 0},
+    {{8.0f, 3.0f, -5.0f}, {0.0f, 2.0f, 0.0f}, 0, 0},
+    {{-8.0f, 3.0f, -5.0f}, {0.0f, 2.0f, 0.0f}, 0, 0},
+    {{-2.5f, 2.0f, 8.0f}, {-1.0f, 1.8f, -1.0f}, 0, 0},
+    {{2.5f, 2.0f, 8.0f}, {1.0f, 1.8f, -1.0f}, 0, 0},
+    {{-1.5f, 2.0f, -3.8f}, {0.2f, 1.6f, 0.0f}, 0, 0},
+    {{1.5f, 2.0f, -3.8f}, {-0.2f, 1.6f, 0.0f}, 0, 0},
 };
 
-/* case 3's camera object */
-#define OBJ90 ((camera_get_target_orientation_CameraObject *)v3)
 static inline int bad90(f32 x) {
 return (*(u32 *)&x & 0x7F800000) == 0x7F800000;
 }
-#define CLAMPV90(v, lo, hi) ((v) < (lo) ? (lo) : ((v) > (hi) ? (hi) : (v)))
-static inline f32 scale_clamp90(f32 v, f32 k, f32 lo, f32 hi) { return CLAMPV90(v * k, lo, hi); }
-static inline f64 rate_clamp90(f64 v) { f32 lo = 0.01f; return CLAMPV90(v, lo, 0.05); }
+static inline f32 scale_clamp90(f32 v, f32 k, f32 lo, f32 hi) { return CLAMP_LOW_FIRST(v * k, lo, hi); }
+/* Courses 0x21 and 0x57 use the special side offsets. */
+static inline s32 special_course90(void) {
+    s16 c = stage_get_course_id();
+    return c == 0x21 || c == 0x57;
+}
+static inline f64 rate_clamp90(f64 v) { f32 lo = 0.01f; return CLAMP_LOW_FIRST(v, lo, 0.05); }
 /* eased approach rate: shrinks as `cur` nears 3.0, clamped to [0.08, hi] */
 #define RATE90(cur) (0.2 - 0.04 * (f32)(3.0f - (cur)))
 #define CLAMP90(cur, hi) ((RATE90(cur) < 0.08) ? 0.08 : (RATE90(cur) > (hi)) ? (hi) : RATE90(cur))
 /* speed-dependent fov blend rate, clamped to [0.01, 0.05] */
 #define FOVRATE90(speed) (0.05 - 4e-5f * (speed))
-static inline void fn_1_90E0_call_lbl_8006E0B4(f32 a0, f32 a1, f32 a2) { lbl_8006E0B4(a0, a1, a2); }
 /* The four vec_set_xyz calls in the NaN reset block at the end: F-Zero AX (disc GFZJ8P Rev C, main.dol, 80069720) has all its values in
  * registers before the first store of each vector, as the setter does; where it stores members one by one, earlier in
  * the function, each store follows its own load. With plain stores 30 rows differ here, all register numbers of the
  * constants. */
-void GameCameraExec(struct fn_1_90E0_Arg0 *arg0) {
-Sig_camera_get_target_orientation_camera_get_target_orientation_CameraObject * obj3;
-Sig_camera_get_target_orientation_camera_get_target_orientation_CameraObject *t3;
-s8 v0;
-s32 v1;
-u32 v2;
-signed int v3;
-Sig_camera_get_target_orientation_camera_get_target_orientation_CameraObject * target_state90;
-s16 v4;
-M90 loc_134;
-Output90 loc_110;
-M90 loc_E0;
-Triple loc_D4;
-V90 loc_C8;
-V90 loc_BC;
-V90 loc_B0;
-V90 loc_A4;
-V90 loc_98;
-V90 loc_8C;
-V90 loc_80;
-V90 loc_74;
-V90 loc_68;
-V90 loc_5C;
-V90 loc_50;
-s16 loc_30[4];
-s16 loc_28[4];
-f32 loc_24, loc_20, loc_1C, loc_18;
-s16 loc_A, loc_8;
-struct C90 *t4;
-f32 t7;
-f32 x;
-f32 y;
-f32 fovAdd;
-f32 fov;
-f32 k;
-f32 fovt;
-f32 side;
-u32 t8;
-s16 angle;
-u8 *entry;
-union {
-s32 invalid;
-Sig_camera_get_target_orientation_camera_get_target_orientation_CameraObject *object;
-} transition_state90;
-#define bad transition_state90.invalid
+void GameCameraExec(GameCamera *cam) {
+    CarBody *car_body;
+    s8 port;
+    s32 is_wheel;
+    u32 airborne;
+    signed int on_cylinder;
+    f32 car_mtx[3][4];
+    CameraOutput preset;
+    f32 goal_mtx[3][4];
+    Vec3 car_pos;
+    Vec3 up_goal;
+    Vec3 pos_goal;
+    Vec3 car_move;
+    Vec3 local_offset;
+    Vec3 intr_goal;
+    Vec3 car_view_pos;
+    Vec3 local_pos;
+    Vec3 above_car;
+    Vec3 local_point;
+    Vec3 local_normal;
+    Vec3 ground_normal;
+    S16Vec3 view_angles;
+    s16 move_angles[4];
+    f32 sin_pitch, cos_pitch, sin_yaw, cos_yaw;
+    s16 view_pitch, view_yaw;
+    CarProgress *progress;
+    f32 speed;
+    f32 offset_y;
+    f32 offset_z;
+    f32 fovAdd;
+    f32 fov;
+    f32 k;
+    f32 fovt;
+    f32 drop;
+    u32 car_flags;
+    s16 angle;
+    s32 bad;
 
-v0 = fn_1_86678(arg0->unk_2);
-if (v0 == 0xFFFFFFFF) {
-v1 = 0;
-} else {
-switch (pad_get_port_map(v0) & 0xFF) {
-case 2: case 3: case 4: v1 = 1; break;
-default: v1 = 0; break;
-}
-}
-lbl_8006DAEC();
-arg0->unk_1C = arg0->unk_10;
-t3 = fn_1_86254(arg0->unk_2);
-t4 = fn_1_8627C(arg0->unk_2);
-fn_1_862D4(arg0->unk_2, (Vec3 *)&loc_D4);
-fn_1_8636C(arg0->unk_2, &loc_134);
-t7 = fn_1_8652C(arg0->unk_2);
-t8 = fn_1_864E8(arg0->unk_2);
-if (t4) {
-if (t4->unk_7C & 0x1000000) v3 = 1;
-else v3 = 0;
-} else v3 = 0;
-camera_update_mode_state(arg0);
-switch (arg0->unk_A8) {
-case 0: {
-arg0->unk_1E0 = 0;
-camera_handle_view_input((ABACObject *)arg0);
-camera_get_view_preset((fn_1_8B10_CameraObject *)arg0, (CameraOutput *)&loc_110);
-fovt = CLAMPV90(t7, 0.0f, 1500.0f);
-if (bad90(fovt)) fovt = 0.0f;
-fovt /= 1500.0f;
-fovAdd = 53.0f * (f32)(fovt * fovt);
-x = loc_110.x0 + (fovt * (loc_110.x1 - loc_110.x0));
-y = loc_110.y0 + (fovt * (loc_110.y1 - loc_110.y0));
-angle = loc_110.a0 + (fovt * (loc_110.a1 - loc_110.a0));
-if ((s8)camera_get_state() == 1) fovAdd /= 3.0f;
-fov = 55.0f + fovAdd;
-if (arg0->unk_A4 == 3) {
-fov = 55.0f;
-x = loc_110.x0;
-y = loc_110.y0;
-angle = loc_110.a0;
-}
-if (arg0->unk_A4 < 5) {
-camera_update_clearance_lerp(arg0);
-x += (arg0->unk_70 * (loc_110.x2 - x));
-y += (arg0->unk_70 * (loc_110.y2 - y));
-angle = angle + (arg0->unk_70 * (loc_110.a2 - angle)) / 2.0;
-}
-k = rate_clamp90(FOVRATE90(t7));
-if (t8 & 0x400040) {
-arg0->unk_74 = scale_clamp90(arg0->unk_8, 1.35f, 80.0f, 108.0f);
-if ((s8)camera_get_state() == 1)
-arg0->unk_74 = scale_clamp90(arg0->unk_8, 1.2f, arg0->unk_8, 90.0f);
-} else if ((t8 & 0x20) && arg0->unk_A4 != 3) {
-if (arg0->unk_88 < 20) arg0->unk_88++;
-if (arg0->unk_88 > 10) {
-if (arg0->unk_84 < t7)
-arg0->unk_8 = ((arg0->unk_8) + (f32)((0.2f) * ((arg0->unk_74) - (arg0->unk_8))));
-else
-arg0->unk_8 = ((f32)((arg0->unk_8) + ((fov) - (arg0->unk_8)) * (0.01)));
-arg0->unk_84 = t7;
-} else {
-if (arg0->unk_A4 == 2)
-arg0->unk_8 = ((arg0->unk_8) + (f32)((0.05f) * ((80.0f) - (arg0->unk_8))));
-else
-arg0->unk_8 = ((arg0->unk_8) + (f32)((0.1f) * ((80.0f) - (arg0->unk_8))));
-if ((s8)camera_get_state() == 1)
-arg0->unk_8 = ((arg0->unk_8) + (f32)((0.1f) * ((fov) - (arg0->unk_8))));
-}
-} else {
-if (arg0->unk_88 > 0) arg0->unk_88--;
-if (arg0->unk_88 > 10) {
-if (arg0->unk_84 < t7)
-arg0->unk_8 = ((arg0->unk_8) + (f32)((0.2f) * ((arg0->unk_74) - (arg0->unk_8))));
-else
-arg0->unk_8 = ((f32)((arg0->unk_8) + ((fov) - (arg0->unk_8)) * (0.01)));
-arg0->unk_84 = t7;
-} else
-arg0->unk_8 = ((arg0->unk_8) + ((k) * ((fov) - arg0->unk_8)));
-}
-arg0->unk_8C.y = ((f32)((arg0->unk_8C.y) + ((x) - (arg0->unk_8C.y)) * (0.15)));
-arg0->unk_8C.z = ((f32)((arg0->unk_8C.z) + ((y) - (arg0->unk_8C.z)) * (0.15)));
-arg0->unk_6 = arg0->unk_6 + 0.15 * (angle - arg0->unk_6);
-camera_get_position_delta((u8)arg0->unk_2, (camera_get_position_delta_Vec3 *)&loc_B0);
-if (!v1 && (s32)fn_1_8677C(arg0->unk_2) == 1 && arg0->unk_A4 != 0 && !(t8 & 0x100)) {
-fn_80008C20(&arg0->unk_10, &arg0->unk_64, &loc_B0);
-lbl_8006DB74(&loc_E0);
-} else if ((t8 & 2) && arg0->unk_A4 != 0 && 0.0f == t3->unk_1C8) {
-lbl_8006DC6C(&loc_134);
-fn_8006E2B0(&loc_B0, &loc_B0);
-fn_8006EE70(&loc_B0, &loc_28);
-if (loc_28[0] > -0x100) loc_28[0] = -0x100;
-if (loc_28[0] < -0x500) loc_28[0] = -0x500;
-if (loc_28[1] > 100) loc_28[1] = 100;
-if (loc_28[1] < -100) loc_28[1] = -100;
-lbl_8006DAEC();
-fn_8006EFB4(&loc_28, &loc_B0, 1.0f );
-lbl_8006DB30();
-lbl_8006E1C0(&loc_B0, &loc_B0);
-fn_80008C20(&arg0->unk_10, &arg0->unk_64, &loc_B0);
-lbl_8006DB74(&loc_E0);
-} else {
-lbl_8006DD14(&loc_134, &loc_E0);
-}
-lbl_8006DBAC((V90 *)&loc_E0);
-mathutil_mtxA_rotate_y((s32)(182.04445f * (s16)(s32)(0.4f * t3->unk_4D8)));
-lbl_8006DB74(&loc_E0);
-k = (((f32)(t7 / 5000.0f)) < 0.05) ? 0.05 : ((f32)(t7 / 5000.0f)) > (0.12) ? (0.12) : ((f32)(t7 / 5000.0f));
-k *= fn_1_8655C(arg0->unk_2);
-if (arg0->unk_A4 == 2) k *= 1.2;
-if (arg0->unk_A4 == 3) k *= 1.4;
-if (arg0->unk_A4 == 0) k = 0.2f;
-if (v3) {
-camera_get_target_orientation((camera_get_target_orientation_CameraObject *)t3);
-k = 0.2f;
-}
-if (fn_1_8683C(arg0->unk_2) == 0)
-fn_80008DB4(&arg0->unk_34, &loc_E0, &arg0->unk_34, k);
-lbl_8006DC6C(&arg0->unk_34);
-mathutil_mtxA_set_translate((Vec3 *)&loc_D4);
-lbl_8006E1B0(&arg0->unk_8C, &arg0->unk_10);
-mathutil_mtxA_set_translate((Vec3 *)&arg0->unk_10);
-mathutil_mtxA_rotate_x(arg0->unk_6);
-mathutil_mtxA_point_z(-10.0f, (Vec3 *)&arg0->unk_28);
-if (fn_1_8683C(arg0->unk_2) != 0)
-fn_1_869E0(arg0->unk_2, (u32 *)&loc_C8);
-else {
-lbl_8006DC6C(&loc_134);
-mathutil_mtxA_set_translate((Vec3 *)&loc_D4);
-{ V90 up = {0.0f, 1.0f, 0.0f}; loc_C8 = up; }
-lbl_8006E1C0(&loc_C8, &loc_C8);
-}
-v2 = t8 & 2;
-k = 0.1f;
-if (v2) k = 0.3f;
-k *= fn_1_86574(arg0->unk_2);
-if (arg0->unk_A4 == 2) k *= 1.2;
-if (arg0->unk_A4 == 3) k *= 1.7;
-if (arg0->unk_A4 == 0) k = 0.2f;
-lbl_8006D5A4(&arg0->unk_64, &loc_C8, &arg0->unk_64, k);
-if (arg0->unk_A4 == 1 || arg0->unk_A4 == 2 || arg0->unk_A4 == 4) {
-s32 active = 0;
-if (v2) {
-if (arg0->unk_78 < 5) arg0->unk_78++;
-} else arg0->unk_78 = 0;
-if (arg0->unk_78 > 1) active = 1;
-if (active) {
-s32 special;
-if (v3) goto special_camera90; /* Keep the verified branch to special_camera90. */
-{
-s16 c = fn_1_7B054();
-special = 0;
-if (c == 0x21 || c == 0x57) special = 1;
-}
-if (special) {
-special_camera90:
-switch (arg0->unk_A4) {
-case 4:
-side = 0.5f;
-arg0->unk_7C += (-side - arg0->unk_7C) * CLAMP90(arg0->unk_7C, 0.2);
-arg0->unk_80 += (side - arg0->unk_80) * CLAMP90(arg0->unk_80, 0.2);
-break;
-case 1:
-side = 1.5f;
-arg0->unk_7C += (-side - arg0->unk_7C) * CLAMP90(arg0->unk_7C, 0.1);
-arg0->unk_80 += (side - arg0->unk_80) * CLAMP90(arg0->unk_80, 0.1);
-break;
-case 2:
-side = 2.3f;
-arg0->unk_7C += (f32)(0.2f * (-side - arg0->unk_7C));
-arg0->unk_80 += (f32)(0.2f * (side - arg0->unk_80));
-break;
-default:
-side = 2.3f;
-arg0->unk_7C += (f32)(0.2f * (-side - arg0->unk_7C));
-arg0->unk_80 += (f32)(0.2f * (side - arg0->unk_80));
-break;
-}
-} else {
-switch (arg0->unk_A4) {
-case 4:
-side = 0.5f;
-arg0->unk_7C += (side - arg0->unk_7C) * CLAMP90(arg0->unk_7C, 0.2);
-arg0->unk_80 += (side - arg0->unk_80) * CLAMP90(arg0->unk_80, 0.2);
-break;
-case 1:
-side = 1.5f;
-arg0->unk_7C += (side - arg0->unk_7C) * CLAMP90(arg0->unk_7C, 0.2);
-arg0->unk_80 += (side - arg0->unk_80) * CLAMP90(arg0->unk_80, 0.2);
-break;
-case 2:
-side = 2.3f;
-arg0->unk_7C += (f32)(0.2f * (side - arg0->unk_7C));
-arg0->unk_80 += (f32)(0.2f * (side - arg0->unk_80));
-break;
-default:
-side = 2.3f;
-arg0->unk_7C += (f32)(0.2f * (side - arg0->unk_7C));
-arg0->unk_80 += (f32)(0.2f * (side - arg0->unk_80));
-break;
-}
-}
-} else {
-arg0->unk_7C += (f32)(0.05f * -arg0->unk_7C);
-arg0->unk_80 += (f32)(0.05f * -arg0->unk_80);
-}
-lbl_8006DC6C(&arg0->unk_34);
-mathutil_mtxA_set_translate((Vec3 *)&loc_D4);
-loc_A4 = arg0->unk_8C;
-loc_A4.y -= arg0->unk_7C;
-lbl_8006E1B0(&loc_A4, &arg0->unk_10);
-fn_8006E250((Vec3f *)&arg0->unk_28, (Vec3f *)&loc_A4);
-{ f32 k = 0.7f; loc_A4.y -= (f32)(arg0->unk_80 * k); }
-lbl_8006E1B0(&loc_A4, &arg0->unk_28);
-}
-if ((u32)fn_1_58C4() == 1 && fn_1_F2F34() == 0) fn_1_FA450(arg0->unk_A6);
-camera_update_spring_offset((LiveCamera_fn_1_B4D4 *)arg0);
-break;
-}
-case 1: {
-u8 *entry;
-camera_handle_view_input((ABACObject *)arg0);
-entry = ((u8 *)lbl_1_data_37C4);
-entry += arg0->unk_A4 * 0x20;
-lbl_8006DC6C(&loc_134);
-mathutil_mtxA_set_translate((Vec3 *)&loc_D4);
-lbl_8006E1B0(entry, &arg0->unk_10);
-lbl_8006E1B0(entry + 0xC, &arg0->unk_28);
-arg0->unk_8 = ((f32)((arg0->unk_8) + ((55.0) - (arg0->unk_8)) * (0.3)));
-break;
-case 2:
-if (!arg0->unk_1E0) camera_reset_transition((camera_reset_transition_Camera *)arg0);
-camera_update_transition((camera_update_transition_Camera *)arg0);
-arg0->unk_1E0++;
-break;
-case 3: {
-#define obj3 target_state90
-if (150.0 == fn_1_8664C(arg0->unk_2)) {
-arg0->unk_1E4 = arg0->unk_10;
-arg0->unk_1F0 = 0.0f;
-arg0->unk_1F4 = 0.0f;
-}
-entry = (u8 *)fn_1_86254(arg0->unk_2);
-camera_get_view_preset((fn_1_8B10_CameraObject *)arg0, (CameraOutput *)&loc_110);
-{
-#undef OBJ90
-#define OBJ90 ((Sig_camera_get_target_orientation_camera_get_target_orientation_CameraObject *)entry)
-{
-V90 v = {0.0f, 0.0f, 0.0f};
-v.y = loc_110.x0;
-v.z = loc_110.y0;
-loc_80 = v;
-}
-lbl_8006DBAC((V90 *)(entry + (size_t)&((Sig_camera_get_target_orientation_camera_get_target_orientation_CameraObject *)0)->unk_594));
-lbl_8006E1B0(&loc_80, &loc_BC);
-{ V90 up = {0.0f, 1.0f, 0.0f}; loc_C8 = up; }
-lbl_8006E1C0(&loc_C8, &loc_C8);
-lbl_8006DC6C(&loc_134);
-mathutil_mtxA_set_translate((Vec3 *)&loc_D4);
-lbl_8006E1B0(&loc_80, &loc_8C);
-mathutil_mtxA_set_translate((Vec3 *)&loc_8C);
-mathutil_mtxA_rotate_x(loc_110.a0);
-mathutil_mtxA_point_z(-10.0f, (Vec3 *)&loc_98);
-if ((f32)(u32)(fn_1_8664C(arg0->unk_2) - 20) < 65.0f ) arg0->unk_1F4 -= 0.00023668639f;
-else arg0->unk_1F4 += 0.00023668639f;
-arg0->unk_1F0 += arg0->unk_1F4;
-arg0->unk_1F0 = ((arg0->unk_1F0) < (0.0f) ? (0.0f) : (arg0->unk_1F0) > (1.0f) ? (1.0f) : (arg0->unk_1F0));
-lbl_8006D5A4(&arg0->unk_1E4, &loc_BC, &arg0->unk_10, arg0->unk_1F0);
-lbl_8006D5A4(&arg0->unk_28, &loc_98, &arg0->unk_28, 0.2f );
-lbl_8006D5A4(&arg0->unk_64, &loc_C8, &arg0->unk_64, 0.2f );
-lbl_8006DD14((entry + (size_t)&((Sig_camera_get_target_orientation_camera_get_target_orientation_CameraObject *)0)->unk_EC), &arg0->unk_34);
-arg0->unk_8 = ((f32)((arg0->unk_8) + ((55.0) - (arg0->unk_8)) * (0.3)));
-break;
-}
-}
-}
-case 5:
-if (!(t3->unk_58C & 0x10))
-lbl_8006D5A4(&arg0->unk_28, &loc_D4, &arg0->unk_28, 0.2f );
-camera_update_spring_offset((LiveCamera_fn_1_B4D4 *)arg0);
-break;
-case 6: {
-if (arg0->unk_1F8 < 0) {
-arg0->unk_1E4 = arg0->unk_10;
-arg0->unk_1F0 = 0.0f;
-arg0->unk_1F4 = 0.0f;
-arg0->unk_1F8 = 120;
-}
-if (arg0->unk_1F8) arg0->unk_1F8--;
-t3 = fn_1_86254(arg0->unk_2);
-lbl_8006DC6C(&loc_134);
-mathutil_mtxA_set_translate((Vec3 *)&loc_D4);
-{ V90 up = {0.0f, 1.0f, 0.0f}; loc_C8 = up; }
-lbl_8006E1C0(&loc_C8, &loc_C8);
-arg0->unk_A4 = 5;
-camera_get_view_preset((fn_1_8B10_CameraObject *)arg0, (CameraOutput *)&loc_110);
-{
-V90 v = {0.0f, 0.0f, 0.0f};
-v.y = loc_110.x0;
-v.z = loc_110.y0;
-loc_68 = v;
-}
-fn_80008C20(&loc_D4, &loc_C8, &t4->unk_50);
-if (!(t4->unk_7C & 0x1000000))
-fn_1_90E0_call_lbl_8006E0B4(-t4->unk_108, 0.0f , 0.0f );
-lbl_8006E1B0(&loc_68, &loc_BC);
-lbl_8006DC6C(&loc_134);
-mathutil_mtxA_set_translate((Vec3 *)&loc_D4);
-{ V90 up = {0.0f, 3.0f, 0.0f}; loc_68 = up; }
-lbl_8006E1B0(&loc_68, &loc_74);
-if ((f32)(u32)arg0->unk_1F8 < 60.0f ) arg0->unk_1F4 -= 0.00027777778f;
-else arg0->unk_1F4 += 0.00027777778f;
-arg0->unk_1F0 += arg0->unk_1F4;
-arg0->unk_1F0 = ((arg0->unk_1F0) < (0.0f) ? (0.0f) : (arg0->unk_1F0) > (1.0f) ? (1.0f) : (arg0->unk_1F0));
-if (arg0->unk_1F8 == 0) arg0->unk_1F0 = 1.0f;
-lbl_8006D5A4(&arg0->unk_1E4, &loc_BC, &arg0->unk_10, arg0->unk_1F0);
-lbl_8006D5A4(&arg0->unk_28, &loc_74, &arg0->unk_28, 0.2f );
-lbl_8006D5A4(&arg0->unk_64, &loc_C8, &arg0->unk_64, 0.2f );
-lbl_8006DD14(&t3->unk_EC, &arg0->unk_34);
-arg0->unk_8 = ((f32)((arg0->unk_8) + ((55.0) - (arg0->unk_8)) * (0.3)));
-camera_update_spring_offset((LiveCamera_fn_1_B4D4 *)arg0);
-break;
-}
-}
-bad = 0;
-fn_1_A8EB0(20,5);
-if (fn_80007D58((f32 *)&arg0->unk_DC)) { fn_1_A8E78("NaN cam_mtx\n"); bad = 1; }
-if (fn_80007D58((f32 *)&arg0->unk_AC)) { fn_1_A8E78("NaN cam_old_mtx\n"); bad = 1; }
-if (fn_80007CDC((f32 *)&arg0->unk_10)) { fn_1_A8E78("NaN cam_pos\n"); bad = 1; }
-if (fn_80007CDC((f32 *)&arg0->unk_64)) { fn_1_A8E78("NaN cam_up_vec\n"); bad = 1; }
-if (fn_80007CDC((f32 *)&arg0->unk_28)) { fn_1_A8E78("NaN cam_intr\n"); bad = 1; }
-if (bad90(arg0->unk_8)) { fn_1_A8E78("NaN cam_pers\n"); bad = 1; }
-if (bad90(arg0->unk_C)) { fn_1_A8E78("NaN cam_asp\n"); bad = 1; }
-if (bad) {
-lbl_8006D784(&arg0->unk_DC);
-lbl_8006D784(&arg0->unk_AC);
-lbl_8006D784(&arg0->unk_34);
-vec_set_xyz(&arg0->unk_10, 0.0f , 2.94f , 7.19 + (f32)(5.0f *arg0->unk_2));
-vec_set_xyz(&arg0->unk_1C, 0.0f , 2.94f , 7.19 + (f32)(5.0f *arg0->unk_2));
-vec_set_xyz(&arg0->unk_28, 0.0f , 1.0f , 5.0f *arg0->unk_2);
-vec_set_xyz(&arg0->unk_64, 0.0f, 1.0f, 0.0f);
-arg0->unk_8 = 55.0f;
-arg0->unk_C = get_aspect_ratio();
-}
-lbl_8006DD14(&arg0->unk_DC, &arg0->unk_AC);
-if (arg0->unk_A8 == 2) {
-fn_1_862A8(arg0->unk_2, &loc_50);
-fn_8006EDBC(&arg0->unk_10, &arg0->unk_28, &loc_A, &loc_8);
-lbl_8006D1BC(loc_A, &loc_24, &loc_20);
-lbl_8006D1BC(loc_8, &loc_1C, &loc_18);
-lbl_8006D8E4(loc_1C, loc_18);
-mathutil_mtxA_rotate_x_s_c(loc_24, loc_20);
-fn_8006E2B0(&loc_50, &loc_5C);
-{
-s16 yaw = -lbl_8006D24C(loc_5C.x, loc_5C.y);
-fn_8006F038(&arg0->unk_10, &arg0->unk_28, (arg0->unk_1FA + yaw));
-}
-} else {
-fn_8006F1F0(&arg0->unk_10, &arg0->unk_64, &arg0->unk_28);
-}
-lbl_8006DB74(&arg0->unk_DC);
-fn_8006F4E0(loc_30);
-frustum_set_camera(&arg0->unk_10, &loc_30, arg0->unk_8, arg0->unk_C, 0.0f , 0.0f );
-frustum_get((u8 *)arg0 + 0x15C);
-lbl_8006DB30();
+    port = car_get_port(cam->car_index);
+    if (port == 0xFFFFFFFF) {
+        is_wheel = 0;
+    } else {
+        switch (pad_get_controller_kind(port) & 0xFF) {
+        case 2: case 3: case 4: is_wheel = 1; break;
+        default: is_wheel = 0; break;
+        }
+    }
+    mathutil_mtxA_push();
+    cam->prev_pos = cam->pos;
+    car_body = car_get_body(cam->car_index);
+    progress = car_get_progress(cam->car_index);
+    car_get_pos(cam->car_index, &car_pos);
+    car_get_body_mtx(cam->car_index, car_mtx);
+    speed = car_get_speed(cam->car_index);
+    car_flags = car_get_flags(cam->car_index);
+    if (progress) {
+        if (progress->road.m_search & 0x1000000) on_cylinder = 1;
+        else on_cylinder = 0;
+    } else on_cylinder = 0;
+    camera_update_view_state(cam);
+    switch (cam->state) {
+    case 0: {
+            cam->goal_move_frames = 0;
+            camera_update_view_preset(cam);
+            camera_get_view_preset(cam, &preset);
+            fovt = CLAMP_LOW_FIRST(speed, 0.0f, 1500.0f);
+            if (bad90(fovt)) fovt = 0.0f;
+            fovt /= 1500.0f;
+            fovAdd = 53.0f * (f32)(fovt * fovt);
+            offset_y = preset.y0 + (fovt * (preset.y1 - preset.y0));
+            offset_z = preset.z0 + (fovt * (preset.z1 - preset.z0));
+            angle = preset.pitch0 + (fovt * (preset.pitch1 - preset.pitch0));
+            if (camera_get_mode() == 1) fovAdd /= 3.0f;
+            fov = 55.0f + fovAdd;
+            if (cam->view_preset == 3) {
+                fov = 55.0f;
+                offset_y = preset.y0;
+                offset_z = preset.z0;
+                angle = preset.pitch0;
+            }
+            if (cam->view_preset < 5) {
+                camera_update_uphill_blend(cam);
+                offset_y += (cam->uphill_blend * (preset.y2 - offset_y));
+                offset_z += (cam->uphill_blend * (preset.z2 - offset_z));
+                angle = angle + (cam->uphill_blend * (preset.pitch2 - angle)) / 2.0;
+            }
+            k = rate_clamp90(FOVRATE90(speed));
+            if (car_flags & 0x400040) {
+                cam->boost_pers = scale_clamp90(cam->pers, 1.35f, 80.0f, 108.0f);
+                if (camera_get_mode() == 1)
+                    cam->boost_pers = scale_clamp90(cam->pers, 1.2f, cam->pers, 90.0f);
+            } else if ((car_flags & 0x20) && cam->view_preset != 3) {
+                if (cam->boost_frames < 20) cam->boost_frames++;
+                if (cam->boost_frames > 10) {
+                    if (cam->prev_speed < speed)
+                        cam->pers = ((cam->pers) + (f32)((0.2f) * ((cam->boost_pers) - (cam->pers))));
+                    else
+                        cam->pers = ((f32)((cam->pers) + ((fov) - (cam->pers)) * 0.01));
+                    cam->prev_speed = speed;
+                } else {
+                    if (cam->view_preset == 2)
+                        cam->pers = ((cam->pers) + (f32)((0.05f) * ((80.0f) - (cam->pers))));
+                    else
+                        cam->pers = ((cam->pers) + (f32)((0.1f) * ((80.0f) - (cam->pers))));
+                    if (camera_get_mode() == 1)
+                        cam->pers = ((cam->pers) + (f32)((0.1f) * ((fov) - (cam->pers))));
+                }
+            } else {
+                if (cam->boost_frames > 0) cam->boost_frames--;
+                if (cam->boost_frames > 10) {
+                    if (cam->prev_speed < speed)
+                        cam->pers = ((cam->pers) + (f32)((0.2f) * ((cam->boost_pers) - (cam->pers))));
+                    else
+                        cam->pers = ((f32)((cam->pers) + ((fov) - (cam->pers)) * 0.01));
+                    cam->prev_speed = speed;
+                } else
+                    cam->pers = ((cam->pers) + ((k) * ((fov) - cam->pers)));
+            }
+            cam->offset.y = ((f32)((cam->offset.y) + ((offset_y) - (cam->offset.y)) * 0.15));
+            cam->offset.z = ((f32)((cam->offset.z) + ((offset_z) - (cam->offset.z)) * 0.15));
+            cam->pitch = cam->pitch + 0.15 * (angle - cam->pitch);
+            camera_get_car_move((u8)cam->car_index, &car_move);
+            if (!is_wheel && (s32)car_has_drifting_corner(cam->car_index) == 1 && cam->view_preset != 0 && !(car_flags & 0x100)) {
+                mathutil_mtxA_from_look_dir(&cam->pos, &cam->up_vec, &car_move);
+                mathutil_mtxA_to_mtx(goal_mtx);
+            } else if ((car_flags & 2) && cam->view_preset != 0 && 0.0f == car_body->ground_proximity) {
+                mathutil_mtxA_set_3x3(car_mtx);
+                mathutil_mtxA_rigid_inv_tf_vec(&car_move, &car_move);
+                mathutil_vec_to_euler(&car_move, move_angles);
+                if (move_angles[0] > -0x100) move_angles[0] = -0x100;
+                if (move_angles[0] < -0x500) move_angles[0] = -0x500;
+                if (move_angles[1] > 100) move_angles[1] = 100;
+                if (move_angles[1] < -100) move_angles[1] = -100;
+                mathutil_mtxA_push();
+                mathutil_euler_to_vec(move_angles, 1.0f, &car_move);
+                mathutil_mtxA_pop();
+                mathutil_mtxA_tf_vec(&car_move, &car_move);
+                mathutil_mtxA_from_look_dir(&cam->pos, &cam->up_vec, &car_move);
+                mathutil_mtxA_to_mtx(goal_mtx);
+            } else {
+                mathutil_mtx_copy(car_mtx, goal_mtx);
+            }
+            mathutil_mtxA_from_mtx(goal_mtx);
+            mathutil_mtxA_rotate_y((s32)(182.04445f * (s16)(s32)(0.4f * car_body->draw_yaw)));
+            mathutil_mtxA_to_mtx(goal_mtx);
+            k = (((f32)(speed / 5000.0f)) < 0.05) ? 0.05 : ((f32)(speed / 5000.0f)) > 0.12 ? (0.12) : ((f32)(speed / 5000.0f));
+            k *= car_get_camera_follow_rate(cam->car_index);
+            if (cam->view_preset == 2) k *= 1.2;
+            if (cam->view_preset == 3) k *= 1.4;
+            if (cam->view_preset == 0) k = 0.2f;
+            if (on_cylinder) {
+                camera_calc_road_forward_cos(car_body);
+                k = 0.2f;
+            }
+            if (car_get_camera_road_up_flag(cam->car_index) == 0)
+                mathutil_mtx_quat_slerp(cam->mtx, k, goal_mtx, cam->mtx);
+            mathutil_mtxA_set_3x3(cam->mtx);
+            mathutil_mtxA_set_translate(&car_pos);
+            mathutil_mtxA_tf_point(&cam->offset, &cam->pos);
+            mathutil_mtxA_set_translate(&cam->pos);
+            mathutil_mtxA_rotate_x(cam->pitch);
+            mathutil_mtxA_point_z(-10.0f, &cam->intr);
+            if (car_get_camera_road_up_flag(cam->car_index) != 0)
+                car_get_road_up(cam->car_index, (u32 *)&up_goal);
+            else {
+                mathutil_mtxA_set_3x3(car_mtx);
+                mathutil_mtxA_set_translate(&car_pos);
+                { Vec3 up = {0.0f, 1.0f, 0.0f}; up_goal = up; }
+                mathutil_mtxA_tf_vec(&up_goal, &up_goal);
+            }
+            airborne = car_flags & 2;
+            k = 0.1f;
+            if (airborne) k = 0.3f;
+            k *= car_get_camera_up_rate(cam->car_index);
+            if (cam->view_preset == 2) k *= 1.2;
+            if (cam->view_preset == 3) k *= 1.7;
+            if (cam->view_preset == 0) k = 0.2f;
+            mathutil_vec_lerp(&cam->up_vec, &up_goal, &cam->up_vec, k);
+            if (cam->view_preset == 1 || cam->view_preset == 2 || cam->view_preset == 4) {
+                s32 active = 0;
+                if (airborne) {
+                    if (cam->state_timer < 5) cam->state_timer++;
+                } else cam->state_timer = 0;
+                if (cam->state_timer > 1) active = 1;
+                if (active) {
+                    if (on_cylinder || special_course90()) {
+                        switch (cam->view_preset) {
+                        case 4:
+                            drop = 0.5f;
+                            cam->pos_drop += (-drop - cam->pos_drop) * CLAMP90(cam->pos_drop, 0.2);
+                            cam->intr_drop += (drop - cam->intr_drop) * CLAMP90(cam->intr_drop, 0.2);
+                            break;
+                        case 1:
+                            drop = 1.5f;
+                            cam->pos_drop += (-drop - cam->pos_drop) * CLAMP90(cam->pos_drop, 0.1);
+                            cam->intr_drop += (drop - cam->intr_drop) * CLAMP90(cam->intr_drop, 0.1);
+                            break;
+                        case 2:
+                            drop = 2.3f;
+                            cam->pos_drop += (f32)(0.2f * (-drop - cam->pos_drop));
+                            cam->intr_drop += (f32)(0.2f * (drop - cam->intr_drop));
+                            break;
+                        default:
+                            drop = 2.3f;
+                            cam->pos_drop += (f32)(0.2f * (-drop - cam->pos_drop));
+                            cam->intr_drop += (f32)(0.2f * (drop - cam->intr_drop));
+                            break;
+                        }
+                    } else {
+                        switch (cam->view_preset) {
+                        case 4:
+                            drop = 0.5f;
+                            cam->pos_drop += (drop - cam->pos_drop) * CLAMP90(cam->pos_drop, 0.2);
+                            cam->intr_drop += (drop - cam->intr_drop) * CLAMP90(cam->intr_drop, 0.2);
+                            break;
+                        case 1:
+                            drop = 1.5f;
+                            cam->pos_drop += (drop - cam->pos_drop) * CLAMP90(cam->pos_drop, 0.2);
+                            cam->intr_drop += (drop - cam->intr_drop) * CLAMP90(cam->intr_drop, 0.2);
+                            break;
+                        case 2:
+                            drop = 2.3f;
+                            cam->pos_drop += (f32)(0.2f * (drop - cam->pos_drop));
+                            cam->intr_drop += (f32)(0.2f * (drop - cam->intr_drop));
+                            break;
+                        default:
+                            drop = 2.3f;
+                            cam->pos_drop += (f32)(0.2f * (drop - cam->pos_drop));
+                            cam->intr_drop += (f32)(0.2f * (drop - cam->intr_drop));
+                            break;
+                        }
+                    }
+                } else {
+                    cam->pos_drop += (f32)(0.05f * -cam->pos_drop);
+                    cam->intr_drop += (f32)(0.05f * -cam->intr_drop);
+                }
+                mathutil_mtxA_set_3x3(cam->mtx);
+                mathutil_mtxA_set_translate(&car_pos);
+                local_offset = cam->offset;
+                local_offset.y -= cam->pos_drop;
+                mathutil_mtxA_tf_point(&local_offset, &cam->pos);
+                mathutil_mtxA_rigid_inv_tf_point(&cam->intr, &local_offset);
+                { f32 k = 0.7f; local_offset.y -= (f32)(cam->intr_drop * k); }
+                mathutil_mtxA_tf_point(&local_offset, &cam->intr);
+            }
+            if ((u32)camera_get_view_count() == 1 && replay_is_playing() == 0) game_progress_set_view_preset(cam->saved_view_preset);
+            game_camera_update_shake(cam);
+            break;
+        }
+    case 1: {
+            CarBody *entry;
+            GameCameraPose *pose;
+            camera_update_view_preset(cam);
+            pose = &camera_view_input_offsets[cam->view_preset];
+            mathutil_mtxA_set_3x3(car_mtx);
+            mathutil_mtxA_set_translate(&car_pos);
+            mathutil_mtxA_tf_point(&pose->position, &cam->pos);
+            mathutil_mtxA_tf_point(&pose->target, &cam->intr);
+            cam->pers = ((f32)((cam->pers) + ((55.0) - (cam->pers)) * 0.3));
+            break;
+        case 2:
+            if (!cam->goal_move_frames) camera_reset_goal_moves(cam);
+            camera_update_goal_moves(cam);
+            cam->goal_move_frames++;
+            break;
+        case 3: {
+                if (150.0 == car_get_restart_timer(cam->car_index)) {
+                    cam->blend_start_pos = cam->pos;
+                    cam->blend_t = 0.0f;
+                    cam->blend_speed = 0.0f;
+                }
+                entry = car_get_body(cam->car_index);
+                camera_get_view_preset(cam, &preset);
+                {
+                    {
+                        Vec3 v = {0.0f, 0.0f, 0.0f};
+                        v.y = preset.y0;
+                        v.z = preset.z0;
+                        local_pos = v;
+                    }
+                    mathutil_mtxA_from_mtx(entry->restart_target_mtx);
+                    mathutil_mtxA_tf_point(&local_pos, &pos_goal);
+                    { Vec3 up = {0.0f, 1.0f, 0.0f}; up_goal = up; }
+                    mathutil_mtxA_tf_vec(&up_goal, &up_goal);
+                    mathutil_mtxA_set_3x3(car_mtx);
+                    mathutil_mtxA_set_translate(&car_pos);
+                    mathutil_mtxA_tf_point(&local_pos, &car_view_pos);
+                    mathutil_mtxA_set_translate(&car_view_pos);
+                    mathutil_mtxA_rotate_x(preset.pitch0);
+                    mathutil_mtxA_point_z(-10.0f, &intr_goal);
+                    if ((f32)(u32)(car_get_restart_timer(cam->car_index) - 20) < 65.0f ) cam->blend_speed -= 0.00023668639f;
+                    else cam->blend_speed += 0.00023668639f;
+                    cam->blend_t += cam->blend_speed;
+                    cam->blend_t = ((cam->blend_t) < 0.0f ? (0.0f) : (cam->blend_t) > 1.0f ? (1.0f) : (cam->blend_t));
+                    mathutil_vec_lerp(&cam->blend_start_pos, &pos_goal, &cam->pos, cam->blend_t);
+                    mathutil_vec_lerp(&cam->intr, &intr_goal, &cam->intr, 0.2f );
+                    mathutil_vec_lerp(&cam->up_vec, &up_goal, &cam->up_vec, 0.2f );
+                    mathutil_mtx_copy(entry->body_mtx, cam->mtx);
+                    cam->pers = ((f32)((cam->pers) + ((55.0) - (cam->pers)) * 0.3));
+                    break;
+                }
+            }
+        }
+    case 5:
+        if (!(car_body->flags2 & 0x10))
+            mathutil_vec_lerp(&cam->intr, &car_pos, &cam->intr, 0.2f );
+        game_camera_update_shake(cam);
+        break;
+    case 6: {
+            if (cam->blend_timer < 0) {
+                cam->blend_start_pos = cam->pos;
+                cam->blend_t = 0.0f;
+                cam->blend_speed = 0.0f;
+                cam->blend_timer = 120;
+            }
+            if (cam->blend_timer) cam->blend_timer--;
+            car_body = car_get_body(cam->car_index);
+            mathutil_mtxA_set_3x3(car_mtx);
+            mathutil_mtxA_set_translate(&car_pos);
+            { Vec3 up = {0.0f, 1.0f, 0.0f}; up_goal = up; }
+            mathutil_mtxA_tf_vec(&up_goal, &up_goal);
+            cam->view_preset = 5;
+            camera_get_view_preset(cam, &preset);
+            {
+                Vec3 v = {0.0f, 0.0f, 0.0f};
+                v.y = preset.y0;
+                v.z = preset.z0;
+                local_point = v;
+            }
+            mathutil_mtxA_from_look_dir(&car_pos, &up_goal, &progress->road.forward);
+            if (!(progress->road.m_search & 0x1000000))
+                mathutil_mtxA_translate_xyz(-progress->rel_xpos, 0.0f , 0.0f );
+            mathutil_mtxA_tf_point(&local_point, &pos_goal);
+            mathutil_mtxA_set_3x3(car_mtx);
+            mathutil_mtxA_set_translate(&car_pos);
+            { Vec3 up = {0.0f, 3.0f, 0.0f}; local_point = up; }
+            mathutil_mtxA_tf_point(&local_point, &above_car);
+            if ((f32)(u32)cam->blend_timer < 60.0f ) cam->blend_speed -= 0.00027777778f;
+            else cam->blend_speed += 0.00027777778f;
+            cam->blend_t += cam->blend_speed;
+            cam->blend_t = ((cam->blend_t) < 0.0f ? (0.0f) : (cam->blend_t) > 1.0f ? (1.0f) : (cam->blend_t));
+            if (cam->blend_timer == 0) cam->blend_t = 1.0f;
+            mathutil_vec_lerp(&cam->blend_start_pos, &pos_goal, &cam->pos, cam->blend_t);
+            mathutil_vec_lerp(&cam->intr, &above_car, &cam->intr, 0.2f );
+            mathutil_vec_lerp(&cam->up_vec, &up_goal, &cam->up_vec, 0.2f );
+            mathutil_mtx_copy(car_body->body_mtx, cam->mtx);
+            cam->pers = ((f32)((cam->pers) + ((55.0) - (cam->pers)) * 0.3));
+            game_camera_update_shake(cam);
+            break;
+        }
+    }
+    bad = 0;
+    debug_text_set_pos_in_cells(20,5);
+    if (mathutil_mtx_is_nan_or_inf(cam->cam_mtx)) { debug_text_puts("NaN cam_mtx\n"); bad = 1; }
+    if (mathutil_mtx_is_nan_or_inf(cam->cam_old_mtx)) { debug_text_puts("NaN cam_old_mtx\n"); bad = 1; }
+    if (mathutil_vec_is_nan_or_inf((f32 *)&cam->pos)) { debug_text_puts("NaN cam_pos\n"); bad = 1; }
+    if (mathutil_vec_is_nan_or_inf((f32 *)&cam->up_vec)) { debug_text_puts("NaN cam_up_vec\n"); bad = 1; }
+    if (mathutil_vec_is_nan_or_inf((f32 *)&cam->intr)) { debug_text_puts("NaN cam_intr\n"); bad = 1; }
+    if (bad90(cam->pers)) { debug_text_puts("NaN cam_pers\n"); bad = 1; }
+    if (bad90(cam->asp)) { debug_text_puts("NaN cam_asp\n"); bad = 1; }
+    if (bad) {
+        mathutil_mtx_from_identity(cam->cam_mtx);
+        mathutil_mtx_from_identity(cam->cam_old_mtx);
+        mathutil_mtx_from_identity(cam->mtx);
+        vec_set_xyz(&cam->pos, 0.0f , 2.94f , 7.19 + (f32)(5.0f *cam->car_index));
+        vec_set_xyz(&cam->prev_pos, 0.0f , 2.94f , 7.19 + (f32)(5.0f *cam->car_index));
+        vec_set_xyz(&cam->intr, 0.0f , 1.0f , 5.0f *cam->car_index);
+        vec_set_xyz(&cam->up_vec, 0.0f, 1.0f, 0.0f);
+        cam->pers = 55.0f;
+        cam->asp = get_aspect_ratio();
+    }
+    mathutil_mtx_copy(cam->cam_mtx, cam->cam_old_mtx);
+    if (cam->state == 2) {
+        car_get_ground_normal(cam->car_index, &ground_normal);
+        mathutil_calc_look_at_pitch_yaw(&cam->pos, &cam->intr, &view_pitch, &view_yaw);
+        mathutil_sin_cos_split(view_pitch, &sin_pitch, &cos_pitch);
+        mathutil_sin_cos_split(view_yaw, &sin_yaw, &cos_yaw);
+        mathutil_mtxA_from_rotate_y_s_c(sin_yaw, cos_yaw);
+        mathutil_mtxA_rotate_x_s_c(sin_pitch, cos_pitch);
+        mathutil_mtxA_rigid_inv_tf_vec(&ground_normal, &local_normal);
+        {
+            s16 yaw = -mathutil_atan2(local_normal.x, local_normal.y);
+            mathutil_mtxA_from_view_look_at_roll(&cam->pos, &cam->intr, (cam->roll + yaw));
+        }
+    } else {
+        mathutil_mtxA_from_view_look_at_up(&cam->pos, &cam->up_vec, &cam->intr);
+    }
+    mathutil_mtxA_to_mtx(cam->cam_mtx);
+    mathutil_mtxA_to_euler_yxz(&view_angles.x);
+    frustum_set_camera(&cam->pos, &view_angles, cam->pers, cam->asp, 0.0f , 0.0f );
+    frustum_get(&cam->frustum);
+    mathutil_mtxA_pop();
 }
 
-static u8 lbl_1_data_39D4[0x58] = {
+static u8 camera_view_debug_strings[0x58] = {
     0x50U, 0x45U, 0x52U, 0x53U, 0x3AU, 0x25U, 0x33U, 0x2EU, 0x31U, 0x66U, 0x0AU, 0x00U, 0x79U, 0x3AU, 0x25U, 0x36U,
     0x2EU, 0x32U, 0x66U, 0x20U, 0x79U, 0x5FU, 0x6FU, 0x66U, 0x73U, 0x3AU, 0x25U, 0x36U, 0x2EU, 0x32U, 0x66U, 0x0AU,
     0x7AU, 0x3AU, 0x25U, 0x36U, 0x2EU, 0x32U, 0x66U, 0x20U, 0x7AU, 0x5FU, 0x6FU, 0x66U, 0x73U, 0x3AU, 0x25U, 0x36U,
@@ -1041,359 +753,271 @@ static u8 lbl_1_data_39D4[0x58] = {
     0x34U, 0x68U, 0x78U, 0x0AU, 0x00U, 0x00U, 0x00U, 0x00U
 };
 
-u8 lbl_1_data_3A2C[0x1A4] = {
-    0x00U, 0x00U, 0x00U, 0x39U, 0x3CU, 0x23U, 0xD7U, 0x0AU, 0x00U, 0x00U, 0x00U, 0x00U, 0xC0U, 0x15U, 0xD2U, 0xF2U,
-    0x3FU, 0x31U, 0xA9U, 0xFCU, 0xC0U, 0x8AU, 0xB8U, 0x52U, 0x41U, 0x08U, 0x87U, 0x2BU, 0x3FU, 0x83U, 0x12U, 0x6FU,
-    0x41U, 0x68U, 0x5EU, 0x35U, 0x42U, 0x0CU, 0x00U, 0x00U, 0x00U, 0x00U, 0x00U, 0x00U, 0x00U, 0x00U, 0x00U, 0x00U,
-    0xC0U, 0x60U, 0xD4U, 0xFEU, 0x40U, 0x17U, 0xBEU, 0x77U, 0xC0U, 0x68U, 0x00U, 0x00U, 0x41U, 0x32U, 0x41U, 0x89U,
-    0xC0U, 0x9BU, 0x0AU, 0x3DU, 0x41U, 0x31U, 0x85U, 0x1FU, 0x42U, 0x24U, 0x00U, 0x00U, 0x00U, 0x00U, 0x00U, 0x00U,
-    0x00U, 0x02U, 0x00U, 0x00U, 0x00U, 0x00U, 0x00U, 0x52U, 0x3DU, 0x30U, 0x20U, 0xC5U, 0x00U, 0x00U, 0x00U, 0x00U,
-    0x3FU, 0xE5U, 0x1EU, 0xB8U, 0x3FU, 0x3BU, 0x22U, 0xD1U, 0xC0U, 0x4FU, 0x1AU, 0xA0U, 0xBCU, 0xE5U, 0x60U, 0x42U,
-    0x3FU, 0x81U, 0x68U, 0x73U, 0x3DU, 0xF5U, 0xC2U, 0x8FU, 0x42U, 0x96U, 0x00U, 0x00U, 0xE8U, 0x00U, 0x00U, 0x00U,
-    0x00U, 0x00U, 0x00U, 0x00U, 0x3FU, 0xFCU, 0x49U, 0xBAU, 0x40U, 0x82U, 0x66U, 0x66U, 0x40U, 0x11U, 0x89U, 0x37U,
-    0xBFU, 0x8BU, 0x22U, 0xD1U, 0xBFU, 0xE2U, 0x8FU, 0x5CU, 0xBDU, 0xEFU, 0x9DU, 0xB2U, 0x42U, 0x3CU, 0x00U, 0x00U,
-    0x00U, 0x00U, 0x00U, 0x00U, 0x00U, 0x03U, 0x00U, 0x00U, 0x00U, 0x00U, 0x00U, 0x2FU, 0x3CU, 0x23U, 0xD7U, 0x0AU,
-    0x00U, 0x00U, 0x00U, 0x00U, 0xC0U, 0xFCU, 0x72U, 0xB0U, 0x3FU, 0xFFU, 0xBEU, 0x77U, 0xC0U, 0xDCU, 0xF5U, 0xC3U,
-    0x40U, 0x46U, 0x24U, 0xDDU, 0x3FU, 0x98U, 0xF5U, 0xC3U, 0x40U, 0x0BU, 0x43U, 0x96U, 0x42U, 0xC0U, 0x00U, 0x00U,
-    0xE0U, 0x00U, 0x00U, 0x00U, 0x00U, 0x00U, 0x00U, 0x00U, 0xC0U, 0x48U, 0x62U, 0x4EU, 0x3FU, 0x3FU, 0x3BU, 0x64U,
-    0xC0U, 0x0EU, 0xD9U, 0x17U, 0x40U, 0x46U, 0x24U, 0xDDU, 0x3FU, 0x98U, 0xF5U, 0xC3U, 0x40U, 0x0BU, 0x43U, 0x96U,
-    0x42U, 0x74U, 0x00U, 0x00U, 0x10U, 0x00U, 0x00U, 0x00U, 0x00U, 0x03U, 0x00U, 0x00U, 0x00U, 0x00U, 0x00U, 0x30U,
-    0x3DU, 0xA1U, 0xCAU, 0xC1U, 0x00U, 0x00U, 0x00U, 0x00U, 0x40U, 0xD9U, 0xDBU, 0x23U, 0x41U, 0x2DU, 0x64U, 0x5AU,
-    0xC1U, 0x4BU, 0xBEU, 0x77U, 0xBFU, 0xE2U, 0xB0U, 0x21U, 0x3FU, 0x52U, 0x6EU, 0x98U, 0xBCU, 0x34U, 0x39U, 0x58U,
-    0x42U, 0x44U, 0x00U, 0x00U, 0xD8U, 0x00U, 0x00U, 0x00U, 0x00U, 0x00U, 0x00U, 0x00U, 0x40U, 0x06U, 0x45U, 0xA2U,
-    0x3EU, 0x96U, 0x87U, 0x2BU, 0x40U, 0x6DU, 0x3FU, 0x7DU, 0x3EU, 0x9CU, 0x28U, 0xF6U, 0x3FU, 0x5AU, 0x1CU, 0xACU,
-    0x3EU, 0xC4U, 0x9BU, 0xA6U, 0x42U, 0x8AU, 0x00U, 0x00U, 0x00U, 0x00U, 0x00U, 0x00U, 0x00U, 0x02U, 0x00U, 0x00U,
-    0x00U, 0x00U, 0x01U, 0xF4U, 0x3CU, 0x54U, 0xFDU, 0xF4U, 0x00U, 0x00U, 0x00U, 0x00U, 0xC0U, 0x0FU, 0x8DU, 0x50U,
-    0x40U, 0x2BU, 0xA5U, 0xE3U, 0x42U, 0x57U, 0xDEU, 0x35U, 0x3FU, 0xF3U, 0xB6U, 0x46U, 0xC0U, 0xA1U, 0xF3U, 0xB6U,
-    0xC0U, 0x78U, 0xA3U, 0xD7U, 0x42U, 0x5CU, 0x00U, 0x00U, 0xF8U, 0x00U, 0x00U, 0x00U, 0x00U, 0x00U, 0x00U, 0x00U,
-    0xC0U, 0x13U, 0xA5U, 0xE3U, 0x40U, 0xACU, 0x93U, 0x75U, 0xC2U, 0x23U, 0x59U, 0x17U, 0x3DU, 0xFBU, 0xE7U, 0x6DU,
-    0x3EU, 0xCFU, 0xDFU, 0x3BU, 0x3FU, 0xBEU, 0x14U, 0x7BU, 0x42U, 0xA0U, 0x00U, 0x00U, 0x08U, 0x00U, 0x00U, 0x00U,
-    0x00U, 0x02U, 0x00U, 0x00U
+TransitionPreset camera_goal_move_presets[5] = {
+    {57, 0.01f, {0, {-2.341f, 0.694f, -4.335f}, {8.533f, 1.024f, 14.523f}, 35.0f, 0}, {0, {-3.513f, 2.371f, -3.625f}, {11.141f, -4.845f, 11.095f}, 41.0f, 0}, 2},
+    {82, 0.043f, {0, {1.79f, 0.731f, -3.236f}, {-0.028f, 1.011f, 0.12f}, 75.0f, -6144}, {0, {1.971f, 4.075f, 2.274f}, {-1.087f, -1.77f, -0.117f}, 47.0f, 0}, 3},
+    {47, 0.01f, {0, {-7.889f, 1.998f, -6.905f}, {3.096f, 1.195f, 2.176f}, 96.0f, -8192}, {0, {-3.131f, 0.747f, -2.232f}, {3.096f, 1.195f, 2.176f}, 61.0f, 4096}, 3},
+    {48, 0.079f, {0, {6.808f, 10.837f, -12.734f}, {-1.771f, 0.822f, -0.011f}, 49.0f, -10240}, {0, {2.098f, 0.294f, 3.707f}, {0.305f, 0.852f, 0.384f}, 69.0f, 0}, 2},
+    {500, 0.013f, {0, {-2.243f, 2.682f, 53.967f}, {1.904f, -5.061f, -3.885f}, 55.0f, -2048}, {0, {-2.307f, 5.393f, -40.837f}, {0.123f, 0.406f, 1.485f}, 80.0f, 2048}, 2},
 };
 
 #include "mathutil_mtxA_set_translate.h"
 
-struct Self {
-    u8 pad_0[0x2];
-    s16 id;
-    u8 pad_4[0x6C];
-    f32 fov;
-};
-
-struct Ent {
-    u8 pad_0[0x7C];
-    u32 flags;
-};
-
-struct Big {
-    u8 pad_0[0x30];
-};
 
 
-f32 camera_update_clearance_lerp(void *arg0) {
-    struct Self *self = (struct Self *)arg0;
-    struct Ent *ent;
+
+
+f32 camera_update_uphill_blend(GameCamera *self) {
+    CarProgress *ent;
     s32 flag;
-    u32 w3;
-    u32 w2;
+    u32 sect_id;
+    u32 ratio_bits;
     struct Vec3 pos;
-    struct Vec3 v3c;
-    struct Vec3 v30;
-    struct Vec3 v24;
-    struct Vec3 v18;
-    struct Big big;
+    struct Vec3 local_point;
+    struct Vec3 hit_point;
+    struct Vec3 high_point;
+    struct Vec3 hit_normal;
+    Mtx34 body_mtx;
     f32 res;
     f32 cur;
     f64 scaled;
 
-    lbl_8006DAEC();
-    ent = fn_1_8627C(self->id);
+    mathutil_mtxA_push();
+    ent = car_get_progress(self->car_index);
     if (ent == 0) {
         return 0.0f;
     }
-    flag = ((ent->flags >> 24) & 1);
-    fn_1_862D4(self->id, &pos);
-    fn_1_8636C(self->id, &big);
-    lbl_8006DC6C(&big);
+    flag = ((ent->road.m_search >> 24) & 1);
+    car_get_pos(self->car_index, &pos);
+    car_get_body_mtx(self->car_index, &body_mtx);
+    mathutil_mtxA_set_3x3(body_mtx.m);
 
     mathutil_mtxA_set_translate(&pos);
 
-    v3c.x = 0.0f;
-    v3c.y = -13.0f;
-    v3c.z = -20.0f;
-    lbl_8006E1B0(&v3c, &v30);
+    local_point.x = 0.0f;
+    local_point.y = -13.0f;
+    local_point.z = -20.0f;
+    mathutil_mtxA_tf_point(&local_point, &hit_point);
 
-    v3c.y = 13.0f;
-    lbl_8006E1B0(&v3c, &v24);
+    local_point.y = 13.0f;
+    mathutil_mtxA_tf_point(&local_point, &high_point);
 
-    w3 = fn_1_20A5C(&v24, &w2);
-    fn_1_15578(&v30, &v24, &w2, &v18, 0x80000 + 1, &w3, 1, 0, 0, 0);
-    lbl_8006DC6C(&big);
+    sect_id = coli_find_nearest_sect(&high_point, &ratio_bits);
+    coli_sweep_course(&hit_point, &high_point, &ratio_bits, &hit_normal, 0x80000 + 1, &sect_id, 1, 0, 0, 0);
+    mathutil_mtxA_set_3x3(body_mtx.m);
 
     mathutil_mtxA_set_translate(&pos);
-    fn_8006E250(&v30, &v30);
+    mathutil_mtxA_rigid_inv_tf_point(&hit_point, &hit_point);
 
-    res = CLAMPV90(1.2 + v30.y, 0.0, 3.0);
+    res = CLAMP_LOW_FIRST(1.2 + hit_point.y, 0.0, 3.0);
     res = res / 3.0;
     if (flag) {
         res = 0.3f;
     }
-    cur = self->fov;
+    cur = self->uphill_blend;
     scaled = 0.08 * (res - cur);
-    self->fov = (cur + scaled);
-    lbl_8006DB30();
+    self->uphill_blend = (cur + scaled);
+    mathutil_mtxA_pop();
     return res;
 }
 
-extern s16 camera_get_entry_field_0xa8(u32);
-extern u32 fn_1_864E8(int);
-extern void camera_set_entry_field_0xa8(u8, s16);
-extern u16 fn_1_8664C(int);
+extern u32 car_get_flags(int);
+extern u16 car_get_restart_timer(int);
 
 
-typedef struct fn_1_AA54_Obj {
-    u8 pad_00[2];
-    s16 unk_02;
-} fn_1_AA54_Obj;
 
-void camera_update_mode_state(void *arg0) {
-    fn_1_AA54_Obj *obj = (fn_1_AA54_Obj *)arg0;
-    s16 temp_r28;
-    u16 temp_r31;
-    u8 temp_r3;
+void camera_update_view_state(GameCamera *obj) {
+    s16 cur_state;
+    u16 port;
+    u8 camera_slot;
 
-    temp_r31 = fn_1_86678(obj->unk_02);
-    temp_r3 = fn_1_86634(obj->unk_02);
-    temp_r28 = camera_get_entry_field_0xa8(temp_r3);
-    if ((lbl_1_bss_960 != 9) && (fn_1_864E8(obj->unk_02) & 0x10000)) {
-        camera_set_entry_field_0xa8(temp_r3, 2);
+    port = car_get_port(obj->car_index);
+    camera_slot = car_get_camera_slot(obj->car_index);
+    cur_state = camera_get_view_state(camera_slot);
+    if ((mode_current != MD_STORY) && (car_get_flags(obj->car_index) & 0x10000)) {
+        camera_set_view_state(camera_slot, 2);
         return;
     }
-    if (!(fn_1_864E8(obj->unk_02) & 1)) {
-        if (fn_1_864E8(obj->unk_02) & 0x800) {
-            camera_set_entry_field_0xa8(temp_r3, 5);
+    if (!(car_get_flags(obj->car_index) & 1)) {
+        if (car_get_flags(obj->car_index) & 0x800) {
+            camera_set_view_state(camera_slot, 5);
             return;
         }
-        if (!(fn_1_864E8(obj->unk_02) & 0x80)) {
-            goto block_7; /* Preserves the retail branch. */
-        }
-    } else {
-block_7:
-        if (150.0 == fn_1_8664C(obj->unk_02)) {
-            camera_set_entry_field_0xa8(temp_r3, 3);
+        if (car_get_flags(obj->car_index) & 0x80) {
             return;
         }
-        if (fn_1_8664C(obj->unk_02) == 0x14) {
-            camera_set_entry_field_0xa8(temp_r3, 0);
-            return;
-        }
-        if ((s8) temp_r31 >= 0) {
-            camera_set_entry_field_0xa8(temp_r3, temp_r28);
-        }
+    }
+    if (150.0 == car_get_restart_timer(obj->car_index)) {
+        camera_set_view_state(camera_slot, 3);
+        return;
+    }
+    if (car_get_restart_timer(obj->car_index) == 0x14) {
+        camera_set_view_state(camera_slot, 0);
+        return;
+    }
+    if ((s8) port >= 0) {
+        camera_set_view_state(camera_slot, cur_state);
     }
 }
 
 #include "game/pad.h"
-extern GamePad lbl_1_bss_9F8[4];
+extern GamePad pad_buttons[4];
 
-extern s8 fn_1_86634(s32 index);
+extern s8 car_get_camera_slot(s32 index);
 
-extern s8 fn_1_86634(s32 index);
+extern s8 car_get_camera_slot(s32 index);
 
-typedef union {
-    u16 raw;
-    struct {
-        u16 pad:12;
-        u16 decrease:1;
-        u16 increase:1;
-        u16 rest:2;
-    } bits;
-} ABACFlags;
-
-void camera_handle_view_input(ABACObject *arg0) {
+void camera_update_view_preset(GameCamera *cam) {
     u16 controller;
-    ABACState *state;
+    CarBody *state;
     s16 value;
     s8 camera;
 
-    state = fn_1_86254(arg0->unk_2);
-    if (fn_1_F2F34()) {
+    state = car_get_body(cam->car_index);
+    if (replay_is_playing()) {
         controller = 0;
         camera = 0;
-        value = camera_get_entry_field_0xa4(0);
+        value = camera_get_view_preset_id(0);
     } else {
-        controller = fn_1_86678(arg0->unk_2);
-        camera = fn_1_86634(arg0->unk_2);
-        value = camera_get_entry_field_0xa4((u8)camera);
+        controller = car_get_port(cam->car_index);
+        camera = car_get_camera_slot(cam->car_index);
+        value = camera_get_view_preset_id((u8)camera);
     }
-    if (state->unk_214 > 1) {
-        fn_1_715C(camera, 5);
-    } else if (1 == state->unk_214) {
-        fn_1_715C(camera, arg0->unk_A6);
-    } else if (fn_1_864E8(arg0->unk_2) & 0x80) {
-        fn_1_715C(camera, 5);
+    if (state->restart_timer > 1) {
+        camera_set_view_preset_id(camera, 5);
+    } else if (1 == state->restart_timer) {
+        camera_set_view_preset_id(camera, cam->saved_view_preset);
+    } else if (car_get_flags(cam->car_index) & 0x80) {
+        camera_set_view_preset_id(camera, 5);
     } else {
-        arg0->unk_A6 = value;
-        if ((s8)controller != -1 && lbl_1_bss_960 != 10 && !fn_1_40BB4()) {
-            if (fn_1_F2F34()) {
-                if (PAD_BIT(lbl_1_bss_9F8[(s8)controller].repeat.buttons, 2) ||
-                    PAD_BIT(lbl_1_bss_9F8[(s8)controller].repeat.analog, 2)) {
+        cam->saved_view_preset = value;
+        if ((s8)controller != -1 && mode_current != MD_TITLE && !game_is_menu_open()) {
+            if (replay_is_playing()) {
+                if (PAD_BIT(pad_buttons[(s8)controller].repeat.buttons, 2) ||
+                    PAD_BIT(pad_buttons[(s8)controller].repeat.analog, 2)) {
                     value++;
                 }
-                if (PAD_BIT(lbl_1_bss_9F8[(s8)controller].repeat.buttons, 3) ||
-                    PAD_BIT(lbl_1_bss_9F8[(s8)controller].repeat.analog, 3)) {
+                if (PAD_BIT(pad_buttons[(s8)controller].repeat.buttons, 3) ||
+                    PAD_BIT(pad_buttons[(s8)controller].repeat.analog, 3)) {
                     value--;
                 }
             } else {
-                if (FLAG_BIT(lbl_1_bss_CC0[(s8)controller], 1)) {
+                if (FLAG_BIT(pad_new_requests[(s8)controller], 1)) {
                     value++;
                 }
-                if (FLAG_BIT(lbl_1_bss_CC0[(s8)controller], 0)) {
+                if (FLAG_BIT(pad_new_requests[(s8)controller], 0)) {
                     value--;
                 }
             }
             if (value <= 0) value = 0;
-            if (arg0->unk_A8 == 1) {
+            if (cam->state == 1) {
                 if ((u32)value >= 12) value = 11;
             } else {
                 if ((u32)value >= 4) value = 3;
             }
-            fn_1_715C(camera, value);
+            camera_set_view_preset_id(camera, value);
         }
     }
 }
 
-// Computes the displacement between two camera positions.
-void camera_get_position_delta(u32 index, camera_get_position_delta_Vec3 *out) {
+// How far the car moved in this frame.
+void camera_get_car_move(u32 index, Vec3 *out) {
     u8 idx = index;
-    camera_get_position_delta_Vec3 first;
-    camera_get_position_delta_Vec3 second;
+    Vec3 first;
+    Vec3 second;
 
-    fn_1_862D4(idx, &first);
-    fn_1_8658C(idx, &second);
+    car_get_pos(idx, &first);
+    car_get_prev_pos(idx, &second);
     out->x = first.x - second.x;
     out->y = first.y - second.y;
     out->z = first.z - second.z;
 }
 
 // Resets the camera transition state before refreshing the camera.
-void camera_reset_transition(camera_reset_transition_Camera *camera) {
-    camera->unk_A4 = 0;
-    camera_load_transition_preset(camera);
+void camera_reset_goal_moves(GameCamera *camera) {
+    camera->view_preset = 0;
+    camera_load_goal_move(camera);
 }
 
 
 
 // Advances the camera's transition state and updates its active view.
-void camera_update_transition(camera_update_transition_Camera *camera) {
-    if (camera->unk_78 == 0) {
-        camera->unk_A4++;
-        if (camera->unk_A4 >= camera_transition_count) {
-            camera->unk_A4 = 0;
+void camera_update_goal_moves(GameCamera *camera) {
+    if (camera->state_timer == 0) {
+        camera->view_preset++;
+        if (camera->view_preset >= camera_goal_move_count) {
+            camera->view_preset = 0;
         }
-        camera_load_transition_preset( (fn_1_AEB8_Camera *)(camera_update_transition_Camera *)(camera));
+        camera_load_goal_move(camera);
     }
 
-    camera_blend_transition_preset( (fn_1_AFC8_Camera *)(camera_update_transition_Camera *)(camera));
+    camera_blend_goal_move(camera);
 
-    if (camera->unk_78 != 0) {
-        camera->unk_78--;
+    if (camera->state_timer != 0) {
+        camera->state_timer--;
     }
 }
 
-extern s32 fn_80008E30(u32);
 #if VERSION == VERSION_PAL
-#define CAMERA_B_UNPACK(x) fn_80008E30(x)
+#define CAMERA_SCALE_FRAMES(x) tv_scale_frame_count(x)
 #else
-#define CAMERA_B_UNPACK(x) (x)
+#define CAMERA_SCALE_FRAMES(x) (x)
 #endif
 
 
 
 
-typedef struct {
-u32 unk_0;
-Vec position;
-Vec target;
-f32 value;
-s16 count;
-s16 pad;
-} TransitionConfig;
-typedef struct {
-s32 mode;
-f32 unk_4;
-TransitionConfig config;
-u8 pad_2C[0x28];
-} TransitionPreset;
-void camera_load_transition_preset(void *raw_camera) {
-    fn_1_AEB8_Camera *camera = (fn_1_AEB8_Camera *)raw_camera;
-TransitionPreset *preset;
-TransitionConfig config;
-Vec position;
-s32 index = camera->unk_A4;
-if (lbl_1_bss_960 == 14) {
-camera_transition_count = 14;
-preset = &((TransitionPreset *)lbl_1_data_3BD0)[index];
-} else {
-camera_transition_count = 5;
-preset = &((TransitionPreset *)&lbl_1_data_3A2C)[index];
-}
-config = preset->config;
-position = config.position;
-camera->unk_1E4 = position;
-camera->unk_1F0 = 0.0f;
-camera->unk_1F4 = 0.0f;
-camera->unk_78 = CAMERA_B_UNPACK(preset->mode);
-camera->unk_8C = config.position;
-camera->unk_98 = config.target;
-camera->unk_1FA = config.count;
-camera->unk_8 = config.value;
-camera->unk_1FA = config.count;
+void camera_load_goal_move(GameCamera *camera) {
+    TransitionPreset *preset;
+    TransitionKey config;
+    Vec3 position;
+    s32 index = camera->view_preset;
+    if (mode_current == MD_WINNING) {
+        camera_goal_move_count = 14;
+        preset = &camera_goal_move_presets_mode_14[index];
+    } else {
+        camera_goal_move_count = 5;
+        preset = &camera_goal_move_presets[index];
+    }
+    config = preset->from;
+    position = config.position;
+    camera->blend_start_pos = position;
+    camera->blend_t = 0.0f;
+    camera->blend_speed = 0.0f;
+    camera->state_timer = CAMERA_SCALE_FRAMES(preset->frames);
+    camera->offset = config.position;
+    camera->intr_offset = config.target;
+    camera->roll = config.roll;
+    camera->pers = config.value;
+    camera->roll = config.roll;
 }
 
-extern s32 fn_80008E30(u32);
 #if VERSION == VERSION_PAL
-#define CAMERA_B_UNPACK(x) fn_80008E30(x)
+#define CAMERA_SCALE_FRAMES(x) tv_scale_frame_count(x)
 #else
-#define CAMERA_B_UNPACK(x) (x)
+#define CAMERA_SCALE_FRAMES(x) (x)
 #endif
 
-extern s8 fn_1_86634(s32 index);
+extern s8 car_get_camera_slot(s32 index);
 
-extern s8 fn_1_86634(s32 index);
+extern s8 car_get_camera_slot(s32 index);
 
 #include "dolphin/hw_regs.h"
 
-/* While cam->unk_78 (counted down by camera_update_transition) is positive, blends the camera toward the current
- * transition preset (lbl_1_data_3BD0 entry cam->unk_A4 in game mode 14, else lbl_1_data_3A2C): mode 0 from unk_8
- * to unk_2C by the elapsed fraction, mode 3 by the eased value unk_1F0 (step unk_1F4), mode 2 by the fixed
- * fraction unk_4 from where the camera is. Then it passes unk_34, car cam->unk_2's orientation (fn_1_863E4) and
- * 0.1 to fn_80008DB4, loads unk_34 into mtxA with the car's position (fn_1_862D4) as translation, and passes
- * unk_8C/unk_10 and unk_98/unk_28 to lbl_8006E1B0. */
-typedef struct {
-    u32 unk_0;
-    CamVec pos;
-    CamVec at;
-    f32 unk_1C;
-    s16 unk_20;
-} CamKey;
-
-typedef struct {
-    s32 unk_0;
-    f32 unk_4;
-    CamKey unk_8;
-    CamKey unk_2C;
-    s16 unk_50;
-} CamPreset;
-
+/* While cam->unk_78 (counted down by camera_update_goal_moves) is positive, blends the camera toward the current
+ * transition preset (camera_goal_move_presets_mode_14 entry cam->view_preset in game mode 14, else camera_goal_move_presets): mode 0 from `from`
+ * to `to` by the elapsed fraction, mode 3 by the eased value blend_t (step unk_1F4), mode 2 by the fixed
+ * `fraction` from where the camera is. Then it passes unk_34, car cam->car_index's orientation (car_get_tilt_mtx) and
+ * 0.1 to mathutil_mtx_quat_slerp, loads unk_34 into mtxA with the car's position (car_get_pos) as translation, and passes
+ * offset/pos and unk_98/unk_28 to mathutil_mtxA_tf_point. */
 /* LOST CODE (docs/LOST_CODE.md): the code that used these numbers and zero vectors is gone. Nothing shows what it
  * did.
  * STRIPPED-FUNCTION STAND-IN, not original code. Retail .rodata holds 0.02, 64.0f, 135.0 and then 24 zero
- * bytes (two vector templates) between camera_update_clearance_lerp's literals and camera_blend_transition_preset's 1.0, and no function of this file
+ * bytes (two vector templates) between camera_update_uphill_blend's literals and camera_blend_goal_move's 1.0, and no function of this file
  * reads them. The functions that used them were dead-stripped from the retail link (strip_allow.txt). These two
  * stubs only put the values back; what the originals did is unknown.
- * Measured: two unused initialised vectors in camera_blend_transition_preset leave the same image as camera_b_stripped_vectors. camera_c_update_free_cam has
- * such a pair but uses it, so nothing shows that camera_blend_transition_preset had one. */
+ * Measured: two unused initialised vectors in camera_blend_goal_move leave the same image as camera_b_stripped_vectors. free_camera_update_by_pad has
+ * such a pair but uses it, so nothing shows that camera_blend_goal_move had one. */
 static f32 camera_b_stripped_literals(f32 value) {
     value = 0.02 * value;
     value += 64.0f;
@@ -1408,11 +1032,11 @@ static void camera_b_stripped_vectors(Vec3 *out) {
     out[1] = b;
 }
 
-void camera_blend_transition_preset(fn_1_AFC8_Camera *cam) {
-    CamPreset *preset;
-    CamKey from;
-    CamKey to;
-    CamVec pos;
+void camera_blend_goal_move(GameCamera *cam) {
+    TransitionPreset *preset;
+    TransitionKey from;
+    TransitionKey to;
+    Vec3 pos;
     f32 mtx[3][4];
     f32 t;
     u32 n;
@@ -1420,140 +1044,149 @@ void camera_blend_transition_preset(fn_1_AFC8_Camera *cam) {
     f32 step;
     u32 elapsed;
 
-    index = cam->unk_A4;
-    if (lbl_1_bss_960 == 14) {
-        camera_transition_count = 14;
-        preset = &((CamPreset *)lbl_1_data_3BD0)[index];
+    index = cam->view_preset;
+    if (mode_current == MD_WINNING) {
+        camera_goal_move_count = 14;
+        preset = &camera_goal_move_presets_mode_14[index];
     } else {
-        camera_transition_count = 5;
-        preset = &((CamPreset *)&lbl_1_data_3A2C)[index];
+        camera_goal_move_count = 5;
+        preset = &camera_goal_move_presets[index];
     }
-    from = preset->unk_8;
-    to = preset->unk_2C;
-    if (cam->unk_78 > 0) {
-        switch (preset->unk_50) {
+    from = preset->from;
+    to = preset->to;
+    if (cam->state_timer > 0) {
+        switch (preset->duration) {
         case 0:
-            t = 1.0 - (f32)cam->unk_78 / CAMERA_B_UNPACK(preset->unk_0);
-            lbl_8006D5A4(&from.pos, &to.pos, &cam->unk_8C, t);
-            lbl_8006D5A4(&from.at, &to.at, &cam->unk_98, t);
-            cam->unk_8 = from.unk_1C + (f32)(t * (to.unk_1C - from.unk_1C));
-            cam->unk_1FA = from.unk_20 + (s16)(t * (to.unk_20 - from.unk_20));
+            t = 1.0 - (f32)cam->state_timer / CAMERA_SCALE_FRAMES(preset->frames);
+            mathutil_vec_lerp(&from.position, &to.position, &cam->offset, t);
+            mathutil_vec_lerp(&from.target, &to.target, &cam->intr_offset, t);
+            cam->pers = from.value + (f32)(t * (to.value - from.value));
+            cam->roll = from.roll + (s16)(t * (to.roll - from.roll));
             break;
         case 3:
-            elapsed = cam->unk_78;
-            n = CAMERA_B_UNPACK(preset->unk_0);
+            elapsed = cam->state_timer;
+            n = CAMERA_SCALE_FRAMES(preset->frames);
             step = 1.0f / (n * n / 4);
             if (elapsed < n / 2.0f) {
-                cam->unk_1F4 -= step;
+                cam->blend_speed -= step;
             } else {
-                cam->unk_1F4 += step;
+                cam->blend_speed += step;
             }
-            cam->unk_1F0 += cam->unk_1F4;
-            cam->unk_1F0 = ((cam->unk_1F0 < (0.0f)) ? (0.0f) : ((cam->unk_1F0 > (1.0f)) ? (1.0f) : cam->unk_1F0));
-            t = cam->unk_1F0;
-            lbl_8006D5A4(&from.pos, &to.pos, &cam->unk_8C, t);
-            lbl_8006D5A4(&from.at, &to.at, &cam->unk_98, t);
-            cam->unk_8 = from.unk_1C + (f32)(t * (to.unk_1C - from.unk_1C));
-            cam->unk_1FA = from.unk_20 + (s16)(t * (to.unk_20 - from.unk_20));
+            cam->blend_t += cam->blend_speed;
+            cam->blend_t = CLAMP_LOW_FIRST(cam->blend_t, 0.0f, 1.0f);
+            t = cam->blend_t;
+            mathutil_vec_lerp(&from.position, &to.position, &cam->offset, t);
+            mathutil_vec_lerp(&from.target, &to.target, &cam->intr_offset, t);
+            cam->pers = from.value + (f32)(t * (to.value - from.value));
+            cam->roll = from.roll + (s16)(t * (to.roll - from.roll));
             break;
         case 2:
-            lbl_8006D5A4(&cam->unk_8C, &to.pos, &cam->unk_8C, preset->unk_4);
-            lbl_8006D5A4(&cam->unk_98, &to.at, &cam->unk_98, preset->unk_4);
-            cam->unk_8 += (f32)(preset->unk_4 * (to.unk_1C - cam->unk_8));
-            cam->unk_1FA += (s32)(preset->unk_4 * (to.unk_20 - cam->unk_1FA));
+            mathutil_vec_lerp(&cam->offset, &to.position, &cam->offset, preset->fraction);
+            mathutil_vec_lerp(&cam->intr_offset, &to.target, &cam->intr_offset, preset->fraction);
+            cam->pers += (f32)(preset->fraction * (to.value - cam->pers));
+            cam->roll += (s32)(preset->fraction * (to.roll - cam->roll));
             break;
         }
-        fn_1_862D4(cam->unk_2, &pos);
-        fn_1_863E4(cam->unk_2, mtx);
-        fn_80008DB4(cam->unk_34, mtx, cam->unk_34, 0.1f);
-        lbl_8006DC6C(cam->unk_34);
-        mathutil_mtxA_set_translate((Vec3 *)&pos);
-        lbl_8006E1B0(&cam->unk_8C, &cam->unk_10);
-        lbl_8006E1B0(&cam->unk_98, &cam->unk_28);
+        car_get_pos(cam->car_index, &pos);
+        car_get_tilt_mtx(cam->car_index, mtx);
+        mathutil_mtx_quat_slerp(&cam->mtx, 0.1f, mtx, &cam->mtx);
+        mathutil_mtxA_set_3x3(cam->mtx);
+        mathutil_mtxA_set_translate(&pos);
+        mathutil_mtxA_tf_point(&cam->offset, &cam->pos);
+        mathutil_mtxA_tf_point(&cam->intr_offset, &cam->intr);
     }
 }
 
-// Updates the camera orientation from the active target transform.
-f32 camera_get_target_orientation(camera_get_target_orientation_CameraObject *camera) {
-    Transform *target = camera->unk_49C;
+// Cosine between the forward axis of mtxA and the road; writes only scratchVec.
+f32 camera_calc_road_forward_cos(CarBody *body) {
+    CarProgress *target = body->progress;
 
     if (target == 0) {
         return 1.0f;
     }
-    if ((target->unk_7C & 0x01800000) == 0) {
+    if ((target->road.m_search & 0x01800000) == 0) {
         return 1.0f;
     }
 
-    lbl_801A66CC->scratchVec.x = -lbl_801A6D00->mtxA[0][2];
-    lbl_801A66CC->scratchVec.y = -lbl_801A6D00->mtxA[1][2];
-    lbl_801A66CC->scratchVec.z = -lbl_801A6D00->mtxA[2][2];
-    return lbl_8006D6FC(&lbl_801A66CC->scratchVec, &target->unk_50);
+    game_scene_work->scratchVec.x = -av_system_mathutil_data->mtxA[0][2];
+    game_scene_work->scratchVec.y = -av_system_mathutil_data->mtxA[1][2];
+    game_scene_work->scratchVec.z = -av_system_mathutil_data->mtxA[2][2];
+    return mathutil_vec_cos_between_unchecked(&game_scene_work->scratchVec, &target->road.forward);
 }
 
-void camera_update_spring_offset(LiveCamera_fn_1_B4D4 *camera) {
+void game_camera_update_shake(GameCamera *camera) {
     f64 damping;
     f64 scale;
-    f64 scale2;
+    f64 second_damping;
     f64 product;
     u32 i;
-    f64 product_2;
-    u32 tmp_ra3;
+    f64 second_product;
+    u32 time_left;
 
-    if (!camera->unk_10C) {
-        camera->saved = camera->position;
-        camera->saved2 = camera->position2;
+    if (!camera->shake_active) {
+        camera->shake_saved_pos = camera->pos;
+        camera->shake_saved_intr = camera->intr;
     } else {
-        if ((lbl_1_bss_F5C & 0x50000000) == 0) {
-            damping = (0.75);
-            scale = (0.80000000000000004);
-            scale2 = (0.71999999999999997);
+        if ((pause_flags & 0x50000000) == 0) {
+            damping = 0.75;
+            scale = 0.80000000000000004;
+            second_damping = 0.71999999999999997;
             for (i = 0; i < 3; i++) {
-                product = damping * (*((camera->offset.values) + i));
-                camera->velocity.values[i] =
-                    ((*((camera->velocity.values) + i)) - product);
+                product = damping * camera->shake_offset[i];
+                camera->shake_vel[i] =
+                    (camera->shake_vel[i] - product);
             }
             for (i = 0; i < 3; i++) {
-                camera->velocity.values[i] =
-                    ((*((camera->velocity.values) + i)) * scale);
+                camera->shake_vel[i] =
+                    (camera->shake_vel[i] * scale);
             }
             for (i = 0; i < 3; i++) {
-                camera->offset.values[i] =
-                    (*((camera->offset.values) + i)) + (*((camera->velocity.values) + i));
-            }
-            {
-    u32 fzgx_loop_i_7616;
-for (fzgx_loop_i_7616 = 0; fzgx_loop_i_7616 < 3; fzgx_loop_i_7616++) {
-                product_2 = scale2 * (*((camera->offset2.values) + fzgx_loop_i_7616));
-                camera->velocity2.values[fzgx_loop_i_7616] =
-                    ((*((camera->velocity2.values) + fzgx_loop_i_7616)) - product_2);
-            }
-    i = fzgx_loop_i_7616;
-}
-            for (i = 0; i < 3; i++) {
-                camera->velocity2.values[i] =
-                    ((*((camera->velocity2.values) + i)) * damping);
+                camera->shake_offset[i] =
+                    camera->shake_offset[i] + camera->shake_vel[i];
             }
             for (i = 0; i < 3; i++) {
-                camera->offset2.values[i] =
-                    (*((camera->offset2.values) + i)) + (*((camera->velocity2.values) + i));
+                second_product = second_damping * camera->shake_intr_offset[i];
+                camera->shake_intr_vel[i] =
+                    (camera->shake_intr_vel[i] - second_product);
+            }
+            for (i = 0; i < 3; i++) {
+                camera->shake_intr_vel[i] =
+                    (camera->shake_intr_vel[i] * damping);
+            }
+            for (i = 0; i < 3; i++) {
+                camera->shake_intr_offset[i] =
+                    camera->shake_intr_offset[i] + camera->shake_intr_vel[i];
             }
         }
-        psvec_add(&camera->saved.values[0], &camera->offset.values[0],
-                  &camera->position.values[0]);
-        if (!camera->unk_A8) {
-            psvec_add(&camera->saved2.values[0], &camera->offset2.values[0],
-                      &camera->position2.values[0]);
+        psvec_add(&camera->shake_saved_pos, camera->shake_offset,
+                  &camera->pos);
+        if (!camera->state) {
+            psvec_add(&camera->shake_saved_intr, camera->shake_intr_offset,
+                      &camera->intr);
         }
-        if ((lbl_1_bss_F5C & 0x50000000) == 0 && camera->timer > 0) {
-            camera->timer--;
-            tmp_ra3 = camera->timer;
-            if ((s32)tmp_ra3 == 0) {
-                fn_1_8840();
+        if ((pause_flags & 0x50000000) == 0 && camera->shake_timer > 0) {
+            camera->shake_timer--;
+            time_left = camera->shake_timer;
+            if ((s32)time_left == 0) {
+                live_camera_stop_shake();
             }
         }
     }
 }
 
-u8 lbl_1_data_3BD0[0x498] __attribute__((aligned(8))) = {
-    0x00U, 0x00U, 0x02U, 0x0BU, 0x3CU, 0x23U, 0xD7U, 0x0AU, 0x00U, 0x00U, 0x00U, 0x00U, 0x3EU, 0x5CU, 0x28U, 0xF6U, 0x40U, 0x6CU, 0xEDU, 0x91U, 0xC2U, 0xD6U, 0x2FU, 0x1BU, 0x3DU, 0x69U, 0x78U, 0xD5U, 0x3FU, 0xE0U, 0xA3U, 0xD7U, 0x3EU, 0xF5U, 0xC2U, 0x8FU, 0x42U, 0x5CU, 0x00U, 0x00U, 0x00U, 0x00U, 0x00U, 0x00U, 0x00U, 0x00U, 0x00U, 0x00U, 0x3DU, 0x8FU, 0x5CU, 0x29U, 0x40U, 0xDBU, 0xBEU, 0x77U, 0xC1U, 0x15U, 0x1EU, 0xB8U, 0x3DU, 0x4CU, 0xCCU, 0xCDU, 0xBEU, 0xA0U, 0xC4U, 0x9CU, 0x40U, 0x14U, 0x18U, 0x93U, 0x42U, 0x1CU, 0x00U, 0x00U, 0x00U, 0x00U, 0x00U, 0x00U, 0x00U, 0x03U, 0x00U, 0x00U, 0x00U, 0x00U, 0x00U, 0xB1U, 0x3CU, 0x23U, 0xD7U, 0x0AU, 0x00U, 0x00U, 0x00U, 0x00U, 0x3FU, 0x81U, 0xA9U, 0xFCU, 0x40U, 0xA7U, 0xB6U, 0x46U, 0xC1U, 0x98U, 0x5EU, 0x35U, 0x3EU, 0x7CU, 0xEDU, 0x91U, 0x3FU, 0x6CU, 0x49U, 0xBAU, 0x40U, 0x3AU, 0xE1U, 0x48U, 0x42U, 0x8EU, 0x00U, 0x00U, 0x60U, 0x00U, 0x00U, 0x00U, 0x00U, 0x00U, 0x00U, 0x00U, 0xC0U, 0x3AU, 0x9FU, 0xBEU, 0x3FU, 0x98U, 0xB4U, 0x39U, 0xC0U, 0x46U, 0x56U, 0x04U, 0x40U, 0x45U, 0xB2U, 0x2DU, 0x3FU, 0x89U, 0x58U, 0x10U, 0x3FU, 0xF9U, 0x99U, 0x9AU, 0x42U, 0x96U, 0x00U, 0x00U, 0x10U, 0x00U, 0x00U, 0x00U, 0x00U, 0x02U, 0x00U, 0x00U, 0x00U, 0x00U, 0x01U, 0x59U, 0x3CU, 0xEDU, 0x91U, 0x68U, 0x00U, 0x00U, 0x00U, 0x00U, 0xC1U, 0x35U, 0x06U, 0x25U, 0x40U, 0x81U, 0x68U, 0x73U, 0x41U, 0x0AU, 0xFDU, 0xF4U, 0x40U, 0x64U, 0x08U, 0x31U, 0x3FU, 0x82U, 0x4DU, 0xD3U, 0xC0U, 0x28U, 0x10U, 0x62U, 0x42U, 0xA0U, 0x00U, 0x00U, 0x00U, 0x00U, 0x00U, 0x00U, 0x00U, 0x00U, 0x00U, 0x00U, 0xC0U, 0x76U, 0x76U, 0xC9U, 0x40U, 0xFFU, 0xBEU, 0x77U, 0xBFU, 0xB5U, 0x60U, 0x42U, 0x3FU, 0x35U, 0xC2U, 0x8FU, 0xBFU, 0xDDU, 0x70U, 0xA4U, 0x40U, 0x6DU, 0x3FU, 0x7DU, 0x42U, 0x5CU, 0x00U, 0x00U, 0x00U, 0x00U, 0x00U, 0x00U, 0x00U, 0x03U, 0x00U, 0x00U, 0x00U, 0x00U, 0x00U, 0xAEU, 0x3CU, 0x44U, 0x9BU, 0xA6U, 0x00U, 0x00U, 0x00U, 0x00U, 0x40U, 0xA3U, 0x7CU, 0xEEU, 0x40U, 0xA8U, 0x62U, 0x4EU, 0xC0U, 0xAEU, 0xA7U, 0xF0U, 0x3FU, 0x58U, 0x51U, 0xECU, 0x3EU, 0xDFU, 0xBEU, 0x77U, 0x40U, 0x15U, 0x81U, 0x06U, 0x42U, 0x28U, 0x00U, 0x00U, 0x00U, 0x00U, 0x00U, 0x00U, 0x00U, 0x00U, 0x00U, 0x00U, 0xC0U, 0x90U, 0x18U, 0x93U, 0x3FU, 0xFCU, 0x28U, 0xF6U, 0xC0U, 0x84U, 0xD4U, 0xFEU, 0x3FU, 0xD2U, 0x6EU, 0x98U, 0x3DU, 0x79U, 0xDBU, 0x23U, 0x3FU, 0xBFU, 0x1AU, 0xA0U, 0x42U, 0x18U, 0x00U, 0x00U, 0xF8U, 0x00U, 0x00U, 0x00U, 0x00U, 0x02U, 0x00U, 0x00U, 0x00U, 0x00U, 0x00U, 0xAEU, 0x3CU, 0x23U, 0xD7U, 0x0AU, 0x00U, 0x00U, 0x00U, 0x00U, 0xBFU, 0xB3U, 0x12U, 0x6FU, 0x40U, 0x0AU, 0x0CU, 0x4AU, 0xC0U, 0xA4U, 0x31U, 0x27U, 0xBEU, 0x91U, 0xEBU, 0x85U, 0x3FU, 0xFDU, 0x0EU, 0x56U, 0x3FU, 0x87U, 0x8DU, 0x50U, 0x42U, 0x44U, 0x00U, 0x00U, 0x10U, 0x00U, 0x00U, 0x00U, 0x00U, 0x00U, 0x00U, 0x00U, 0xBFU, 0xB3U, 0x12U, 0x6FU, 0x40U, 0x0AU, 0x0CU, 0x4AU, 0xC0U, 0xA4U, 0x31U, 0x27U, 0xBEU, 0x91U, 0xEBU, 0x85U, 0x3FU, 0xFDU, 0x0EU, 0x56U, 0x3FU, 0x87U, 0x8DU, 0x50U, 0x42U, 0x44U, 0x00U, 0x00U, 0x10U, 0x00U, 0x00U, 0x00U, 0x00U, 0x00U, 0x00U, 0x00U, 0x00U, 0x00U, 0x00U, 0xADU, 0x3CU, 0x9BU, 0xA5U, 0xE3U, 0x00U, 0x00U, 0x00U, 0x00U, 0x40U, 0x42U, 0xB0U, 0x21U, 0x40U, 0xD3U, 0xDFU, 0x3BU, 0x41U, 0x4FU, 0xD7U, 0x0AU, 0x3EU, 0x8CU, 0x49U, 0xBAU, 0x3EU, 0x29U, 0xFBU, 0xE7U, 0x40U, 0x71U, 0xFBU, 0xE7U, 0x42U, 0x5BU, 0x99U, 0x9AU, 0xE8U, 0x31U, 0x00U, 0x00U, 0x00U, 0x00U, 0x00U, 0x00U, 0xC0U, 0x8CU, 0x20U, 0xC5U, 0x3EU, 0xB9U, 0xDBU, 0x23U, 0x41U, 0x50U, 0x6EU, 0x98U, 0xBEU, 0xE6U, 0x66U, 0x66U, 0x40U, 0x00U, 0x00U, 0x00U, 0x40U, 0x4BU, 0xF7U, 0xCFU, 0x42U, 0x3BU, 0x99U, 0x9AU, 0xE8U, 0x31U, 0x00U, 0x00U, 0x00U, 0x02U, 0x00U, 0x00U, 0x00U, 0x00U, 0x00U, 0xAEU, 0x3CU, 0x93U, 0x74U, 0xBCU, 0x00U, 0x00U, 0x00U, 0x00U, 0xC0U, 0x9BU, 0x85U, 0x1FU, 0x40U, 0xAFU, 0x22U, 0xD1U, 0xC1U, 0x45U, 0x43U, 0x96U, 0x41U, 0x17U, 0x3FU, 0x7DU, 0xC1U, 0x01U, 0xE7U, 0x6DU, 0x41U, 0xDFU, 0xEBU, 0x85U, 0x42U, 0x5CU, 0x00U, 0x00U, 0xD0U, 0x00U, 0x00U, 0x00U, 0x00U, 0x00U, 0x00U, 0x00U, 0x3FU, 0x23U, 0x53U, 0xF8U, 0x40U, 0x23U, 0x33U, 0x33U, 0xC1U, 0x0DU, 0x2BU, 0x02U, 0xC0U, 0x98U, 0xA3U, 0xD7U, 0x40U, 0xD3U, 0x0AU, 0x3DU, 0x41U, 0xFCU, 0xD2U, 0xF2U, 0x42U, 0x5CU, 0x00U, 0x00U, 0x08U, 0x00U, 0x00U, 0x00U, 0x00U, 0x02U, 0x00U, 0x00U, 0x00U, 0x00U, 0x00U, 0xB1U, 0x3CU, 0x9BU, 0xA5U, 0xE3U, 0x00U, 0x00U, 0x00U, 0x00U, 0xC1U, 0x26U, 0x35U, 0x3FU, 0x40U, 0xCDU, 0xEBU, 0x85U, 0x41U, 0x08U, 0x14U, 0x7BU, 0x3FU, 0xA6U, 0x04U, 0x19U, 0xBFU, 0x73U, 0xB6U, 0x46U, 0x40U, 0x12U, 0x9FU, 0xBEU, 0x42U, 0x14U, 0x00U, 0x00U, 0x08U, 0x00U, 0x00U, 0x00U, 0x00U, 0x00U, 0x00U, 0x00U, 0xC0U, 0x1EU, 0x14U, 0x7BU, 0x40U, 0x2CU, 0x39U, 0x58U, 0xC0U, 0x2FU, 0x0AU, 0x3DU, 0x40U, 0x01U, 0x37U, 0x4CU, 0xBEU, 0xFCU, 0x6AU, 0x7FU, 0x3FU, 0xDBU, 0x22U, 0xD1U, 0x42U, 0x78U, 0x00U, 0x00U, 0x00U, 0x00U, 0x00U, 0x00U, 0x00U, 0x03U, 0x00U, 0x00U, 0x00U, 0x00U, 0x00U, 0xD0U, 0x3CU, 0xCCU, 0xCCU, 0xCDU, 0x00U, 0x00U, 0x00U, 0x00U, 0xC1U, 0x1BU, 0x43U, 0x96U, 0x41U, 0x05U, 0x33U, 0x33U, 0x41U, 0xECU, 0x43U, 0x96U, 0x3FU, 0x7FU, 0x3BU, 0x64U, 0x3FU, 0xECU, 0x6AU, 0x7FU, 0xBFU, 0x4AU, 0x3DU, 0x71U, 0x42U, 0x5CU, 0x00U, 0x00U, 0x20U, 0xC0U, 0x00U, 0x00U, 0x00U, 0x00U, 0x00U, 0x00U, 0x40U, 0x56U, 0xF9U, 0xDBU, 0x3FU, 0xC5U, 0xE3U, 0x54U, 0x41U, 0x71U, 0x37U, 0x4CU, 0xBFU, 0xB4U, 0x18U, 0x93U, 0x40U, 0x9FU, 0x12U, 0x6FU, 0xBFU, 0xDFU, 0x1AU, 0xA0U, 0x42U, 0x5CU, 0x00U, 0x00U, 0xF0U, 0x00U, 0x00U, 0x00U, 0x00U, 0x03U, 0x00U, 0x00U, 0x00U, 0x00U, 0x01U, 0x2CU, 0x3CU, 0xF5U, 0xC2U, 0x8FU, 0x00U, 0x00U, 0x00U, 0x00U, 0x40U, 0xF3U, 0xAEU, 0x14U, 0x40U, 0x9AU, 0xA7U, 0xF0U, 0x41U, 0x85U, 0x49U, 0xBAU, 0x3FU, 0xB4U, 0x9BU, 0xA6U, 0x40U, 0x01U, 0x78U, 0xD5U, 0xBEU, 0xE5U, 0x60U, 0x42U, 0x42U, 0x5CU, 0x00U, 0x00U, 0x00U, 0x00U, 0x00U, 0x00U, 0x00U, 0x00U, 0x00U, 0x00U, 0xC0U, 0x6BU, 0xE7U, 0x6DU, 0x41U, 0x32U, 0x49U, 0xBAU, 0xC2U, 0x8BU, 0xBEU, 0xFAU, 0xC0U, 0x0AU, 0x3DU, 0x71U, 0x41U, 0x05U, 0xF3U, 0xB6U, 0x41U, 0x2CU, 0x66U, 0x66U, 0x42U, 0x28U, 0x00U, 0x00U, 0x08U, 0x00U, 0x00U, 0x00U, 0x00U, 0x03U, 0x00U, 0x00U, 0x00U, 0x00U, 0x00U, 0xC8U, 0x3CU, 0x8BU, 0x43U, 0x96U, 0x00U, 0x00U, 0x00U, 0x00U, 0xBFU, 0xB0U, 0xC4U, 0x9CU, 0x40U, 0xE9U, 0x68U, 0x73U, 0x41U, 0xB0U, 0xCCU, 0xCDU, 0xBEU, 0x8AU, 0xC0U, 0x83U, 0x40U, 0x18U, 0x83U, 0x12U, 0x40U, 0x9BU, 0x22U, 0xD1U, 0x42U, 0x5CU, 0x00U, 0x00U, 0x10U, 0x00U, 0x00U, 0x00U, 0x00U, 0x00U, 0x00U, 0x00U, 0x40U, 0x34U, 0xFDU, 0xF4U, 0x3FU, 0x89U, 0xBAU, 0x5EU, 0x41U, 0x3FU, 0xD2U, 0xF2U, 0xBEU, 0x28U, 0xF5U, 0xC3U, 0x40U, 0x63U, 0x43U, 0x96U, 0x40U, 0x9FU, 0xAEU, 0x14U, 0x42U, 0x96U, 0x00U, 0x00U, 0xE8U, 0x00U, 0x00U, 0x00U, 0x00U, 0x02U, 0x00U, 0x00U, 0x00U, 0x00U, 0x00U, 0xADU, 0x3CU, 0x54U, 0xFDU, 0xF4U, 0x00U, 0x00U, 0x00U, 0x00U, 0x40U, 0x08U, 0x83U, 0x12U, 0x3FU, 0x9CU, 0xACU, 0x08U, 0xC0U, 0x95U, 0x16U, 0x87U, 0xBFU, 0x41U, 0x89U, 0x37U, 0x40U, 0x23U, 0x64U, 0x5AU, 0x40U, 0x74U, 0xBCU, 0x6AU, 0x42U, 0x64U, 0x00U, 0x00U, 0xF8U, 0x00U, 0x00U, 0x00U, 0x00U, 0x00U, 0x00U, 0x00U, 0x40U, 0x35U, 0x4FU, 0xDFU, 0x3FU, 0x9CU, 0xACU, 0x08U, 0xC0U, 0x95U, 0x16U, 0x87U, 0xBFU, 0x41U, 0x89U, 0x37U, 0x40U, 0x23U, 0x64U, 0x5AU, 0x40U, 0x74U, 0xBCU, 0x6AU, 0x42U, 0x64U, 0x00U, 0x00U, 0xF8U, 0x00U, 0x00U, 0x00U, 0x00U, 0x00U, 0x00U, 0x00U, 0x00U, 0x00U, 0x00U, 0xC2U, 0x3CU, 0x44U, 0x9BU, 0xA6U, 0x00U, 0x00U, 0x00U, 0x00U, 0x40U, 0xA3U, 0x7CU, 0xEEU, 0x40U, 0xA8U, 0x62U, 0x4EU, 0xC0U, 0xAEU, 0xA7U, 0xF0U, 0x3FU, 0x58U, 0x51U, 0xECU, 0x3EU, 0xDFU, 0xBEU, 0x77U, 0x40U, 0x15U, 0x81U, 0x06U, 0x42U, 0x28U, 0x00U, 0x00U, 0x00U, 0x00U, 0x00U, 0x00U, 0x00U, 0x00U, 0x00U, 0x00U, 0xC0U, 0x90U, 0x18U, 0x93U, 0x3FU, 0xFCU, 0x28U, 0xF6U, 0xC0U, 0x84U, 0xD4U, 0xFEU, 0x3FU, 0xD2U, 0x6EU, 0x98U, 0x3DU, 0x79U, 0xDBU, 0x23U, 0x3FU, 0xBFU, 0x1AU, 0xA0U, 0x42U, 0x18U, 0x00U, 0x00U, 0xF8U, 0x00U, 0x00U, 0x00U, 0x00U, 0x02U, 0x00U, 0x00U, 0x00U, 0x00U, 0x01U, 0x3EU, 0x3BU, 0xC4U, 0x9BU, 0xA6U, 0x00U, 0x00U, 0x00U, 0x00U, 0x40U, 0x6DU, 0x3FU, 0x7DU, 0x3FU, 0xCDU, 0x0EU, 0x56U, 0x40U, 0x3CU, 0xBCU, 0x6AU, 0xC0U, 0xA8U, 0x00U, 0x00U, 0x3FU, 0x74U, 0x7AU, 0xE1U, 0xC0U, 0x45U, 0x4FU, 0xDFU, 0x42U, 0x84U, 0x00U, 0x00U, 0xE0U, 0x00U, 0x00U, 0x00U, 0x00U, 0x00U, 0x00U, 0x00U, 0x40U, 0x28U, 0x41U, 0x89U, 0x3FU, 0xE8U, 0x31U, 0x27U, 0xC0U, 0x51U, 0x89U, 0x37U, 0xC0U, 0x82U, 0x2DU, 0x0EU, 0xBEU, 0x83U, 0x12U, 0x6FU, 0x40U, 0x96U, 0x1CU, 0xACU, 0x42U, 0x5CU, 0x00U, 0x00U, 0x08U, 0x00U, 0x00U, 0x00U, 0x00U, 0x03U, 0x00U, 0x00U
+TransitionPreset camera_goal_move_presets_mode_14[14] __attribute__((aligned(8))) = {
+    {523, 0.01f, {0, {0.215f, 3.702f, -107.092f}, {0.057f, 1.755f, 0.48f}, 55.0f, 0}, {0, {0.07f, 6.867f, -9.32f}, {0.05f, -0.314f, 2.314f}, 39.0f, 0}, 3},
+    {177, 0.01f, {0, {1.013f, 5.241f, -19.046f}, {0.247f, 0.923f, 2.92f}, 71.0f, 24576}, {0, {-2.916f, 1.193f, -3.099f}, {3.089f, 1.073f, 1.95f}, 75.0f, 4096}, 2},
+    {345, 0.029f, {0, {-11.314f, 4.044f, 8.687f}, {3.563f, 1.018f, -2.626f}, 80.0f, 0}, {0, {-3.851f, 7.992f, -1.417f}, {0.71f, -1.73f, 3.707f}, 55.0f, 0}, 3},
+    {174, 0.012f, {0, {5.109f, 5.262f, -5.458f}, {0.845f, 0.437f, 2.336f}, 42.0f, 0}, {0, {-4.503f, 1.97f, -4.151f}, {1.644f, 0.061f, 1.493f}, 38.0f, -2048}, 2},
+    {174, 0.01f, {0, {-1.399f, 2.157f, -5.131f}, {-0.285f, 1.977f, 1.059f}, 49.0f, 4096}, {0, {-1.399f, 2.157f, -5.131f}, {-0.285f, 1.977f, 1.059f}, 49.0f, 4096}, 0},
+    {173, 0.019f, {0, {3.042f, 6.621f, 12.99f}, {0.274f, 0.166f, 3.781f}, 54.9f, -6095}, {0, {-4.379f, 0.363f, 13.027f}, {-0.45f, 2.0f, 3.187f}, 46.9f, -6095}, 2},
+    {174, 0.018f, {0, {-4.86f, 5.473f, -12.329f}, {9.453f, -8.119f, 27.99f}, 55.0f, -12288}, {0, {0.638f, 2.55f, -8.823f}, {-4.77f, 6.595f, 31.603f}, 55.0f, 2048}, 2},
+    {177, 0.019f, {0, {-10.388f, 6.435f, 8.505f}, {1.297f, -0.952f, 2.291f}, 37.0f, 2048}, {0, {-2.47f, 2.691f, -2.735f}, {2.019f, -0.493f, 1.712f}, 62.0f, 0}, 3},
+    {208, 0.025f, {0, {-9.704f, 8.325f, 29.533f}, {0.997f, 1.847f, -0.79f}, 55.0f, 8384}, {0, {3.359f, 1.546f, 15.076f}, {-1.407f, 4.971f, -1.743f}, 55.0f, -4096}, 3},
+    {300, 0.03f, {0, {7.615f, 4.833f, 16.661f}, {1.411f, 2.023f, -0.448f}, 55.0f, 0}, {0, {-3.686f, 11.143f, -69.873f}, {-2.16f, 8.372f, 10.775f}, 42.0f, 2048}, 3},
+    {200, 0.017f, {0, {-1.381f, 7.294f, 22.1f}, {-0.271f, 2.383f, 4.848f}, 55.0f, 4096}, {0, {2.828f, 1.076f, 11.989f}, {-0.165f, 3.551f, 4.99f}, 75.0f, -6144}, 2},
+    {173, 0.013f, {0, {2.133f, 1.224f, -4.659f}, {-0.756f, 2.553f, 3.824f}, 57.0f, -2048}, {0, {2.833f, 1.224f, -4.659f}, {-0.756f, 2.553f, 3.824f}, 57.0f, -2048}, 0},
+    {194, 0.012f, {0, {5.109f, 5.262f, -5.458f}, {0.845f, 0.437f, 2.336f}, 42.0f, 0}, {0, {-4.503f, 1.97f, -4.151f}, {1.644f, 0.061f, 1.493f}, 38.0f, -2048}, 2},
+    {318, 0.006f, {0, {3.707f, 1.602f, 2.949f}, {-5.25f, 0.955f, -3.083f}, 66.0f, -8192}, {0, {2.629f, 1.814f, -3.274f}, {-4.068f, -0.256f, 4.691f}, 55.0f, 2048}, 3},
 };

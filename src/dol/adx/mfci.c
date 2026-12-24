@@ -1,3 +1,6 @@
+#include "msl/stdlib.h"
+#include "sofdec/svm.h"
+#include "msl/stdio.h"
 #include "dol/mfci.h"
 
 #define MFCI_MAX_HANDLES 40
@@ -13,39 +16,32 @@ typedef struct MfCiObject {
     signed char used;
     signed char status;
     unsigned char reserved_02[2];
-    long sector_length;
-    long file_size;
-    long sector_count;
-    long sector_position;
-    long transfer_length;
-    long request_sectors;
+    s32 sector_length;
+    s32 file_size;
+    s32 sector_count;
+    s32 sector_position;
+    s32 transfer_length;
+    s32 request_sectors;
     char filename[20];
-    long source_offset;
-    long request_length;
+    s32 source_offset;
+    s32 request_length;
 } MfCiObject;
 
 // Hardware or OS state can change asynchronously.
-const char *const volatile lbl_80092528 = "\nMFCI/GC Ver.1.05 Build:May  9 2003 17:10:33\n";
+const char *const volatile mfci_build = "\nMFCI/GC Ver.1.05 Build:May  9 2003 17:10:33\n";
 
-CvFsErrorCallback lbl_80190178;
-void *lbl_8019017C;
+CvFsErrorCallback mfci_error_callback;
+void *mfci_error_object;
 static char sMfCiErrorMessage[300];
 static MfCiObject sMfCiHandles[MFCI_MAX_HANDLES];
 
-int sprintf(char *s, const char *format, ...);
-unsigned long strlen(const char *s);
-unsigned long strtoul(const char *str, char **endptr, int base);
-void *memcpy(void *dst, const void *src, unsigned long n);
-void *memset(void *dst, int c, unsigned long n);
-char *strcpy(char *dst, const char *src);
-u32 SVM_Lock(void);
-void fn_80059AE0(void);
+#include "msl/string.h"
 
 
 
 static void mfci_call_errfn(const char *message, void *handle) {
-    if (lbl_80190178 != 0) {
-        lbl_80190178(lbl_8019017C, message, handle);
+    if (mfci_error_callback != 0) {
+        mfci_error_callback(mfci_error_object, message, handle);
     }
 }
 
@@ -101,14 +97,14 @@ static unsigned char *mfci_get_adr_size(const char *filename, int *file_size) {
 
     if (strlen(filename) != 17) {
         sprintf(sMfCiErrorMessage, "E01100308:length of '%s' is not 17 bytes.(mfci_get_adr_size)", filename);
-        if (lbl_80190178 != 0) {
-            lbl_80190178(lbl_8019017C, sMfCiErrorMessage, 0);
+        if (mfci_error_callback != 0) {
+            mfci_error_callback(mfci_error_object, sMfCiErrorMessage, 0);
         }
     }
     if (filename[8] != '.') {
         sprintf(sMfCiErrorMessage, "E01100309:illegal file name format '%s'(mfci_get_adr_size)", filename);
-        if (lbl_80190178 != 0) {
-            lbl_80190178(lbl_8019017C, sMfCiErrorMessage, 0);
+        if (mfci_error_callback != 0) {
+            mfci_error_callback(mfci_error_object, sMfCiErrorMessage, 0);
         }
     }
 
@@ -124,126 +120,94 @@ static unsigned char *mfci_get_adr_size(const char *filename, int *file_size) {
 }
 
 
-u32 SVM_Unlock(void);
 
 int mfCiGetNumTr(void *object) {
     const MfCiObject *handle = object;
     if (handle == NULL) {
-        if (lbl_80190178 != NULL) {
-            lbl_80190178(lbl_8019017C, "E0092912:handl is null.", NULL);
+        if (mfci_error_callback != NULL) {
+            mfci_error_callback(mfci_error_object, "E0092912:handl is null.", NULL);
         }
         return 0;
     }
     return handle->transfer_length;
 }
 
-typedef void (*fn_80059C0C_Fn0)(u32, void *, u32);
-
-struct fn_80059C0C_Data {
-    s32 unk_0;
-    s32 unk_4;
-    s32 unk_8;
-    s32 unk_C;
-    s32 unk_10;
-    s32 unk_14;
-    s32 unk_18;
-    u8 pad_1C[0x9D4];
-};
-
-void mfCiSetSctLen(void *object, int arg1) {
-    struct fn_80059C0C_Data *arg0 = object;
-    struct { s32 value; } v2;
+void mfCiSetSctLen(void *object, int sector_length) {
+    MfCiObject *handle = object;
     s32 t;
-    fn_80059C0C_Fn0 callback;
 
-    if (arg0 == 0) {
-        callback = ((fn_80059C0C_Fn0)lbl_80190178);
-        if (callback != 0) {
-            callback(((u32)lbl_8019017C), "E0040302:handl is null.", 0);
+    if (handle == 0) {
+        if (mfci_error_callback != NULL) {
+            mfci_error_callback(mfci_error_object, "E0040302:handl is null.", NULL);
         }
     } else {
-        t = arg0->unk_10 * arg0->unk_4;
-        arg0->unk_4 = arg1;
-        v2.value = arg0->unk_4 + arg0->unk_8;
-        v2.value = v2.value - 1;
-        arg0->unk_C = v2.value / arg0->unk_4;
-        arg0->unk_10 = t / arg0->unk_4;
-        arg0->unk_14 = arg0->unk_18 * arg1;
+        t = handle->sector_position * handle->sector_length;
+        handle->sector_length = sector_length;
+        handle->sector_count = (handle->file_size + (handle->sector_length - 1)) / handle->sector_length;
+        handle->sector_position = t / handle->sector_length;
+        handle->transfer_length = handle->request_sectors * sector_length;
     }
 }
 
 int mfCiGetSctLen(void *object) {
     const MfCiObject *handle = object;
     if (handle == NULL) {
-        if (lbl_80190178 != NULL) {
-            lbl_80190178(lbl_8019017C, "E0040301:handl is null.", NULL);
+        if (mfci_error_callback != NULL) {
+            mfci_error_callback(mfci_error_object, "E0040301:handl is null.", NULL);
         }
         return 0;
     }
     return handle->sector_length;
 }
 
-typedef u32 (*fn_80059D04_Fn0)(u32, u32, u32);
 CvFsStatus mfCiGetStat(void *object) {
-    s8 *arg0 = object;
-    uintptr_t v0;
-    u32 t0;
-    if (arg0 == 0) {
-        if (((uintptr_t)lbl_80190178) != 0) {
-            v0 = ((uintptr_t)lbl_8019017C);
-            t0 = ((fn_80059D04_Fn0)lbl_80190178)(v0, (u32)"E0092912:handl is null.", 0);
-            v0 = t0;
+    s8 *handle = object;
+    if (handle == 0) {
+        if (mfci_error_callback != NULL) {
+            mfci_error_callback(mfci_error_object, "E0092912:handl is null.", NULL);
         }
         return 0;
     }
-    return arg0[1];
+    return handle[1];
 }
 
-typedef void (*fn_80059D68_Fn0)(u32, void *, u32);
-
-typedef struct Fn80059D68 {
-    u8 unk00;
-    u8 unk01;
-} Fn80059D68;
-
-void fn_80059D68(void *object) {
-    Fn80059D68 *self = object;
-    if (self == 0) {
-        if (((uintptr_t)lbl_80190178) != 0) {
-            ((fn_80059D68_Fn0)lbl_80190178)(
-                ((u32)lbl_8019017C), "E0092912:handl is null.", 0);
+void mfCiStopTr(void *object) {
+    MfCiObject *handle = object;
+    if (handle == 0) {
+        if (mfci_error_callback != 0) {
+            mfci_error_callback(mfci_error_object, "E0092912:handl is null.", 0);
         }
-    } else {
-        SVM_Lock();
-        self->unk01 = 0;
-        SVM_Unlock();
+        return;
     }
+    SVM_Lock();
+    handle->status = MFCI_STATUS_IDLE;
+    SVM_Unlock();
 }
 
 int mfCiReqRd(void *mfci, int nsct, void *buf) {
     MfCiObject *handle = mfci;
     unsigned char *address;
     int file_size;
-    long length;
-    long offset;
-    long remaining;
-    long rest;
+    s32 length;
+    s32 offset;
+    s32 remaining;
+    s32 rest;
 
     if (handle == 0) {
-        if (lbl_80190178 != 0) {
-            lbl_80190178(lbl_8019017C, "E01100307:handl is null.", 0);
+        if (mfci_error_callback != 0) {
+            mfci_error_callback(mfci_error_object, "E01100307:handl is null.", 0);
         }
         return 0;
     }
     if (nsct < 0) {
-        if (lbl_80190178 != 0) {
-            lbl_80190178(lbl_8019017C, "E01100308:nsct < 0.(mfCiReqRd)", handle);
+        if (mfci_error_callback != 0) {
+            mfci_error_callback(mfci_error_object, "E01100308:nsct < 0.(mfCiReqRd)", handle);
         }
         return 0;
     }
     if (buf == 0) {
-        if (lbl_80190178 != 0) {
-            lbl_80190178(lbl_8019017C, "E01100309:buf is null.(mfCiReqRd)", handle);
+        if (mfci_error_callback != 0) {
+            mfci_error_callback(mfci_error_object, "E01100309:buf is null.(mfCiReqRd)", handle);
         }
         return 0;
     }
@@ -282,21 +246,19 @@ int mfCiReqRd(void *mfci, int nsct, void *buf) {
 int mfCiTell(void *object) {
     const MfCiObject *handle = object;
     if (handle == NULL) {
-        if (lbl_80190178 != NULL) {
-            lbl_80190178(lbl_8019017C, "E01100306:handl is null.", NULL);
+        if (mfci_error_callback != NULL) {
+            mfci_error_callback(mfci_error_object, "E01100306:handl is null.", NULL);
         }
         return 0;
     }
     return handle->sector_position;
 }
 
-typedef u32 (*fn_8005A0C0_Fn0)(u32, u32, u32);
-
 int mfCiSeek(void *object, int offset, int origin) {
     MfCiObject *handle = object;
     if (handle == NULL) {
-        if (lbl_80190178 != NULL) {
-            lbl_80190178(lbl_8019017C, "E01100305:handl is null.", NULL);
+        if (mfci_error_callback != NULL) {
+            mfci_error_callback(mfci_error_object, "E01100305:handl is null.", NULL);
         }
         return 0;
     }
@@ -314,21 +276,8 @@ int mfCiSeek(void *object, int offset, int origin) {
     return handle->sector_position;
 }
 
-static inline void mfCiStopTr(void *object) {
-    MfCiObject *handle = (MfCiObject *)object;
-    if (handle == 0) {
-        if (lbl_80190178 != 0) {
-            lbl_80190178(lbl_8019017C, "E0092912:handl is null.", 0);
-        }
-        return;
-    }
-    SVM_Lock();
-    handle->status = MFCI_STATUS_IDLE;
-    SVM_Unlock();
-}
-
 void mfCiClose(void *object) {
-    MfCiObject *handle = (MfCiObject *)object;
+    MfCiObject *handle = object;
     if (handle != 0) {
         mfCiStopTr(handle);
         if (handle->used == 1) {
@@ -347,16 +296,16 @@ void *mfCiOpen(const char *filename, void *parameter, int mode) {
         return 0;
     }
     if (mode != 0) {
-        if (lbl_80190178 != 0) {
-            lbl_80190178(lbl_8019017C, "E01100302:rw is illigal.(mfCiOpen)", 0);
+        if (mfci_error_callback != 0) {
+            mfci_error_callback(mfci_error_object, "E01100302:rw is illigal.(mfCiOpen)", 0);
         }
         return 0;
     }
 
     handle = mfci_alloc();
     if (handle == 0) {
-        if (lbl_80190178 != 0) {
-            lbl_80190178(lbl_8019017C, "E01100303:not enough handle resource.(mfCiOpen)", 0);
+        if (mfci_error_callback != 0) {
+            mfci_error_callback(mfci_error_object, "E01100303:not enough handle resource.(mfCiOpen)", 0);
         }
         return 0;
     }
@@ -382,8 +331,8 @@ int mfCiGetFileSize(const char *filename) {
 }
 
 void mfCiEntryErrFunc(CvFsErrorCallback callback, void *object) {
-    lbl_80190178 = callback;
-    lbl_8019017C = object;
+    mfci_error_callback = callback;
+    mfci_error_object = object;
 }
 
 void mfCiExecServer(void) {
@@ -393,7 +342,7 @@ void mfCiExecServer(void) {
     }
 }
 
-CvFsInterface lbl_801324F0 = {
+CvFsInterface mfci_interface = {
     mfCiExecServer,
     mfCiEntryErrFunc,
     mfCiGetFileSize,
@@ -404,7 +353,7 @@ CvFsInterface lbl_801324F0 = {
     mfCiTell,
     mfCiReqRd,
     NULL,
-    fn_80059D68,
+    mfCiStopTr,
     mfCiGetStat,
     mfCiGetSctLen,
     mfCiSetSctLen,
@@ -413,6 +362,6 @@ CvFsInterface lbl_801324F0 = {
 
 // The retail code performs this read even though its value is discarded.
 CvFsInterface *mfCiGetInterface(void) {
-    lbl_80092528[0];
-    return &lbl_801324F0;
+    mfci_build[0];
+    return &mfci_interface;
 }

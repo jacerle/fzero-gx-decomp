@@ -155,9 +155,7 @@ void GXSetNumIndStages(u8 nIndStages) {
     gx->dirtyState |= 6;
 }
 
-void GXSetTevIndirect(GXTevStageID tevStage, GXIndTexStageID texStage, GXIndTexFormat texFmt,
-                      GXIndTexBiasSel biasSel, GXIndTexMtxID mtxID, GXIndTexWrap wrapS,
-                      GXIndTexWrap wrapT, u8 addPrev, u8 utcLod, GXIndTexAlphaSel alphaSel);
+void GXSetTevIndirect(GXTevStageID tev_stage, GXIndTexStageID ind_stage, GXIndTexFormat format, GXIndTexBiasSel bias_sel, GXIndTexMtxID matrix_sel, GXIndTexWrap wrap_s, GXIndTexWrap wrap_t, GXBool add_prev, GXBool utc_lod, GXIndTexAlphaSel alpha_sel);
 
 void GXSetTevDirect(GXTevStageID tevStage) {
     GXSetTevIndirect(tevStage, GX_INDTEXSTAGE0, GX_ITF_8, GX_ITB_NONE, GX_ITM_OFF, GX_ITW_OFF,
@@ -207,7 +205,7 @@ void __GXSetIndirectMask(u32 mask) {
 #endif
 
 void __GXFlushTextureState(void) {
-    GXWGFifo.u8 = 0x61;
-    GXWGFifo.s32 = gx->bpMask;
+    GX_WRITE_U8(0x61);
+    GX_WRITE_U32(gx->bpMask);
     gx->bpSentNot = 0;
 }

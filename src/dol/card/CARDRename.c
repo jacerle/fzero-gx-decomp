@@ -1,11 +1,11 @@
+#include "dolphin/os/OSTime.h"
+#include "dolphin/card/CARDPriv.h"
 #include <dolphin/card/CARDPriv.h>
 #include "sdk_addresses.h"
 #include "types.h"
 
-OSTime OSGetTime(void);
-CARDDir *fn_8002C4BC(CARDControl *card);
 
-u32 __OSBusClock AT_ADDRESS(FZGX_ADDR___OSBusClock);
+AT_EXTERN u32 __OSBusClock AT_ADDRESS(FZGX_ADDR___OSBusClock);
 
 s32 CARDRenameAsync(s32 chan, const char *old, const char *new, CARDCallback callback) {
     CARDControl *card;
@@ -26,7 +26,7 @@ s32 CARDRenameAsync(s32 chan, const char *old, const char *new, CARDCallback cal
         return result;
     }
     newNo = oldNo = -1;
-    dir = fn_8002C4BC(card);
+    dir = __CARDGetDirBlock(card);
     for (fileNo = 0; fileNo < 127; fileNo++) {
         ent = &dir[fileNo];
         if (ent->gameName[0] == 0xff) {
@@ -67,13 +67,13 @@ s32 CARDRenameAsync(s32 chan, const char *old, const char *new, CARDCallback cal
     return result;
 }
 
-s32 CARDRename(u32 arg0, u32 arg1, u32 arg2) {
+s32 CARDRename(s32 chan, const char *oldName, const char *newName) {
     s32 status;
 
-    status = CARDRenameAsync(arg0, (void *)arg1, (void *)arg2, __CARDSyncCallback);
+    status = CARDRenameAsync(chan, oldName, newName, __CARDSyncCallback);
     if (status < 0) {
         return status;
     }
-    status = __CARDSync(arg0);
+    status = __CARDSync(chan);
     return status;
 }

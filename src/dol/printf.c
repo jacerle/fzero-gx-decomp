@@ -1,3 +1,6 @@
+#include "msl/file_io.h"
+#include "dol/runtime.h"
+#include "dol/__va_arg.h"
 #include "msl/ctype.h"
 #include "msl/decimal.h"
 #include "runtime/va_list.h"
@@ -14,64 +17,7 @@ typedef unsigned short wchar_t;
 #include <stddef.h>
 #endif
 
-typedef u32 file_handle;
-
-typedef u32 file_position;
-
-typedef struct FileMode {
-    u32 open_mode : 2;
-    u32 io_mode : 3;
-    u32 buffer_mode : 2;
-    u32 file_kind : 3;
-    u32 file_orientation : 2;
-    u32 binary_io : 1;
-} FileMode;
-
-typedef union FileModeWord {
-    u32 value;
-    FileMode bits;
-    u16 half[2];
-} FileModeWord;
-
-typedef struct FileState {
-    u32 io_state : 3;
-    u32 free_buffer : 1;
-    u8 eof;
-    u8 error;
-} FileState;
-
-typedef void (*IdleProc)(void);
-
-typedef int (*PositionProc)(file_handle handle, file_position *position, int mode, IdleProc idle);
-
-typedef int (*IOProc)(file_handle handle, u8 *buffer, size_t *count, IdleProc idle);
-
-typedef int (*CloseProc)(file_handle handle);
-
-typedef struct FILE {
-    file_handle handle;
-    FileModeWord mode;
-    FileState state;
-    u8 is_dynamically_allocated;
-    u8 char_buffer;
-    u8 char_buffer_overflow;
-    u8 ungetc_buffer[2];
-    u16 ungetc_wide_buffer[2];
-    u32 position;
-    u8 *buffer;
-    u32 buffer_size;
-    u8 *buffer_ptr;
-    u32 buffer_length;
-    u32 buffer_alignment;
-    u32 saved_buffer_length;
-    u32 buffer_position;
-    PositionProc position_proc;
-    IOProc read_proc;
-    IOProc write_proc;
-    CloseProc close_proc;
-    IdleProc idle_proc;
-    struct FILE *next_file;
-} FILE;
+#include "msl/file.h"
 
 typedef struct __OutStrCtrl {
     char *CharStr;
@@ -104,21 +50,11 @@ typedef struct {
     int precision;
 } print_format;
 
-extern FILE __files[4];
 
 /* __ctype_map */
-int fwide(FILE *file, int mode);
-void __begin_critical_region(int region);
-void __end_critical_region(int region);
-size_t fwrite(const void *buffer, size_t size, size_t count, FILE *file);
-void *memcpy(void *dst, const void *src, size_t n);
-void *memchr(const void *src, int val, size_t n);
-char *strchr(const char *string, int character);
-size_t strlen(const char *string);
+#include "msl/string.h"
 /* strcpy */
-char *strcpy(char *destination, const char *source);
-int wcstombs(char *dst, const wchar_t *src, size_t n);
-void *__va_arg(__va_list args, int type);
+size_t wcstombs(char *dst, const wchar_t *src, size_t n);
 
 int __pformatter(void *(*WriteProc)(void *, const char *, size_t), void *WriteProcArg,
                  const char *format_str, va_list arg);
@@ -161,7 +97,7 @@ const char *parse_format(const char *format_string, va_list *arg, print_format *
     if ((c = *++s) == '%') {
         f.conversion_char = c;
         *format = f;
-        return ((const char *)s + 1);
+        return (s + 1);
     }
     for (;;) {
         flag_found = 1;
@@ -210,7 +146,7 @@ const char *parse_format(const char *format_string, va_list *arg, print_format *
     if (f.field_width > 509) {
         f.conversion_char = 0xFF;
         *format = f;
-        return ((const char *)s + 1);
+        return (s + 1);
     }
     if (c == '.') {
         f.precision_specified = 1;
@@ -340,7 +276,7 @@ const char *parse_format(const char *format_string, va_list *arg, print_format *
         break;
     }
     *format = f;
-    return ((const char *)s + 1);
+    return (s + 1);
 }
 
 char *long2str(long num, char *buff, print_format format) {
@@ -557,8 +493,22 @@ char *double2hex(long double num, char *buff, print_format format) {
     decimal dec;
 
     p = buff;
+#ifdef __MWERKS__
+#define NUM_BYTES ((char *)&num)
     ld = num;
     sptr = (short *)&ld;
+#else
+/* The code below reads the bytes of a big-endian 64-bit double. */
+#define NUM_BYTES num_bytes
+    union { double value; unsigned long long bits; } image = {num};
+    char num_bytes[8];
+    short high = (short)(image.bits >> 48);
+
+    for (int i = 0; i < 8; i++) {
+        num_bytes[i] = (char)(image.bits >> (56 - 8 * i));
+    }
+    sptr = &high;
+#endif
 
     if (format.precision > 509) {
         return 0;
@@ -585,7 +535,7 @@ char *double2hex(long double num, char *buff, print_format format) {
 
         return p;
     } else if (*dec.sig.text == 'N') {
-        if (*(char *)&num & 0x80) {
+        if (*NUM_BYTES & 0x80) {
             p = buff - 5;
             if (format.conversion_char == 'A')
                 strcpy(p, "-NAN");
@@ -621,7 +571,7 @@ char *double2hex(long double num, char *buff, print_format format) {
     else
         *--p = 'P';
 
-    q = (char *)&num;
+    q = NUM_BYTES;
 
     for (hex_precision = format.precision; hex_precision >= 1; hex_precision--) {
         working_byte = *(q + 1 + hex_precision / 2);
@@ -669,6 +619,8 @@ char *double2hex(long double num, char *buff, print_format format) {
 
     return p;
 }
+
+#undef NUM_BYTES
 
 void round_decimal(decimal *dec, int new_length) {
     char c;
@@ -1022,7 +974,7 @@ int __pformatter(void *(*WriteProc)(void *, const char *, size_t), void *WritePr
                 }
             } else if (format.precision_specified) {
                 num_chars = format.precision;
-                if ((string_end = (char *)memchr((unsigned char *)buff_ptr, 0, num_chars)) != 0) {
+                if ((string_end = memchr((unsigned char *)buff_ptr, 0, num_chars)) != 0) {
                     num_chars = string_end - buff_ptr;
                 }
             } else {
@@ -1103,18 +1055,18 @@ int __pformatter(void *(*WriteProc)(void *, const char *, size_t), void *WritePr
 }
 
 void *__FileWrite(void *pFile, const char *pBuffer, size_t char_num) {
-    return (fwrite(pBuffer, 1, char_num, (FILE *)pFile) == char_num) ? pFile : 0;
+    return (fwrite(pBuffer, 1, char_num, pFile) == char_num) ? pFile : 0;
 }
 
 /* __StringWrite */
 void *__StringWrite(void *pCtrl, const char *pBuffer, size_t char_num) {
     size_t chars;
-    __OutStrCtrl *ctrl = (__OutStrCtrl *)pCtrl;
+    __OutStrCtrl *ctrl = pCtrl;
     void *res;
 
     chars = ((ctrl->CharsWritten + char_num) <= ctrl->MaxCharCount) ? char_num
                                                                     : ctrl->MaxCharCount - ctrl->CharsWritten;
-    res = (void *)memcpy(ctrl->CharStr + ctrl->CharsWritten, pBuffer, chars);
+    res = memcpy(ctrl->CharStr + ctrl->CharsWritten, pBuffer, chars);
     ctrl->CharsWritten += chars;
 
     return (void *)1;
@@ -1128,7 +1080,7 @@ int printf(const char *format, ...) {
     }
     __begin_critical_region(2);
     ((void)(format), PPC_VA_START(args, format));
-    ret = __pformatter(&__FileWrite, (void *)(&__files[1]), format, args);
+    ret = __pformatter(&__FileWrite, &__files[1], format, args);
     PPC_VA_END(args);
     __end_critical_region(2);
     return ret;
@@ -1142,7 +1094,7 @@ int fprintf(FILE *file, const char *format, ...) {
     }
     __begin_critical_region(2);
     ((void)(format), PPC_VA_START(args, format));
-    ret = __pformatter(&__FileWrite, (void *)file, format, args);
+    ret = __pformatter(&__FileWrite, file, format, args);
     PPC_VA_END(args);
     __end_critical_region(2);
     return ret;
@@ -1154,7 +1106,7 @@ int vprintf(const char *format, va_list arg) {
         return -1;
     }
     __begin_critical_region(2);
-    ret = __pformatter(&__FileWrite, (void *)&__files[1], format, arg);
+    ret = __pformatter(&__FileWrite, &__files[1], format, arg);
     __end_critical_region(2);
     return ret;
 }

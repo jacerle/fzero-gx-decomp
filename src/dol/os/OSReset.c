@@ -1,3 +1,8 @@
+#include "dolphin/os/OSCache.h"
+#include "dolphin/pad.h"
+#include "dolphin/os/OSInternal.h"
+#include "dolphin/os.h"
+#include "dolphin/card/CARDPriv.h"
 #include "version.h"
 #include "msl/string.h"
 #include "types.h"
@@ -21,32 +26,32 @@ static u32 bootThisDol;
 #endif
 
 void OSRegisterResetFunction(OSResetFunctionInfo *func) {
-    OSResetFunctionInfo *tmp;
+    OSResetFunctionInfo *previous;
     OSResetFunctionInfo *iter;
     for (iter = ResetFunctionQueue.first; iter && iter->priority <= func->priority;
          iter = iter->next)
         ;
     if (iter == ((void *)0)) {
-        tmp = ResetFunctionQueue.last;
-        if (tmp == ((void *)0)) {
+        previous = ResetFunctionQueue.last;
+        if (previous == ((void *)0)) {
             ResetFunctionQueue.first = func;
         } else {
-            tmp->next = func;
+            previous->next = func;
         }
-        func->prev = tmp;
+        func->prev = previous;
         func->next = ((void *)0);
         ResetFunctionQueue.last = func;
         return;
     }
     func->next = iter;
-    tmp = iter->prev;
+    previous = iter->prev;
     iter->prev = func;
-    func->prev = tmp;
-    if (tmp == ((void *)0)) {
+    func->prev = previous;
+    if (previous == ((void *)0)) {
         ResetFunctionQueue.first = func;
         return;
     }
-    tmp->next = func;
+    previous->next = func;
 }
 
 /* Dolphin SDK os/OSReset.c: Reset is a CodeWarrior asm function in the original. It sets
@@ -101,7 +106,6 @@ static void Reset(s32 resetCode) { (void)resetCode; }
 
 /* Keep the reset path's linker relocation rather than the absolute declaration in hw_regs.h. */
 extern vu16 __VIRegs[59];
-extern void ICFlashInvalidate(void);
 
 void __OSDoHotReset(s32 reset_code) {
     OSDisableInterrupts();
@@ -112,16 +116,6 @@ void __OSDoHotReset(s32 reset_code) {
 
 #define RESET_CACHED(offset) ((void *)(FZGX_ADDR_OS_THREAD_QUEUE - 0xdc + (offset)))
 
-extern BOOL __PADDisableRecalibration(BOOL);
-extern OSSram *__OSLockSram(void);
-extern int OSEnableScheduler(void);
-extern u32 LCDisable(void);
-extern u32 OSDisableScheduler(void);
-extern BOOL __OSSyncSram(void);
-extern void OSCancelThread(OSThread *);
-extern void __OSReboot(u32, u32);
-extern void __OSStopAudioSystem(void);
-extern void __OSUnlockSram(u32);
 extern vu32 OS_CURRENT_CONTEXT[];
 extern vu32 OS_THREAD_QUEUE[];
 extern vu32 __OSBI2Pointer[];
@@ -129,70 +123,64 @@ extern vu32 __OSModuleInfoList[];
 
 static inline BOOL CallResetFunctions(BOOL final) {
     OSResetFunctionInfo *info;
-    s32 v2;
+    s32 err;
     info = ResetFunctionQueue.first;
-    v2 = 0;
-    while (info != 0 && !v2) {
-        v2 |= !info->func(final);
+    err = 0;
+    while (info != 0 && !err) {
+        err |= !info->func(final);
         info = info->next;
     }
-    v2 |= !__OSSyncSram();
-    if (v2) {
-        return FALSE;
-    }
-    return TRUE;
+    err |= !__OSSyncSram();
+    return err ? FALSE : TRUE;
 }
 
 static inline void KillThreads(void) {
-    OSThread *v8;
-    OSThread *v9;
-    v8 = *(OSThread **)RESET_CACHED(0xdc);
-    while (v8 != 0) {
-        v9 = *(OSThread **)((u8 *)v8 + 764);
-        switch (*(u16 *)((u8 *)v8 + 712)) {
+    OSThread *thread;
+    OSThread *next;
+    thread = *(OSThread **)RESET_CACHED(0xdc);
+    while (thread != 0) {
+        next = thread->linkActive.next;
+        switch (thread->state) {
         case 1:
         case 4:
-            OSCancelThread(v8);
+            OSCancelThread(thread);
             break;
         }
-        v8 = v9;
+        thread = next;
     }
 }
 
-void OSResetSystem(int arg0, u32 arg1, int arg2) {
-    /* Preserve the reset routine's reserved stack workspace without accesses. */
-    volatile u8 resetWork[16];
-    BOOL v0;
-    OSSram *t5;
+void OSResetSystem(int reset, u32 resetCode, int force_menu) {
+    BOOL rc;
+    BOOL enabled;
+    BOOL disableRecalibration;
+    OSSram *sram;
     OSDisableScheduler();
     __OSStopAudioSystem();
-    if (KEEP_CALIBRATION(arg0)) {
-        v0 = __PADDisableRecalibration(1);
+    if (KEEP_CALIBRATION(reset)) {
+        disableRecalibration = __PADDisableRecalibration(1);
     }
     while (!CallResetFunctions(0)) {}
-    if (arg0 == 1 && arg2 != 0) {
-        t5 = __OSLockSram();
-        t5->flags |= 64;
+    if (reset == 1 && force_menu != 0) {
+        sram = __OSLockSram();
+        sram->flags |= 64;
         __OSUnlockSram(1);
         while (!__OSSyncSram()) {}
     }
-    OSDisableInterrupts();
-    CallResetFunctions(1);
+    enabled = OSDisableInterrupts();
+    rc = CallResetFunctions(1);
     LCDisable();
-    if (arg0 == 1) {
-        OSDisableInterrupts();
-        __VIRegs[1] = 0;
-        ICFlashInvalidate();
-        Reset(arg1 << 3);
-    } else if (arg0 == 0) {
+    if (reset == 1) {
+        __OSDoHotReset(resetCode);
+    } else if (reset == 0) {
 #if VERSION == VERSION_PAL
         if ((*(u32 *)RESET_CACHED(0x30ec) = bootThisDol) != 0) {
-            __PADDisableRecalibration(v0);
+            __PADDisableRecalibration(disableRecalibration);
         }
 #endif
         KillThreads();
         OSEnableScheduler();
-        __OSReboot(arg1, arg2);
+        __OSReboot(resetCode, force_menu);
     }
     KillThreads();
     memset(RESET_CACHED(0x40), 0, 140);
@@ -201,25 +189,25 @@ void OSResetSystem(int arg0, u32 arg1, int arg2) {
     memset(RESET_CACHED(0x3000), 0, 192);
     memset(RESET_CACHED(0x30c8), 0, 12);
     memset(RESET_CACHED(0x30e2), 0, 1);
-    __PADDisableRecalibration(v0);
+    __PADDisableRecalibration(disableRecalibration);
 }
 
-typedef struct Unk {
+typedef struct PIRegisters {
     u8 pad[0x24];
     u32 resetCode;
-} Unk;
+} PIRegisters;
 
 // Hardware or OS state can change asynchronously.
-volatile u8
-    DAT_800030e2 AT_ADDRESS(FZGX_ADDR_DAT_800030e2); // fzgx-allow: S2 SDK asynchronous state
+AT_EXTERN volatile u8
+    OSResetRebootFlag AT_ADDRESS(FZGX_ADDR_OSResetRebootFlag); // fzgx-allow: S2 SDK asynchronous state
 
 // Hardware or OS state can change asynchronously.
-volatile Unk
-    DAT_cc003000 AT_ADDRESS(FZGX_ADDR_DAT_cc003000); // fzgx-allow: S2 SDK asynchronous state
+AT_EXTERN volatile PIRegisters
+    OSResetPIRegs AT_ADDRESS(FZGX_ADDR_OSResetPIRegs); // fzgx-allow: S2 SDK asynchronous state
 
 u32 OSGetResetCode(void) {
-    if (DAT_800030e2 != 0) {
+    if (OSResetRebootFlag != 0) {
         return 0x80000000;
     }
-    return ((DAT_cc003000.resetCode & ~7) >> 3);
+    return ((OSResetPIRegs.resetCode & ~7) >> 3);
 }

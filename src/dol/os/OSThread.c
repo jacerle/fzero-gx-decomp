@@ -1,3 +1,6 @@
+#include "dolphin/os/OSInternal.h"
+#include "dolphin/os/OSContext.h"
+#include "dolphin/os.h"
 #include <dolphin/os.h>
 #include <dolphin/os/OSContext.h>
 #include <dolphin/os/OSError.h>
@@ -9,7 +12,6 @@
 
 typedef volatile s32 vs32; /* fzgx-allow: S2 SDK state mutated by exception handlers */
 typedef void (*OSSwitchThreadCallback)(OSThread *from, OSThread *to);
-typedef void *(*OSThreadStartFunction)(void *);
 
 enum OS_THREAD_STATE {
     OS_THREAD_STATE_NULL = 0,
@@ -36,26 +38,15 @@ extern u8 _stack_end[];
 extern OSErrorHandler __OSErrorTable[17];
 extern u32 __OSFpscrEnableBits;
 
-OSThread *__OSCurrentThread AT_ADDRESS(FZGX_ADDR___OSCurrentThread);
-OSThreadQueue __OSActiveThreadQueue AT_ADDRESS(FZGX_ADDR___OSActiveThreadQueue);
-OSContext *__OSFPUContext AT_ADDRESS(FZGX_ADDR___OSFPUContext);
+AT_EXTERN OSThread *__OSCurrentThread AT_ADDRESS(FZGX_ADDR___OSCurrentThread);
+AT_EXTERN OSThreadQueue __OSActiveThreadQueue AT_ADDRESS(FZGX_ADDR___OSActiveThreadQueue);
+AT_EXTERN OSContext *__OSFPUContext AT_ADDRESS(FZGX_ADDR___OSFPUContext);
 
-void OSInitThreadQueue(OSThreadQueue *queue);
 void UnsetRun(OSThread *thread);
 OSPriority __OSGetEffectivePriority(OSThread *thread);
 OSThread *SetEffectivePriority(OSThread *thread, OSPriority priority);
 OSThread *SelectThread(BOOL yield);
 void __OSReschedule(void);
-void OSExitThread(void *val);
-void OSWakeupThread(OSThreadQueue *queue);
-u32 OSGetStackPointer(void);
-OSContext *OSGetCurrentContext(void);
-void __OSUnlockAllMutex(OSThread *thread);
-void OSLoadContext(OSContext *context);
-u32 OSSaveContext(OSContext *context);
-void OSSetCurrentContext(OSContext *context);
-void OSClearContext(OSContext *context);
-void OSInitContext(OSContext *context, uintptr_t pc, uintptr_t sp);
 void __OSPromoteThread(OSThread *thread, OSPriority priority);
 
 static inline void OSInitMutexQueue(OSMutexQueue *queue) {
@@ -71,10 +62,6 @@ static inline void OSSetCurrentThread(OSThread *thread) {
     __OSCurrentThread = thread;
 }
 
-static inline OSThread *OSGetCurrentThread(void) {
-    return __OSCurrentThread;
-}
-
 static inline void __OSSwitchThread(OSThread *nextThread) {
     OSSetCurrentThread(nextThread);
     OSSetCurrentContext(&nextThread->context);
@@ -87,12 +74,12 @@ static inline void SetRun(OSThread *thread) {
         OSThread *prev;
         prev = (thread->queue)->tail;
         if (prev == ((void *)0))
-            (thread->queue)->head = (thread);
+            (thread->queue)->head = thread;
         else
-            prev->link.next = (thread);
-        (thread)->link.prev = prev;
-        (thread)->link.next = ((void *)0);
-        (thread->queue)->tail = (thread);
+            prev->link.next = thread;
+        thread->link.prev = prev;
+        thread->link.next = ((void *)0);
+        (thread->queue)->tail = thread;
     } while (0);
     RunQueueBits |= 1u << (31 - thread->priority);
     RunQueueHint = 1;
@@ -148,7 +135,7 @@ void __OSThreadInit() {
     __OSFPUContext = &thread->context;
     OSClearContext(&thread->context);
     OSSetCurrentContext(&thread->context);
-    DefaultThread.stackBase = (void *)_stack_addr;
+    DefaultThread.stackBase = _stack_addr;
     DefaultThread.stackEnd = (void *)_stack_end;
     *(DefaultThread.stackEnd) = 0xDEADBABE;
     OSSetCurrentThread(thread);
@@ -163,12 +150,12 @@ void __OSThreadInit() {
         OSThread *prev;
         prev = (&__OSActiveThreadQueue)->tail;
         if (prev == ((void *)0))
-            (&__OSActiveThreadQueue)->head = (thread);
+            (&__OSActiveThreadQueue)->head = thread;
         else
-            prev->linkActive.next = (thread);
-        (thread)->linkActive.prev = prev;
-        (thread)->linkActive.next = ((void *)0);
-        (&__OSActiveThreadQueue)->tail = (thread);
+            prev->linkActive.next = thread;
+        thread->linkActive.prev = prev;
+        thread->linkActive.next = ((void *)0);
+        (&__OSActiveThreadQueue)->tail = thread;
     } while (0);
     OSClearContext(&IdleContext);
     Reschedule = 0;
@@ -178,8 +165,8 @@ void OSInitThreadQueue(OSThreadQueue *queue) {
     queue->head = queue->tail = 0;
 }
 
-u32 fn_800102AC(void) {
-    return *(u32 *)0x800000E4;  /* fzgx-allow: A1,A2 unnamed OS/hardware memory */
+OSThread *OSGetCurrentThread(void) {
+    return __OSCurrentThread;
 }
 
 BOOL OSIsThreadTerminated(OSThread *thread) {
@@ -204,10 +191,16 @@ s32 OSEnableScheduler(void) {
     return count;
 }
 
+/* The SDK's assertions (tp and ac have these three here) are empty in this library but keep UnsetRun out of line. */
 void UnsetRun(OSThread *thread) {
     OSThreadQueue *queue;
     OSThread *next;
     OSThread *prev;
+
+    ASSERT(thread->state == OS_THREAD_STATE_READY);
+    ASSERT(0 <= thread->priority && thread->priority <= 31);
+    ASSERT(thread->queue == &RunQueue[thread->priority]);
+
     queue = thread->queue;
     next = thread->link.next;
     prev = thread->link.prev;
@@ -251,8 +244,8 @@ OSThread *SetEffectivePriority(OSThread *thread, OSPriority priority) {
     case OS_THREAD_STATE_WAITING:
         do {
             OSThread *next, *prev;
-            next = (thread)->link.next;
-            prev = (thread)->link.prev;
+            next = thread->link.next;
+            prev = thread->link.prev;
             if (next == ((void *)0))
                 (thread->queue)->tail = prev;
             else
@@ -273,22 +266,22 @@ OSThread *SetEffectivePriority(OSThread *thread, OSPriority priority) {
                     OSThread *prev;
                     prev = (thread->queue)->tail;
                     if (prev == ((void *)0))
-                        (thread->queue)->head = (thread);
+                        (thread->queue)->head = thread;
                     else
-                        prev->link.next = (thread);
-                    (thread)->link.prev = prev;
-                    (thread)->link.next = ((void *)0);
-                    (thread->queue)->tail = (thread);
+                        prev->link.next = thread;
+                    thread->link.prev = prev;
+                    thread->link.next = ((void *)0);
+                    (thread->queue)->tail = thread;
                 } while (0);
             else {
-                (thread)->link.next = next;
+                thread->link.next = next;
                 prev = next->link.prev;
-                next->link.prev = (thread);
-                (thread)->link.prev = prev;
+                next->link.prev = thread;
+                thread->link.prev = prev;
                 if (prev == ((void *)0))
-                    (thread->queue)->head = (thread);
+                    (thread->queue)->head = thread;
                 else
-                    prev->link.next = (thread);
+                    prev->link.next = thread;
             }
         } while (0);
         if (thread->mutex) {
@@ -331,12 +324,12 @@ OSThread *SelectThread(BOOL yield) {
                 OSThread *prev;
                 prev = (currentThread->queue)->tail;
                 if (prev == ((void *)0))
-                    (currentThread->queue)->head = (currentThread);
+                    (currentThread->queue)->head = currentThread;
                 else
-                    prev->link.next = (currentThread);
-                (currentThread)->link.prev = prev;
-                (currentThread)->link.next = ((void *)0);
-                (currentThread->queue)->tail = (currentThread);
+                    prev->link.next = currentThread;
+                currentThread->link.prev = prev;
+                currentThread->link.next = ((void *)0);
+                (currentThread->queue)->tail = currentThread;
             } while (0);
             RunQueueBits |= 1u << (31 - currentThread->priority);
             RunQueueHint = 1;
@@ -362,13 +355,13 @@ OSThread *SelectThread(BOOL yield) {
     queue = &RunQueue[priority];
     do {
         OSThread *__next;
-        (nextThread) = (queue)->head;
-        __next = (nextThread)->link.next;
+        (nextThread) = queue->head;
+        __next = nextThread->link.next;
         if (__next == ((void *)0))
-            (queue)->tail = ((void *)0);
+            queue->tail = ((void *)0);
         else
             __next->link.prev = ((void *)0);
-        (queue)->head = __next;
+        queue->head = __next;
     } while (0);
     if (queue->head == 0) {
         RunQueueBits &= ~(1u << (31 - priority));
@@ -391,7 +384,7 @@ BOOL OSCreateThread(OSThread *thread, OSThreadStartFunction func, void *param, v
     BOOL enable;
     uintptr_t stackThing;
     int i;
-    u32 tmp[2];
+    u32 unused_words[2];
     if (priority < 0 || priority > 31) {
         return 0;
     }
@@ -430,12 +423,12 @@ BOOL OSCreateThread(OSThread *thread, OSThreadStartFunction func, void *param, v
         OSThread *prev;
         prev = (&__OSActiveThreadQueue)->tail;
         if (prev == ((void *)0))
-            (&__OSActiveThreadQueue)->head = (thread);
+            (&__OSActiveThreadQueue)->head = thread;
         else
-            prev->linkActive.next = (thread);
-        (thread)->linkActive.prev = prev;
-        (thread)->linkActive.next = ((void *)0);
-        (&__OSActiveThreadQueue)->tail = (thread);
+            prev->linkActive.next = thread;
+        thread->linkActive.prev = prev;
+        thread->linkActive.next = ((void *)0);
+        (&__OSActiveThreadQueue)->tail = thread;
     } while (0);
     OSRestoreInterrupts(enable);
     return 1;
@@ -450,8 +443,8 @@ void OSExitThread(void *val) {
     if (thread->attr & 0x0001u) {
         do {
             OSThread *next, *prev;
-            next = (thread)->linkActive.next;
-            prev = (thread)->linkActive.prev;
+            next = thread->linkActive.next;
+            prev = thread->linkActive.prev;
             if (next == ((void *)0))
                 (&__OSActiveThreadQueue)->tail = prev;
             else
@@ -490,8 +483,8 @@ void OSCancelThread(OSThread *thread) {
     case OS_THREAD_STATE_WAITING:
         do {
             OSThread *next, *prev;
-            next = (thread)->link.next;
-            prev = (thread)->link.prev;
+            next = thread->link.next;
+            prev = thread->link.prev;
             if (next == ((void *)0))
                 (thread->queue)->tail = prev;
             else
@@ -514,8 +507,8 @@ void OSCancelThread(OSThread *thread) {
     if (thread->attr & 0x0001u) {
         do {
             OSThread *next, *prev;
-            next = (thread)->linkActive.next;
-            prev = (thread)->linkActive.prev;
+            next = thread->linkActive.next;
+            prev = thread->linkActive.prev;
             if (next == ((void *)0))
                 (&__OSActiveThreadQueue)->tail = prev;
             else
@@ -536,7 +529,7 @@ void OSCancelThread(OSThread *thread) {
     return;
 }
 
-long OSResumeThread(OSThread *thread) {
+s32 OSResumeThread(OSThread *thread) {
     int enabled = OSDisableInterrupts();
     long suspendCount;
     (void)0;
@@ -553,8 +546,8 @@ long OSResumeThread(OSThread *thread) {
         case 4:
             (void)0;
             do {
-                OSThread *__next = (thread)->link.next;
-                OSThread *__prev = (thread)->link.prev;
+                OSThread *__next = thread->link.next;
+                OSThread *__prev = thread->link.prev;
                 if (__next == ((void *)0)) {
                     (thread->queue)->tail = __prev;
                 } else {
@@ -572,30 +565,30 @@ long OSResumeThread(OSThread *thread) {
                 OSThread *__prev;
                 OSThread *__next;
                 for (__next = (thread->queue)->head;
-                     __next && (__next->priority <= (thread)->priority); __next = __next->link.next)
+                     __next && (__next->priority <= thread->priority); __next = __next->link.next)
                     ;
                 if (__next == ((void *)0)) {
                     do {
                         OSThread *__prev = (thread->queue)->tail;
                         if (__prev == ((void *)0)) {
-                            (thread->queue)->head = (thread);
+                            (thread->queue)->head = thread;
                         } else {
-                            __prev->link.next = (thread);
+                            __prev->link.next = thread;
                         }
-                        (thread)->link.prev = __prev;
-                        (thread)->link.next = 0;
-                        (thread->queue)->tail = (thread);
+                        thread->link.prev = __prev;
+                        thread->link.next = 0;
+                        (thread->queue)->tail = thread;
                     } while (0);
                     ;
                 } else {
-                    (thread)->link.next = __next;
+                    thread->link.next = __next;
                     __prev = __next->link.prev;
-                    __next->link.prev = (thread);
-                    (thread)->link.prev = __prev;
+                    __next->link.prev = thread;
+                    thread->link.prev = __prev;
                     if (__prev == ((void *)0)) {
-                        (thread->queue)->head = (thread);
+                        (thread->queue)->head = thread;
                     } else {
-                        __prev->link.next = (thread);
+                        __prev->link.next = thread;
                     }
                 }
             } while (0);
@@ -627,8 +620,8 @@ s32 OSSuspendThread(OSThread *thread) {
         case OS_THREAD_STATE_WAITING:
             do {
                 OSThread *next, *prev;
-                next = (thread)->link.next;
-                prev = (thread)->link.prev;
+                next = thread->link.next;
+                prev = thread->link.prev;
                 if (next == ((void *)0))
                     (thread->queue)->tail = prev;
                 else
@@ -643,12 +636,12 @@ s32 OSSuspendThread(OSThread *thread) {
                 OSThread *prev;
                 prev = (thread->queue)->tail;
                 if (prev == ((void *)0))
-                    (thread->queue)->head = (thread);
+                    (thread->queue)->head = thread;
                 else
-                    prev->link.next = (thread);
-                (thread)->link.prev = prev;
-                (thread)->link.next = ((void *)0);
-                (thread->queue)->tail = (thread);
+                    prev->link.next = thread;
+                thread->link.prev = prev;
+                thread->link.next = ((void *)0);
+                (thread->queue)->tail = thread;
             } while (0);
             if (thread->mutex) {
                 UpdatePriority(thread->mutex->thread);
@@ -670,30 +663,30 @@ void OSSleepThread(OSThreadQueue *queue) {
     currentThread->queue = queue;
     do {
         OSThread *prev, *next;
-        for (next = (queue)->head; next && next->priority <= currentThread->priority;
+        for (next = queue->head; next && next->priority <= currentThread->priority;
              next = next->link.next)
             ;
         if (next == ((void *)0))
             do {
                 OSThread *prev;
-                prev = (queue)->tail;
+                prev = queue->tail;
                 if (prev == ((void *)0))
-                    (queue)->head = (currentThread);
+                    queue->head = currentThread;
                 else
-                    prev->link.next = (currentThread);
-                (currentThread)->link.prev = prev;
-                (currentThread)->link.next = ((void *)0);
-                (queue)->tail = (currentThread);
+                    prev->link.next = currentThread;
+                currentThread->link.prev = prev;
+                currentThread->link.next = ((void *)0);
+                queue->tail = currentThread;
             } while (0);
         else {
-            (currentThread)->link.next = next;
+            currentThread->link.next = next;
             prev = next->link.prev;
-            next->link.prev = (currentThread);
-            (currentThread)->link.prev = prev;
+            next->link.prev = currentThread;
+            currentThread->link.prev = prev;
             if (prev == ((void *)0))
-                (queue)->head = (currentThread);
+                queue->head = currentThread;
             else
-                prev->link.next = (currentThread);
+                prev->link.next = currentThread;
         }
     } while (0);
     RunQueueHint = 1;
@@ -708,13 +701,13 @@ void OSWakeupThread(OSThreadQueue *queue) {
     while (queue->head) {
         do {
             OSThread *__next;
-            (thread) = (queue)->head;
-            __next = (thread)->link.next;
+            (thread) = queue->head;
+            __next = thread->link.next;
             if (__next == ((void *)0))
-                (queue)->tail = ((void *)0);
+                queue->tail = ((void *)0);
             else
                 __next->link.prev = ((void *)0);
-            (queue)->head = __next;
+            queue->head = __next;
         } while (0);
         thread->state = OS_THREAD_STATE_READY;
         if (!(0 < thread->suspend)) {

@@ -1,89 +1,10 @@
 #include "types.h"
+#include "byte_order.h"
 #include "msl/string.h"
+#include "sofdec/adx_basic.h"
 
-char *lbl_8012B6F0 = "fmt ";
-char *lbl_8012B6F4 = "data";
-
-typedef struct AdxXpndParams {
-    int channel_count;
-    const signed char *input;
-    int num_blocks;
-    short *output_left;
-    short *output_right;
-} AdxXpndParams;
-
-typedef struct AdxXpnd {
-    int used;
-    int index;
-    int mode;
-    int status;
-    int num_decoded_blocks;
-    AdxXpndParams params;
-    short delay[2][2];
-    short coefficients[2];
-    short random_state;
-    short random_multiplier;
-    short random_increment;
-    short reserved;
-} AdxXpnd;
-
-typedef struct AdxDecodeParams {
-    const unsigned short *input;
-    int input_blocks;
-    int channel_count;
-    int block_size;
-    int samples_per_block;
-    short *pcm_buffer;
-    int pcm_size;
-    int pcm_distance;
-    int write_position;
-    int room;
-    int loop_samples;
-} AdxDecodeParams;
-
-typedef void (*AdxGetWriteInfo)(void *, int *, int *, int *);
-typedef void (*AdxAddWriteInfo)(void *, int, int);
-
-typedef struct AdxBasicDecoder {
-    short used;
-    short header_decoded;
-    int status;
-    AdxXpnd *expander;
-    signed char encoding;
-    signed char bits_per_sample;
-    signed char channel_count;
-    signed char block_length;
-    int samples_per_block;
-    int sample_rate;
-    int total_samples;
-    short coefficient;
-    short field_1E;
-    int loop_insert_samples;
-    short loop_count;
-    short loop_type;
-    int loop_start_sample;
-    int loop_start_offset;
-    int loop_end_sample;
-    int loop_end_offset;
-    int max_channels;
-    short *pcm_buffer;
-    int pcm_size;
-    int pcm_distance;
-    AdxDecodeParams decode;
-    short field_74;
-    short field_76;
-    AdxGetWriteInfo get_write_info;
-    void *get_write_object;
-    AdxAddWriteInfo add_write_info;
-    void *add_write_object;
-    int total_decoded_samples;
-    int current_write_position;
-    int decoded_samples;
-    int decoded_data_length;
-    short format_type;
-    short field_9A;
-    short codec_type;
-} AdxBasicDecoder;
+char *adxb_wav_fmt_id = "fmt ";
+char *adxb_wav_data_id = "data";
 
 typedef struct {
     u16 formatTag;
@@ -94,8 +15,6 @@ typedef struct {
     u16 bitsPerSample;
 } WavFormat;
 
-extern int ADXPD_GetStat(AdxXpnd *decoder);
-
 void ADXB_ExecOneWav4(AdxBasicDecoder *decoder);
 void ADXB_ExecOneWav8(AdxBasicDecoder *decoder);
 void ADXB_ExecOneWav16(AdxBasicDecoder *decoder);
@@ -103,37 +22,37 @@ s32 ADX_DecodeInfoWav(u8 *buf, s32 size, s16 *dataOffset, s8 *encoding, s8 *bits
                 s8 *channels, s32 *sampleRate, s32 *sampleCount, s32 *samplesPerBlock,
                 s16 *codec);
 
-void ADXB_ExecOneWav(AdxBasicDecoder *arg0) {
-    if (arg0->field_9A == 2) {
-        ADXB_ExecOneWav4(arg0);
-    } else if (arg0->field_9A == 1) {
-        ADXB_ExecOneWav8(arg0);
-    } else if (arg0->field_9A == 0) {
-        ADXB_ExecOneWav16(arg0);
+void ADXB_ExecOneWav(AdxBasicDecoder *decoder) {
+    if (decoder->codec_type == 2) {
+        ADXB_ExecOneWav4(decoder);
+    } else if (decoder->codec_type == 1) {
+        ADXB_ExecOneWav8(decoder);
+    } else if (decoder->codec_type == 0) {
+        ADXB_ExecOneWav16(decoder);
     }
 }
 
-s32 ADXB_CheckWav(const void *arg0) {
-    u32 v0;
-    if (memcmp(arg0, "RIFF", 4) == 0 &&
-        memcmp((const u8 *)arg0 + 8, "WAVE", 4) == 0) {
-        v0 = 1;
+s32 ADXB_CheckWav(const u8 *input) {
+    u32 is_match;
+    if (memcmp(input, "RIFF", 4) == 0 &&
+        memcmp(input + 8, "WAVE", 4) == 0) {
+        is_match = 1;
     } else {
-        v0 = 0;
+        is_match = 0;
     }
-    return v0;
+    return is_match;
 }
 
 void ADXB_ExecOneWav4(AdxBasicDecoder *decoder) {
     AdxDecodeParams *params;
-    unsigned short *pcm;
-    unsigned short *left;
-    unsigned short *right;
-    const unsigned char *input;
-    int i;
-    int count;
+    u16 *pcm;
+    u16 *left;
+    u16 *right;
+    const u8 *input;
+    s32 i;
+    s32 count;
     params = &decoder->decode;
-    input = (const unsigned char *)params->input;
+    input = (const u8 *)params->input;
     if (decoder->status == 1 && ADXPD_GetStat(decoder->expander) == 0) {
         decoder->get_write_info(decoder->get_write_object, &params->write_position, &params->room,
                                 &params->loop_samples);
@@ -144,7 +63,7 @@ void ADXB_ExecOneWav4(AdxBasicDecoder *decoder) {
         if (count > params->input_blocks) {
             count = params->input_blocks;
         }
-        pcm = (unsigned short *)params->pcm_buffer;
+        pcm = (u16 *)params->pcm_buffer;
         left = &pcm[params->write_position];
         if (decoder->channel_count == 2) {
             right = &pcm[params->pcm_distance + params->write_position];
@@ -170,14 +89,14 @@ void ADXB_ExecOneWav4(AdxBasicDecoder *decoder) {
 
 void ADXB_ExecOneWav8(AdxBasicDecoder *decoder) {
     AdxDecodeParams *params;
-    unsigned short *pcm;
-    unsigned short *left;
-    unsigned short *right;
-    const unsigned char *input;
-    int i;
-    int count;
+    u16 *pcm;
+    u16 *left;
+    u16 *right;
+    const u8 *input;
+    s32 i;
+    s32 count;
     params = &decoder->decode;
-    input = (const unsigned char *)params->input;
+    input = (const u8 *)params->input;
     if (decoder->status == 1 && ADXPD_GetStat(decoder->expander) == 0) {
         decoder->get_write_info(decoder->get_write_object, &params->write_position, &params->room,
                                 &params->loop_samples);
@@ -188,7 +107,7 @@ void ADXB_ExecOneWav8(AdxBasicDecoder *decoder) {
         if (count > params->input_blocks) {
             count = params->input_blocks;
         }
-        pcm = (unsigned short *)params->pcm_buffer;
+        pcm = (u16 *)params->pcm_buffer;
         left = &pcm[params->write_position];
         if (decoder->channel_count == 2) {
             right = &pcm[params->pcm_distance + params->write_position];
@@ -213,11 +132,11 @@ void ADXB_ExecOneWav8(AdxBasicDecoder *decoder) {
 }
 
 void ADXB_ExecOneWav16(AdxBasicDecoder *decoder) {
-    const unsigned short *input;
-    unsigned short *left;
-    unsigned short *right;
-    int i;
-    int count;
+    const u16 *input;
+    u16 *left;
+    u16 *right;
+    s32 i;
+    s32 count;
     input = decoder->decode.input;
     if (decoder->status == 1 && ADXPD_GetStat(decoder->expander) == 0) {
         decoder->get_write_info(decoder->get_write_object, &decoder->decode.write_position,
@@ -229,9 +148,9 @@ void ADXB_ExecOneWav16(AdxBasicDecoder *decoder) {
         if (count > decoder->decode.input_blocks) {
             count = decoder->decode.input_blocks;
         }
-        left = (unsigned short *)decoder->decode.pcm_buffer + decoder->decode.write_position;
+        left = (u16 *)decoder->decode.pcm_buffer + decoder->decode.write_position;
         if (decoder->channel_count == 2) {
-            right = (unsigned short *)decoder->decode.pcm_buffer +
+            right = (u16 *)decoder->decode.pcm_buffer +
                     (decoder->decode.pcm_distance + decoder->decode.write_position);
             for (i = 0; i < count; i++) {
                 left[i] = ((((input[i * 2]) >> 8) & 0xFF) | (((input[i * 2]) & 0xFF) << 8));
@@ -254,49 +173,46 @@ void ADXB_ExecOneWav16(AdxBasicDecoder *decoder) {
     }
 }
 
-s16 ADXB_DecodeHeaderWav(AdxBasicDecoder *arg0, u8 *arg1, s32 arg2) {
+s32 ADXB_DecodeHeaderWav(AdxBasicDecoder *decoder, u8 *input, s32 length) {
     s16 local;
     s32 result;
 
-    arg0->header_decoded = 1;
-    result = ADX_DecodeInfoWav(arg1, arg2, &local, &arg0->encoding, &arg0->bits_per_sample,
-                         &arg0->block_length, &arg0->channel_count, (s32 *)&arg0->sample_rate,
-                         (s32 *)&arg0->total_samples, (s32 *)&arg0->samples_per_block,
-                         &arg0->field_9A);
+    decoder->header_decoded = 1;
+    result = ADX_DecodeInfoWav(input, length, &local, &decoder->encoding, &decoder->bits_per_sample,
+                         &decoder->block_length, &decoder->channel_count, &decoder->sample_rate,
+                         &decoder->total_samples, &decoder->samples_per_block,
+                         &decoder->codec_type);
     if (result < 0) {
         return 0;
     }
-    arg0->coefficient = 0;
-    arg0->loop_type = 0;
-    arg0->loop_count = 0;
-    arg0->loop_end_offset = 0;
-    arg0->loop_end_sample = 0;
-    arg0->loop_start_offset = 0;
-    arg0->loop_start_sample = 0;
-    arg0->loop_insert_samples = 0;
-    arg0->decode.channel_count = arg0->channel_count;
-    arg0->decode.block_size = arg0->block_length;
-    arg0->decode.samples_per_block = arg0->samples_per_block;
-    arg0->decode.pcm_buffer = arg0->pcm_buffer;
-    arg0->decode.pcm_size = arg0->pcm_size;
-    arg0->decode.pcm_distance = arg0->pcm_distance;
-    arg0->current_write_position = 0;
-    arg0->total_decoded_samples = 0;
-    arg0->format_type = 1;
+    decoder->coefficient = 0;
+    decoder->loop_type = 0;
+    decoder->loop_count = 0;
+    decoder->loop_end_offset = 0;
+    decoder->loop_end_sample = 0;
+    decoder->loop_start_offset = 0;
+    decoder->loop_start_sample = 0;
+    decoder->loop_insert_samples = 0;
+    decoder->decode.channel_count = decoder->channel_count;
+    decoder->decode.block_size = decoder->block_length;
+    decoder->decode.samples_per_block = decoder->samples_per_block;
+    decoder->decode.pcm_buffer = decoder->pcm_buffer;
+    decoder->decode.pcm_size = decoder->pcm_size;
+    decoder->decode.pcm_distance = decoder->pcm_distance;
+    decoder->current_write_position = 0;
+    decoder->total_decoded_samples = 0;
+    decoder->format_type = 1;
     return local;
 }
 
-#define WAV_SWAP16(x) ((((x) >> 8) & 0xFF) | (((x) & 0xFF) << 8))
+#define WAV_SWAP16(x) LE_SWAPPED(x, (((x) >> 8) & 0xFF) | (((x) & 0xFF) << 8))
 
-/* WARNING: compiler-diff device, not original code: WAV_SWAP32 is a macro rather than a static inline
- * function only because `#pragma opt_dead_assignments off` (below) keeps the inline function's parameter
- * assignment, which changes the scratch registers of the header decode; the macro compiles exactly as the
- * inline function does without the pragma. */
-#define WAV_SWAP32(x) ((((x) >> 24) & 0xFF) | (((x) >> 8) & 0xFF00) | (((x) << 8) & 0xFF0000) | ((x) << 24))
+#define WAV_SWAP32(x) \
+    LE_SWAPPED(x, (((x) >> 24) & 0xFF) | (((x) >> 8) & 0xFF00) | (((x) << 8) & 0xFF0000) | ((x) << 24))
 
-/* WARNING: compiler-diff device, not original code: keeps the dead address compares at the start of
- * ADX_DecodeInfoWav alive until register allocation (see there). The body is exact with the pragma on; whether it
- * has other dead assignments that the pragma also keeps was not checked. */
+/* WARNING: compiler-diff device, not original code (suspected CRI compiler difference, docs/CRI_COMPILER.md): this
+ * pragma, the copies of the stack parameters and the unused value `escaped`. They mark the parameters' slots as escaped,
+ * which gives retail's load order, and emit nothing. */
 #pragma opt_dead_assignments off
 s32 ADX_DecodeInfoWav(u8 *buf, s32 size, s16 *dataOffset, s8 *encoding, s8 *bits, s8 *blockAlign,
                 s8 *channels, s32 *sampleRate, s32 *sampleCount, s32 *samplesPerBlock,
@@ -307,28 +223,14 @@ s32 ADX_DecodeInfoWav(u8 *buf, s32 size, s16 *dataOffset, s8 *encoding, s8 *bits
     s16 *cd;
     s32 *perBlock;
     s32 *count;
-    int escaped;
+    s32 escaped;
 
-    /* WARNING: compiler-diff device, not original code: the three stack-passed parameters are copied into
-     * locals (declared in reverse order) because the address compares below make the parameters
-     * themselves address-taken; the copies keep the three loads in the entry block with retail's
-     * registers (r28-r30). The honest form uses sampleCount, samplesPerBlock and codec directly. */
     count = sampleCount;
     perBlock = samplesPerBlock;
     cd = codec;
-    /* WARNING: compiler-diff device, not original code: dead compares of the stack-parameter addresses,
-     * kept by `#pragma opt_dead_assignments off` and deleted after register allocation, so nothing of
-     * them reaches the object code. A compare of a parameter's address makes MWCC count that stack slot
-     * as escaped (worst-case alias), so the final scheduler orders the three parameter loads after the
-     * prologue's stmw, as retail does. Comparing two addresses (no other value) leaves the entry
-     * schedule and every register as they are. Natural form (no copies, no compares, no pragma): 6 lines
-     * off, the three parameter loads against the prologue's stmw. No shipped compiler or flag set changes it (GC/1.0
-     * to 2.7 and 1.3.2r, and the settings the CC0/MIT decomps use for their CRI ADX files: Shadow, Heroes, SA2B, MK
-     * Deception; measured 2026-12-14). Cause unknown. */
-    escaped = &sampleCount == &samplesPerBlock;
-    escaped = (void *)&samplesPerBlock == &codec;
+    escaped = (intptr_t)&sampleCount ^ (intptr_t)&samplesPerBlock ^ (intptr_t)&codec;
     for (i = 0; i < size; i++) {
-        if (memcmp(&buf[i], lbl_8012B6F0, 4) == 0) {
+        if (memcmp(&buf[i], adxb_wav_fmt_id, 4) == 0) {
             break;
         }
     }
@@ -343,7 +245,7 @@ s32 ADX_DecodeInfoWav(u8 *buf, s32 size, s16 *dataOffset, s8 *encoding, s8 *bits
         return -1;
     }
     for (i = 0; i < size; i++) {
-        if (memcmp(&buf[i], lbl_8012B6F4, 4) == 0) {
+        if (memcmp(&buf[i], adxb_wav_data_id, 4) == 0) {
             break;
         }
     }

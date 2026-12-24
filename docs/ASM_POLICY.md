@@ -80,6 +80,11 @@ Original-assembly additions, migrations and header kernels are reviewed changes
 made through a PR or an owner-directed manual session. Preserve attribution and
 follow [the source-import policy](SOURCE_IMPORT_POLICY.md).
 
+### Exception: the cftyp422_ppc.c converters
+
+`CFT_Ycc420plnToArgb8888Tbl` and `CFT_Ycc420plnToArgb8888` are whole-function asm, although retail compiled them as C with asm statements. No C
+form matches yet. They are a recorded exception, not evidence that the original was assembly.
+
 ## 3. Compiler-diff devices
 
 A device is a construct whose sole purpose is to steer compiler output and that
@@ -99,6 +104,8 @@ representation union or evidenced SDK pragma is not a device merely by spelling.
   changes identify themselves in commit and PR titles.
 - Assembly inserted solely to steer the compiler, such as dead register writes,
   is not original assembly. A scoped original-assembly entry cannot legitimize it.
+- A dead compare that stands in for a suspected difference in CRI's compiler is a device too (owner, 2026-12-24). Its
+  marker says `suspected CRI compiler difference`; see [CRI_COMPILER.md](CRI_COMPILER.md).
 - Removing a device is real remaining work. Replacements still need the full
   compiler, object, relocation, lint and sixteen-target hash gates.
 

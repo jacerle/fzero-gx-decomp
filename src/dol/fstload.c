@@ -1,54 +1,34 @@
+#include "dolphin/dvd/DVDPriv.h"
+#include "dolphin/dvd.h"
+#include "dolphin/os/OSArena.h"
+#include "dolphin/os/OSError.h"
+#include "dolphin/os_address.h"
 #include <types.h>
 #include <dolphin/dvd.h>
 #include <dolphin/os.h>
 
-typedef struct DVDBB2 {
-    u32 bootFilePosition;
-    u32 FSTPosition;
-    u32 FSTLength;
-    u32 FSTMaxLength;
-    void *FSTAddress;
-    u32 userPosition;
-    u32 userLength;
-    u32 padding0;
-} DVDBB2;
 
-typedef struct OSBootInfo {
-    DVDDiskID DVDDiskID;
-    u32 magic;
-    u32 version;
-    u32 memorySize;
-    u32 consoleType;
-    void *arenaLo;
-    void *arenaHi;
-    void *FSTLocation;
-    u32 FSTMaxLength;
-} OSBootInfo;
+#include "dolphin/os/OSBootInfo.h"
 
-void DVDReset();
 
 BOOL DVDReadDiskID(DVDCommandBlock *block, DVDDiskID *diskID, DVDCBCallback callback);
 
-s32 DVDGetDriveStatus();
 
 BOOL DVDReadAbsAsyncForBS(DVDCommandBlock *block, void *addr, s32 length, s32 offset,
                  DVDCBCallback callback);
 
-void OSSetArenaHi(void *newHi);
-
-void OSReport(const char *msg, ...);
-
-void OSSetArenaHi(void *addr);
-
-void *memcpy(void *dest, const void *src, size_t n);
 
 
-static u8 bb2Buf[((((u32)sizeof(DVDBB2) + 31) & ~31)) + 31];
+
+#include "msl/string.h"
+
+
+static u8 bb2Buf[(OSRoundUp32B(sizeof(DVDBB2))) + 31];
 
 
 DVDDiskID *idTmp;
 DVDBB2 *bb2;
-s32 lbl_801A6910;
+s32 fst_load_step;
 
 void cb(s32 result, DVDCommandBlock *block);
 
@@ -56,20 +36,20 @@ void __fstLoad();
 
 void cb(s32 result, DVDCommandBlock *block) {
     if (result > 0) {
-        switch (lbl_801A6910) {
+        switch (fst_load_step) {
         case 0:
-            lbl_801A6910 = 1;
-            DVDReadAbsAsyncForBS(block, bb2, ((((u32)sizeof(bb2) + 31) & ~31)), 0x420, cb);
+            fst_load_step = 1;
+            DVDReadAbsAsyncForBS(block, bb2, OSRoundUp32B(sizeof(bb2)), 0x420, cb);
             break;
         case 1:
-            lbl_801A6910 = 2;
+            fst_load_step = 2;
             DVDReadAbsAsyncForBS(block, bb2->FSTAddress,
-                        ((((u32)bb2->FSTLength + 31) & ~31)), bb2->FSTPosition,
+                        OSRoundUp32B(bb2->FSTLength), bb2->FSTPosition,
                         cb);
         }
     } else if (result == -1) {
     } else if (result == -4) {
-        lbl_801A6910 = 0;
+        fst_load_step = 0;
         DVDReset();
         DVDReadDiskID(block, idTmp, cb);
     }
@@ -82,9 +62,9 @@ void __fstLoad() {
     static DVDCommandBlock block;
     void *arenaHi;
     arenaHi = OSGetArenaHi();
-    bootInfo = (OSBootInfo *)((void *)((u32)(0) + (0x8000 << 16)));
-    idTmp = (DVDDiskID *)(((((uintptr_t)idTmpBuf + 31) & ~31)));
-    bb2 = (DVDBB2 *)(((((uintptr_t)bb2Buf + 31) & ~31)));
+    bootInfo = OSPhysicalToCached(0);
+    idTmp = (DVDDiskID *)OSRoundUp32B(idTmpBuf);
+    bb2 = (DVDBB2 *)OSRoundUp32B(bb2Buf);
     DVDReset();
     DVDReadDiskID(&block, idTmp, cb);
     while (DVDGetDriveStatus() != 0)

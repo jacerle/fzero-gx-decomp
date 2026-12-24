@@ -1,5 +1,6 @@
 
 #include "types.h"
+#include "msl/double_words.h"
 
 #include "msl/errno.h"
 
@@ -23,7 +24,7 @@ static const double Lg6 = 1.531383769920937332e-01;
 
 static const double Lg7 = 1.479819860511658591e-01;
 
-double lbl_801A6DF0 __attribute__((aligned(8)));
+double e_log_zero __attribute__((aligned(8)));
 
 double __ieee754_log(double x) {
     double hfsq;
@@ -40,32 +41,32 @@ double __ieee754_log(double x) {
     int i;
     int j;
     unsigned int lx;
-    hx = *(int *)&x;
-    lx = *(1 + (int *)&x);
+    hx = DOUBLE_HI(int, x);
+    lx = DOUBLE_LO(int, x);
     k = 0;
     if (hx < 0x00100000) {
         if (((hx & 0x7fffffff) | lx) == 0)
-            return -two54 / lbl_801A6DF0;
+            return -two54 / e_log_zero;
         if (hx < 0) {
             errno = EDOM;
-            return (x - x) / lbl_801A6DF0;
+            return (x - x) / e_log_zero;
         }
         k -= 54;
         x *= two54;
-        hx = *(int *)&x;
+        hx = DOUBLE_HI(int, x);
     }
     if (hx >= 0x7ff00000)
         return x + x;
     k += (hx >> 20) - 1023;
     hx &= 0x000fffff;
     i = (hx + 0x95f64) & 0x100000;
-    *(int *)&x = hx | (i ^ 0x3ff00000);
+    DOUBLE_HI(int, x) = hx | (i ^ 0x3ff00000);
     k += i >> 20;
     f = x - 1.0;
     if ((0x000fffff & (2 + hx)) < 3) {
-        if (f == lbl_801A6DF0) {
+        if (f == e_log_zero) {
             if (k == 0)
-                return lbl_801A6DF0;
+                return e_log_zero;
             dk = (double)k;
             return dk * ln2_hi + dk * ln2_lo;
         }

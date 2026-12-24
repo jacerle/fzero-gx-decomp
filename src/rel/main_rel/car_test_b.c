@@ -1,100 +1,81 @@
+#include "dol/av.h"
+#include "game/fog_state.h"
+#include "dolphin/gx/GXStruct.h"
 #include "types.h"
 #include "game/fog_channel.h"
 #include "rel/main_rel/camera_view.h"
 #include "dol/gxutil.h"
+#include "rel/main_rel/objput_api.h"
 
 /* car_test_b.c: course fog state update (main.rel, one translation unit) */
 
-typedef struct FogState {
-    s8 type;
-    u8 pad_1[3];
-    f32 start;
-    f32 end;
-    u8 r;
-    u8 g;
-    u8 b;
-    s8 enabled;
-    u8 pad_10[0x1C];
-} FogState;
+struct CourseFile;
+extern struct CourseFile *stcoli_data;
 
-typedef struct FogColor {
-    u8 r;
-    u8 g;
-    u8 b;
-    u8 a;
-} FogColor;
-
-extern u32 lbl_1_bss_3BE0;
-
-extern void fn_1_5634C(u32);
-extern void fn_1_5635C(s32, f32, f32);
-extern void fn_1_56374(u8, u8, u8);
-extern void fn_80071ED4(s32, f32, f32);
-extern void fn_80072014(void *);
 void FogApply(void);
 
-u8 lbl_1_bss_6D7F0;
-FogState lbl_1_bss_6D7F4;
+u8 fog_update_disabled;
+CourseFogState fog_state;
 
 void FogInit(void) {
-    lbl_1_bss_6D7F0 = 0;
-    if (lbl_1_bss_3BE0 != 0) {
-        lbl_1_bss_6D7F4.enabled = (lbl_1_bss_6D620[0].key.enabled != 0 || lbl_1_bss_6D620[0].key.unk_10 < 0x20) != 0;
-        lbl_1_bss_6D7F4.type = lbl_1_bss_6D620[0].key.type;
-        lbl_1_bss_6D7F4.start = lbl_1_bss_6D620[0].key.start;
-        lbl_1_bss_6D7F4.end = lbl_1_bss_6D620[0].key.end;
-        lbl_1_bss_6D7F4.r = lbl_1_bss_6D620[0].key.r;
-        lbl_1_bss_6D7F4.g = lbl_1_bss_6D620[0].key.g;
-        lbl_1_bss_6D7F4.b = lbl_1_bss_6D620[0].key.b;
+    fog_update_disabled = 0;
+    if (stcoli_data != 0) {
+        fog_state.enabled = (stage_view_fogs[0].key.enabled != 0 || stage_view_fogs[0].key.fade_frame < 0x20) != 0;
+        fog_state.type = stage_view_fogs[0].key.type;
+        fog_state.start = stage_view_fogs[0].key.start;
+        fog_state.end = stage_view_fogs[0].key.end;
+        fog_state.r = stage_view_fogs[0].key.r;
+        fog_state.g = stage_view_fogs[0].key.g;
+        fog_state.b = stage_view_fogs[0].key.b;
     } else {
-        lbl_1_bss_6D7F4.enabled = 0;
-        lbl_1_bss_6D7F4.type = 5;
-        lbl_1_bss_6D7F4.start = 0.0f;
-        lbl_1_bss_6D7F4.end = 100.0f;
-        lbl_1_bss_6D7F4.r = 0;
-        lbl_1_bss_6D7F4.g = 0;
-        lbl_1_bss_6D7F4.b = 0;
+        fog_state.enabled = 0;
+        fog_state.type = 5;
+        fog_state.start = 0.0f;
+        fog_state.end = 100.0f;
+        fog_state.r = 0;
+        fog_state.g = 0;
+        fog_state.b = 0;
     }
 }
 
-void FogMain(void) {
-    if (lbl_1_bss_3BE0 != 0 && (s8)lbl_1_bss_6D7F0 == 0) {
-        u32 idx = fn_1_5910();
+void FogMain(void *context) {
+    if (stcoli_data != 0 && (s8)fog_update_disabled == 0) {
+        u32 idx = camera_get_current_view();
 
-        lbl_1_bss_6D7F4.enabled = (lbl_1_bss_6D620[idx].key.enabled != 0 || lbl_1_bss_6D620[idx].key.unk_10 < 0x20) != 0;
-        lbl_1_bss_6D7F4.type = lbl_1_bss_6D620[idx].key.type;
-        lbl_1_bss_6D7F4.start = lbl_1_bss_6D620[idx].key.start;
-        lbl_1_bss_6D7F4.end = lbl_1_bss_6D620[idx].key.end;
-        lbl_1_bss_6D7F4.r = lbl_1_bss_6D620[idx].key.r;
-        lbl_1_bss_6D7F4.g = lbl_1_bss_6D620[idx].key.g;
-        lbl_1_bss_6D7F4.b = lbl_1_bss_6D620[idx].key.b;
+        fog_state.enabled = (stage_view_fogs[idx].key.enabled != 0 || stage_view_fogs[idx].key.fade_frame < 0x20) != 0;
+        fog_state.type = stage_view_fogs[idx].key.type;
+        fog_state.start = stage_view_fogs[idx].key.start;
+        fog_state.end = stage_view_fogs[idx].key.end;
+        fog_state.r = stage_view_fogs[idx].key.r;
+        fog_state.g = stage_view_fogs[idx].key.g;
+        fog_state.b = stage_view_fogs[idx].key.b;
     }
 
-    fn_1_5634C(lbl_1_bss_6D7F4.enabled);
-    if (lbl_1_bss_6D7F4.enabled != 0) {
-        fn_1_5635C(lbl_1_bss_6D7F4.type, lbl_1_bss_6D7F4.start, lbl_1_bss_6D7F4.end);
-        fn_1_56374(lbl_1_bss_6D7F4.r, lbl_1_bss_6D7F4.g, lbl_1_bss_6D7F4.b);
+    objput_set_fog_enable(fog_state.enabled);
+    if (fog_state.enabled != 0) {
+        objput_set_fog(fog_state.type, fog_state.start, fog_state.end);
+        objput_set_fog_color(fog_state.r, fog_state.g, fog_state.b);
     }
     FogApply();
 }
 
 void FogOff(void) {
-    fn_1_5634C(0);
+    objput_set_fog_enable(0);
 }
 
 void FogApply(void) {
-    FogColor color;
-    FogColor copy;
+    GXColor color;
+    GXColor copy;
 
-    color.r = lbl_1_bss_6D7F4.r;
-    color.g = lbl_1_bss_6D7F4.g;
-    color.b = lbl_1_bss_6D7F4.b;
-    if (lbl_1_bss_6D7F4.enabled != 0) {
-        fn_80071ED4(lbl_1_bss_6D7F4.type, lbl_1_bss_6D7F4.start, lbl_1_bss_6D7F4.end);
+    color.r = fog_state.r;
+    color.g = fog_state.g;
+    color.b = fog_state.b;
+    if (fog_state.enabled != 0) {
+        gxutil_set_fog(fog_state.type, fog_state.start, fog_state.end);
         copy = color;
-        fn_80072014(&copy);
-        fn_800720B0(1);
+        gxutil_set_fog_color(copy);
+        gxutil_set_fog_enable(1);
     } else {
-        fn_800720B0(0);
+        gxutil_set_fog_enable(0);
     }
 }

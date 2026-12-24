@@ -1,26 +1,28 @@
+#include "dolphin/os/OSError.h"
+#include "dolphin/os/OSCache.h"
 #include "types.h"
 #include <dolphin/os.h>
 #include <dolphin/os/OSModule.h>
 #include "sdk_addresses.h"
 
-void *__OSStringTable AT_ADDRESS(FZGX_ADDR___OSStringTable);
-OSModuleQueue __OSModuleInfoList AT_ADDRESS(FZGX_ADDR___OSModuleInfoList);
+AT_EXTERN void *__OSStringTable AT_ADDRESS(FZGX_ADDR___OSStringTable);
+AT_EXTERN OSModuleQueue __OSModuleInfoList AT_ADDRESS(FZGX_ADDR___OSModuleInfoList);
 
-void OSReport(const char *msg, ...);
-void *memset(void *dest, int val, size_t count);
-void DCFlushRange(void *addr, u32 nBytes);
-void ICInvalidateRange(void *addr, u32 nBytes);
+#include "msl/string.h"
 
-void OSNotifyLink(OSModuleInfo *module) {
+/* SDK source has this dont_inline pair around the two weak hooks (mkdd, tww, ac, mp4 and tp copies of OSLink.c). */
+#pragma dont_inline on
+FZGX_WEAK void OSNotifyLink(OSModuleInfo *module) {
     (void)module;
 }
 
-void OSNotifyUnlink(OSModuleInfo *module) {
+FZGX_WEAK void OSNotifyUnlink(OSModuleInfo *module) {
     (void)module;
 }
+#pragma dont_inline reset
 
-void OSSetStringTable(u32 arg0) {
-    *(u32 *)0x800030D0 = arg0;  /* fzgx-allow: A1,A2 unnamed OS/hardware memory */
+void OSSetStringTable(const void *table) {
+    *(u32 *)0x800030D0 = (uintptr_t)table;  /* fzgx-allow: A1,A2 unnamed OS/hardware memory */
 }
 
 BOOL Relocate(OSModuleHeader *newModule, OSModuleHeader *module) {
@@ -138,12 +140,12 @@ BOOL Link(OSModuleInfo *newModule, void *bss, BOOL fixed) {
         OSModuleInfo *__prev;
         __prev = (&__OSModuleInfoList)->tail;
         if (__prev == ((void *)0))
-            (&__OSModuleInfoList)->head = (newModule);
+            (&__OSModuleInfoList)->head = newModule;
         else
-            __prev->link.next = (newModule);
-        (newModule)->link.prev = __prev;
-        (newModule)->link.next = ((void *)0);
-        (&__OSModuleInfoList)->tail = (newModule);
+            __prev->link.next = newModule;
+        newModule->link.prev = __prev;
+        newModule->link.next = ((void *)0);
+        (&__OSModuleInfoList)->tail = newModule;
     } while (0);
     newModule->sectionInfoOffset += (u32)moduleHeader;
     moduleHeader->relOffset += (u32)moduleHeader;
@@ -152,7 +154,7 @@ BOOL Link(OSModuleInfo *newModule, void *bss, BOOL fixed) {
         moduleHeader->fixSize += (u32)moduleHeader;
     }
     for (i = 1; i < newModule->numSections; i++) {
-        si = &((OSSectionInfo *)(((OSModuleInfo *)(newModule))->sectionInfoOffset))[i];
+        si = &((OSSectionInfo *)(newModule->sectionInfoOffset))[i];
         if (si->offset != 0) {
             si->offset += (u32)moduleHeader;
         } else if (si->size != 0) {
@@ -166,21 +168,21 @@ BOOL Link(OSModuleInfo *newModule, void *bss, BOOL fixed) {
     }
     if (moduleHeader->prologSection != 0) {
         moduleHeader->prolog +=
-            ((((OSSectionInfo *)(((OSModuleInfo *)(newModule))
+            ((((OSSectionInfo *)((newModule)
                                      ->sectionInfoOffset))[moduleHeader->prologSection]
                   .offset) &
              ~0x1);
     }
     if (moduleHeader->epilogSection != 0) {
         moduleHeader->epilog +=
-            ((((OSSectionInfo *)(((OSModuleInfo *)(newModule))
+            ((((OSSectionInfo *)((newModule)
                                      ->sectionInfoOffset))[moduleHeader->epilogSection]
                   .offset) &
              ~0x1);
     }
     if (moduleHeader->unresolvedSection != 0) {
         moduleHeader->unresolved +=
-            ((((OSSectionInfo *)(((OSModuleInfo *)(newModule))
+            ((((OSSectionInfo *)((newModule)
                                      ->sectionInfoOffset))[moduleHeader->unresolvedSection]
                   .offset) &
              ~0x1);
@@ -199,7 +201,7 @@ BOOL Link(OSModuleInfo *newModule, void *bss, BOOL fixed) {
         for (imp = (OSImportInfo *)moduleHeader->impOffset;
              imp < (OSImportInfo *)(moduleHeader->impOffset + moduleHeader->impSize); imp++) {
             if (imp->id == 0 || imp->id == newModule->id) {
-                moduleHeader->impSize = (u32)((u8 *)imp - (u8 *)moduleHeader->impOffset);
+                moduleHeader->impSize = (u32)((u8 *)imp - moduleHeader->impOffset);
                 break;
             }
         }
@@ -325,8 +327,8 @@ BOOL OSUnlink(OSModuleInfo *oldModule) {
     do {
         OSModuleInfo *__next;
         OSModuleInfo *__prev;
-        __next = (oldModule)->link.next;
-        __prev = (oldModule)->link.prev;
+        __next = oldModule->link.next;
+        __prev = oldModule->link.prev;
         if (__next == ((void *)0))
             (&__OSModuleInfoList)->tail = __prev;
         else
@@ -345,21 +347,21 @@ BOOL OSUnlink(OSModuleInfo *oldModule) {
     }
     if (moduleHeader->prologSection != 0) {
         moduleHeader->prolog -=
-            ((((OSSectionInfo *)(((OSModuleInfo *)(oldModule))
+            ((((OSSectionInfo *)((oldModule)
                                      ->sectionInfoOffset))[moduleHeader->prologSection]
                   .offset) &
              ~0x1);
     }
     if (moduleHeader->epilogSection != 0) {
         moduleHeader->epilog -=
-            ((((OSSectionInfo *)(((OSModuleInfo *)(oldModule))
+            ((((OSSectionInfo *)((oldModule)
                                      ->sectionInfoOffset))[moduleHeader->epilogSection]
                   .offset) &
              ~0x1);
     }
     if (moduleHeader->unresolvedSection != 0) {
         moduleHeader->unresolved -=
-            ((((OSSectionInfo *)(((OSModuleInfo *)(oldModule))
+            ((((OSSectionInfo *)((oldModule)
                                      ->sectionInfoOffset))[moduleHeader->unresolvedSection]
                   .offset) &
              ~0x1);
@@ -369,7 +371,7 @@ BOOL OSUnlink(OSModuleInfo *oldModule) {
         imp->offset -= (u32)moduleHeader;
     }
     for (i = 1; i < oldModule->numSections; i++) {
-        si = &((OSSectionInfo *)(((OSModuleInfo *)(oldModule))->sectionInfoOffset))[i];
+        si = &((OSSectionInfo *)(oldModule->sectionInfoOffset))[i];
         if (i == moduleHeader->bssSection) {
             moduleHeader->bssSection = 0;
             si->offset = 0;

@@ -1,86 +1,6 @@
 #include "types.h"
 #include "msl/string.h"
-
-typedef struct AdxXpndParams {
-    int channel_count;
-    const signed char *input;
-    int num_blocks;
-    short *output_left;
-    short *output_right;
-} AdxXpndParams;
-
-typedef struct AdxXpnd {
-    int used;
-    int index;
-    int mode;
-    int status;
-    int num_decoded_blocks;
-    AdxXpndParams params;
-    short delay[2][2];
-    short coefficients[2];
-    short random_state;
-    short random_multiplier;
-    short random_increment;
-    short reserved;
-} AdxXpnd;
-
-typedef struct AdxDecodeParams {
-    const unsigned short *input;
-    int input_blocks;
-    int channel_count;
-    int block_size;
-    int samples_per_block;
-    short *pcm_buffer;
-    int pcm_size;
-    int pcm_distance;
-    int write_position;
-    int room;
-    int loop_samples;
-} AdxDecodeParams;
-
-typedef void (*AdxGetWriteInfo)(void *, int *, int *, int *);
-
-typedef void (*AdxAddWriteInfo)(void *, int, int);
-
-typedef struct AdxBasicDecoder {
-    short used;
-    short header_decoded;
-    int status;
-    AdxXpnd *expander;
-    signed char encoding;
-    signed char bits_per_sample;
-    signed char channel_count;
-    signed char block_length;
-    int samples_per_block;
-    int sample_rate;
-    int total_samples;
-    short coefficient;
-    short field_1E;
-    int loop_insert_samples;
-    short loop_count;
-    short loop_type;
-    int loop_start_sample;
-    int loop_start_offset;
-    int loop_end_sample;
-    int loop_end_offset;
-    int max_channels;
-    short *pcm_buffer;
-    int pcm_size;
-    int pcm_distance;
-    AdxDecodeParams decode;
-    short field_74;
-    short field_76;
-    AdxGetWriteInfo get_write_info;
-    void *get_write_object;
-    AdxAddWriteInfo add_write_info;
-    void *add_write_object;
-    int total_decoded_samples;
-    int current_write_position;
-    int decoded_samples;
-    int decoded_data_length;
-    short format_type;
-    short codec_type;
-} AdxBasicDecoder;
+#include "sofdec/adx_basic.h"
 
 typedef struct SpsdHeader {
     u8 pad_0[0x7];
@@ -93,24 +13,22 @@ typedef struct SpsdHeader {
     u16 sample_rate;
 } SpsdHeader;
 
-extern int ADXPD_GetStat(AdxXpnd *expander);
+s32 ADX_DecodeInfoSpsd(SpsdHeader *header, s32 size, s16 *data_offset, s8 *encoding, s8 *bits,
+                s8 *block_align, s8 *channels, s32 *sample_rate, s32 *sample_count,
+                s32 *samples_per_block, s16 *codec);
 
-int ADX_DecodeInfoSpsd(SpsdHeader *header, int size, short *data_offset, signed char *encoding, signed char *bits,
-                signed char *block_align, signed char *channels, int *sample_rate, int *sample_count,
-                int *samples_per_block, short *codec);
-
-int ADXB_CheckSpsd(const signed char *input) {
+s32 ADXB_CheckSpsd(const u8 *input) {
     return memcmp(input, "SPSD", 4) == 0;
 }
 
 void ADXB_ExecOneSpsd(AdxBasicDecoder *decoder) {
     AdxDecodeParams *params;
-    short *pcm;
-    short *left;
-    short *right;
-    const unsigned short *input;
-    int i;
-    int count;
+    s16 *pcm;
+    s16 *left;
+    s16 *right;
+    const u16 *input;
+    s32 i;
+    s32 count;
 
     params = &decoder->decode;
     input = params->input;
@@ -142,11 +60,11 @@ void ADXB_ExecOneSpsd(AdxBasicDecoder *decoder) {
     }
 }
 
-int ADXB_DecodeHeaderSpsd(AdxBasicDecoder *decoder, SpsdHeader *input, u32 input_length) {
-    short data_length;
+s32 ADXB_DecodeHeaderSpsd(AdxBasicDecoder *decoder, u8 *input, s32 input_length) {
+    s16 data_length;
 
     decoder->header_decoded = 1;
-    if (ADX_DecodeInfoSpsd(input, input_length, &data_length, &decoder->encoding, &decoder->bits_per_sample,
+    if (ADX_DecodeInfoSpsd((SpsdHeader *)input, input_length, &data_length, &decoder->encoding, &decoder->bits_per_sample,
                     &decoder->block_length, &decoder->channel_count, &decoder->sample_rate,
                     &decoder->total_samples, &decoder->samples_per_block, &decoder->codec_type) < 0) {
         return 0;
@@ -171,18 +89,23 @@ int ADXB_DecodeHeaderSpsd(AdxBasicDecoder *decoder, SpsdHeader *input, u32 input
     return data_length;
 }
 
-/* WARNING: compiler-diff device, not original code: the 7450 scheduling model orders the stack
- * argument loads before the data offset store as retail does. Without the pragma the function is 4 lines
- * off (`slwi` and the store through data_offset come before the load of the third stack argument).
- * No shipped compiler or flag set changes it (GC/1.0 to 2.7 and 1.3.2r, and the settings the CC0/MIT decomps use
- * for their CRI ADX files: Shadow, Heroes, SA2B, MK Deception; measured 2026-12-14).
- * No source order reproduces it either. Cause unknown. */
-#pragma scheduling 7450
-int ADX_DecodeInfoSpsd(SpsdHeader *header, int size, short *data_offset, signed char *encoding, signed char *bits,
-                signed char *block_align, signed char *channels, int *sample_rate, int *sample_count,
-                int *samples_per_block, short *codec) {
-    unsigned char bit_size;
+/* WARNING: compiler-diff device, not original code (suspected CRI compiler difference, docs/CRI_COMPILER.md): this
+ * pragma, the copies of the stack parameters and the unused value `escaped`. They mark the parameters' slots as escaped,
+ * which gives retail's load order, and emit nothing. */
+#pragma opt_dead_assignments off
+s32 ADX_DecodeInfoSpsd(SpsdHeader *header, s32 size, s16 *data_offset, s8 *encoding, s8 *bits,
+                s8 *block_align, s8 *channels, s32 *sample_rate, s32 *sample_count,
+                s32 *samples_per_block, s16 *codec) {
+    u8 bit_size;
+    s32 escaped;
+    s16 *cd;
+    s32 *per;
+    s32 *count;
 
+    count = sample_count;
+    per = samples_per_block;
+    cd = codec;
+    escaped = (intptr_t)&sample_count ^ (intptr_t)&samples_per_block ^ (intptr_t)&codec;
     *data_offset = header->data_offset * 16;
     *channels = (header->channel_flags & 3) + 1;
     *sample_rate = header->sample_rate;
@@ -191,31 +114,31 @@ int ADX_DecodeInfoSpsd(SpsdHeader *header, int size, short *data_offset, signed 
     case 0:
         *bits = 16;
         *block_align = *channels * 2;
-        *samples_per_block = 1;
-        *sample_count = header->data_size / 2;
-        *codec = 0;
+        *per = 1;
+        *count = header->data_size / 2;
+        *cd = 0;
         break;
     case 1:
         *bits = 8;
         *block_align = *channels;
-        *samples_per_block = 1;
-        *sample_count = header->data_size;
-        *codec = 1;
+        *per = 1;
+        *count = header->data_size;
+        *cd = 1;
         break;
     case 2:
     case 3:
         *bits = 4;
         *block_align = *channels;
-        *samples_per_block = 2;
-        *sample_count = header->data_size * 2;
-        *codec = 2;
+        *per = 2;
+        *count = header->data_size * 2;
+        *cd = 2;
         break;
     }
     *block_align = 2;
-    *samples_per_block = 1;
-    *sample_count = header->data_size / 2;
+    *per = 1;
+    *count = header->data_size / 2;
     *bits = 16;
     *encoding = -1;
     return 0;
 }
-#pragma scheduling reset
+#pragma opt_dead_assignments reset

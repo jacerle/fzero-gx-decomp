@@ -1,5 +1,20 @@
+#include "game/mtx34.h"
+#include "rel/main_rel/som_api.h"
+#include "dol/mathutil_angle.h"
+#include "dol/av.h"
+#include "rel/main_rel/font_api.h"
+#include "dol/lg.h"
+#include "rel/main_rel/_prolog_c_api.h"
+#include "rel/main_rel/_prolog_d_api.h"
+#include "rel/main_rel/alloc_api.h"
+#include "rel/main_rel/game_b_api.h"
+#include "rel/main_rel/light_api.h"
+#include "rel/main_rel/reset_api.h"
+#include "rel/story/story_mode_b_api.h"
+#include "rel/main_rel/ghost_api.h"
+#include "game/vec3.h"
 #include "types.h"
-#include "rel/main_rel/task_types.h"
+#include "game/story/story_mode_types.h"
 #include "game/race_state.h"
 #include "game/game_progress.h"
 #include "game/pad_state.h"
@@ -21,37 +36,31 @@
 #include "version.h"
 #include "font.h"
 #include "game/pad.h"
+#include "rel/main_rel/task_manager.h"
+#include "dol/avfile.h"
+#include "font_color.h"
+#include "rel/main_rel/perspective.h"
+#include "rel/main_rel/screen.h"
+#include "rel/main_rel/background_api.h"
+#include "rel/main_rel/memcard_api.h"
+#include "rel/main_rel/sel_static_api.h"
+#include "rel/main_rel/sound_api.h"
+#include "rel/main_rel/camera_api.h"
+#include "rel/main_rel/car_api.h"
+#include "rel/main_rel/game_api.h"
+#include "rel/main_rel/sel_static_disp_api.h"
+#include "rel/main_rel/spline_api.h"
+#include "rel/main_rel/sprite_api.h"
+#include "rel/main_rel/driver_api.h"
+#include "rel/main_rel/enemy_ctrl_api.h"
+#include "rel/main_rel/mode_api.h"
+#include "game/car_id.h"
 
-/* one scenario trigger: type 0..3 are conditions, 4 is an action, 5 ends the list */
-typedef struct StoryTrigger {
-    u16 type;
-    u16 opcode;
-    intptr_t unk_4;
-    intptr_t unk_8;
-    s32 unk_C;
-    s32 unk_10;
-    f32 unk_14;
-} StoryTrigger;
 
-/* one chapter of the story mode (0x84 bytes, .rodata 0) */
-/* the Japanese version has no translated texts */
-#define STORY_LANGUAGES VERSION_SELECT(5, 5, 1)
-#define STORY_LANGUAGE VERSION_SELECT(lbl_801A66B4, lbl_801A66B4, 0)
+#define STORY_LANGUAGE VERSION_SELECT(main_language, main_language, 0)
 
-typedef struct StoryChapter {
-    u8 id;
-    s8 course;
-    u8 unk_2;
-    u8 unk_3;
-    char *title[STORY_LANGUAGES];
-    char *movie[2];
-    StoryTrigger *triggers[4];
-    char *course_name;
-    char *mission[STORY_LANGUAGES][3];
-    char *story[STORY_LANGUAGES];
-} StoryChapter;
 
-/* the story progress in main_rel (lbl_1_bss_9C) */
+/* the story progress in main_rel (story_progress) */
 
 
 
@@ -63,38 +72,13 @@ typedef struct StoryChapter {
 
 
 
-/* scenario state for the trigger functions (.bss 0x48) */
-typedef struct StoryContext {
-    u32 done[0x80];
-    s32 timers[8];
-    s32 counters[8];
-    u32 flags240;
-    u32 flags244;
-    s16 unk_248;
-    u32 unk_24C;
-} StoryContext;
-
-/* one entry of the mode table: name, then the init, main and exit functions */
-typedef struct StoryModeEntry {
-    char name[0x20];
-    void (*init)(void);
-    void (*main)(void);
-    void (*exit)(void);
-} StoryModeEntry;
-
-typedef struct Vec {
-    f32 x, y, z;
-} Vec;
 
 
 
 
-typedef struct StoryClock {
-    u8 pad_0[0x1e0];
-    u8 min;
-    u8 sec;
-    u16 ms;
-} StoryClock;
+
+
+#include "game/main_rel/car_progress.h"
 
 #include "game/race_result.h"
 
@@ -106,175 +90,90 @@ typedef struct StoryClock {
 
 #include "game/story_progress.h"
 #include "game/system_cursor.h"
-extern u8 lbl_1_bss_8B5F0;
-extern u8 lbl_1_bss_8B5F1;
+extern u8 sels_music_0_on;
+extern u8 sels_music_1_on;
 #include "game/sound_streams.h"
-extern u16 lbl_1_data_414;
-extern u32 lbl_1_data_3D544[4];
+extern u16 story_seen_chapters;
+extern u32 hud_flags[4];
 #include "game/game_main.h"
 
 #include "game/mode.h"
+#include "minmax.h"
 
 
 
 
-extern void fn_1_134AD4(void);
-extern void fn_1_13ABA8(u32);
-extern void fn_1_1380F0(const char *);
-extern void fn_1_133DBC(void *);
-extern void fn_8006F038(Vec *, Vec *, s16);
-extern void fn_80074D08(u32);
-extern void fn_1_520A0(void);
-extern void fn_1_52088(void);
-extern void fn_1_520CC(void);
-extern u16 fn_1_486C4(u32);
-extern void fn_1_4E724(FontDrawPacket *);
-extern void save_perspective(void);
-extern s8 fn_1_A5DC4(void);
-extern void set_perspective(f32, f32, f32, f32);
-extern void fn_1_56000(u8, u8, u8);
-extern void fn_1_56018(s32);
-extern void fn_1_560F0(s32, void *);
-extern void fn_1_55FF0(f32);
-extern void restore_perspective(void);
-extern void fn_1_49514(GXColor *);
-extern void fn_1_4CF3C(f32, const char *, ...);
-extern void fn_1_50A90(FontDrawPacket *, u32, u32, u32, u32);
-extern void fn_1_51678(FontDrawPacket *, u32, s16, s16, s16, s16);
+extern u16 bitmap_get_image_height(u32);
+extern void sprite_draw_now(FontDrawPacket *);
 
-extern void fn_80006E10(const char *);
-extern void fn_8006CE1C(f32);
-extern f32 lbl_8006D188(s32);
-extern void fn_1_12F28C(uintptr_t, u8 *, s32, const char *);
-extern void fn_1_12F30C(uintptr_t, u8 *);
-extern u32 fn_1_12F10C(u32);
-extern char *fn_1_12D254(s16, u32);
-extern void fn_1_3CF0(uintptr_t, s32);
-extern void timer_set_flag_da6(void);
-extern void timer_clear_flag_da4(void);
-extern void fn_1_41A8(void);
-extern void fn_1_407C(void);
-extern u32 fn_1_426C(u32);
-extern uintptr_t fn_1_435C(uintptr_t);
-extern u32 fn_1_4404(void);
-extern void fn_1_4A00(u32, u32, uintptr_t);
-extern void fn_1_4CC0(void);
-extern void fn_1_4E060(void);
-extern void fn_1_5370(s32, s32);
-extern u32 fn_1_627C(u32);
-extern s32 fn_1_3F8C(const char *, void *, void *, s32);
-extern void fn_1_3EF8C(s32);
-extern void fn_1_3EFF0(void *, s32);
-extern s32 fn_1_3F038(void);
-extern s16 fn_1_3F0C8(void);
-extern StoryClock *fn_1_3F0D8(u8, u8 *, f32 *);
-extern void fn_1_3FDA8(uintptr_t, uintptr_t);
-extern u8 *fn_1_40B14(void);
-extern void game_b_load_stage_by_index(s32);
-extern void game_b_load_extra_by_index(s32);
-extern void game_b_free_extra(s32);
-extern void fn_1_451E4(void);
-extern s32 fn_1_467F4(void);
-extern void fn_1_46A60(void);
-extern void fn_1_46B44(void *, uintptr_t *);
-extern void fn_1_46BA0(uintptr_t, s32);
-extern void fn_1_46BFC(void);
-extern void fn_1_4706C(void);
-extern void fn_1_47E54(u32);
-extern s32 som_is_thread_running(void);
-extern void light_init_buf(void);
-extern void LightMain(void);
-extern u32 light_calc_buf_size(s32, s32, s32);
-extern void fn_1_7FD7C(void *);
-extern s32 fn_1_8623C(void);
-extern void fn_1_9A770(void);
-extern void sound_scene_begin(void);
-extern void sound_scene_end(void);
-extern void sound_bgm_play(void *, u32);
-extern void fn_1_A8F78(void);
-extern void fn_1_C2454(void);
-extern s32 fn_1_C24A4(void);
-extern u8 fn_1_B7C00(void);
-extern u32 fn_1_C6F8C(u32);
-extern void fn_1_C7224(void);
-extern s32 camera_get_state(void);
-extern void reset_exec(void);
-extern void fn_1_F1B78(s32);
-extern s32 fn_1_F7EDC(s16);
-extern s32 fn_1_F7BE4(s16);
-extern s32 fn_1_F8334(s16);
-extern s32 fn_1_F809C(s16);
-extern s32 fn_1_F9CA0(u8, u8);
-extern void fn_1_F9CD0(u8, u8);
-extern s32 fn_1_F9E80(u8, u8);
-extern void fn_1_F9EB0(u8, u8);
-extern void mode_submode_error_init(void);
-extern void mode_submode_noop_main(void);
-extern void mode_submode_noop_exit(void);
+extern void sels_exit_mini_stage(TaskManager *manager, s32 *race);
+extern void sels_set_machine_records(MachineRecord *value);
+extern CarProgress *game_get_goal_record(u8 index, f32 *value, u8 *flag);
+extern void load_queue_set_stream_buffer(uintptr_t, s32);
+extern void load_queue_reset_stream_buffer(void);
+extern void bitmap_preload(u32);
+extern void car_preload(void *);
 
-void Scenario_Init(StoryContext *context, StoryTrigger *triggers, RaceState *task);
-void Scenario_Main(StoryContext *context);
-void Scenario_Disp(void);
-void fn_7_244(void);
-void fn_7_25C(void);
-void fn_7_388(void);
-void fn_7_3E4(void);
-void fn_7_50C(void);
-void fn_7_51C(void);
-void fn_7_520(void);
-void fn_7_72C(void);
-void fn_7_D20(void);
-void fn_7_E50(void);
-void fn_7_E84(void);
-void fn_7_FB0(void);
-void fn_7_FB4(void);
-void fn_7_1134(void);
-void fn_7_12FC(void);
-void fn_7_1398(void);
-void fn_7_13CC(void);
-void fn_7_13FC(void);
-void fn_7_1400(void);
-void fn_7_1538(void);
-void fn_7_153C(void);
-void fn_7_1540(void);
-void fn_7_1544(void);
-void fn_7_15B8(void);
-void fn_7_15BC(void);
-void fn_7_16FC(void);
-void fn_7_170C(void);
-void fn_7_1710(void);
-void fn_7_1BA8(void);
-void fn_7_1C0C(void);
-void fn_7_1C30(void);
-void fn_7_1DB4(void);
-void fn_7_1DB8(void);
-void fn_7_1DBC(void);
-void fn_7_20DC(void);
-void fn_7_20E0(void);
-void fn_7_20E4(void);
-void fn_7_20F4(void);
-void fn_7_20F8(void);
-void fn_7_20FC(void);
-void fn_7_2100(void);
-void fn_7_2110(void);
-void fn_7_2114(RaceState *task);
-s32 fn_7_2170(RaceState *task);
-s32 fn_7_21C8(RaceState *task);
-s32 fn_7_2324(void);
-s32 fn_7_232C(u32 *arg0);
-s32 fn_7_235C(void);
-s32 fn_7_2384(RaceState *task);
-s32 fn_7_23A8(void);
-s32 fn_7_24D8(void);
-s32 fn_7_2514(void);
-void fn_7_2538(void);
-void fn_7_31F4(u32 image, const char *text, u8 active, f32 x, f32 y);
-void fn_7_33F0(void);
-void disp_pause_menu(s32 *timer);
-void fn_7_3FCC(void);
-void fn_7_4050(void);
-void fn_7_4094(uintptr_t *handle);
-StoryTrigger lbl_7_data_0[28] = {
+void story_mode_main(void);
+void story_mode_draw(void);
+void story_mode_submode_init(void);
+void story_mode_start_init(void);
+void story_mode_start_main(void);
+void story_mode_start_exit(void);
+void story_mode_sel_scn_init(void);
+void story_mode_sel_scn_main(void);
+void story_mode_sel_scn_exit(void);
+void story_mode_opening_init(void);
+void story_mode_opening_main(void);
+void story_mode_opening_exit(void);
+void story_mode_mission_init(void);
+void story_mode_mission_main(void);
+void story_mode_mission_exit(void);
+void story_mode_car_setting_init(void);
+void story_mode_car_setting_main(void);
+void story_mode_car_setting_exit(void);
+void story_mode_race_start_init(void);
+void story_mode_race_start_main(void);
+void story_mode_race_start_exit(void);
+void story_mode_race_init(void);
+void story_mode_race_main(void);
+void story_mode_race_exit(void);
+void story_mode_race_result_init(void);
+void story_mode_race_result_main(void);
+void story_mode_race_result_exit(void);
+void story_mode_next_init(void);
+void story_mode_next_main(void);
+void story_mode_next_exit(void);
+void story_mode_movie_init(void);
+void story_mode_movie_main(void);
+void story_mode_movie_exit(void);
+void story_mode_ending_init(void);
+void story_mode_ending_main(void);
+void story_mode_ending_exit(void);
+void story_mode_aft_ending_init(void);
+void story_mode_aft_ending_main(void);
+void story_mode_aft_ending_exit(void);
+void story_mode_gameover_init(void);
+void story_mode_gameover_main(void);
+void story_mode_gameover_exit(void);
+void story_mode_game_set_steps(RaceState *race);
+s32 story_mode_game_setup(RaceState *race);
+s32 story_mode_game_race_start_init(RaceState *race);
+s32 story_mode_game_race_start_main(RaceState *race);
+s32 story_mode_game_update(RaceState *race);
+s32 story_mode_game_check_result(RaceState *race);
+s32 story_mode_game_fail_result_main(RaceState *race);
+s32 story_mode_game_pause(void);
+s32 story_mode_game_race_result_main(RaceState *race);
+s32 story_mode_game_exit(void);
+void story_mode_disp_chapter_select(void);
+void story_mode_disp_difficulty_button(u32 image, const char *text, u8 active, f32 x, f32 y);
+void story_mode_disp_mission(void);
+void disp_pause_menu(void *context);
+void story_mode_remove_scenario_events(void);
+void story_mode_wait_for_loads(void);
+void story_mode_free_stream_buffer(uintptr_t *handle);
+StoryTrigger story_mode_chapter1_config_triggers[28] = {
     {0, 16, 2, 0, 0, 0, 0.0f},
     {4, 1, 4, 0x50, 0, 0, 0.0f},
     {0, 16, 2, 1, 0, 0, 0.0f},
@@ -291,7 +190,7 @@ StoryTrigger lbl_7_data_0[28] = {
     {4, 2, 0, 0, 0, 0, 0.0f},
     {0, 0, -1, 1, 0, 0, 0.0f},
     {4, 3, 0, 0, 0, 0, 0.0f},
-    {4, 4, (intptr_t)&lbl_1_bss_9C.port, 0, 0, 0, 0.0f},
+    {4, 4, (intptr_t)&story_progress.port, 0, 0, 0, 0.0f},
     {4, 5, 0, 6, 1, 0, 0.0f},
     {4, 6, 0, 0, 0, 0, 0.0f},
     {4, 15, 0, -1, 0, 0, 0.0f},
@@ -305,35 +204,35 @@ StoryTrigger lbl_7_data_0[28] = {
     {5, 0, 0, 0, 0, 0, 0.0f},
 };
 
-StoryTrigger lbl_7_data_2A0[3] = {
+StoryTrigger story_mode_chapter1_setup_triggers[3] = {
     {0, 0, -1, 1, 0, 0, 0.0f},
     {4, 12, 0, 0xF, 0, 0, 0.0f},
     {5, 0, 0, 0, 0, 0, 0.0f},
 };
 
-StoryTrigger lbl_7_data_2E8[4] = {
+StoryTrigger story_mode_chapter1_start_triggers[4] = {
     {0, 0, -1, 1, 0, 0, 0.0f},
     {4, 21, 0, 0, 0, 0, 0.0f},
     {4, 21, 0, 1, 0, 0, 0.0f},
     {5, 0, 0, 0, 0, 0, 0.0f},
 };
 
-StoryTrigger lbl_7_data_348[VERSION_SELECT(78, 78, 75)] = {
+StoryTrigger story_mode_chapter1_race_triggers[VERSION_SELECT(78, 78, 75)] = {
     {0, 0, -1, 1, 0, 0, 0.0f},
-    {4, 21, 4, (intptr_t)(lbl_1_data_3D544), 0x20000000, 0, 0.0f},
-    {4, 21, 4, (intptr_t)(lbl_1_data_3D544), 0x400000, 0, 0.0f},
-    {4, 21, 4, (intptr_t)(lbl_1_data_3D544), 0x10000000, 0, 0.0f},
-    {4, 21, 4, (intptr_t)(lbl_1_data_3D544), 0x200000, 0, 0.0f},
-    {4, 21, 3, (intptr_t)(lbl_1_data_3D544), 0x20000, 0, 0.0f},
-    {4, 21, 3, (intptr_t)(lbl_1_data_3D544), 0x4000, 0, 0.0f},
+    {4, 21, 4, (intptr_t)(hud_flags), 0x20000000, 0, 0.0f},
+    {4, 21, 4, (intptr_t)(hud_flags), 0x400000, 0, 0.0f},
+    {4, 21, 4, (intptr_t)(hud_flags), 0x10000000, 0, 0.0f},
+    {4, 21, 4, (intptr_t)(hud_flags), 0x200000, 0, 0.0f},
+    {4, 21, 3, (intptr_t)(hud_flags), 0x20000, 0, 0.0f},
+    {4, 21, 3, (intptr_t)(hud_flags), 0x4000, 0, 0.0f},
     {1, 8, 1, 1, -1, 0, 0.0f},
     {4, 0, 0, 1, 0x16, 0, 0.0f},
-    {4, 21, 3, (intptr_t)(lbl_1_data_3D544), 0x800, 0, 0.0f},
+    {4, 21, 3, (intptr_t)(hud_flags), 0x800, 0, 0.0f},
     {4, 22, 0, -1458961408, 0, 0, 0.0f},
     {4, 17, 0, 1, 0, 0, 0.0f},
     {4, 17, 4, 0, 0, 0, 0.0f},
     {1, 7, 1, 0, 0, 0, 0.0f},
-    {4, 21, 4, (intptr_t)(lbl_1_data_3D544), 0x800, 0, 0.0f},
+    {4, 21, 4, (intptr_t)(hud_flags), 0x800, 0, 0.0f},
     {0, 16, 2, 0, 0, 0, 0.0f},
     {0, 7, 8, 3, 0x12C0, 0, 0.0f},
     {4, 21, 3, 1, 0x20000000, 0, 0.0f},
@@ -354,10 +253,10 @@ StoryTrigger lbl_7_data_348[VERSION_SELECT(78, 78, 75)] = {
     {4, 0, 0, 6, 0x78, 0, 0.0f},
     {4, 17, 0, 6, 0, 0, 0.0f},
     {4, 18, 1, 0, 0, 0, 0.0f},
-    {4, 21, 4, (intptr_t)(lbl_1_data_3D544), 0x20000, 0, 0.0f},
-    {4, 21, 3, (intptr_t)(lbl_1_data_3D544), 0x200, 0, 0.0f},
+    {4, 21, 4, (intptr_t)(hud_flags), 0x20000, 0, 0.0f},
+    {4, 21, 3, (intptr_t)(hud_flags), 0x200, 0, 0.0f},
 #if VERSION != VERSION_JPN
-    {4, 21, 3, (intptr_t)(lbl_1_data_3D544), 2, 0, 0.0f},
+    {4, 21, 3, (intptr_t)(hud_flags), 2, 0, 0.0f},
 #endif
     {4, 22, 0, -1459546624, 0, 0, 0.0f},
     {0, 0, 1, 1, 2, 0, 0.0f},
@@ -370,7 +269,7 @@ StoryTrigger lbl_7_data_348[VERSION_SELECT(78, 78, 75)] = {
     {0, 0, 1, 1, 0x20000000, 0, 0.0f},
     {0, 0, 1, 0, 3, 0, 0.0f},
     {4, 21, 3, 2, 0x80080, 0, 0.0f},
-    {4, 21, 3, (intptr_t)(lbl_1_data_3D544), 0x80, 0, 0.0f},
+    {4, 21, 3, (intptr_t)(hud_flags), 0x80, 0, 0.0f},
     {4, 21, 3, 1, 1, 0, 0.0f},
     {4, 0, 0, 7, 0x78, 0, 0.0f},
     {0, 0, 1, 1, 1, 0, 0.0f},
@@ -384,9 +283,9 @@ StoryTrigger lbl_7_data_348[VERSION_SELECT(78, 78, 75)] = {
     {0, 0, 1, 1, 1, 0, 0.0f},
     {0, 7, 7, 0, 0, 0, 0.0f},
     {4, 21, 3, 2, 0x80080, 0, 0.0f},
-    {4, 21, 4, (intptr_t)(lbl_1_data_3D544), 0x20000, 0, 0.0f},
-    {4, 21, 4, (intptr_t)(lbl_1_data_3D544), 0x80, 0, 0.0f},
-    {4, 21, 3, (intptr_t)(lbl_1_data_3D544), 0x100, 0, 0.0f},
+    {4, 21, 4, (intptr_t)(hud_flags), 0x20000, 0, 0.0f},
+    {4, 21, 4, (intptr_t)(hud_flags), 0x80, 0, 0.0f},
+    {4, 21, 3, (intptr_t)(hud_flags), 0x100, 0, 0.0f},
     {4, 0, 0, 6, 0x78, 0, 0.0f},
     {4, 17, 0, 6, 0, 0, 0.0f},
     {4, 23, 1, 0, 0, 0, 0.016666668f},
@@ -403,7 +302,7 @@ StoryTrigger lbl_7_data_348[VERSION_SELECT(78, 78, 75)] = {
     {5, 0, 0, 0, 0, 0, 0.0f},
 };
 
-StoryTrigger lbl_7_data_A98[21] = {
+StoryTrigger story_mode_chapter2_config_triggers[21] = {
     {0, 0, -1, 1, 0, 0, 0.0f},
     {4, 1, 0, 9, 0, 0, 0.0f},
     {4, 1, 1, 0x26, 0, 0, 0.0f},
@@ -412,7 +311,7 @@ StoryTrigger lbl_7_data_A98[21] = {
     {4, 1, 6, 0x10, 0, 0, 0.0f},
     {4, 2, 0, 0, 0, 0, 0.0f},
     {4, 3, 0, 0, 0, 0, 0.0f},
-    {4, 4, (intptr_t)&lbl_1_bss_9C.port, 0, 0, 0, 0.0f},
+    {4, 4, (intptr_t)&story_progress.port, 0, 0, 0, 0.0f},
     {4, 5, 0, 6, 1, 0, 0.0f},
     {4, 5, 1, 4, 0x10, 0, 0.0f},
     {4, 6, 0, 0, 0, 0, 0.0f},
@@ -427,14 +326,14 @@ StoryTrigger lbl_7_data_A98[21] = {
     {5, 0, 0, 0, 0, 0, 0.0f},
 };
 
-StoryTrigger lbl_7_data_C90[4] = {
+StoryTrigger story_mode_chapter2_setup_triggers[4] = {
     {0, 0, -1, 1, 0, 0, 0.0f},
     {4, 12, 0, 0xA, 0, 0, -2e+01f},
     {4, 12, 1, 0xB, 0, 0, 2e+01f},
     {5, 0, 0, 0, 0, 0, 0.0f},
 };
 
-StoryTrigger lbl_7_data_CF0[9] = {
+StoryTrigger story_mode_chapter2_start_triggers[9] = {
     {0, 0, -1, 1, 0, 0, 0.0f},
     {4, 21, 0, 0, 0, 0, 0.0f},
     {4, 21, 0, 1, 0, 0, 0.0f},
@@ -446,13 +345,13 @@ StoryTrigger lbl_7_data_CF0[9] = {
     {5, 0, 0, 0, 0, 0, 0.0f},
 };
 
-StoryTrigger lbl_7_data_DC8[VERSION_SELECT(194, 194, 191)] = {
+StoryTrigger story_mode_chapter2_race_triggers[VERSION_SELECT(194, 194, 191)] = {
     {0, 0, -1, 1, 0, 0, 0.0f},
-    {4, 21, 4, (intptr_t)(lbl_1_data_3D544), 0x4000000, 0, 0.0f},
-    {4, 21, 4, (intptr_t)(lbl_1_data_3D544), 0x1000000, 0, 0.0f},
-    {4, 21, 4, (intptr_t)(lbl_1_data_3D544), 0x10000000, 0, 0.0f},
-    {4, 21, 4, (intptr_t)(lbl_1_data_3D544), 0x200000, 0, 0.0f},
-    {4, 21, 3, (intptr_t)(lbl_1_data_3D544), 0x1000, 0, 0.0f},
+    {4, 21, 4, (intptr_t)(hud_flags), 0x4000000, 0, 0.0f},
+    {4, 21, 4, (intptr_t)(hud_flags), 0x1000000, 0, 0.0f},
+    {4, 21, 4, (intptr_t)(hud_flags), 0x10000000, 0, 0.0f},
+    {4, 21, 4, (intptr_t)(hud_flags), 0x200000, 0, 0.0f},
+    {4, 21, 3, (intptr_t)(hud_flags), 0x1000, 0, 0.0f},
     {4, 17, 2, 0, 0, 0, 0.0f},
     {4, 17, 3, 0, 0, 0, 0.0f},
     {4, 14, 1, 5, 0, 0, 0.0f},
@@ -577,20 +476,20 @@ StoryTrigger lbl_7_data_DC8[VERSION_SELECT(194, 194, 191)] = {
     {4, 7, 4, 2, 0xA, 2, 0.0f},
     {1, 7, 1, 0, 0x3C, 0, 0.0f},
     {1, 0, 1, 0, 3, 0, 0.0f},
-    {4, 21, 3, (intptr_t)(lbl_1_data_3D544), 0x400, 0, 0.0f},
+    {4, 21, 3, (intptr_t)(hud_flags), 0x400, 0, 0.0f},
     {4, 22, 0, -1459218176, 0, 0, 0.0f},
     {1, 7, 1, 0, 0x36, 0, 0.0f},
-    {4, 21, 4, (intptr_t)(lbl_1_data_3D544), 0x400, 0, 0.0f},
+    {4, 21, 4, (intptr_t)(hud_flags), 0x400, 0, 0.0f},
     {1, 7, 1, 0, 0x30, 0, 0.0f},
     {1, 0, 1, 0, 3, 0, 0.0f},
-    {4, 21, 3, (intptr_t)(lbl_1_data_3D544), 0x400, 0, 0.0f},
+    {4, 21, 3, (intptr_t)(hud_flags), 0x400, 0, 0.0f},
     {1, 7, 1, 0, 0x2A, 0, 0.0f},
-    {4, 21, 4, (intptr_t)(lbl_1_data_3D544), 0x400, 0, 0.0f},
+    {4, 21, 4, (intptr_t)(hud_flags), 0x400, 0, 0.0f},
     {1, 7, 1, 0, 0x24, 0, 0.0f},
     {1, 0, 1, 0, 3, 0, 0.0f},
-    {4, 21, 3, (intptr_t)(lbl_1_data_3D544), 0x400, 0, 0.0f},
+    {4, 21, 3, (intptr_t)(hud_flags), 0x400, 0, 0.0f},
     {1, 7, 1, 0, 0x1E, 0, 0.0f},
-    {4, 21, 4, (intptr_t)(lbl_1_data_3D544), 0x400, 0, 0.0f},
+    {4, 21, 4, (intptr_t)(hud_flags), 0x400, 0, 0.0f},
     {0, 3, 0, 0, 0, 0, 0.0f},
     {0, 0, 1, 0, 3, 0, 0.0f},
     {0, 4, 0, 0, 0, 0, 0.0f},
@@ -601,10 +500,10 @@ StoryTrigger lbl_7_data_DC8[VERSION_SELECT(194, 194, 191)] = {
     {4, 0, 0, 7, 0, 0, 0.0f},
     {4, 0, 0, 6, 0x78, 0, 0.0f},
     {4, 17, 0, 6, 0, 0, 0.0f},
-    {4, 21, 4, (intptr_t)(lbl_1_data_3D544), 0x20000, 0, 0.0f},
-    {4, 21, 3, (intptr_t)(lbl_1_data_3D544), 0x200, 0, 0.0f},
+    {4, 21, 4, (intptr_t)(hud_flags), 0x20000, 0, 0.0f},
+    {4, 21, 3, (intptr_t)(hud_flags), 0x200, 0, 0.0f},
 #if VERSION != VERSION_JPN
-    {4, 21, 3, (intptr_t)(lbl_1_data_3D544), 2, 0, 0.0f},
+    {4, 21, 3, (intptr_t)(hud_flags), 2, 0, 0.0f},
 #endif
     {4, 22, 0, -1459546624, 0, 0, 0.0f},
     {4, 19, 0, 4, 0, 0, 0.0f},
@@ -629,8 +528,8 @@ StoryTrigger lbl_7_data_DC8[VERSION_SELECT(194, 194, 191)] = {
     {0, 0, 1, 1, 1, 0, 0.0f},
     {0, 7, 7, 0, 0, 0, 0.0f},
     {4, 21, 3, 2, 0x80080, 0, 0.0f},
-    {4, 21, 4, (intptr_t)(lbl_1_data_3D544), 0x20000, 0, 0.0f},
-    {4, 21, 3, (intptr_t)(lbl_1_data_3D544), 0x100, 0, 0.0f},
+    {4, 21, 4, (intptr_t)(hud_flags), 0x20000, 0, 0.0f},
+    {4, 21, 3, (intptr_t)(hud_flags), 0x100, 0, 0.0f},
     {4, 0, 0, 6, 0x78, 0, 0.0f},
     {4, 17, 0, 6, 0, 0, 0.0f},
     {4, 23, 1, 0, 0, 0, 0.016666668f},
@@ -647,7 +546,7 @@ StoryTrigger lbl_7_data_DC8[VERSION_SELECT(194, 194, 191)] = {
     {5, 0, 0, 0, 0, 0, 0.0f},
 };
 
-StoryTrigger lbl_7_data_1FF8[30] = {
+StoryTrigger story_mode_chapter3_config_triggers[30] = {
     {0, 0, -1, 1, 0, 0, 0.0f},
     {4, 1, 0, 9, 0, 0, 0.0f},
     {4, 1, 1, 0x27, 0, 0, 0.0f},
@@ -655,7 +554,7 @@ StoryTrigger lbl_7_data_1FF8[30] = {
     {4, 1, 3, 0xC, 0, 0, 0.0f},
     {4, 2, 0, 0, 0, 0, 0.0f},
     {4, 3, 0, 0, 0, 0, 0.0f},
-    {4, 4, (intptr_t)&lbl_1_bss_9C.port, 0, 0, 0, 0.0f},
+    {4, 4, (intptr_t)&story_progress.port, 0, 0, 0, 0.0f},
     {4, 5, 0, 6, 1, 0, 0.0f},
     {4, 5, 1, 0x1C, 0x10, 0, 0.0f},
     {4, 5, 1, 9, 0x10, 0, 0.0f},
@@ -680,7 +579,7 @@ StoryTrigger lbl_7_data_1FF8[30] = {
     {5, 0, 0, 0, 0, 0, 0.0f},
 };
 
-StoryTrigger lbl_7_data_22C8[14] = {
+StoryTrigger story_mode_chapter3_setup_triggers[14] = {
     {0, 0, -1, 1, 0, 0, 0.0f},
     {4, 12, 0, 0x20, 0, 0, -7.5f},
     {4, 12, 1, 0x13, 0, 0, -22.5f},
@@ -697,7 +596,7 @@ StoryTrigger lbl_7_data_22C8[14] = {
     {5, 0, 0, 0, 0, 0, 0.0f},
 };
 
-StoryTrigger lbl_7_data_2418[17] = {
+StoryTrigger story_mode_chapter3_start_triggers[17] = {
     {0, 0, -1, 1, 0, 0, 0.0f},
     {4, 21, 0, 0, 0, 0, 0.0f},
     {4, 21, 0, 1, 0, 0, 0.0f},
@@ -717,9 +616,9 @@ StoryTrigger lbl_7_data_2418[17] = {
     {5, 0, 0, 0, 0, 0, 0.0f},
 };
 
-StoryTrigger lbl_7_data_25B0[VERSION_SELECT(687, 687, 684)] = {
+StoryTrigger story_mode_chapter3_race_triggers[VERSION_SELECT(687, 687, 684)] = {
     {0, 0, -1, 1, 0, 0, 0.0f},
-    {4, 21, 4, (intptr_t)(lbl_1_data_3D544), 0x10000000, 0, 0.0f},
+    {4, 21, 4, (intptr_t)(hud_flags), 0x10000000, 0, 0.0f},
     {4, 14, 0x62, 9, 0, 0, 0.0f},
     {1, 11, 1, 2, 2, 0, 0.0f},
     {1, 16, 0, 0, 0, 0, 0.0f},
@@ -1368,10 +1267,10 @@ StoryTrigger lbl_7_data_25B0[VERSION_SELECT(687, 687, 684)] = {
     {4, 0, 0, 6, 0x78, 0, 0.0f},
     {4, 17, 0, 6, 0, 0, 0.0f},
     {4, 18, 1, 0, 0, 0, 0.0f},
-    {4, 21, 4, (intptr_t)(lbl_1_data_3D544), 0x20000, 0, 0.0f},
-    {4, 21, 3, (intptr_t)(lbl_1_data_3D544), 0x200, 0, 0.0f},
+    {4, 21, 4, (intptr_t)(hud_flags), 0x20000, 0, 0.0f},
+    {4, 21, 3, (intptr_t)(hud_flags), 0x200, 0, 0.0f},
 #if VERSION != VERSION_JPN
-    {4, 21, 3, (intptr_t)(lbl_1_data_3D544), 2, 0, 0.0f},
+    {4, 21, 3, (intptr_t)(hud_flags), 2, 0, 0.0f},
 #endif
     {4, 22, 0, -1459546624, 0, 0, 0.0f},
     {0, 0, 1, 1, 2, 0, 0.0f},
@@ -1393,8 +1292,8 @@ StoryTrigger lbl_7_data_25B0[VERSION_SELECT(687, 687, 684)] = {
     {0, 0, 1, 1, 1, 0, 0.0f},
     {0, 7, 7, 0, 0, 0, 0.0f},
     {4, 21, 3, 2, 0x80080, 0, 0.0f},
-    {4, 21, 4, (intptr_t)(lbl_1_data_3D544), 0x20000, 0, 0.0f},
-    {4, 21, 3, (intptr_t)(lbl_1_data_3D544), 0x100, 0, 0.0f},
+    {4, 21, 4, (intptr_t)(hud_flags), 0x20000, 0, 0.0f},
+    {4, 21, 3, (intptr_t)(hud_flags), 0x100, 0, 0.0f},
     {4, 0, 0, 6, 0x78, 0, 0.0f},
     {4, 17, 0, 6, 0, 0, 0.0f},
     {4, 23, 1, 0, 0, 0, 0.016666668f},
@@ -1411,7 +1310,7 @@ StoryTrigger lbl_7_data_25B0[VERSION_SELECT(687, 687, 684)] = {
     {5, 0, 0, 0, 0, 0, 0.0f},
 };
 
-StoryTrigger lbl_7_data_6618[49] = {
+StoryTrigger story_mode_chapter4_config_triggers[49] = {
     {0, 0, -1, 1, 0, 0, 0.0f},
     {4, 1, 0, 9, 0, 0, 0.0f},
     {4, 1, 1, 0x28, 0, 0, 0.0f},
@@ -1420,7 +1319,7 @@ StoryTrigger lbl_7_data_6618[49] = {
     {4, 1, 6, 0x110, 0, 0, 0.0f},
     {4, 2, 0, 0, 0, 0, 0.0f},
     {4, 3, 0, 0, 0, 0, 0.0f},
-    {4, 4, (intptr_t)&lbl_1_bss_9C.port, 0, 0, 0, 0.0f},
+    {4, 4, (intptr_t)&story_progress.port, 0, 0, 0, 0.0f},
     {4, 5, 0, 6, 1, 0, 0.0f},
     {4, 5, 1, 0x17, 0x10, 0, 0.0f},
     {4, 5, 1, 0x17, 0x20, 0, 0.0f},
@@ -1463,7 +1362,7 @@ StoryTrigger lbl_7_data_6618[49] = {
     {5, 0, 0, 0, 0, 0, 0.0f},
 };
 
-StoryTrigger lbl_7_data_6AB0[32] = {
+StoryTrigger story_mode_chapter4_setup_triggers[32] = {
     {0, 0, -1, 1, 0, 0, 0.0f},
     {4, 12, 0, 0x320, 0x320, 0, 0.0f},
     {4, 12, 1, 0x1FE, 0x320, 0, 0.0f},
@@ -1498,7 +1397,7 @@ StoryTrigger lbl_7_data_6AB0[32] = {
     {5, 0, 0, 0, 0, 0, 0.0f},
 };
 
-StoryTrigger lbl_7_data_6DB0[6] = {
+StoryTrigger story_mode_chapter4_start_triggers[6] = {
     {0, 0, -1, 1, 0, 0, 0.0f},
     {4, 21, 0, 0, 0, 0, 0.0f},
     {4, 21, 0, 1, 0, 0, 0.0f},
@@ -1507,22 +1406,22 @@ StoryTrigger lbl_7_data_6DB0[6] = {
     {5, 0, 0, 0, 0, 0, 0.0f},
 };
 
-StoryTrigger lbl_7_data_6E40[VERSION_SELECT(830, 827, 827)] = {
+StoryTrigger story_mode_chapter4_race_triggers[VERSION_SELECT(830, 827, 827)] = {
     {0, 0, -1, 1, 0, 0, 0.0f},
     {4, 21, 3, 2, 0x10, 0, 0.0f},
-    {4, 21, 4, (intptr_t)(lbl_1_data_3D544), 0x11000000, 0, 0.0f},
-    {4, 21, 3, (intptr_t)(lbl_1_data_3D544), 0x1010, 0, 0.0f},
+    {4, 21, 4, (intptr_t)(hud_flags), 0x11000000, 0, 0.0f},
+    {4, 21, 3, (intptr_t)(hud_flags), 0x1010, 0, 0.0f},
     {4, 0, 0, 1, 0x1E, 0, 0.0f},
     {4, 17, 2, 0, 0, 0, 0.0f},
     {4, 17, 3, 0, 0, 0, 0.0f},
     {4, 14, 0x62, 0xF, 0, 0, 0.0f},
     {1, 7, 1, 0, 0xA, 0, 0.0f},
-    {4, 21, 4, (intptr_t)(lbl_1_data_3D544), 0x10, 0, 0.0f},
+    {4, 21, 4, (intptr_t)(hud_flags), 0x10, 0, 0.0f},
     {1, 7, 1, 0, 1, 0, 0.0f},
-    {4, 21, 3, (intptr_t)(lbl_1_data_3D544), 0x10, 0, 0.0f},
+    {4, 21, 3, (intptr_t)(hud_flags), 0x10, 0, 0.0f},
     {4, 0, 0, 1, 0x1E, 0, 0.0f},
     {0, 2, 0, 0, 0, 0, 0.0f},
-    {4, 21, 4, (intptr_t)(lbl_1_data_3D544), 0x10, 0, 0.0f},
+    {4, 21, 4, (intptr_t)(hud_flags), 0x10, 0, 0.0f},
     {4, 0, 0, 1, 0, 0, 0.0f},
     {0, 2, 0, 0, 0, 0, 0.0f},
     {0, 16, 0, 0, 0, 0, 0.0f},
@@ -2302,9 +2201,9 @@ StoryTrigger lbl_7_data_6E40[VERSION_SELECT(830, 827, 827)] = {
     {4, 0, 0, 7, 0, 0, 0.0f},
     {4, 0, 0, 6, 0x78, 0, 0.0f},
     {4, 17, 0, 6, 0, 0, 0.0f},
-    {4, 21, 3, (intptr_t)(lbl_1_data_3D544), 0x200, 0, 0.0f},
+    {4, 21, 3, (intptr_t)(hud_flags), 0x200, 0, 0.0f},
 #if VERSION != VERSION_JPN
-    {4, 21, 3, (intptr_t)(lbl_1_data_3D544), 2, 0, 0.0f},
+    {4, 21, 3, (intptr_t)(hud_flags), 2, 0, 0.0f},
 #endif
     {4, 22, 0, -1459546624, 0, 0, 0.0f},
     {4, 19, 0, 4, 0, 0, 0.0f},
@@ -2329,7 +2228,7 @@ StoryTrigger lbl_7_data_6E40[VERSION_SELECT(830, 827, 827)] = {
     {0, 0, 1, 1, 1, 0, 0.0f},
     {0, 7, 7, 0, 0, 0, 0.0f},
     {4, 21, 3, 2, 0x80080, 0, 0.0f},
-    {4, 21, 3, (intptr_t)(lbl_1_data_3D544), 0x100, 0, 0.0f},
+    {4, 21, 3, (intptr_t)(hud_flags), 0x100, 0, 0.0f},
     {4, 0, 0, 6, 0x78, 0, 0.0f},
     {4, 17, 0, 6, 0, 0, 0.0f},
     {4, 23, 1, 0, 0, 0, 0.016666668f},
@@ -2348,12 +2247,12 @@ StoryTrigger lbl_7_data_6E40[VERSION_SELECT(830, 827, 827)] = {
 
 /* three positions and a speed for the triggers below, passed by address */
 #if VERSION == VERSION_JPN
-f32 lbl_7_data_BC10[4] = {5.0f, 0.0f, -5.0f, 0.2f};
+f32 story_mode_chapter5_anim_time_offsets[4] = {5.0f, 0.0f, -5.0f, 0.2f};
 #else
-f32 lbl_7_data_BC10[4] = {4.25f, -0.75f, -5.75f, 0.2f};
+f32 story_mode_chapter5_anim_time_offsets[4] = {4.25f, -0.75f, -5.75f, 0.2f};
 #endif
 
-StoryTrigger lbl_7_data_BC20[27] = {
+StoryTrigger story_mode_chapter5_config_triggers[27] = {
     {0, 16, 0, 0, 0, 0, 0.0f},
     {4, 1, 4, 0x32, 0, 0, 0.0f},
     {0, 16, 0, 1, 0, 0, 0.0f},
@@ -2369,7 +2268,7 @@ StoryTrigger lbl_7_data_BC20[27] = {
     {4, 1, 6, 0x40110, 0, 0, 0.0f},
     {4, 2, 0, 0, 0, 0, 0.0f},
     {4, 3, 0, 0, 0, 0, 0.0f},
-    {4, 4, (intptr_t)&lbl_1_bss_9C.port, 0, 0, 0, 0.0f},
+    {4, 4, (intptr_t)&story_progress.port, 0, 0, 0, 0.0f},
     {4, 5, 0, 6, 1, 0, 0.0f},
     {4, 6, 0, 0, 0, 0, 0.0f},
     {4, 15, 0, -1, 0, 0, 0.0f},
@@ -2383,19 +2282,19 @@ StoryTrigger lbl_7_data_BC20[27] = {
     {5, 0, 0, 0, 0, 0, 0.0f},
 };
 
-StoryTrigger lbl_7_data_BEA8[9] = {
+StoryTrigger story_mode_chapter5_setup_triggers[9] = {
     {0, 0, -1, 1, 0, 0, 0.0f},
     {4, 12, 0, 0x622, 0x320, 0, 0.0f},
     {0, 16, 0, 0, 0, 0, 0.0f},
-    {4, 17, 5, (intptr_t)&lbl_7_data_BC10[0], 0, 0, 0.0f},
+    {4, 17, 5, (intptr_t)&story_mode_chapter5_anim_time_offsets[0], 0, 0, 0.0f},
     {0, 16, 0, 1, 0, 0, 0.0f},
-    {4, 17, 5, (intptr_t)&lbl_7_data_BC10[1], 0, 0, 0.0f},
+    {4, 17, 5, (intptr_t)&story_mode_chapter5_anim_time_offsets[1], 0, 0, 0.0f},
     {0, 16, 0, 2, 0, 0, 0.0f},
-    {4, 17, 5, (intptr_t)&lbl_7_data_BC10[2], 0, 0, 0.0f},
+    {4, 17, 5, (intptr_t)&story_mode_chapter5_anim_time_offsets[2], 0, 0, 0.0f},
     {5, 0, 0, 0, 0, 0, 0.0f},
 };
 
-StoryTrigger lbl_7_data_BF80[6] = {
+StoryTrigger story_mode_chapter5_start_triggers[6] = {
     {0, 0, -1, 1, 0, 0, 0.0f},
     {4, 21, 0, 0, 0, 0, 0.0f},
     {4, 21, 0, 1, 0, 0, 0.0f},
@@ -2404,15 +2303,15 @@ StoryTrigger lbl_7_data_BF80[6] = {
     {5, 0, 0, 0, 0, 0, 0.0f},
 };
 
-StoryTrigger lbl_7_data_C010[VERSION_SELECT(99, 99, 93)] = {
+StoryTrigger story_mode_chapter5_race_triggers[VERSION_SELECT(99, 99, 93)] = {
     {0, 0, -1, 1, 0, 0, 0.0f},
-    {4, 21, 4, (intptr_t)(lbl_1_data_3D544), 0x20000000, 0, 0.0f},
-    {4, 21, 4, (intptr_t)(lbl_1_data_3D544), 0x4000000, 0, 0.0f},
-    {4, 21, 4, (intptr_t)(lbl_1_data_3D544), 0x1000000, 0, 0.0f},
-    {4, 21, 4, (intptr_t)(lbl_1_data_3D544), 0x400000, 0, 0.0f},
-    {4, 21, 4, (intptr_t)(lbl_1_data_3D544), 0x200000, 0, 0.0f},
-    {4, 21, 3, (intptr_t)(lbl_1_data_3D544), 0x20000, 0, 0.0f},
-    {4, 21, 3, (intptr_t)(lbl_1_data_3D544), 0x1000, 0, 0.0f},
+    {4, 21, 4, (intptr_t)(hud_flags), 0x20000000, 0, 0.0f},
+    {4, 21, 4, (intptr_t)(hud_flags), 0x4000000, 0, 0.0f},
+    {4, 21, 4, (intptr_t)(hud_flags), 0x1000000, 0, 0.0f},
+    {4, 21, 4, (intptr_t)(hud_flags), 0x400000, 0, 0.0f},
+    {4, 21, 4, (intptr_t)(hud_flags), 0x200000, 0, 0.0f},
+    {4, 21, 3, (intptr_t)(hud_flags), 0x20000, 0, 0.0f},
+    {4, 21, 3, (intptr_t)(hud_flags), 0x1000, 0, 0.0f},
     {4, 17, 2, 0, 0, 0, 0.0f},
     {4, 17, 3, 0, 0, 0, 0.0f},
     {0, 2, 0, 0, 0, 0, 0.0f},
@@ -2420,7 +2319,7 @@ StoryTrigger lbl_7_data_C010[VERSION_SELECT(99, 99, 93)] = {
     {1, 8, 1, 5, -1, 0, 0.0f},
     {4, 0, 0, 1, 0x16, 0, 0.0f},
     {4, 0, 0, 2, 0x96, 0, 0.0f},
-    {4, 21, 3, (intptr_t)(lbl_1_data_3D544), 0x800, 0, 0.0f},
+    {4, 21, 3, (intptr_t)(hud_flags), 0x800, 0, 0.0f},
     {4, 22, 0, -1458961152, 0, 0, 0.0f},
     {4, 17, 0, 1, 0, 0, 0.0f},
     {4, 17, 4, 1, 0, 0, 0.0f},
@@ -2434,7 +2333,7 @@ StoryTrigger lbl_7_data_C010[VERSION_SELECT(99, 99, 93)] = {
     {1, 8, 1, 5, -1, 0, 0.0f},
     {4, 8, 0, 9, 2, 0, 2e+01f},
     {1, 7, 1, 0, 0, 0, 0.0f},
-    {4, 21, 4, (intptr_t)(lbl_1_data_3D544), 0x800, 0, 0.0f},
+    {4, 21, 4, (intptr_t)(hud_flags), 0x800, 0, 0.0f},
     {0, 0, 1, 0, 2, 0, 0.0f},
     {0, 16, 0, 0, 0, 0, 0.0f},
     {0, 7, 8, 3, 0xBB8, 0, 0.0f},
@@ -2458,10 +2357,10 @@ StoryTrigger lbl_7_data_C010[VERSION_SELECT(99, 99, 93)] = {
     {4, 23, 3, 0, 0, 0, 0.0055555557f},
 #endif
     {1, 0, 1, 1, 0x40000000, 0, 0.0f},
-    {4, 17, 5, (intptr_t)&lbl_7_data_BC10[3], 0, 0, 0.0f},
+    {4, 17, 5, (intptr_t)&story_mode_chapter5_anim_time_offsets[3], 0, 0, 0.0f},
     {0, 7, 3, 0, VERSION_SELECT(0, 0, 0x3C), 0, 0.0f},
     {0, 0, 1, 0, 3, 0, 0.0f},
-    {4, 21, 3, (intptr_t)(lbl_1_data_3D544), 0x80, 0, 0.0f},
+    {4, 21, 3, (intptr_t)(hud_flags), 0x80, 0, 0.0f},
     {4, 16, 0, 0, 0, 0, 0.0f},
     {4, 0, 0, 7, 0x78, 0, 0.0f},
     {0, 3, 0, 0, 0, 0, 0.0f},
@@ -2479,10 +2378,10 @@ StoryTrigger lbl_7_data_C010[VERSION_SELECT(99, 99, 93)] = {
     {4, 0, 0, 7, 0, 0, 0.0f},
     {4, 0, 0, 6, 0x78, 0, 0.0f},
     {4, 17, 0, 6, 0, 0, 0.0f},
-    {4, 21, 4, (intptr_t)(lbl_1_data_3D544), 0x20000, 0, 0.0f},
-    {4, 21, 3, (intptr_t)(lbl_1_data_3D544), 0x200, 0, 0.0f},
+    {4, 21, 4, (intptr_t)(hud_flags), 0x20000, 0, 0.0f},
+    {4, 21, 3, (intptr_t)(hud_flags), 0x200, 0, 0.0f},
 #if VERSION != VERSION_JPN
-    {4, 21, 3, (intptr_t)(lbl_1_data_3D544), 2, 0, 0.0f},
+    {4, 21, 3, (intptr_t)(hud_flags), 2, 0, 0.0f},
 #endif
     {4, 22, 0, -1459546624, 0, 0, 0.0f},
     {0, 0, 1, 1, 2, 0, 0.0f},
@@ -2495,9 +2394,9 @@ StoryTrigger lbl_7_data_C010[VERSION_SELECT(99, 99, 93)] = {
     {0, 0, 1, 1, 1, 0, 0.0f},
     {0, 7, 7, 0, 0, 0, 0.0f},
     {4, 21, 3, 2, 0x80080, 0, 0.0f},
-    {4, 21, 4, (intptr_t)(lbl_1_data_3D544), 0x20000, 0, 0.0f},
-    {4, 21, 4, (intptr_t)(lbl_1_data_3D544), 0x80, 0, 0.0f},
-    {4, 21, 3, (intptr_t)(lbl_1_data_3D544), 0x100, 0, 0.0f},
+    {4, 21, 4, (intptr_t)(hud_flags), 0x20000, 0, 0.0f},
+    {4, 21, 4, (intptr_t)(hud_flags), 0x80, 0, 0.0f},
+    {4, 21, 3, (intptr_t)(hud_flags), 0x100, 0, 0.0f},
     {4, 0, 0, 6, 0x78, 0, 0.0f},
     {4, 17, 0, 6, 0, 0, 0.0f},
     {4, 23, 1, 0, 0, 0, 0.016666668f},
@@ -2514,7 +2413,7 @@ StoryTrigger lbl_7_data_C010[VERSION_SELECT(99, 99, 93)] = {
     {5, 0, 0, 0, 0, 0, 0.0f},
 };
 
-StoryTrigger lbl_7_data_C958[55] = {
+StoryTrigger story_mode_chapter6_config_triggers[55] = {
     {0, 16, 0, 0, 0, 0, 0.0f},
     {4, 17, 4, 0x2BC, 0, 0, 0.0f},
     {0, 16, 0, 1, 0, 0, 0.0f},
@@ -2529,7 +2428,7 @@ StoryTrigger lbl_7_data_C958[55] = {
     {4, 1, 6, 0x110, 0, 0, 0.0f},
     {4, 2, 0, 0, 0, 0, 0.0f},
     {4, 3, 0, 0, 0, 0, 0.0f},
-    {4, 4, (intptr_t)&lbl_1_bss_9C.port, 0, 0, 0, 0.0f},
+    {4, 4, (intptr_t)&story_progress.port, 0, 0, 0, 0.0f},
     {4, 5, 0, 6, 1, 0, 0.0f},
     {4, 5, 3, 0, 0x10, 0, 0.0f},
     {4, 5, 3, 0, 0x10, 0, 0.0f},
@@ -2572,7 +2471,7 @@ StoryTrigger lbl_7_data_C958[55] = {
     {5, 0, 0, 0, 0, 0, 0.0f},
 };
 
-StoryTrigger lbl_7_data_CE80[62] = {
+StoryTrigger story_mode_chapter6_setup_triggers[62] = {
     {0, 0, -1, 1, 0, 0, 0.0f},
     {4, 12, 0, 0x1C2, 0x384, 0, 0.0f},
     {4, 9, 0x62, 3, 0x20000000, 0, 0.0f},
@@ -2637,7 +2536,7 @@ StoryTrigger lbl_7_data_CE80[62] = {
     {5, 0, 0, 0, 0, 0, 0.0f},
 };
 
-StoryTrigger lbl_7_data_D450[5] = {
+StoryTrigger story_mode_chapter6_start_triggers[5] = {
     {0, 0, -1, 1, 0, 0, 0.0f},
     {4, 21, 0, 0, 0, 0, 0.0f},
     {4, 21, 0, 1, 0, 0, 0.0f},
@@ -2645,10 +2544,10 @@ StoryTrigger lbl_7_data_D450[5] = {
     {5, 0, 0, 0, 0, 0, 0.0f},
 };
 
-StoryTrigger lbl_7_data_D4C8[VERSION_SELECT(468, 468, 465)] = {
+StoryTrigger story_mode_chapter6_race_triggers[VERSION_SELECT(468, 468, 465)] = {
     {0, 0, -1, 1, 0, 0, 0.0f},
-    {4, 21, 4, (intptr_t)(lbl_1_data_3D544), 0x3D620000, 0, 0.0f},
-    {4, 21, 3, (intptr_t)(lbl_1_data_3D544), 0x3010, 0, 0.0f},
+    {4, 21, 4, (intptr_t)(hud_flags), 0x3D620000, 0, 0.0f},
+    {4, 21, 3, (intptr_t)(hud_flags), 0x3010, 0, 0.0f},
     {4, 0, 0, 1, 0x1E, 0, 0.0f},
     {4, 17, 1, 0, 0, 0, 0.0f},
     {4, 17, 2, 0, 0, 0, 0.0f},
@@ -2691,13 +2590,13 @@ StoryTrigger lbl_7_data_D4C8[VERSION_SELECT(468, 468, 465)] = {
     {4, 14, 0x1C, 0x15, 0, 0, 0.0f},
     {4, 14, 0x1D, 0x15, 0, 0, 0.0f},
     {1, 7, 1, 0, 0xA, 0, 0.0f},
-    {4, 21, 4, (intptr_t)(lbl_1_data_3D544), 0x10, 0, 0.0f},
+    {4, 21, 4, (intptr_t)(hud_flags), 0x10, 0, 0.0f},
     {1, 7, 1, 0, 1, 0, 0.0f},
-    {4, 21, 3, (intptr_t)(lbl_1_data_3D544), 0x10, 0, 0.0f},
+    {4, 21, 3, (intptr_t)(hud_flags), 0x10, 0, 0.0f},
     {4, 0, 0, 1, 0x1E, 0, 0.0f},
     {0, 2, 0, 0, 0, 0, 0.0f},
     {4, 21, 3, 2, 0x10, 0, 0.0f},
-    {4, 21, 4, (intptr_t)(lbl_1_data_3D544), 0x10, 0, 0.0f},
+    {4, 21, 4, (intptr_t)(hud_flags), 0x10, 0, 0.0f},
     {4, 0, 0, 1, 0, 0, 0.0f},
     {0, 16, 0, 0, 0, 0, 0.0f},
     {4, 14, 6, 0x18, 0, 0, 0.0f},
@@ -3030,10 +2929,10 @@ StoryTrigger lbl_7_data_D4C8[VERSION_SELECT(468, 468, 465)] = {
     {4, 0, 0, 7, 0, 0, 0.0f},
     {4, 0, 0, 6, 0x78, 0, 0.0f},
     {4, 17, 0, 6, 0, 0, 0.0f},
-    {4, 21, 4, (intptr_t)(lbl_1_data_3D544), 0x2000, 0, 0.0f},
-    {4, 21, 3, (intptr_t)(lbl_1_data_3D544), 0x200, 0, 0.0f},
+    {4, 21, 4, (intptr_t)(hud_flags), 0x2000, 0, 0.0f},
+    {4, 21, 3, (intptr_t)(hud_flags), 0x200, 0, 0.0f},
 #if VERSION != VERSION_JPN
-    {4, 21, 3, (intptr_t)(lbl_1_data_3D544), 2, 0, 0.0f},
+    {4, 21, 3, (intptr_t)(hud_flags), 2, 0, 0.0f},
 #endif
     {4, 22, 0, -1459546624, 0, 0, 0.0f},
     {0, 0, 1, 1, 2, 0, 0.0f},
@@ -3062,22 +2961,22 @@ StoryTrigger lbl_7_data_D4C8[VERSION_SELECT(468, 468, 465)] = {
     {4, 21, 3, 1, 0x40000000, 0, 0.0f},
     {4, 0, 0, 2, 0xF0, 0, 0.0f},
     {0, 7, 2, 0, 0xF0, 0, 0.0f},
-    {4, 21, 3, (intptr_t)(lbl_1_data_3D544), 0x400, 0, 0.0f},
+    {4, 21, 3, (intptr_t)(hud_flags), 0x400, 0, 0.0f},
     {4, 22, 0, -1459017984, 0, 0, 0.0f},
     {4, 17, 0, 2, 0, 0, 0.0f},
     {4, 0, 0, 4, 0, 0, 0.0f},
     {0, 7, 2, 0, 0xC0, 0, 0.0f},
-    {4, 21, 4, (intptr_t)(lbl_1_data_3D544), 0x400, 0, 0.0f},
+    {4, 21, 4, (intptr_t)(hud_flags), 0x400, 0, 0.0f},
     {0, 7, 2, 0, 0xB4, 0, 0.0f},
-    {4, 21, 3, (intptr_t)(lbl_1_data_3D544), 0x400, 0, 0.0f},
+    {4, 21, 3, (intptr_t)(hud_flags), 0x400, 0, 0.0f},
     {4, 22, 0, -1459017984, 0, 0, 0.0f},
     {0, 7, 2, 0, 0x84, 0, 0.0f},
-    {4, 21, 4, (intptr_t)(lbl_1_data_3D544), 0x400, 0, 0.0f},
+    {4, 21, 4, (intptr_t)(hud_flags), 0x400, 0, 0.0f},
     {0, 7, 2, 0, 0x78, 0, 0.0f},
-    {4, 21, 3, (intptr_t)(lbl_1_data_3D544), 0x400, 0, 0.0f},
+    {4, 21, 3, (intptr_t)(hud_flags), 0x400, 0, 0.0f},
     {4, 22, 0, -1459017984, 0, 0, 0.0f},
     {0, 7, 2, 0, 0x48, 0, 0.0f},
-    {4, 21, 4, (intptr_t)(lbl_1_data_3D544), 0x400, 0, 0.0f},
+    {4, 21, 4, (intptr_t)(hud_flags), 0x400, 0, 0.0f},
     {1, 7, 3, 0, 0, 0, 0.0f},
     {1, 7, 2, 5, 0, 0, 0.0f},
     {4, 0, 0, 3, 0x1E, 0, 0.0f},
@@ -3095,7 +2994,7 @@ StoryTrigger lbl_7_data_D4C8[VERSION_SELECT(468, 468, 465)] = {
     {4, 0, 0, 4, 6, 0, 0.0f},
     {4, 22, 0, -1458960896, 0, 0, 0.0f},
     {0, 7, 2, 2, 0, 0, 0.0f},
-    {4, 21, 3, (intptr_t)(lbl_1_data_3D544), 8, 0, 0.0f},
+    {4, 21, 3, (intptr_t)(hud_flags), 8, 0, 0.0f},
     {0, 7, 2, 0, 0x3C, 0, 0.0f},
     {4, 16, 0, 0, 0, 0, 0.0f},
     {0, 7, 2, 0, 0, 0, 0.0f},
@@ -3103,7 +3002,7 @@ StoryTrigger lbl_7_data_D4C8[VERSION_SELECT(468, 468, 465)] = {
     {0, 0, 1, 1, 1, 0, 0.0f},
     {0, 7, 7, 0, 0, 0, 0.0f},
     {4, 21, 3, 2, 0x80080, 0, 0.0f},
-    {4, 21, 3, (intptr_t)(lbl_1_data_3D544), 0x100, 0, 0.0f},
+    {4, 21, 3, (intptr_t)(hud_flags), 0x100, 0, 0.0f},
     {4, 0, 0, 6, 0x78, 0, 0.0f},
     {4, 17, 0, 6, 0, 0, 0.0f},
     {4, 23, 1, 0, 0, 0, 0.016666668f},
@@ -3120,7 +3019,7 @@ StoryTrigger lbl_7_data_D4C8[VERSION_SELECT(468, 468, 465)] = {
     {5, 0, 0, 0, 0, 0, 0.0f},
 };
 
-StoryTrigger lbl_7_data_100A8[53] = {
+StoryTrigger story_mode_chapter7_config_triggers[53] = {
     {0, 16, 0, 0, 0, 0, 0.0f},
     {4, 1, 2, 3, 0, 0, 0.0f},
     {0, 16, 0, 1, 0, 0, 0.0f},
@@ -3133,7 +3032,7 @@ StoryTrigger lbl_7_data_100A8[53] = {
     {4, 1, 3, 0x1E, 0, 0, 0.0f},
     {4, 2, 0, 0, 0, 0, 0.0f},
     {4, 3, 0, 0, 0, 0, 0.0f},
-    {4, 4, (intptr_t)&lbl_1_bss_9C.port, 0, 0, 0, 0.0f},
+    {4, 4, (intptr_t)&story_progress.port, 0, 0, 0, 0.0f},
     {4, 5, 0, 6, 1, 0, 0.0f},
     {4, 5, 1, 0x17, 0x10, 0, 0.0f},
     {4, 5, 1, 0x18, 0x10, 0, 0.0f},
@@ -3176,7 +3075,7 @@ StoryTrigger lbl_7_data_100A8[53] = {
     {5, 0, 0, 0, 0, 0, 0.0f},
 };
 
-StoryTrigger lbl_7_data_105A0[32] = {
+StoryTrigger story_mode_chapter7_setup_triggers[32] = {
     {0, 0, -1, 1, 0, 0, 0.0f},
     {4, 12, 0, 0x172, 0, 0, 5.476f},
     {4, 12, 1, 0x13, 0, 0, -22.497f},
@@ -3211,7 +3110,7 @@ StoryTrigger lbl_7_data_105A0[32] = {
     {5, 0, 0, 0, 0, 0, 0.0f},
 };
 
-StoryTrigger lbl_7_data_108A0[12] = {
+StoryTrigger story_mode_chapter7_start_triggers[12] = {
     {0, 0, -1, 1, 0, 0, 0.0f},
     {4, 21, 0, 0, 0, 0, 0.0f},
     {4, 21, 0, 1, 0, 0, 0.0f},
@@ -3226,9 +3125,9 @@ StoryTrigger lbl_7_data_108A0[12] = {
     {5, 0, 0, 0, 0, 0, 0.0f},
 };
 
-StoryTrigger lbl_7_data_109C0[VERSION_SELECT(114, 114, 111)] = {
+StoryTrigger story_mode_chapter7_race_triggers[VERSION_SELECT(114, 114, 111)] = {
     {0, 0, -1, 1, 0, 0, 0.0f},
-    {4, 21, 4, (intptr_t)(lbl_1_data_3D544), 0x10000000, 0, 0.0f},
+    {4, 21, 4, (intptr_t)(hud_flags), 0x10000000, 0, 0.0f},
     {4, 14, 0x62, 0x19, 0, 0, 0.0f},
     {0, 16, 0, 0, 0, 0, 0.0f},
     {4, 8, 0x1C, 9, 1, 0, 1.8e+02f},
@@ -3305,10 +3204,10 @@ StoryTrigger lbl_7_data_109C0[VERSION_SELECT(114, 114, 111)] = {
     {4, 17, 0, 6, 0, 0, 0.0f},
     {4, 18, 1, 0, 0, 0, 0.0f},
     {4, 21, 3, 2, 0x80, 0, 0.0f},
-    {4, 21, 4, (intptr_t)(lbl_1_data_3D544), 0x20000, 0, 0.0f},
-    {4, 21, 3, (intptr_t)(lbl_1_data_3D544), 0x200, 0, 0.0f},
+    {4, 21, 4, (intptr_t)(hud_flags), 0x20000, 0, 0.0f},
+    {4, 21, 3, (intptr_t)(hud_flags), 0x200, 0, 0.0f},
 #if VERSION != VERSION_JPN
-    {4, 21, 3, (intptr_t)(lbl_1_data_3D544), 2, 0, 0.0f},
+    {4, 21, 3, (intptr_t)(hud_flags), 2, 0, 0.0f},
 #endif
     {4, 22, 0, -1459546624, 0, 0, 0.0f},
     {0, 0, 1, 1, 2, 0, 0.0f},
@@ -3329,8 +3228,8 @@ StoryTrigger lbl_7_data_109C0[VERSION_SELECT(114, 114, 111)] = {
     {0, 0, 1, 1, 1, 0, 0.0f},
     {0, 7, 7, 0, 0, 0, 0.0f},
     {4, 21, 3, 2, 0x80080, 0, 0.0f},
-    {4, 21, 4, (intptr_t)(lbl_1_data_3D544), 0x20000, 0, 0.0f},
-    {4, 21, 3, (intptr_t)(lbl_1_data_3D544), 0x100, 0, 0.0f},
+    {4, 21, 4, (intptr_t)(hud_flags), 0x20000, 0, 0.0f},
+    {4, 21, 3, (intptr_t)(hud_flags), 0x100, 0, 0.0f},
     {4, 0, 0, 6, 0x78, 0, 0.0f},
     {4, 17, 0, 6, 0, 0, 0.0f},
     {4, 23, 1, 0, 0, 0, 0.016666668f},
@@ -3347,7 +3246,7 @@ StoryTrigger lbl_7_data_109C0[VERSION_SELECT(114, 114, 111)] = {
     {5, 0, 0, 0, 0, 0, 0.0f},
 };
 
-StoryTrigger lbl_7_data_11470[26] = {
+StoryTrigger story_mode_chapter8_config_triggers[26] = {
     {0, 0, -1, 1, 0, 0, 0.0f},
     {0, 16, 0, 0, 0, 0, 0.0f},
     {4, 1, 2, 3, 0, 0, 0.0f},
@@ -3361,7 +3260,7 @@ StoryTrigger lbl_7_data_11470[26] = {
     {4, 1, 3, 2, 0, 0, 0.0f},
     {4, 2, 0, 0, 0, 0, 0.0f},
     {4, 3, 0, 0, 0, 0, 0.0f},
-    {4, 4, (intptr_t)&lbl_1_bss_9C.port, 0, 0, 0, 0.0f},
+    {4, 4, (intptr_t)&story_progress.port, 0, 0, 0, 0.0f},
     {4, 5, 0, 6, 1, 0, 0.0f},
     {4, 5, 1, 0x1E, 0x10, 0, 0.0f},
     {4, 6, 0, 0, 0, 0, 0.0f},
@@ -3376,7 +3275,7 @@ StoryTrigger lbl_7_data_11470[26] = {
     {5, 0, 0, 0, 0, 0, 0.0f},
 };
 
-StoryTrigger lbl_7_data_116E0[9] = {
+StoryTrigger story_mode_chapter8_start_triggers[9] = {
     {0, 0, -1, 1, 0, 0, 0.0f},
     {4, 21, 0, 0, 0, 0, 0.0f},
     {4, 21, 0, 1, 0, 0, 0.0f},
@@ -3388,9 +3287,9 @@ StoryTrigger lbl_7_data_116E0[9] = {
     {5, 0, 0, 0, 0, 0, 0.0f},
 };
 
-StoryTrigger lbl_7_data_117B8[VERSION_SELECT(169, 169, 166)] = {
+StoryTrigger story_mode_chapter8_race_triggers[VERSION_SELECT(169, 169, 166)] = {
     {0, 0, -1, 1, 0, 0, 0.0f},
-    {4, 21, 4, (intptr_t)(lbl_1_data_3D544), 0x10000000, 0, 0.0f},
+    {4, 21, 4, (intptr_t)(hud_flags), 0x10000000, 0, 0.0f},
     {1, 11, 1, 2, 2, 0, 0.0f},
     {4, 14, 1, 0x1E, 0, 0, 0.0f},
     {1, 11, 1, 2, 2, 0x3C, 0.0f},
@@ -3524,9 +3423,9 @@ StoryTrigger lbl_7_data_117B8[VERSION_SELECT(169, 169, 166)] = {
     {4, 17, 0, 6, 0, 0, 0.0f},
     {4, 18, 1, 0, 0, 0, 0.0f},
     {4, 19, 0, 2, 0, 0, 0.0f},
-    {4, 21, 3, (intptr_t)(lbl_1_data_3D544), 0x200, 0, 0.0f},
+    {4, 21, 3, (intptr_t)(hud_flags), 0x200, 0, 0.0f},
 #if VERSION != VERSION_JPN
-    {4, 21, 3, (intptr_t)(lbl_1_data_3D544), 2, 0, 0.0f},
+    {4, 21, 3, (intptr_t)(hud_flags), 2, 0, 0.0f},
 #endif
     {4, 22, 0, -1459546624, 0, 0, 0.0f},
     {0, 0, 1, 1, 2, 0, 0.0f},
@@ -3547,7 +3446,7 @@ StoryTrigger lbl_7_data_117B8[VERSION_SELECT(169, 169, 166)] = {
     {0, 0, 1, 1, 1, 0, 0.0f},
     {0, 7, 7, 0, 0, 0, 0.0f},
     {4, 21, 3, 2, 0x80080, 0, 0.0f},
-    {4, 21, 3, (intptr_t)(lbl_1_data_3D544), 0x100, 0, 0.0f},
+    {4, 21, 3, (intptr_t)(hud_flags), 0x100, 0, 0.0f},
     {4, 0, 0, 6, 0x78, 0, 0.0f},
     {4, 17, 0, 6, 0, 0, 0.0f},
     {4, 23, 1, 0, 0, 0, 0.016666668f},
@@ -3564,7 +3463,7 @@ StoryTrigger lbl_7_data_117B8[VERSION_SELECT(169, 169, 166)] = {
     {5, 0, 0, 0, 0, 0, 0.0f},
 };
 
-StoryTrigger lbl_7_data_12790[19] = {
+StoryTrigger story_mode_chapter9_config_triggers[19] = {
     {0, 0, -1, 1, 0, 0, 0.0f},
     {4, 1, 0, 9, 0, 0, 0.0f},
     {4, 1, 1, 0x2D, 0, 0, 0.0f},
@@ -3572,7 +3471,7 @@ StoryTrigger lbl_7_data_12790[19] = {
     {4, 1, 3, 1, 0, 0, 0.0f},
     {4, 2, 0, 0, 0, 0, 0.0f},
     {4, 3, 0, 0, 0, 0, 0.0f},
-    {4, 4, (intptr_t)&lbl_1_bss_9C.port, 0, 0, 0, 0.0f},
+    {4, 4, (intptr_t)&story_progress.port, 0, 0, 0, 0.0f},
     {4, 5, 0, 6, 1, 0, 0.0f},
     {4, 6, 0, 0, 0, 0, 0.0f},
     {4, 15, 0, -2, 0, 0, 0.0f},
@@ -3586,23 +3485,23 @@ StoryTrigger lbl_7_data_12790[19] = {
     {5, 0, 0, 0, 0, 0, 0.0f},
 };
 
-StoryTrigger lbl_7_data_12958[3] = {
+StoryTrigger story_mode_chapter9_setup_triggers[3] = {
     {0, 0, -1, 1, 0, 0, 0.0f},
     {4, 12, 0, 0x1E, 0, 0, 8.0f},
     {5, 0, 0, 0, 0, 0, 0.0f},
 };
 
-StoryTrigger lbl_7_data_129A0[4] = {
+StoryTrigger story_mode_chapter9_start_triggers[4] = {
     {0, 0, -1, 1, 0, 0, 0.0f},
     {4, 21, 0, 0, 0, 0, 0.0f},
     {4, 21, 0, 1, 0, 0, 0.0f},
     {5, 0, 0, 0, 0, 0, 0.0f},
 };
 
-StoryTrigger lbl_7_data_12A00[VERSION_SELECT(47, 47, 44)] = {
+StoryTrigger story_mode_chapter9_race_triggers[VERSION_SELECT(47, 47, 44)] = {
     {0, 0, -1, 1, 0, 0, 0.0f},
-    {4, 21, 4, (intptr_t)(lbl_1_data_3D544), 0x10000000, 0, 0.0f},
-    {4, 21, 4, (intptr_t)(lbl_1_data_3D544), 0x200000, 0, 0.0f},
+    {4, 21, 4, (intptr_t)(hud_flags), 0x10000000, 0, 0.0f},
+    {4, 21, 4, (intptr_t)(hud_flags), 0x200000, 0, 0.0f},
     {0, 3, 0, 0, 0, 0, 0.0f},
     {0, 17, 1, 0, 0, 0, 0.0f},
     {0, 0, 1, 0, 3, 0, 0.0f},
@@ -3613,9 +3512,9 @@ StoryTrigger lbl_7_data_12A00[VERSION_SELECT(47, 47, 44)] = {
     {4, 17, 0, 6, 0, 0, 0.0f},
     {4, 18, 1, 0, 0, 0, 0.0f},
     {4, 21, 3, 2, 0x80, 0, 0.0f},
-    {4, 21, 3, (intptr_t)(lbl_1_data_3D544), 0x200, 0, 0.0f},
+    {4, 21, 3, (intptr_t)(hud_flags), 0x200, 0, 0.0f},
 #if VERSION != VERSION_JPN
-    {4, 21, 3, (intptr_t)(lbl_1_data_3D544), 2, 0, 0.0f},
+    {4, 21, 3, (intptr_t)(hud_flags), 2, 0, 0.0f},
 #endif
     {4, 22, 0, -1459546624, 0, 0, 0.0f},
     {0, 0, 1, 1, 2, 0, 0.0f},
@@ -3636,7 +3535,7 @@ StoryTrigger lbl_7_data_12A00[VERSION_SELECT(47, 47, 44)] = {
     {0, 0, 1, 1, 1, 0, 0.0f},
     {0, 7, 7, 0, 0, 0, 0.0f},
     {4, 21, 3, 2, 0x80080, 0, 0.0f},
-    {4, 21, 3, (intptr_t)(lbl_1_data_3D544), 0x100, 0, 0.0f},
+    {4, 21, 3, (intptr_t)(hud_flags), 0x100, 0, 0.0f},
     {4, 0, 0, 6, 0x78, 0, 0.0f},
     {4, 17, 0, 6, 0, 0, 0.0f},
     {4, 23, 1, 0, 0, 0, 0.016666668f},
@@ -3653,18 +3552,18 @@ StoryTrigger lbl_7_data_12A00[VERSION_SELECT(47, 47, 44)] = {
     {5, 0, 0, 0, 0, 0, 0.0f},
 };
 
-s32 lbl_7_data_12E68 = -1;
+s32 story_mode_scenario_main_event = -1;
 
-s32 lbl_7_data_12E6C = -1;
+s32 story_mode_scenario_disp_event = -1;
 
-u32 lbl_7_data_12E70 = -1;
-/* heap handle: fn_7_4094, queued through fn_1_46B44, frees the heap and writes -1 here */
-volatile uintptr_t lbl_7_data_12E74 = -1;
+u32 story_mode_pause_menu_event = -1;
+/* heap handle: story_mode_free_stream_buffer, queued through load_queue_call, frees the heap and writes -1 here */
+volatile uintptr_t story_mode_stream_buffer = -1;
 
-s32 lbl_7_data_12E78 = -1;
+s32 story_mode_next_select_step = -1;
 
 /* story course table: first object of the TU's .rodata */
-const StoryChapter lbl_7_rodata_0[10] = {
+const StoryChapter story_mode_chapters[10] = {
     {
         0, 0, 0, 0,
 #if VERSION == VERSION_PAL
@@ -3744,7 +3643,7 @@ const StoryChapter lbl_7_rodata_0[10] = {
          "/bc7fffff/Chapter 1/bcffffff/     Captain Falcon Trains"},
 #endif
         {"movie/story01A", "movie/story01B"},
-        {lbl_7_data_0, lbl_7_data_2A0, lbl_7_data_2E8, lbl_7_data_348},
+        {story_mode_chapter1_config_triggers, story_mode_chapter1_setup_triggers, story_mode_chapter1_start_triggers, story_mode_chapter1_race_triggers},
         "MUTE CITY\nVIRTUAL CIRCUIT",
 #if VERSION == VERSION_PAL
         {
@@ -3823,7 +3722,7 @@ const StoryChapter lbl_7_rodata_0[10] = {
          "/bc7fffff/Chapter 2/bcffffff/     Goroh: The Vengeful Samurai"},
 #endif
         {"movie/story02A", "movie/story02B"},
-        {lbl_7_data_A98, lbl_7_data_C90, lbl_7_data_CF0, lbl_7_data_DC8},
+        {story_mode_chapter2_config_triggers, story_mode_chapter2_setup_triggers, story_mode_chapter2_start_triggers, story_mode_chapter2_race_triggers},
         "UNDER\nCONSTRUCTION",
 #if VERSION == VERSION_PAL
         {
@@ -3902,7 +3801,7 @@ const StoryChapter lbl_7_rodata_0[10] = {
          "/bc7fffff/Chapter 3/bcffffff/     High Stakes in Mute City"},
 #endif
         {"movie/story03A", "movie/story03B"},
-        {lbl_7_data_1FF8, lbl_7_data_22C8, lbl_7_data_2418, lbl_7_data_25B0},
+        {story_mode_chapter3_config_triggers, story_mode_chapter3_setup_triggers, story_mode_chapter3_start_triggers, story_mode_chapter3_race_triggers},
         "UNDER\nCONSTRUCTION",
 #if VERSION == VERSION_PAL
         {
@@ -3981,7 +3880,7 @@ const StoryChapter lbl_7_rodata_0[10] = {
          "/bc7fffff/Chapter 4/bcffffff/     Challenge of the Bloody Chain"},
 #endif
         {"movie/story04A", "movie/story04B"},
-        {lbl_7_data_6618, lbl_7_data_6AB0, lbl_7_data_6DB0, lbl_7_data_6E40},
+        {story_mode_chapter4_config_triggers, story_mode_chapter4_setup_triggers, story_mode_chapter4_start_triggers, story_mode_chapter4_race_triggers},
         "UNDER\nCONSTRUCTION",
 #if VERSION == VERSION_PAL
         {
@@ -4060,7 +3959,7 @@ const StoryChapter lbl_7_rodata_0[10] = {
          "/bc7fffff/Chapter 5/bcffffff/     Save Jody!"},
 #endif
         {"movie/story05A", "movie/story05B"},
-        {lbl_7_data_BC20, lbl_7_data_BEA8, lbl_7_data_BF80, lbl_7_data_C010},
+        {story_mode_chapter5_config_triggers, story_mode_chapter5_setup_triggers, story_mode_chapter5_start_triggers, story_mode_chapter5_race_triggers},
         "UNDER\nCONSTRUCTION",
 #if VERSION == VERSION_PAL
         {
@@ -4139,7 +4038,7 @@ const StoryChapter lbl_7_rodata_0[10] = {
          "/bc7fffff/Chapter 6/bcffffff/     Black Shadow's Trap"},
 #endif
         {"movie/story06A", "movie/story06B"},
-        {lbl_7_data_C958, lbl_7_data_CE80, lbl_7_data_D450, lbl_7_data_D4C8},
+        {story_mode_chapter6_config_triggers, story_mode_chapter6_setup_triggers, story_mode_chapter6_start_triggers, story_mode_chapter6_race_triggers},
         "UNDER\nCONSTRUCTION",
 #if VERSION == VERSION_PAL
         {
@@ -4218,7 +4117,7 @@ const StoryChapter lbl_7_rodata_0[10] = {
          "/bc7fffff/Chapter 7/bcffffff/     The F-ZERO Grand Prix"},
 #endif
         {"movie/story07A", "movie/story07B"},
-        {lbl_7_data_100A8, lbl_7_data_105A0, lbl_7_data_108A0, lbl_7_data_109C0},
+        {story_mode_chapter7_config_triggers, story_mode_chapter7_setup_triggers, story_mode_chapter7_start_triggers, story_mode_chapter7_race_triggers},
         "UNDER\nCONSTRUCTION",
 #if VERSION == VERSION_PAL
         {
@@ -4297,7 +4196,7 @@ const StoryChapter lbl_7_rodata_0[10] = {
          "/bc7fffff/Chapter 8/bcffffff/     Secrets of the Champion Belt"},
 #endif
         {"movie/story08A", "movie/story08B"},
-        {lbl_7_data_11470, NULL, lbl_7_data_116E0, lbl_7_data_117B8},
+        {story_mode_chapter8_config_triggers, NULL, story_mode_chapter8_start_triggers, story_mode_chapter8_race_triggers},
         "UNDER\nCONSTRUCTION",
 #if VERSION == VERSION_PAL
         {
@@ -4376,7 +4275,7 @@ const StoryChapter lbl_7_rodata_0[10] = {
          "/bc7fffff/Chapter 9/bcffffff/     Finale: Enter the Creators"},
 #endif
         {"movie/story09A", "movie/story09B"},
-        {lbl_7_data_12790, lbl_7_data_12958, lbl_7_data_129A0, lbl_7_data_12A00},
+        {story_mode_chapter9_config_triggers, story_mode_chapter9_setup_triggers, story_mode_chapter9_start_triggers, story_mode_chapter9_race_triggers},
         "UNDER\nCONSTRUCTION",
 #if VERSION == VERSION_PAL
         {
@@ -4439,718 +4338,702 @@ const StoryChapter lbl_7_rodata_0[10] = {
     },
 };
 
-u32 lbl_7_data_13A14[10] = {0xA4, 0xA4, 0xA5, 0xA6, 0xA7, 0xA8, 0xA9, 0xAA, 0xAB, 0xAC};
-uintptr_t lbl_7_bss_0 = 0;
-s32 lbl_7_bss_4 = 0;
-s32 lbl_7_bss_8 = 0;
-s32 lbl_7_bss_C = 0;
-StoryProgress *lbl_7_bss_10;
-const StoryChapter *lbl_7_bss_14;
-uintptr_t lbl_7_bss_18;
-uintptr_t lbl_7_bss_1C;
-s32 lbl_7_bss_20;
-s32 lbl_7_bss_24;
-s32 lbl_7_bss_28;
-s32 lbl_7_bss_2C;
-s32 lbl_7_bss_30;
-s32 lbl_7_bss_34[2];
-s32 lbl_7_bss_3C;
-s32 lbl_7_bss_40;
-u8 lbl_7_bss_44[4];
-StoryContext lbl_7_bss_48;
-s32 lbl_7_bss_298;
-s32 lbl_7_bss_29C;
-u32 lbl_7_bss_2A0;
+u32 story_mode_mini_stage_bitmaps[10] = {0xA4, 0xA4, 0xA5, 0xA6, 0xA7, 0xA8, 0xA9, 0xAA, 0xAB, 0xAC};
+void *story_mode_light_buffer = 0;
+s32 story_mode_wait_timer = 0;
+s32 story_mode_pause_menu_timer = 0;
+s32 story_mode_frame_count = 0;
+StoryProgress *story_mode_progress;
+const StoryChapter *story_mode_chapter;
+TaskManager *story_mode_main_event_manager;
+TaskManager *story_mode_draw_event_manager;
+s32 story_mode_first_race_start;
+s32 story_mode_is_paused;
+s32 story_mode_window_open;
+s32 story_mode_window_open_speed;
+s32 story_mode_select_step;
+s32 story_mode_select_arrow_timers[2];
+s32 story_mode_mission_scroll_y;
+s32 story_mode_mission_scroll_speed;
+s32 story_mode_mini_stage;
+StoryContext story_mode_scenario_context;
+s32 story_mode_quit_request;
+s32 story_mode_scenario_ended;
+u32 story_mode_race_flags;
 /* Unknown retail object: .bss 0x2A4, 0x16BC bytes. No code or data in any REL refers to it. */
-u32 lbl_7_bss_2A4[0x5AF];
+u32 story_mode_unused_5820_bytes[0x5AF];
 
 /* fzgx:begin _prolog */
-/* Built with -fp_contract off (TU-wide build setting, MWCC's default; SMB1's game code from the same engine builds this way). */
 void _prolog(void) {
-    lbl_7_bss_10 = &lbl_1_bss_9C;
-    lbl_7_bss_14 = &lbl_7_rodata_0[lbl_7_bss_10->chapter];
-    lbl_7_bss_10->unk_4 = 6;
-    fn_1_A8F78();
-    lbl_7_bss_18 = (uintptr_t)fn_1_45D0(__OSCurrHeap, TASK_MANAGER_SIZE(4), "story_mode.c", VERSION_SELECT(333, 333, 313));
-    lbl_7_bss_1C = (uintptr_t)fn_1_45D0(__OSCurrHeap, TASK_MANAGER_SIZE(4), "story_mode.c", VERSION_SELECT(334, 334, 314));
-    fn_1_3CF0(lbl_7_bss_18, 4);
-    fn_1_3CF0(lbl_7_bss_1C, 4);
-    lbl_7_bss_20 = 1;
-    lbl_1_bss_970.unk_0 = 0;
-    lbl_1_bss_970.unk_4 = 0;
-    if (lbl_1_bss_964 == 1 && lbl_7_bss_10->mode == 0x86) {
-        lbl_1_bss_9C.cleared = 0;
+    story_mode_progress = &story_progress;
+    story_mode_chapter = &story_mode_chapters[story_mode_progress->chapter];
+    story_mode_progress->car = CAR_BFALCON;
+    debug_text_clear();
+    story_mode_main_event_manager = alloc_from_heap(__OSCurrHeap, TASK_MANAGER_SIZE(4), "story_mode.c", VERSION_SELECT(333, 333, 313));
+    story_mode_draw_event_manager = alloc_from_heap(__OSCurrHeap, TASK_MANAGER_SIZE(4), "story_mode.c", VERSION_SELECT(334, 334, 314));
+    event_init(story_mode_main_event_manager, 4);
+    event_init(story_mode_draw_event_manager, 4);
+    story_mode_first_race_start = 1;
+    system_cursor.countdown = 0;
+    system_cursor.selected = 0;
+    if (mode_prev == MD_SEL && story_mode_progress->return_submode == SMD_STORY_START) {
+        story_progress.save_state = 0;
     }
-    if (lbl_1_bss_964 == 8 && lbl_7_bss_10->chapter == 0) {
-        fn_1_F9EB0(0, 0);
+    if (mode_prev == MD_MOVIE && story_mode_progress->chapter == 0) {
+        game_progress_set_chapter_cleared(0, 0);
     }
-    if (lbl_1_bss_964 == 8 && lbl_7_bss_10->mode == 0x89) {
-        if (lbl_1_bss_58.skipped & 2) {
-            lbl_1_bss_96A = 0x87;
+    if (mode_prev == MD_MOVIE && story_mode_progress->return_submode == SMD_STORY_MISSION) {
+        if (movie_display.skipped & 2) {
+            mode_next_submode = SMD_STORY_SEL_SCN;
         } else {
-            lbl_1_bss_96A = 0x89;
+            mode_next_submode = SMD_STORY_MISSION;
         }
     } else {
-        lbl_1_bss_96A = lbl_7_bss_10->mode;
+        mode_next_submode = story_mode_progress->return_submode;
     }
-    if (lbl_1_data_414 == 0xFFFF) {
-        lbl_1_data_414 = lbl_1_bss_7F0C0.story[0].chapters;
-        lbl_1_bss_96A = 0x86;
+    if (story_seen_chapters == 0xFFFF) {
+        story_seen_chapters = game_progress.story[0].chapters_owned;
+        mode_next_submode = SMD_STORY_START;
     }
-    lbl_7_bss_0 = (uintptr_t)fn_1_45D0(__OSCurrHeap, light_calc_buf_size(0x20, 0x20, 0x40), "story_mode.c", VERSION_SELECT(390, 390, 370));
-    light_init_buf();
-    fn_1_3F8C("LightMain", LightMain, (void *)lbl_7_bss_0, 2);
-    lbl_1_bss_7167C = fn_7_244;
-    lbl_1_bss_71680 = fn_7_25C;
-    lbl_1_bss_71684 = fn_7_388;
+    story_mode_light_buffer = alloc_from_heap(__OSCurrHeap, light_calc_buf_size(0x20, 0x20, 0x40), "story_mode.c", VERSION_SELECT(390, 390, 370));
+    light_init_buf(story_mode_light_buffer);
+    event_set("LightMain", LightMain, story_mode_light_buffer, 2);
+    rel_loader_mode_main = story_mode_main;
+    rel_loader_mode_draw = story_mode_draw;
+    rel_loader_submode_init = story_mode_submode_init;
 }
 /* fzgx:end _prolog */
 
-/* fzgx:begin fn_7_244 */
-void fn_7_244(void) {
-    lbl_7_bss_C++;
+/* fzgx:begin story_mode_main */
+void story_mode_main(void) {
+    story_mode_frame_count++;
 }
-/* fzgx:end fn_7_244 */
+/* fzgx:end story_mode_main */
 
-/* fzgx:begin fn_7_25C */
-void fn_7_25C(void) {
-    if (lbl_7_bss_24 == 0 && fn_1_B7C00() == 0) {
-        fn_1_435C(lbl_7_bss_18);
-        fn_1_407C();
-        if (lbl_7_bss_4 > 0) {
-            lbl_7_bss_4--;
+/* fzgx:begin story_mode_draw */
+void story_mode_draw(void) {
+    if (story_mode_is_paused == 0 && memcard_get_busy_slots() == 0) {
+        event_set_manager(story_mode_main_event_manager);
+        event_exec();
+        if (story_mode_wait_timer > 0) {
+            story_mode_wait_timer--;
         }
     }
-    if (lbl_7_bss_8 > 0) {
-        lbl_7_bss_8--;
+    if (story_mode_pause_menu_timer > 0) {
+        story_mode_pause_menu_timer--;
     }
-    timer_set_flag_da6();
-    fn_1_435C(lbl_7_bss_1C);
-    if ((s8)camera_get_state() == -1) {
-        fn_1_407C();
+    timer_set_main_events_done();
+    event_set_manager(story_mode_draw_event_manager);
+    if (camera_get_mode() == -1) {
+        event_exec();
     } else {
-        fn_1_5948(0);
-        fn_1_9A770();
-        fn_1_C7224();
-        fn_1_407C();
-        fn_1_C6F8C(fn_1_627C(0));
+        camera_setup_view(0);
+        background_call_view_hook();
+        hud_draw_view();
+        event_exec();
+        camera_reset_viewport(0);
+        hud_draw_screen();
     }
 }
-/* fzgx:end fn_7_25C */
+/* fzgx:end story_mode_draw */
 
 /* fzgx:begin _epilog */
 void _epilog(void) {
-    timer_clear_flag_da4();
-    fn_1_A8F78();
-    fn_1_46B4(__OSCurrHeap, (void *)lbl_7_bss_0, "story_mode.c", VERSION_SELECT(478, 478, 458));
-    fn_1_435C(lbl_7_bss_18);
-    fn_1_41A8();
-    fn_1_435C(lbl_7_bss_1C);
-    fn_1_41A8();
-    fn_1_4E060();
+    timer_clear_unread_flag();
+    debug_text_clear();
+    alloc_free_to_heap(__OSCurrHeap, story_mode_light_buffer, "story_mode.c", VERSION_SELECT(478, 478, 458));
+    event_set_manager(story_mode_main_event_manager);
+    event_exit();
+    event_set_manager(story_mode_draw_event_manager);
+    event_exit();
+    sprite_exit_objects();
 }
 /* fzgx:end _epilog */
 
-/* fzgx:begin fn_7_388 */
-StoryModeEntry lbl_7_data_13A58[19] = {
+/* fzgx:begin story_mode_submode_init */
+NamedSubmodeEntry story_mode_submode_table[19] = {
     {"SMD_STORY_TOP", mode_submode_error_init, mode_submode_noop_main, mode_submode_noop_exit},
-    {"SMD_STORY_START", fn_7_3E4, fn_7_50C, fn_7_51C},
-    {"SMD_STORY_SEL_SCN", fn_7_520, fn_7_72C, fn_7_D20},
-    {"SMD_STORY_OPENING", fn_7_E50, fn_7_E84, fn_7_FB0},
-    {"SMD_STORY_MISSION", fn_7_FB4, fn_7_1134, fn_7_12FC},
-    {"SMD_STORY_CAR_SETTING", fn_7_1398, fn_7_13CC, fn_7_13FC},
-    {"SMD_STORY_RACE_START", fn_7_1400, fn_7_1538, fn_7_153C},
-    {"SMD_STORY_RACE", fn_7_1540, fn_7_1544, fn_7_15B8},
-    {"SMD_STORY_RACE_RESULT", fn_7_15BC, fn_7_16FC, fn_7_170C},
+    {"SMD_STORY_START", story_mode_start_init, story_mode_start_main, story_mode_start_exit},
+    {"SMD_STORY_SEL_SCN", story_mode_sel_scn_init, story_mode_sel_scn_main, story_mode_sel_scn_exit},
+    {"SMD_STORY_OPENING", story_mode_opening_init, story_mode_opening_main, story_mode_opening_exit},
+    {"SMD_STORY_MISSION", story_mode_mission_init, story_mode_mission_main, story_mode_mission_exit},
+    {"SMD_STORY_CAR_SETTING", story_mode_car_setting_init, story_mode_car_setting_main, story_mode_car_setting_exit},
+    {"SMD_STORY_RACE_START", story_mode_race_start_init, story_mode_race_start_main, story_mode_race_start_exit},
+    {"SMD_STORY_RACE", story_mode_race_init, story_mode_race_main, story_mode_race_exit},
+    {"SMD_STORY_RACE_RESULT", story_mode_race_result_init, story_mode_race_result_main, story_mode_race_result_exit},
     {"SMD_STORY_RACE_FALLOUT", mode_submode_error_init, mode_submode_noop_main, mode_submode_noop_exit},
     {"SMD_STORY_RACE_BROKEN", mode_submode_error_init, mode_submode_noop_main, mode_submode_noop_exit},
-    {"SMD_STORY_NEXT", fn_7_1710, fn_7_1BA8, fn_7_1C0C},
+    {"SMD_STORY_NEXT", story_mode_next_init, story_mode_next_main, story_mode_next_exit},
     {"SMD_STORY_FAIL", mode_submode_error_init, mode_submode_noop_main, mode_submode_noop_exit},
-    {"SMD_STORY_MOVIE", fn_7_1C30, fn_7_1DB4, fn_7_1DB8},
-    {"SMD_STORY_ENDING", fn_7_1DBC, fn_7_20DC, fn_7_20E0},
-    {"SMD_STORY_AFT_ENDING", fn_7_20E4, fn_7_20F4, fn_7_20F8},
-    {"SMD_STORY_GAMEOVER", fn_7_20FC, fn_7_2100, fn_7_2110},
+    {"SMD_STORY_MOVIE", story_mode_movie_init, story_mode_movie_main, story_mode_movie_exit},
+    {"SMD_STORY_ENDING", story_mode_ending_init, story_mode_ending_main, story_mode_ending_exit},
+    {"SMD_STORY_AFT_ENDING", story_mode_aft_ending_init, story_mode_aft_ending_main, story_mode_aft_ending_exit},
+    {"SMD_STORY_GAMEOVER", story_mode_gameover_init, story_mode_gameover_main, story_mode_gameover_exit},
     {"SMD_STORY_DMY1", mode_submode_error_init, mode_submode_noop_main, mode_submode_noop_exit},
     {"SMD_STORY_BOTTOM", mode_submode_error_init, mode_submode_noop_main, mode_submode_noop_exit},
 };
 
-void fn_7_388(void) {
-    StoryModeEntry *entry = lbl_7_data_13A58;
+void story_mode_submode_init(void) {
+    NamedSubmodeEntry *entry = story_mode_submode_table;
 
-    entry += lbl_1_bss_962 - 133;
+    entry += mode_current_submode - SMD_STORY_TOP;
 
-    lbl_1_bss_71688 = entry->main;
-    lbl_1_bss_7168C = entry->exit;
+    rel_loader_submode_main = entry->main;
+    rel_loader_submode_exit = entry->exit;
     entry->init();
 }
-/* fzgx:end fn_7_388 */
+/* fzgx:end story_mode_submode_init */
 
-/* fzgx:begin fn_7_3E4 */
-void fn_7_3E4(void) {
-    fn_7_4050();
-    fn_1_4CC0();
-    fn_8006CE1C(0.0f);
-    lbl_7_bss_10->chapter = 0;
-    lbl_7_bss_10->unk_4 = 6;
-    lbl_7_bss_10->difficulty = 0;
-    lbl_7_bss_10->unk_6 = -1;
-    lbl_7_bss_10->unk_7 = 0;
-    lbl_7_bss_10->chapter = 0;
-    while (lbl_7_bss_10->chapter <= 10 && fn_1_F9E80(0, lbl_7_bss_10->chapter) != 0 &&
-           fn_1_F9CA0(0, lbl_7_bss_10->chapter + 1) != 0) {
-        lbl_7_bss_10->chapter++;
+/* fzgx:begin story_mode_start_init */
+void story_mode_start_init(void) {
+    story_mode_wait_for_loads();
+    fade_clear_active();
+    screen_fade_set_alpha(0.0f);
+    story_mode_progress->chapter = 0;
+    story_mode_progress->car = CAR_BFALCON;
+    story_mode_progress->difficulty = 0;
+    story_mode_progress->rival_car = -1;
+    story_mode_progress->show_rank_tags = 0;
+    story_mode_progress->chapter = 0;
+    while (story_mode_progress->chapter <= 10 && game_progress_is_chapter_cleared(0, story_mode_progress->chapter) != 0 &&
+           game_progress_is_chapter_owned(0, story_mode_progress->chapter + 1) != 0) {
+        story_mode_progress->chapter++;
     }
-    if (lbl_7_bss_10->chapter >= 10) {
-        lbl_7_bss_10->chapter = 9;
+    if (story_mode_progress->chapter >= 10) {
+        story_mode_progress->chapter = 9;
     }
-    if (fn_1_F9CA0(0, 0) == 0) {
-        fn_1_F9CD0(0, 0);
-        lbl_1_bss_9C.cleared = 1;
+    if (game_progress_is_chapter_owned(0, 0) == 0) {
+        game_progress_set_chapter_owned(0, 0);
+        story_progress.save_state = 1;
     }
 }
-/* fzgx:end fn_7_3E4 */
+/* fzgx:end story_mode_start_init */
 
-/* fzgx:begin fn_7_50C */
-void fn_7_50C(void) {
-    lbl_1_bss_96A = 135;
+/* fzgx:begin story_mode_start_main */
+void story_mode_start_main(void) {
+    mode_next_submode = SMD_STORY_SEL_SCN;
 }
-/* fzgx:end fn_7_50C */
+/* fzgx:end story_mode_start_main */
 
-/* fzgx:begin fn_7_51C */
-// fn_7_51C: empty in retail (single blr).
-void fn_7_51C(void) {
+/* fzgx:begin story_mode_start_exit */
+void story_mode_start_exit(void) {
 }
-/* fzgx:end fn_7_51C */
+/* fzgx:end story_mode_start_exit */
 
-/* fzgx:begin fn_7_520 */
-void fn_7_520(void) {
+/* fzgx:begin story_mode_sel_scn_init */
+void story_mode_sel_scn_init(void) {
     char buf[56];
     u8 i;
 
-    fn_7_4050();
-    fn_1_4CC0();
-    fn_8006CE1C(0.0f);
+    story_mode_wait_for_loads();
+    fade_clear_active();
+    screen_fade_set_alpha(0.0f);
     sound_scene_begin();
-    fn_1_47F74(0xBA);
-    fn_1_47F74(0x9A);
-    fn_1_47F74(0x9B);
-    game_b_load_extra_by_index(1);
-    game_b_load_extra_by_index(6);
-    fn_1_4706C();
-    fn_1_46A60();
+    bitmap_load(0xBA);
+    bitmap_load(0x9A);
+    bitmap_load(0x9B);
+    scene_models_load(SCENE_MODELS_SEL);
+    scene_models_load(SCENE_MODELS_STORY);
+    load_free_all_slots();
+    load_queue_reset_aram_cursor();
     {
-        u32 heap = fn_1_4404();
+        u32 heap = alloc_switch_to_main_heap();
 
-        if (lbl_1_bss_9C.cleared != 1) {
+        if (story_progress.save_state != 1) {
             s32 size = OSCheckHeap(__OSCurrHeap) - 0x10000;
 
 #if VERSION == VERSION_PAL
             if (size > 0x1E000) {
-                lbl_7_data_12E74 = (uintptr_t)fn_1_45D0(__OSCurrHeap, size, "story_mode.c", 608);
-                fn_1_46BA0(lbl_7_data_12E74, size);
+                story_mode_stream_buffer = (uintptr_t)alloc_from_heap(__OSCurrHeap, size, "story_mode.c", 608);
+                load_queue_set_stream_buffer(story_mode_stream_buffer, size);
             }
 #else
-            lbl_7_data_12E74 = (uintptr_t)fn_1_45D0(__OSCurrHeap, size, "story_mode.c", VERSION_SELECT(607, 607, 587));
-            fn_1_46BA0(lbl_7_data_12E74, size);
+            story_mode_stream_buffer = (uintptr_t)alloc_from_heap(__OSCurrHeap, size, "story_mode.c", VERSION_SELECT(607, 607, 587));
+            load_queue_set_stream_buffer(story_mode_stream_buffer, size);
 #endif
         }
-        fn_1_47E54(0xBA);
-        fn_1_47E54(0x9A);
-        fn_1_47E54(0x9B);
-        game_b_load_stage_by_index(1);
-        game_b_load_stage_by_index(6);
-        if (lbl_7_data_12E74 != -1) {
-            fn_1_46BFC();
-            fn_1_46B44(fn_7_4094, (uintptr_t *)&lbl_7_data_12E74);
+        bitmap_preload(0xBA);
+        bitmap_preload(0x9A);
+        bitmap_preload(0x9B);
+        scene_models_preload(SCENE_MODELS_SEL);
+        scene_models_preload(SCENE_MODELS_STORY);
+        if (story_mode_stream_buffer != -1) {
+            load_queue_reset_stream_buffer();
+            load_queue_call(story_mode_free_stream_buffer, &story_mode_stream_buffer);
         }
         OSSetCurrentHeap(heap);
     }
     sprintf(buf, "movie/story00.txt");
-    fn_1_465D0(buf, 1);
+    load_queue_file(buf, 1);
     for (i = 1; i < 10; i++) {
         sprintf(buf, "movie/story%02dA.txt", i);
-        fn_1_465D0(buf, 1);
+        load_queue_file(buf, 1);
         sprintf(buf, "movie/story%02dB.txt", i);
-        fn_1_465D0(buf, 1);
+        load_queue_file(buf, 1);
     }
-    lbl_7_bss_28 = 0;
-    lbl_7_bss_2C = 10;
-    lbl_7_bss_30 = 1;
-    lbl_7_data_12E78 = -1;
-    lbl_7_bss_4 = 0;
-    fn_1_4A00(1, 0x1E, lbl_7_bss_1C);
-    sound_bgm_play(lbl_1_bss_6EAD0->bgm, 0x2E);
+    story_mode_window_open = 0;
+    story_mode_window_open_speed = 10;
+    story_mode_select_step = 1;
+    story_mode_next_select_step = -1;
+    story_mode_wait_timer = 0;
+    fade_begin(1, 0x1E, story_mode_draw_event_manager);
+    sound_bgm_play(sound_streams->bgm, 0x2E);
 }
-/* fzgx:end fn_7_520 */
+/* fzgx:end story_mode_sel_scn_init */
 
-/* fzgx:begin fn_7_72C */
-void fn_7_72C(void) {
+/* fzgx:begin story_mode_sel_scn_main */
+void story_mode_sel_scn_main(void) {
     s32 delta = 0;
 
-    fn_7_2538();
-    if (lbl_1_bss_9C.cleared == 1) {
-        fn_1_C2454();
-        lbl_1_bss_9C.cleared = 2;
+    story_mode_disp_chapter_select();
+    if (story_progress.save_state == 1) {
+        memcard_init_game_save();
+        story_progress.save_state = 2;
     }
-    if (lbl_1_bss_9C.cleared == 2) {
-        if (fn_1_C24A4() == 0 && fn_1_B7C00() == 0) {
-            lbl_1_bss_9C.cleared = 0;
+    if (story_progress.save_state == 2) {
+        if (memcard_update_game_save() == 0 && memcard_get_busy_slots() == 0) {
+            story_progress.save_state = 0;
         } else {
             return;
         }
     }
-    if (lbl_7_bss_34[0] > 0) {
-        lbl_7_bss_34[0]--;
+    if (story_mode_select_arrow_timers[0] > 0) {
+        story_mode_select_arrow_timers[0]--;
     }
-    if (lbl_7_bss_34[1] > 0) {
-        lbl_7_bss_34[1]--;
+    if (story_mode_select_arrow_timers[1] > 0) {
+        story_mode_select_arrow_timers[1]--;
     }
-    if (lbl_7_bss_2C != 0) {
-        lbl_7_bss_28 += lbl_7_bss_2C;
-        if (lbl_7_bss_28 > 200) {
-            lbl_7_bss_28 = 200;
-            lbl_7_bss_2C = 0;
-        } else if (lbl_7_bss_28 < 0) {
-            lbl_7_bss_28 = 0;
-            if (lbl_7_data_12E78 != -1) {
-                lbl_7_bss_2C *= -1;
+    if (story_mode_window_open_speed != 0) {
+        story_mode_window_open += story_mode_window_open_speed;
+        if (story_mode_window_open > 200) {
+            story_mode_window_open = 200;
+            story_mode_window_open_speed = 0;
+        } else if (story_mode_window_open < 0) {
+            story_mode_window_open = 0;
+            if (story_mode_next_select_step != -1) {
+                story_mode_window_open_speed *= -1;
             } else {
-                lbl_7_bss_2C = 0;
+                story_mode_window_open_speed = 0;
             }
         } else {
             return;
         }
     }
-    if (lbl_7_data_12E78 != -1) {
-        lbl_7_bss_30 = lbl_7_data_12E78;
-        lbl_7_data_12E78 = -1;
+    if (story_mode_next_select_step != -1) {
+        story_mode_select_step = story_mode_next_select_step;
+        story_mode_next_select_step = -1;
     }
-    if (fn_1_4C10() != 0) {
+    if (fade_is_active() != 0) {
         return;
     }
-    if (lbl_7_bss_4 == 1) {
-        switch (lbl_7_bss_30) {
+    if (story_mode_wait_timer == 1) {
+        switch (story_mode_select_step) {
         case 4:
-            lbl_1_bss_968 = 1;
+            mode_next = MD_SEL;
             break;
         case 3:
-            lbl_1_bss_96A = 0x88;
+            mode_next_submode = SMD_STORY_OPENING;
             break;
         }
-    } else if (lbl_7_bss_4 == 0) {
-        switch (lbl_7_bss_30) {
+    } else if (story_mode_wait_timer == 0) {
+        switch (story_mode_select_step) {
         case 1:
-            if (PAD_BIT(lbl_1_bss_9F8[lbl_7_bss_10->port].repeat.buttons, 1) || PAD_BIT(lbl_1_bss_9F8[lbl_7_bss_10->port].repeat.analog, 1)) {
-                lbl_7_bss_34[1] = 15;
+            if (PAD_BIT(pad_buttons[story_mode_progress->port].repeat.buttons, 1) || PAD_BIT(pad_buttons[story_mode_progress->port].repeat.analog, 1)) {
+                story_mode_select_arrow_timers[1] = 15;
                 delta = 1;
-                lbl_7_bss_34[0] = 0;
-            } else if (PAD_BIT(lbl_1_bss_9F8[lbl_7_bss_10->port].repeat.buttons, 0) || PAD_BIT(lbl_1_bss_9F8[lbl_7_bss_10->port].repeat.analog, 0)) {
-                lbl_7_bss_34[0] = 15;
+                story_mode_select_arrow_timers[0] = 0;
+            } else if (PAD_BIT(pad_buttons[story_mode_progress->port].repeat.buttons, 0) || PAD_BIT(pad_buttons[story_mode_progress->port].repeat.analog, 0)) {
+                story_mode_select_arrow_timers[0] = 15;
                 delta = -1;
-                lbl_7_bss_34[1] = 0;
+                story_mode_select_arrow_timers[1] = 0;
             }
-            if (lbl_7_bss_10->chapter + delta < 0 || lbl_7_bss_10->chapter + delta > 9) {
-                lbl_7_bss_34[0] = 0;
+            if (story_mode_progress->chapter + delta < 0 || story_mode_progress->chapter + delta > 9) {
+                story_mode_select_arrow_timers[0] = 0;
                 delta = 0;
-                lbl_7_bss_34[1] = 0;
+                story_mode_select_arrow_timers[1] = 0;
             }
-            if (!(lbl_1_bss_7F0C0.story[0].chapters & (0x8000 >> (lbl_7_bss_10->chapter + delta)))) {
-                lbl_7_bss_34[0] = 0;
+            if (!(game_progress.story[0].chapters_owned & (0x8000 >> (story_mode_progress->chapter + delta)))) {
+                story_mode_select_arrow_timers[0] = 0;
                 delta = 0;
-                lbl_7_bss_34[1] = 0;
+                story_mode_select_arrow_timers[1] = 0;
             }
             if (delta != 0) {
                 sound_se_play(0xA9010000);
             }
-            lbl_7_bss_10->chapter += delta;
-            if (PAD_BIT(lbl_1_bss_9F8[lbl_7_bss_10->port].pressed.buttons, 8) && fn_1_F9CA0(0, lbl_7_bss_10->chapter) != 0) {
-                if (lbl_7_bss_10->chapter > 0 && fn_1_F9CA0(1, lbl_7_bss_10->chapter) != 0) {
-                    lbl_7_data_12E78 = 2;
-                    lbl_7_bss_2C = -10;
-                    for (lbl_7_bss_10->difficulty = 0; lbl_7_bss_10->difficulty < 2 && fn_1_F9E80(lbl_7_bss_10->difficulty, lbl_7_bss_10->chapter) != 0;
-                         lbl_7_bss_10->difficulty++) {
+            story_mode_progress->chapter += delta;
+            if (PAD_BIT(pad_buttons[story_mode_progress->port].pressed.buttons, 8) && game_progress_is_chapter_owned(0, story_mode_progress->chapter) != 0) {
+                if (story_mode_progress->chapter > 0 && game_progress_is_chapter_owned(1, story_mode_progress->chapter) != 0) {
+                    story_mode_next_select_step = 2;
+                    story_mode_window_open_speed = -10;
+                    for (story_mode_progress->difficulty = 0; story_mode_progress->difficulty < 2 && game_progress_is_chapter_cleared(story_mode_progress->difficulty, story_mode_progress->chapter) != 0;
+                         story_mode_progress->difficulty++) {
                     }
                     sound_se_play(0xA9010100);
                 } else {
-                    lbl_7_bss_10->difficulty = 0;
-                    lbl_7_bss_30 = 3;
-                    lbl_7_bss_4 = 0x20;
-                    lbl_7_bss_2C = -10;
-                    fn_1_4A00(0, 0x1E, lbl_7_bss_1C);
+                    story_mode_progress->difficulty = 0;
+                    story_mode_select_step = 3;
+                    story_mode_wait_timer = 0x20;
+                    story_mode_window_open_speed = -10;
+                    fade_begin(0, 0x1E, story_mode_draw_event_manager);
                     sound_se_play(0xA9010100);
-                    lbl_1_bss_6EAB4 |= 0x24;
+                    sound_fade_flags |= 0x24;
                 }
 #if VERSION == VERSION_JPN
             }
-            if (PAD_BIT(lbl_1_bss_9F8[lbl_7_bss_10->port].pressed.buttons, 9)) {
+            if (PAD_BIT(pad_buttons[story_mode_progress->port].pressed.buttons, 9)) {
 #else
-            } else if (PAD_BIT(lbl_1_bss_9F8[lbl_7_bss_10->port].pressed.buttons, 9)) {
+            } else if (PAD_BIT(pad_buttons[story_mode_progress->port].pressed.buttons, 9)) {
 #endif
-                lbl_1_bss_8B3A0.flags = 0;
-                lbl_7_bss_4 = 0x20;
-                fn_1_4A00(0, 0x1E, lbl_7_bss_1C);
-                lbl_7_data_12E78 = 4;
+                race_select.flags = 0;
+                story_mode_wait_timer = 0x20;
+                fade_begin(0, 0x1E, story_mode_draw_event_manager);
+                story_mode_next_select_step = 4;
                 sound_se_play(0xA9010200);
-                lbl_1_bss_6EAB4 |= 0x24;
+                sound_fade_flags |= 0x24;
             }
             break;
         case 2:
-            if ((PAD_BIT(lbl_1_bss_9F8[lbl_7_bss_10->port].repeat.buttons, 1) || PAD_BIT(lbl_1_bss_9F8[lbl_7_bss_10->port].repeat.analog, 1)) &&
-                lbl_7_bss_10->difficulty < 2 && fn_1_F9CA0(lbl_7_bss_10->difficulty + 1, lbl_7_bss_10->chapter) != 0) {
-                lbl_7_bss_10->difficulty++;
-                lbl_7_bss_C = 0;
+            if ((PAD_BIT(pad_buttons[story_mode_progress->port].repeat.buttons, 1) || PAD_BIT(pad_buttons[story_mode_progress->port].repeat.analog, 1)) &&
+                story_mode_progress->difficulty < 2 && game_progress_is_chapter_owned(story_mode_progress->difficulty + 1, story_mode_progress->chapter) != 0) {
+                story_mode_progress->difficulty++;
+                story_mode_frame_count = 0;
                 sound_se_play(0xA9010000);
-            } else if ((PAD_BIT(lbl_1_bss_9F8[lbl_7_bss_10->port].repeat.buttons, 0) || PAD_BIT(lbl_1_bss_9F8[lbl_7_bss_10->port].repeat.analog, 0)) &&
-                       lbl_7_bss_10->difficulty > 0 && fn_1_F9CA0(lbl_7_bss_10->difficulty - 1, lbl_7_bss_10->chapter) != 0) {
-                lbl_7_bss_10->difficulty--;
-                lbl_7_bss_C = 0;
+            } else if ((PAD_BIT(pad_buttons[story_mode_progress->port].repeat.buttons, 0) || PAD_BIT(pad_buttons[story_mode_progress->port].repeat.analog, 0)) &&
+                       story_mode_progress->difficulty > 0 && game_progress_is_chapter_owned(story_mode_progress->difficulty - 1, story_mode_progress->chapter) != 0) {
+                story_mode_progress->difficulty--;
+                story_mode_frame_count = 0;
                 sound_se_play(0xA9010000);
             }
-            if (PAD_BIT(lbl_1_bss_9F8[lbl_7_bss_10->port].pressed.buttons, 8)) {
-                lbl_7_bss_30 = 3;
-                lbl_7_bss_4 = 0x20;
-                lbl_7_bss_2C = -10;
-                fn_1_4A00(0, 0x1E, lbl_7_bss_1C);
+            if (PAD_BIT(pad_buttons[story_mode_progress->port].pressed.buttons, 8)) {
+                story_mode_select_step = 3;
+                story_mode_wait_timer = 0x20;
+                story_mode_window_open_speed = -10;
+                fade_begin(0, 0x1E, story_mode_draw_event_manager);
                 sound_se_play(0xA9010100);
-                lbl_7_bss_C = 0;
-                lbl_1_bss_6EAB4 |= 0x24;
+                story_mode_frame_count = 0;
+                sound_fade_flags |= 0x24;
 #if VERSION == VERSION_JPN
             }
-            if (PAD_BIT(lbl_1_bss_9F8[lbl_7_bss_10->port].pressed.buttons, 9)) {
+            if (PAD_BIT(pad_buttons[story_mode_progress->port].pressed.buttons, 9)) {
 #else
-            } else if (PAD_BIT(lbl_1_bss_9F8[lbl_7_bss_10->port].pressed.buttons, 9)) {
+            } else if (PAD_BIT(pad_buttons[story_mode_progress->port].pressed.buttons, 9)) {
 #endif
-                lbl_7_bss_2C = -10;
-                lbl_7_data_12E78 = 1;
+                story_mode_window_open_speed = -10;
+                story_mode_next_select_step = 1;
                 sound_se_play(0xA9010200);
             }
             break;
         }
     }
 }
-/* fzgx:end fn_7_72C */
+/* fzgx:end story_mode_sel_scn_main */
 
-/* fzgx:begin fn_7_D20 */
-void fn_7_D20(void) {
+/* fzgx:begin story_mode_sel_scn_exit */
+void story_mode_sel_scn_exit(void) {
     char buf[40];
     s32 n;
     u32 index;
 
-    game_b_free_extra(6);
-    game_b_free_extra(1);
-    fn_1_48140(100);
-    fn_1_48140(155);
-    fn_1_48140(154);
-    fn_1_48140(186);
-    lbl_7_bss_14 = &lbl_7_rodata_0[lbl_7_bss_10->chapter];
-    fn_7_4050();
-    sprintf(buf, "stage/selst%02d.tpl.lz", lbl_7_bss_14->course);
-    fn_1_465D0(buf, 1);
-    sprintf(buf, "stage/selst%02d.gma.lz", lbl_7_bss_14->course);
-    fn_1_465D0(buf, 1);
-    n = lbl_7_bss_14->course - 0x24;
-    index = n < 0 ? 0 : (n > 9 ? 9 : n);
-    fn_1_47E54(lbl_7_data_13A14[index]);
+    scene_models_free(SCENE_MODELS_STORY);
+    scene_models_free(SCENE_MODELS_SEL);
+    bitmap_free(100);
+    bitmap_free(155);
+    bitmap_free(154);
+    bitmap_free(186);
+    story_mode_chapter = &story_mode_chapters[story_mode_progress->chapter];
+    story_mode_wait_for_loads();
+    sprintf(buf, "stage/selst%02d.tpl.lz", story_mode_chapter->course);
+    load_queue_file(buf, 1);
+    sprintf(buf, "stage/selst%02d.gma.lz", story_mode_chapter->course);
+    load_queue_file(buf, 1);
+    n = story_mode_chapter->course - 0x24;
+    index = CLAMP_LOW_FIRST(n, 0, 9);
+    bitmap_preload(story_mode_mini_stage_bitmaps[index]);
     sound_scene_end();
 }
-/* fzgx:end fn_7_D20 */
+/* fzgx:end story_mode_sel_scn_exit */
 
-/* fzgx:begin fn_7_E50 */
-void fn_7_E50(void) {
-    fn_1_4A00(1, 30, lbl_7_bss_1C);
+/* fzgx:begin story_mode_opening_init */
+void story_mode_opening_init(void) {
+    fade_begin(1, 30, story_mode_draw_event_manager);
 }
-/* fzgx:end fn_7_E50 */
+/* fzgx:end story_mode_opening_init */
 
-/* fzgx:begin fn_7_E84 */
+/* fzgx:begin story_mode_opening_main */
 static inline void movie_params_init(void) {
-    lbl_1_bss_58.language = lbl_801A66B4;
-    lbl_1_bss_58.skip_mask = 7;
-    lbl_1_bss_58.furigana = 1;
-    lbl_1_bss_58.background = 0;
-    lbl_1_bss_58.kind = 0;
-    lbl_1_bss_58.width = 640;
-    lbl_1_bss_58.height = 336;
-    lbl_1_bss_58.x = 0;
-    lbl_1_bss_58.y = 0;
-    lbl_1_bss_58.scale_x = 1.0f;
-    lbl_1_bss_58.scale_y = 1.0f;
-    lbl_1_bss_58.logo = 0;
-    lbl_1_bss_58.pad_port = -1;
-    lbl_1_bss_58.volume = -1;
-    lbl_1_bss_58.skipped = 0;
+    movie_display.language = main_language;
+    movie_display.skip_mask = 7;
+    movie_display.furigana = 1;
+    movie_display.background = 0;
+    movie_display.kind = 0;
+    movie_display.width = 640;
+    movie_display.height = 336;
+    movie_display.x = 0;
+    movie_display.y = 0;
+    movie_display.scale_x = 1.0f;
+    movie_display.scale_y = 1.0f;
+    movie_display.logo = 0;
+    movie_display.pad_port = -1;
+    movie_display.volume = -1;
+    movie_display.skipped = 0;
 }
 
-void fn_7_E84(void) {
-    if (lbl_7_bss_14->movie[0] != NULL) {
-        strcpy(lbl_1_bss_198[0], lbl_7_bss_14->movie[0]);
-        strcpy(lbl_1_bss_198[1], "end");
+void story_mode_opening_main(void) {
+    if (story_mode_chapter->movie[0] != NULL) {
+        strcpy(movie_script_commands[0], story_mode_chapter->movie[0]);
+        strcpy(movie_script_commands[1], "end");
         movie_params_init();
-        lbl_1_bss_58.skip_mask = 6;
-        if (lbl_1_data_414 & (0x8000 >> lbl_7_bss_10->chapter)) {
-            lbl_1_bss_58.skip_mask |= 1;
+        movie_display.skip_mask = 6;
+        if (story_seen_chapters & (0x8000 >> story_mode_progress->chapter)) {
+            movie_display.skip_mask |= 1;
         }
-        lbl_1_bss_968 = 8;
-        lbl_7_bss_10->mode = 137;
+        mode_next = MD_MOVIE;
+        story_mode_progress->return_submode = SMD_STORY_MISSION;
     } else {
-        lbl_1_bss_96A = 144;
+        mode_next_submode = SMD_STORY_NEXT;
     }
 }
-/* fzgx:end fn_7_E84 */
+/* fzgx:end story_mode_opening_main */
 
-/* fzgx:begin fn_7_FB0 */
-// fn_7_FB0: empty in retail (single blr).
-void fn_7_FB0(void) {
+/* fzgx:begin story_mode_opening_exit */
+void story_mode_opening_exit(void) {
 }
-/* fzgx:end fn_7_FB0 */
+/* fzgx:end story_mode_opening_exit */
 
-/* fzgx:begin fn_7_FB4 */
-typedef struct CarCommentArg {
-    u8 pad_0[2];
-    s16 unk_2;
-    u32 unk_4;
-    u8 unk_8;
-    u8 pad_9[0x17];
-} CarCommentArg;
-
-void fn_7_FB4(void) {
-    CarCommentArg arg;
+/* fzgx:begin story_mode_mission_init */
+void story_mode_mission_init(void) {
+    CarLoadEntry load_entry;
     s32 n;
     s32 index;
 
-    lbl_7_bss_4 = 0;
-    lbl_7_bss_28 = 0;
-    lbl_7_bss_2C = 10;
-    lbl_7_bss_3C = 0;
-    lbl_7_bss_40 = 0;
-    lbl_7_bss_30 = 0;
-    fn_7_4050();
-    fn_1_47F74(0xBA);
-    fn_1_47F74(0x9A);
-    fn_1_47F74(0x9B);
-    n = lbl_7_bss_14->course - 0x24;
-    index = n < 0 ? 0 : (n > 9 ? 9 : n);
-    fn_1_47F74(lbl_7_data_13A14[index]);
-    fn_1_465D0("vehicle/vehicle_sel.arc.lz", 1);
-    game_b_load_extra_by_index(1);
-    fn_1_12F28C(lbl_7_bss_1C, lbl_7_bss_44, 7, (const char *)&lbl_7_bss_14->course);
-    fn_1_4A00(1, 0x1E, lbl_7_bss_1C);
-    arg.unk_2 = lbl_7_bss_10->unk_4;
-    arg.unk_4 = 2;
-    arg.unk_8 = 0x10;
-    fn_1_47E54(0x30);
-    fn_80006E10("vehicle");
-    fn_1_465D0("carcmntex.tpl", 1);
-    fn_1_7FD7C(&arg);
-    fn_80006E10("../");
-    fn_1_465D0(fn_1_12D254(arg.unk_2, arg.unk_4), 1);
+    story_mode_wait_timer = 0;
+    story_mode_window_open = 0;
+    story_mode_window_open_speed = 10;
+    story_mode_mission_scroll_y = 0;
+    story_mode_mission_scroll_speed = 0;
+    story_mode_select_step = 0;
+    story_mode_wait_for_loads();
+    bitmap_load(0xBA);
+    bitmap_load(0x9A);
+    bitmap_load(0x9B);
+    n = story_mode_chapter->course - 0x24;
+    index = CLAMP_LOW_FIRST(n, 0, 9);
+    bitmap_load(story_mode_mini_stage_bitmaps[index]);
+    load_queue_file("vehicle/vehicle_sel.arc.lz", 1);
+    scene_models_load(SCENE_MODELS_SEL);
+    sels_init_mini_stage(story_mode_draw_event_manager, &story_mode_mini_stage, 7, (u8 *)&story_mode_chapter->course);
+    fade_begin(1, 0x1E, story_mode_draw_event_manager);
+    load_entry.car = story_mode_progress->car;
+    load_entry.lod_mask = 2;
+    load_entry.color_mask = 0x10;
+    bitmap_preload(0x30);
+    av_file_change_dir("vehicle");
+    load_queue_file("carcmntex.tpl", 1);
+    car_preload(&load_entry);
+    av_file_change_dir("../");
+    load_queue_file(sels_get_rob_arc_path(load_entry.car, load_entry.lod_mask), 1);
     sound_scene_begin();
-    sound_bgm_play(lbl_1_bss_6EAD0->bgm, 0x2E);
-    lbl_1_bss_8B5F0 = 0;
-    lbl_1_bss_8B5F1 = 0;
+    sound_bgm_play(sound_streams->bgm, 0x2E);
+    sels_music_0_on = 0;
+    sels_music_1_on = 0;
 }
-/* fzgx:end fn_7_FB4 */
+/* fzgx:end story_mode_mission_init */
 
-/* fzgx:begin fn_7_1134 */
-void fn_7_1134(void) {
-    fn_7_33F0();
-    if (lbl_7_bss_2C != 0) {
-        lbl_7_bss_28 += lbl_7_bss_2C;
-        if (lbl_7_bss_28 > 200) {
-            lbl_7_bss_28 = 200;
-            lbl_7_bss_2C = 0;
-            lbl_7_bss_3C = 360;
-            lbl_7_bss_40 = -4;
-        } else if (lbl_7_bss_28 < 0) {
-            lbl_7_bss_28 = 0;
-            lbl_7_bss_2C = 0;
+/* fzgx:begin story_mode_mission_main */
+void story_mode_mission_main(void) {
+    story_mode_disp_mission();
+    if (story_mode_window_open_speed != 0) {
+        story_mode_window_open += story_mode_window_open_speed;
+        if (story_mode_window_open > 200) {
+            story_mode_window_open = 200;
+            story_mode_window_open_speed = 0;
+            story_mode_mission_scroll_y = 360;
+            story_mode_mission_scroll_speed = -4;
+        } else if (story_mode_window_open < 0) {
+            story_mode_window_open = 0;
+            story_mode_window_open_speed = 0;
         } else {
             return;
         }
     }
-    if (lbl_7_bss_40 != 0) {
-        lbl_7_bss_3C += lbl_7_bss_40;
-        if (lbl_7_bss_3C < -101) {
-            lbl_7_bss_3C = -101;
-            lbl_7_bss_40 = 0;
+    if (story_mode_mission_scroll_speed != 0) {
+        story_mode_mission_scroll_y += story_mode_mission_scroll_speed;
+        if (story_mode_mission_scroll_y < -101) {
+            story_mode_mission_scroll_y = -101;
+            story_mode_mission_scroll_speed = 0;
         }
     }
-    if (fn_1_4C10() != 0) {
+    if (fade_is_active() != 0) {
         return;
     }
-    if (lbl_7_bss_4 == 1) {
-        lbl_1_bss_96A = lbl_7_bss_30 == 4 ? 0x87 : 0x8A;
-    } else if (lbl_7_bss_4 == 0) {
-        if (lbl_7_bss_3C == -101 && ((lbl_1_bss_9F8[lbl_7_bss_10->port].pressed.buttons >> 8) & 1)) {
-            lbl_7_bss_4 = 0x20;
-            lbl_7_bss_2C = -10;
-            lbl_7_bss_30 = 3;
-            fn_1_4A00(0, 0x1E, lbl_7_bss_1C);
+    if (story_mode_wait_timer == 1) {
+        mode_next_submode = story_mode_select_step == 4 ? SMD_STORY_SEL_SCN : SMD_STORY_CAR_SETTING;
+    } else if (story_mode_wait_timer == 0) {
+        if (story_mode_mission_scroll_y == -101 && ((pad_buttons[story_mode_progress->port].pressed.buttons >> 8) & 1)) {
+            story_mode_wait_timer = 0x20;
+            story_mode_window_open_speed = -10;
+            story_mode_select_step = 3;
+            fade_begin(0, 0x1E, story_mode_draw_event_manager);
             sound_se_play(0xA9010100);
 #if VERSION != VERSION_JPN
             return;
 #endif
         }
-        if ((lbl_1_bss_9F8[lbl_7_bss_10->port].pressed.buttons >> 9) & 1) {
-            lbl_7_bss_4 = 0x20;
-            lbl_7_bss_2C = -10;
-            lbl_7_bss_30 = 4;
-            fn_1_4A00(0, 0x1E, lbl_7_bss_1C);
+        if ((pad_buttons[story_mode_progress->port].pressed.buttons >> 9) & 1) {
+            story_mode_wait_timer = 0x20;
+            story_mode_window_open_speed = -10;
+            story_mode_select_step = 4;
+            fade_begin(0, 0x1E, story_mode_draw_event_manager);
             sound_se_play(0xA9010200);
         }
     }
 }
-/* fzgx:end fn_7_1134 */
+/* fzgx:end story_mode_mission_main */
 
-/* fzgx:begin fn_7_12FC */
-void fn_7_12FC(void) {
+/* fzgx:begin story_mode_mission_exit */
+void story_mode_mission_exit(void) {
     s32 n;
     u32 index;
 
-    fn_7_4050();
-    fn_1_12F30C(lbl_7_bss_1C, lbl_7_bss_44);
-    game_b_free_extra(1);
-    n = lbl_7_bss_14->course - 0x24;
-    index = n < 0 ? 0 : (n > 9 ? 9 : n);
-    fn_1_48140(lbl_7_data_13A14[index]);
-    fn_1_48140(0x9B);
-    fn_1_48140(0x9A);
-    fn_1_48140(0xBA);
+    story_mode_wait_for_loads();
+    sels_exit_mini_stage(story_mode_draw_event_manager, &story_mode_mini_stage);
+    scene_models_free(SCENE_MODELS_SEL);
+    n = story_mode_chapter->course - 0x24;
+    index = CLAMP_LOW_FIRST(n, 0, 9);
+    bitmap_free(story_mode_mini_stage_bitmaps[index]);
+    bitmap_free(0x9B);
+    bitmap_free(0x9A);
+    bitmap_free(0xBA);
 }
-/* fzgx:end fn_7_12FC */
+/* fzgx:end story_mode_mission_exit */
 
-/* fzgx:begin fn_7_1398 */
-void fn_7_1398(void) {
-    fn_7_4050();
-    fn_1_12F10C(0);
-    lbl_7_bss_4 = 0;
+/* fzgx:begin story_mode_car_setting_init */
+void story_mode_car_setting_init(void) {
+    story_mode_wait_for_loads();
+    sels_set_machine_records(0);
+    story_mode_wait_timer = 0;
 }
-/* fzgx:end fn_7_1398 */
+/* fzgx:end story_mode_car_setting_init */
 
-/* fzgx:begin fn_7_13CC */
-void fn_7_13CC(void) {
-    lbl_1_bss_8B3A0.flags = 0x2000000;
-    lbl_7_bss_10->mode = 139;
-    lbl_1_bss_968 = 1;
+/* fzgx:begin story_mode_car_setting_main */
+void story_mode_car_setting_main(void) {
+    race_select.flags = 0x2000000;
+    story_mode_progress->return_submode = SMD_STORY_RACE_START;
+    mode_next = MD_SEL;
 }
-/* fzgx:end fn_7_13CC */
+/* fzgx:end story_mode_car_setting_main */
 
-/* fzgx:begin fn_7_13FC */
-// fn_7_13FC: empty in retail (single blr).
-void fn_7_13FC(void) {
+/* fzgx:begin story_mode_car_setting_exit */
+void story_mode_car_setting_exit(void) {
 }
-/* fzgx:end fn_7_13FC */
+/* fzgx:end story_mode_car_setting_exit */
 
-/* fzgx:begin fn_7_1400 */
-void fn_7_1400(void) {
-    fn_1_47F74(186);
-    if (lbl_7_bss_14->id == 9) {
-        switch (lbl_7_bss_10->difficulty) {
+/* fzgx:begin story_mode_race_start_init */
+void story_mode_race_start_init(void) {
+    bitmap_load(186);
+    if (story_mode_chapter->id == 9) {
+        switch (story_mode_progress->difficulty) {
         case 0:
         default:
-            fn_1_F1B78(0);
+            ghost_set_story_ghost(0);
             break;
         case 1:
-            fn_1_F1B78(1);
+            ghost_set_story_ghost(1);
             break;
         case 2:
-            fn_1_F1B78(2);
+            ghost_set_story_ghost(2);
             break;
         }
     } else {
-        fn_1_F1B78(-1);
+        ghost_set_story_ghost(-1);
     }
-    lbl_7_bss_14 = &lbl_7_rodata_0[lbl_7_bss_10->chapter];
-    lbl_1_data_414 |= 0x8000 >> lbl_7_bss_10->chapter;
-    fn_1_3EF8C(5);
-    fn_1_3EFF0(fn_7_2114, 1);
-    lbl_7_bss_24 = 0;
-    lbl_7_bss_48.unk_248 = lbl_7_bss_10->difficulty;
-    Scenario_Init(&lbl_7_bss_48, lbl_7_bss_14->triggers[0], NULL);
-    Scenario_Main(&lbl_7_bss_48);
-    lbl_1_bss_96A = 140;
+    story_mode_chapter = &story_mode_chapters[story_mode_progress->chapter];
+    story_seen_chapters |= 0x8000 >> story_mode_progress->chapter;
+    game_set_race_mode(5);
+    game_request_start(story_mode_game_set_steps, 1);
+    story_mode_is_paused = 0;
+    story_mode_scenario_context.difficulty = story_mode_progress->difficulty;
+    Scenario_Init(&story_mode_scenario_context, story_mode_chapter->triggers[0], NULL);
+    Scenario_Main(&story_mode_scenario_context);
+    mode_next_submode = SMD_STORY_RACE;
 }
-/* fzgx:end fn_7_1400 */
+/* fzgx:end story_mode_race_start_init */
 
-/* fzgx:begin fn_7_1538 */
-// fn_7_1538: empty in retail (single blr).
-void fn_7_1538(void) {
+/* fzgx:begin story_mode_race_start_main */
+void story_mode_race_start_main(void) {
 }
-/* fzgx:end fn_7_1538 */
+/* fzgx:end story_mode_race_start_main */
 
-/* fzgx:begin fn_7_153C */
-// fn_7_153C: empty in retail (single blr).
-void fn_7_153C(void) {
+/* fzgx:begin story_mode_race_start_exit */
+void story_mode_race_start_exit(void) {
 }
-/* fzgx:end fn_7_153C */
+/* fzgx:end story_mode_race_start_exit */
 
-/* fzgx:begin fn_7_1540 */
-// fn_7_1540: empty in retail (single blr).
-void fn_7_1540(void) {
+/* fzgx:begin story_mode_race_init */
+void story_mode_race_init(void) {
 }
-/* fzgx:end fn_7_1540 */
+/* fzgx:end story_mode_race_init */
 
-/* fzgx:begin fn_7_1544 */
-void fn_7_1544(void) {
-    if (fn_1_3F038() != 0) {
-        switch (fn_1_3F0C8()) {
-        case 42:
-            lbl_1_bss_96A = 141;
+/* fzgx:begin story_mode_race_main */
+void story_mode_race_main(void) {
+    if (game_run_frame() != 0) {
+        switch (game_get_submode()) {
+        case SMD_GAME_RACE_RESULT:
+            mode_next_submode = SMD_STORY_RACE_RESULT;
             break;
-        case 43:
-            lbl_1_bss_96A = 149;
+        case SMD_GAME_FAIL_RESULT:
+            mode_next_submode = SMD_STORY_GAMEOVER;
             break;
         default:
-            lbl_1_bss_96A = 135;
+            mode_next_submode = SMD_STORY_SEL_SCN;
             break;
         }
     }
 }
-/* fzgx:end fn_7_1544 */
+/* fzgx:end story_mode_race_main */
 
-/* fzgx:begin fn_7_15B8 */
-// fn_7_15B8: empty in retail (single blr).
-void fn_7_15B8(void) {
+/* fzgx:begin story_mode_race_exit */
+void story_mode_race_exit(void) {
 }
-/* fzgx:end fn_7_15B8 */
+/* fzgx:end story_mode_race_exit */
 
-/* fzgx:begin fn_7_15BC */
-void fn_7_15BC(void) {
-    f32 scale;
-    u8 name[12];
-    StoryClock *clock;
-    s8 course;
+/* fzgx:begin story_mode_race_result_init */
+void story_mode_race_result_init(void) {
+    f32 value;
+    u8 flag;
+    CarProgress *clock;
+    s8 chapter;
 
-    clock = fn_1_3F0D8(fn_1_8623C(), name, &scale);
-    course = lbl_7_bss_10->chapter;
-#define REC lbl_1_bss_7F0C0.story[lbl_7_bss_10->difficulty].times[course]
+    clock = game_get_goal_record(car_get_own_player_index(), &value, &flag);
+    chapter = story_mode_progress->chapter;
+#define REC game_progress.story[story_mode_progress->difficulty].times[chapter]
     if (REC.min || REC.sec || REC.ms) {
-        if (clock->sec * 1000 + clock->min * 60000 + clock->ms >= REC.sec * 1000 + REC.min * 60000 + REC.ms) {
+        if (clock->total_time.sec * 1000 + clock->total_time.min * 60000 + clock->total_time.ms >= REC.sec * 1000 + REC.min * 60000 + REC.ms) {
             return;
         }
     }
-    REC.min = clock->min;
-    REC.sec = clock->sec;
-    REC.ms = clock->ms;
+    REC.min = clock->total_time.min;
+    REC.sec = clock->total_time.sec;
+    REC.ms = clock->total_time.ms;
 #undef REC
-    lbl_1_bss_9C.cleared = 1;
+    story_progress.save_state = 1;
 }
-/* fzgx:end fn_7_15BC */
+/* fzgx:end story_mode_race_result_init */
 
-/* fzgx:begin fn_7_16FC */
-void fn_7_16FC(void) {
-    lbl_1_bss_96A = 144;
+/* fzgx:begin story_mode_race_result_main */
+void story_mode_race_result_main(void) {
+    mode_next_submode = SMD_STORY_NEXT;
 }
-/* fzgx:end fn_7_16FC */
+/* fzgx:end story_mode_race_result_main */
 
-/* fzgx:begin fn_7_170C */
-// fn_7_170C: empty in retail (single blr).
-void fn_7_170C(void) {
+/* fzgx:begin story_mode_race_result_exit */
+void story_mode_race_result_exit(void) {
 }
-/* fzgx:end fn_7_170C */
+/* fzgx:end story_mode_race_result_exit */
 
-/* fzgx:begin fn_7_1710 */
-void fn_7_1710(void) {
-    s16 tblA[9][3] = {
+/* fzgx:begin story_mode_next_init */
+void story_mode_next_init(void) {
+    s16 ticket_prizes[9][3] = {
 #if VERSION == VERSION_JPN
         {20, 25, 35}, {20, 25, 35}, {20, 25, 35},
 #else
@@ -5159,420 +5042,411 @@ void fn_7_1710(void) {
         {20, 25, 35}, {20, 25, 35}, {25, 30, 40},
         {25, 30, 40}, {30, 35, 45}, {30, 35, 45},
     };
-    s16 tblB[9][3] = {
+    s16 part_prizes[9][3] = {
         {31, 16, 71}, {29, 10, 72}, {30, 3, 66},
         {35, 2, 59}, {42, 7, 55}, {33, 21, 63},
         {27, 5, 51}, {40, 15, 68}, {43, 4, 56},
     };
-    s16 tblC[9] = {40, 36, 39, 31, 32, 35, 33, 37, 38};
+    s16 car_prizes[9] = {40, 36, 39, 31, 32, 35, 33, 37, 38};
     TicketMessage *st;
     s16 i;
     s32 ok;
-    int done;
-    StoryProgress *pos;
+    int first_clear;
+    StoryProgress *progress;
 
-    fn_1_4CC0();
-    fn_8006CE1C(0.0f);
-    pos = lbl_7_bss_10;
-    if (pos->chapter == 0) {
-        if (fn_1_F9CA0(0, 1) == 0) {
-            lbl_1_bss_9C.cleared = 1;
+    fade_clear_active();
+    screen_fade_set_alpha(0.0f);
+    progress = story_mode_progress;
+    if (progress->chapter == 0) {
+        if (game_progress_is_chapter_owned(0, 1) == 0) {
+            story_progress.save_state = 1;
         }
-        fn_1_F9CD0(0, 1);
-        lbl_1_bss_96A = 0x92;
+        game_progress_set_chapter_owned(0, 1);
+        mode_next_submode = SMD_STORY_MOVIE;
         return;
     }
-    done = fn_1_F9E80(pos->difficulty, pos->chapter) == 0;
-    lbl_1_bss_5138.x = 320;
-    lbl_1_bss_5138.y = 200;
-    st = &lbl_1_bss_5138;
-    if (!done) {
+    first_clear = game_progress_is_chapter_cleared(progress->difficulty, progress->chapter) == 0;
+    game_prize_message.x = 320;
+    game_prize_message.y = 200;
+    st = &game_prize_message;
+    if (!first_clear) {
         return;
     }
     st->car_count = 0;
     st->part_count = 0;
-    st->tickets += tblA[lbl_7_bss_10->chapter - 1][lbl_7_bss_10->difficulty];
-    fn_1_F9EB0(lbl_7_bss_10->difficulty, lbl_7_bss_10->chapter);
-    if (lbl_7_bss_10->difficulty < 2) {
-        fn_1_F9CD0(lbl_7_bss_10->difficulty + 1, lbl_7_bss_10->chapter);
+    st->tickets += ticket_prizes[story_mode_progress->chapter - 1][story_mode_progress->difficulty];
+    game_progress_set_chapter_cleared(story_mode_progress->difficulty, story_mode_progress->chapter);
+    if (story_mode_progress->difficulty < 2) {
+        game_progress_set_chapter_owned(story_mode_progress->difficulty + 1, story_mode_progress->chapter);
     }
-    switch (lbl_7_bss_10->difficulty) {
+    switch (story_mode_progress->difficulty) {
     case 0:
-        if (lbl_7_bss_10->chapter < 9) {
-            lbl_1_bss_5138.chapter = lbl_7_bss_10->chapter + 1;
-        } else if (lbl_7_bss_10->chapter == 9 && VERSION_SELECT(fn_1_F7EDC(30), fn_1_F7EDC(30), fn_1_F7BE4(30)) == 0) {
-            lbl_1_bss_5138.cars[st->car_count] = 30;
+        if (story_mode_progress->chapter < 9) {
+            game_prize_message.chapter = story_mode_progress->chapter + 1;
+        } else if (story_mode_progress->chapter == 9 && VERSION_SELECT(game_progress_is_car_owned_or_in_shop(30), game_progress_is_car_owned_or_in_shop(30), game_progress_is_car_owned(30)) == 0) {
+            game_prize_message.cars[st->car_count] = 30;
             st->car_count++;
         }
         break;
     case 1:
         for (i = 0; i < 3; i++) {
-            if (VERSION_SELECT(fn_1_F8334, fn_1_F8334, fn_1_F809C)(tblB[lbl_7_bss_10->chapter - 1][i]) == 0) {
-                lbl_1_bss_5138.parts[st->part_count] = tblB[lbl_7_bss_10->chapter - 1][i];
+            if (VERSION_SELECT(game_progress_is_part_in_shop, game_progress_is_part_in_shop, game_progress_is_part_owned)(part_prizes[story_mode_progress->chapter - 1][i]) == 0) {
+                game_prize_message.parts[st->part_count] = part_prizes[story_mode_progress->chapter - 1][i];
                 st->part_count++;
             }
         }
         if (st->part_count == 0) {
-            lbl_1_bss_5138.tickets += 10;
+            game_prize_message.tickets += 10;
         }
         ok = 1;
         for (i = 1; i < 10; i++) {
-            if (fn_1_F9E80(1, i) == 0) {
+            if (game_progress_is_chapter_cleared(1, i) == 0) {
                 ok = 0;
             }
         }
 #if VERSION == VERSION_PAL
-        if ((u8)ok && fn_1_F7EDC(34) == 0)
+        if ((u8)ok && game_progress_is_car_owned_or_in_shop(34) == 0)
 #else
         if ((u8)ok)
 #endif
         {
-            lbl_1_bss_5138.cars[st->car_count] = 34;
+            game_prize_message.cars[st->car_count] = 34;
             st->car_count++;
         }
         break;
     case 2:
-        if (fn_1_F7EDC(tblC[lbl_7_bss_10->chapter - 1]) == 0) {
-            lbl_1_bss_5138.cars[st->car_count] = tblC[lbl_7_bss_10->chapter - 1];
+        if (game_progress_is_car_owned_or_in_shop(car_prizes[story_mode_progress->chapter - 1]) == 0) {
+            game_prize_message.cars[st->car_count] = car_prizes[story_mode_progress->chapter - 1];
             st->car_count++;
         } else {
-            lbl_1_bss_5138.tickets += 20;
+            game_prize_message.tickets += 20;
         }
         break;
     }
-    fn_1_3FDA8(lbl_7_bss_18, lbl_7_bss_1C);
-    lbl_1_bss_9C.cleared = 1;
+    game_start_prize_message(story_mode_main_event_manager, story_mode_draw_event_manager);
+    story_progress.save_state = 1;
 }
-/* fzgx:end fn_7_1710 */
+/* fzgx:end story_mode_next_init */
 
-/* fzgx:begin fn_7_1BA8 */
-void fn_7_1BA8(void) {
-    s32 bit = (lbl_1_bss_9F8[0].pressed.buttons >> 8) & 1;
+/* fzgx:begin story_mode_next_main */
+void story_mode_next_main(void) {
+    s32 bit = (pad_buttons[0].pressed.buttons >> 8) & 1;
 
-    if (lbl_1_bss_5138.active != 0 && bit != 0 && lbl_1_bss_5138.timer >= 15 && lbl_1_bss_5138.timer <= 120) {
-        lbl_1_bss_5138.timer = 120;
+    if (game_prize_message.active != 0 && bit != 0 && game_prize_message.timer >= 15 && game_prize_message.timer <= 120) {
+        game_prize_message.timer = 120;
     }
-    if (lbl_1_bss_5138.active == 0) {
-        lbl_1_bss_96A = 146;
+    if (game_prize_message.active == 0) {
+        mode_next_submode = SMD_STORY_MOVIE;
     }
 }
-/* fzgx:end fn_7_1BA8 */
+/* fzgx:end story_mode_next_main */
 
-/* fzgx:begin fn_7_1C0C */
-void fn_7_1C0C(void) {
-    fn_1_48140(186);
+/* fzgx:begin story_mode_next_exit */
+void story_mode_next_exit(void) {
+    bitmap_free(186);
 }
-/* fzgx:end fn_7_1C0C */
+/* fzgx:end story_mode_next_exit */
 
-/* fzgx:begin fn_7_1C30 */
-void fn_7_1C30(void) {
-    if (lbl_7_bss_10->chapter == 9) {
-        lbl_1_bss_96A = 147;
-    } else if (lbl_7_bss_14->movie[1] != NULL) {
-        s8 cleared;
+/* fzgx:begin story_mode_movie_init */
+void story_mode_movie_init(void) {
+    if (story_mode_progress->chapter == 9) {
+        mode_next_submode = SMD_STORY_ENDING;
+    } else if (story_mode_chapter->movie[1] != NULL) {
+        s8 save_state;
 
-        strcpy(lbl_1_bss_198[0], lbl_7_bss_14->movie[1]);
-        strcpy(lbl_1_bss_198[1], "end");
-        if (lbl_7_bss_10->chapter == 0 && lbl_1_bss_9C.cleared == 1) {
-            lbl_7_bss_10->mode = 134;
+        strcpy(movie_script_commands[0], story_mode_chapter->movie[1]);
+        strcpy(movie_script_commands[1], "end");
+        if (story_mode_progress->chapter == 0 && story_progress.save_state == 1) {
+            story_mode_progress->return_submode = SMD_STORY_START;
         } else {
-            lbl_7_bss_10->mode = 135;
+            story_mode_progress->return_submode = SMD_STORY_SEL_SCN;
         }
-        cleared = lbl_1_bss_9C.cleared;
+        save_state = story_progress.save_state;
         movie_params_init();
-        lbl_1_bss_58.skip_mask = 4;
-        if (cleared != 1 || lbl_7_bss_10->difficulty > 0) {
-            lbl_1_bss_58.skip_mask |= 1;
+        movie_display.skip_mask = 4;
+        if (save_state != 1 || story_mode_progress->difficulty > 0) {
+            movie_display.skip_mask |= 1;
         }
-        lbl_1_bss_968 = 8;
+        mode_next = MD_MOVIE;
     } else {
-        lbl_1_bss_96A = 135;
+        mode_next_submode = SMD_STORY_SEL_SCN;
     }
 }
-/* fzgx:end fn_7_1C30 */
+/* fzgx:end story_mode_movie_init */
 
-/* fzgx:begin fn_7_1DB4 */
-// fn_7_1DB4: empty in retail (single blr).
-void fn_7_1DB4(void) {
+/* fzgx:begin story_mode_movie_main */
+void story_mode_movie_main(void) {
 }
-/* fzgx:end fn_7_1DB4 */
+/* fzgx:end story_mode_movie_main */
 
-/* fzgx:begin fn_7_1DB8 */
-// fn_7_1DB8: empty in retail (single blr).
-void fn_7_1DB8(void) {
+/* fzgx:begin story_mode_movie_exit */
+void story_mode_movie_exit(void) {
 }
-/* fzgx:end fn_7_1DB8 */
+/* fzgx:end story_mode_movie_exit */
 
-/* fzgx:begin fn_7_1DBC */
-void fn_7_1DBC(void) {
-    strcpy(lbl_1_bss_198[0], "MAXON");
-    strcpy(lbl_1_bss_198[1], "BGMED");
-    strcpy(lbl_1_bss_198[2], "movie/story09B");
-    strcpy(lbl_1_bss_198[3], "STRL");
-    strcpy(lbl_1_bss_198[4], "MAXOFF");
-    strcpy(lbl_1_bss_198[5], "WAIT_0100");
-    strcpy(lbl_1_bss_198[6], "CUT0010");
-    strcpy(lbl_1_bss_198[7], "movie/story01B");
-    strcpy(lbl_1_bss_198[8], "CUT0140");
-    strcpy(lbl_1_bss_198[9], "movie/story02B");
-    strcpy(lbl_1_bss_198[10], "CUT0010");
-    strcpy(lbl_1_bss_198[11], "movie/story03B");
-    strcpy(lbl_1_bss_198[12], "CUT0065");
-    strcpy(lbl_1_bss_198[13], "movie/story04B");
-    strcpy(lbl_1_bss_198[14], "CUT0070");
-    strcpy(lbl_1_bss_198[15], "movie/story05B");
-    strcpy(lbl_1_bss_198[16], "CUT0080");
-    strcpy(lbl_1_bss_198[17], "movie/story06B");
-    strcpy(lbl_1_bss_198[18], "CUT1190");
-    strcpy(lbl_1_bss_198[19], "movie/story07B");
-    strcpy(lbl_1_bss_198[20], "CUT0000");
-    strcpy(lbl_1_bss_198[21], "movie/story08B");
-    strcpy(lbl_1_bss_198[22], "BGMOU_0500_0500");
-    strcpy(lbl_1_bss_198[23], "WAIT_1200");
-    strcpy(lbl_1_bss_198[24], "end");
-    lbl_1_bss_58.language = lbl_801A66B4;
-    lbl_1_bss_58.furigana = 1;
-    lbl_1_bss_58.background = 0;
-    lbl_1_bss_58.kind = 0;
-    lbl_1_bss_58.width = 640;
-    lbl_1_bss_58.height = 336;
-    lbl_1_bss_58.x = 0;
-    lbl_1_bss_58.y = 0;
-    lbl_1_bss_58.scale_x = 1.0f;
-    lbl_1_bss_58.scale_y = 1.0f;
-    lbl_1_bss_58.skip_mask = 7;
-    lbl_1_bss_58.logo = 0;
-    lbl_1_bss_58.pad_port = -1;
-    lbl_1_bss_58.volume = -1;
-    lbl_1_bss_58.skipped = 0;
-    lbl_1_bss_58.scale_x = 0.5f;
-    lbl_1_bss_58.scale_y = 0.5f;
-    lbl_1_bss_58.x = 136;
-    lbl_1_bss_58.y = 0;
-    lbl_1_bss_58.language = -1;
-    lbl_1_bss_58.furigana = 0;
-    lbl_1_bss_58.kind = 2;
-    lbl_1_bss_58.volume = 0;
-    lbl_1_bss_58.skip_mask = 4;
-    if (lbl_1_bss_9C.cleared != 1 || lbl_7_bss_10->difficulty > 0) {
-        lbl_1_bss_58.skip_mask |= 1;
+/* fzgx:begin story_mode_ending_init */
+void story_mode_ending_init(void) {
+    strcpy(movie_script_commands[0], "MAXON");
+    strcpy(movie_script_commands[1], "BGMED");
+    strcpy(movie_script_commands[2], "movie/story09B");
+    strcpy(movie_script_commands[3], "STRL");
+    strcpy(movie_script_commands[4], "MAXOFF");
+    strcpy(movie_script_commands[5], "WAIT_0100");
+    strcpy(movie_script_commands[6], "CUT0010");
+    strcpy(movie_script_commands[7], "movie/story01B");
+    strcpy(movie_script_commands[8], "CUT0140");
+    strcpy(movie_script_commands[9], "movie/story02B");
+    strcpy(movie_script_commands[10], "CUT0010");
+    strcpy(movie_script_commands[11], "movie/story03B");
+    strcpy(movie_script_commands[12], "CUT0065");
+    strcpy(movie_script_commands[13], "movie/story04B");
+    strcpy(movie_script_commands[14], "CUT0070");
+    strcpy(movie_script_commands[15], "movie/story05B");
+    strcpy(movie_script_commands[16], "CUT0080");
+    strcpy(movie_script_commands[17], "movie/story06B");
+    strcpy(movie_script_commands[18], "CUT1190");
+    strcpy(movie_script_commands[19], "movie/story07B");
+    strcpy(movie_script_commands[20], "CUT0000");
+    strcpy(movie_script_commands[21], "movie/story08B");
+    strcpy(movie_script_commands[22], "BGMOU_0500_0500");
+    strcpy(movie_script_commands[23], "WAIT_1200");
+    strcpy(movie_script_commands[24], "end");
+    movie_display.language = main_language;
+    movie_display.furigana = 1;
+    movie_display.background = 0;
+    movie_display.kind = 0;
+    movie_display.width = 640;
+    movie_display.height = 336;
+    movie_display.x = 0;
+    movie_display.y = 0;
+    movie_display.scale_x = 1.0f;
+    movie_display.scale_y = 1.0f;
+    movie_display.skip_mask = 7;
+    movie_display.logo = 0;
+    movie_display.pad_port = -1;
+    movie_display.volume = -1;
+    movie_display.skipped = 0;
+    movie_display.scale_x = 0.5f;
+    movie_display.scale_y = 0.5f;
+    movie_display.x = 136;
+    movie_display.y = 0;
+    movie_display.language = -1;
+    movie_display.furigana = 0;
+    movie_display.kind = 2;
+    movie_display.volume = 0;
+    movie_display.skip_mask = 4;
+    if (story_progress.save_state != 1 || story_mode_progress->difficulty > 0) {
+        movie_display.skip_mask |= 1;
     }
-    lbl_1_bss_968 = 8;
-    lbl_7_bss_10->mode = 135;
+    mode_next = MD_MOVIE;
+    story_mode_progress->return_submode = SMD_STORY_SEL_SCN;
 }
-/* fzgx:end fn_7_1DBC */
+/* fzgx:end story_mode_ending_init */
 
-/* fzgx:begin fn_7_20DC */
-// fn_7_20DC: empty in retail (single blr).
-void fn_7_20DC(void) {
+/* fzgx:begin story_mode_ending_main */
+void story_mode_ending_main(void) {
 }
-/* fzgx:end fn_7_20DC */
+/* fzgx:end story_mode_ending_main */
 
-/* fzgx:begin fn_7_20E0 */
-// fn_7_20E0: empty in retail (single blr).
-void fn_7_20E0(void) {
+/* fzgx:begin story_mode_ending_exit */
+void story_mode_ending_exit(void) {
 }
-/* fzgx:end fn_7_20E0 */
+/* fzgx:end story_mode_ending_exit */
 
-/* fzgx:begin fn_7_20E4 */
-void fn_7_20E4(void) {
-    lbl_1_bss_96A = 135;
+/* fzgx:begin story_mode_aft_ending_init */
+void story_mode_aft_ending_init(void) {
+    mode_next_submode = SMD_STORY_SEL_SCN;
 }
-/* fzgx:end fn_7_20E4 */
+/* fzgx:end story_mode_aft_ending_init */
 
-/* fzgx:begin fn_7_20F4 */
-// fn_7_20F4: empty in retail (single blr).
-void fn_7_20F4(void) {
+/* fzgx:begin story_mode_aft_ending_main */
+void story_mode_aft_ending_main(void) {
 }
-/* fzgx:end fn_7_20F4 */
+/* fzgx:end story_mode_aft_ending_main */
 
-/* fzgx:begin fn_7_20F8 */
-// fn_7_20F8: empty in retail (single blr).
-void fn_7_20F8(void) {
+/* fzgx:begin story_mode_aft_ending_exit */
+void story_mode_aft_ending_exit(void) {
 }
-/* fzgx:end fn_7_20F8 */
+/* fzgx:end story_mode_aft_ending_exit */
 
-/* fzgx:begin fn_7_20FC */
-// fn_7_20FC: empty in retail (single blr).
-void fn_7_20FC(void) {
+/* fzgx:begin story_mode_gameover_init */
+void story_mode_gameover_init(void) {
 }
-/* fzgx:end fn_7_20FC */
+/* fzgx:end story_mode_gameover_init */
 
-/* fzgx:begin fn_7_2100 */
-void fn_7_2100(void) {
-    lbl_1_bss_96A = 135;
+/* fzgx:begin story_mode_gameover_main */
+void story_mode_gameover_main(void) {
+    mode_next_submode = SMD_STORY_SEL_SCN;
 }
-/* fzgx:end fn_7_2100 */
+/* fzgx:end story_mode_gameover_main */
 
-/* fzgx:begin fn_7_2110 */
-// fn_7_2110: empty in retail (single blr).
-void fn_7_2110(void) {
+/* fzgx:begin story_mode_gameover_exit */
+void story_mode_gameover_exit(void) {
 }
-/* fzgx:end fn_7_2110 */
+/* fzgx:end story_mode_gameover_exit */
 
-/* fzgx:begin fn_7_2114 */
-void fn_7_2114(RaceState *task) {
-    lbl_7_bss_298 = 0;
-    lbl_7_bss_29C = 0;
-    task->unk_AC = (GameStepFn)fn_7_21C8;
-    task->unk_C8 = (GameStepFn)fn_7_2170;
-    task->unk_0 |= 0x100000;
-    if (lbl_7_bss_20 != 0) {
-        lbl_7_bss_20 = 0;
+/* fzgx:begin story_mode_game_set_steps */
+void story_mode_game_set_steps(RaceState *race) {
+    story_mode_quit_request = 0;
+    story_mode_scenario_ended = 0;
+    race->race_start_init = story_mode_game_race_start_init;
+    race->race_setup = story_mode_game_setup;
+    race->flags |= 0x100000;
+    if (story_mode_first_race_start != 0) {
+        story_mode_first_race_start = 0;
     } else {
-        task->unk_0 |= 0x200;
+        race->flags |= 0x200;
     }
 }
-/* fzgx:end fn_7_2114 */
+/* fzgx:end story_mode_game_set_steps */
 
-/* fzgx:begin fn_7_2170 */
-s32 fn_7_2170(RaceState *task) {
-    if (lbl_7_bss_14->triggers[1] != NULL) {
-        Scenario_Init(&lbl_7_bss_48, lbl_7_bss_14->triggers[1], task);
-        Scenario_Main(&lbl_7_bss_48);
+/* fzgx:begin story_mode_game_setup */
+s32 story_mode_game_setup(RaceState *race) {
+    if (story_mode_chapter->triggers[1] != NULL) {
+        Scenario_Init(&story_mode_scenario_context, story_mode_chapter->triggers[1], race);
+        Scenario_Main(&story_mode_scenario_context);
     }
     return 0;
 }
-/* fzgx:end fn_7_2170 */
+/* fzgx:end story_mode_game_setup */
 
-/* fzgx:begin fn_7_21C8 */
-s32 fn_7_21C8(RaceState *task) {
-    lbl_7_bss_298 = 0;
-    lbl_7_bss_29C = 0;
-    task->unk_A8 = (GameStepFn)fn_7_232C;
-    task->unk_C4 = (s32 (*)(void))fn_7_23A8;
-    task->unk_B0 = (GameStepFn)fn_7_2324;
-    task->unk_BC = (GameStepFn)fn_7_2384;
-    task->unk_B8 = (GameStepFn)fn_7_24D8;
-    task->unk_CC = (GameModeFn)fn_7_235C;
-    task->unk_C0 = (u32 (*)())fn_7_2514;
-    fn_1_5370(0, 0);
-    task->unk_0 |= 8;
-    fn_7_3FCC();
-    if (lbl_7_bss_14->triggers[2] != NULL) {
-        Scenario_Init(&lbl_7_bss_48, lbl_7_bss_14->triggers[2], task);
-        Scenario_Main(&lbl_7_bss_48);
+/* fzgx:begin story_mode_game_race_start_init */
+s32 story_mode_game_race_start_init(RaceState *race) {
+    story_mode_quit_request = 0;
+    story_mode_scenario_ended = 0;
+    race->race_update = story_mode_game_update;
+    race->race_update_paused = story_mode_game_pause;
+    race->race_start_main = story_mode_game_race_start_main;
+    race->fail_result_main = story_mode_game_fail_result_main;
+    race->race_result_main = story_mode_game_race_result_main;
+    race->check_race_end = story_mode_game_check_result;
+    race->race_exit = story_mode_game_exit;
+    camera_set_type(0, 0);
+    race->flags |= 8;
+    story_mode_remove_scenario_events();
+    if (story_mode_chapter->triggers[2] != NULL) {
+        Scenario_Init(&story_mode_scenario_context, story_mode_chapter->triggers[2], race);
+        Scenario_Main(&story_mode_scenario_context);
     }
-    Scenario_Init(&lbl_7_bss_48, lbl_7_bss_14->triggers[3], task);
-    fn_1_435C(lbl_7_bss_18);
-    lbl_7_data_12E68 = fn_1_3F8C("Scenario_Main", Scenario_Main, &lbl_7_bss_48, 1);
-    fn_1_435C(lbl_7_bss_1C);
-    lbl_7_data_12E6C = fn_1_3F8C("Scenario_Disp", Scenario_Disp, &lbl_7_bss_48, 1);
-    fn_1_435C(lbl_7_bss_1C);
-    lbl_7_bss_4 = 420;
+    Scenario_Init(&story_mode_scenario_context, story_mode_chapter->triggers[3], race);
+    event_set_manager(story_mode_main_event_manager);
+    story_mode_scenario_main_event = event_set("Scenario_Main", (TaskCallback)Scenario_Main, &story_mode_scenario_context, 1);
+    event_set_manager(story_mode_draw_event_manager);
+    story_mode_scenario_disp_event = event_set("Scenario_Disp", Scenario_Disp, &story_mode_scenario_context, 1);
+    event_set_manager(story_mode_draw_event_manager);
+    story_mode_wait_timer = 420;
     return 0;
 }
-/* fzgx:end fn_7_21C8 */
+/* fzgx:end story_mode_game_race_start_init */
 
-/* fzgx:begin fn_7_2324 */
-// fn_7_2324: returns a constant.
-s32 fn_7_2324(void) {
+/* fzgx:begin story_mode_game_race_start_main */
+s32 story_mode_game_race_start_main(RaceState *race) {
     return 0;
 }
-/* fzgx:end fn_7_2324 */
+/* fzgx:end story_mode_game_race_start_main */
 
-/* fzgx:begin fn_7_232C */
-s32 fn_7_232C(u32 *buttons) {
+/* fzgx:begin story_mode_game_update */
+s32 story_mode_game_update(RaceState *race) {
     s32 ret = 0;
 
-    lbl_7_bss_2A0 = *buttons;
-    lbl_7_bss_24 = lbl_7_bss_2A0 & 2;
-    if (lbl_7_bss_298 != 0) {
+    story_mode_race_flags = race->flags;
+    story_mode_is_paused = story_mode_race_flags & 2;
+    if (story_mode_quit_request != 0) {
         ret = 2;
     }
     return ret;
 }
-/* fzgx:end fn_7_232C */
+/* fzgx:end story_mode_game_update */
 
-/* fzgx:begin fn_7_235C */
-s32 fn_7_235C(void) {
-    if (lbl_7_bss_48.flags244 & 0x80000000) {
+/* fzgx:begin story_mode_game_check_result */
+s32 story_mode_game_check_result(RaceState *race) {
+    if (story_mode_scenario_context.flags244 & 0x80000000) {
         return 1;
     }
-    if (lbl_7_bss_48.flags244 & 0x40000000) {
+    if (story_mode_scenario_context.flags244 & 0x40000000) {
         return -1;
     }
     return 0;
 }
-/* fzgx:end fn_7_235C */
+/* fzgx:end story_mode_game_check_result */
 
-/* fzgx:begin fn_7_2384 */
-s32 fn_7_2384(RaceState *task) {
-    if (lbl_7_bss_29C == 0) {
-        task->unk_0 |= 0x80000;
+/* fzgx:begin story_mode_game_fail_result_main */
+s32 story_mode_game_fail_result_main(RaceState *race) {
+    if (story_mode_scenario_ended == 0) {
+        race->flags |= 0x80000;
     }
     return 0;
 }
-/* fzgx:end fn_7_2384 */
+/* fzgx:end story_mode_game_fail_result_main */
 
-/* fzgx:begin fn_7_23A8 */
-s32 fn_7_23A8(void) {
-    u8 *state = fn_1_40B14();
+/* fzgx:begin story_mode_game_pause */
+s32 story_mode_game_pause(void) {
+    u8 *state = game_get_mission_display_state_ptr();
 
     switch (state[0]) {
     case 1:
-        fn_1_435C(lbl_7_bss_1C);
-        lbl_7_data_12E70 = fn_1_3F8C("disp_pause_menu", disp_pause_menu, &lbl_7_bss_8, 5);
-        lbl_7_bss_8 = 10;
+        event_set_manager(story_mode_draw_event_manager);
+        story_mode_pause_menu_event = event_set("disp_pause_menu", disp_pause_menu, &story_mode_pause_menu_timer, 5);
+        story_mode_pause_menu_timer = 10;
         state[0] = 2;
         return 4;
     case 2:
-        if (PAD_BIT(lbl_1_bss_9F8[lbl_7_bss_10->port].pressed.buttons, 9) || PAD_BIT(lbl_1_bss_9F8[lbl_7_bss_10->port].pressed.buttons, 8) ||
-            PAD_BIT(lbl_1_bss_9F8[lbl_7_bss_10->port].pressed.buttons, 12)) {
+        if (PAD_BIT(pad_buttons[story_mode_progress->port].pressed.buttons, 9) || PAD_BIT(pad_buttons[story_mode_progress->port].pressed.buttons, 8) ||
+            PAD_BIT(pad_buttons[story_mode_progress->port].pressed.buttons, 12)) {
             state[0] = 3;
-            lbl_7_bss_8 = 10;
+            story_mode_pause_menu_timer = 10;
         }
         return 4;
     case 3:
-        if (lbl_7_bss_8 != 0) {
+        if (story_mode_pause_menu_timer != 0) {
             return 4;
         }
-        fn_1_435C(lbl_7_bss_1C);
-        fn_1_426C(lbl_7_data_12E70);
+        event_set_manager(story_mode_draw_event_manager);
+        event_remove(story_mode_pause_menu_event);
         state[0] = 0;
         break;
     }
     return 0;
 }
-/* fzgx:end fn_7_23A8 */
+/* fzgx:end story_mode_game_pause */
 
-/* fzgx:begin fn_7_24D8 */
-s32 fn_7_24D8(void) {
-    if (lbl_7_bss_29C == 0) {
-        lbl_7_bss_29C = 1;
-        fn_7_3FCC();
+/* fzgx:begin story_mode_game_race_result_main */
+s32 story_mode_game_race_result_main(RaceState *race) {
+    if (story_mode_scenario_ended == 0) {
+        story_mode_scenario_ended = 1;
+        story_mode_remove_scenario_events();
     }
     return 2;
 }
-/* fzgx:end fn_7_24D8 */
+/* fzgx:end story_mode_game_race_result_main */
 
-/* fzgx:begin fn_7_2514 */
-s32 fn_7_2514(void) {
-    fn_7_3FCC();
+/* fzgx:begin story_mode_game_exit */
+s32 story_mode_game_exit(void) {
+    story_mode_remove_scenario_events();
     return 0;
 }
-/* fzgx:end fn_7_2514 */
+/* fzgx:end story_mode_game_exit */
 
-/* fzgx:begin fn_7_2538 */
-/* The camera record the menu screens hand to fn_8006F038: eye at 0x4, target at 0x10, 0x24 bytes. Two other modules
- * keep one in .bss with the same size and offsets (pilotpoint lbl_14_bss_92C4, customize lbl_3_bss_A2468). Retail's
+/* fzgx:begin story_mode_disp_chapter_select */
+/* The camera record the menu screens hand to mathutil_mtxA_from_view_look_at_roll: eye at 0x4, target at 0x10, 0x24 bytes. Two other modules
+ * keep one in .bss with the same size and offsets (pilotpoint pilotpoint_camera, customize customize_view_camera). Retail's
  * frame here has the same 0x24 bytes; neither this function nor those two use unk_0 or unk_1C. */
 typedef struct ViewCamera {
-    u32 unk_0;
-    Vec eye;
-    Vec at;
-    u32 unk_1C[2];
+    u32 unused_word;
+    Vec3 eye;
+    Vec3 at;
+    u32 unused_words[2];
 } ViewCamera;
 
-void fn_7_2538(void) {
+void story_mode_disp_chapter_select(void) {
     FontDrawPacket pkt1;
     FontDrawPacket pkt2;
     FontDrawPacket pkt3;
     FontDrawPacket pkt4;
     FontDrawPacket pkt5;
     ViewCamera cam;
-    s32 hard;
-    s32 chapter = lbl_7_bss_10->chapter;
+    s32 has_very_hard;
+    s32 chapter = story_mode_progress->chapter;
 #if VERSION == VERSION_PAL
     char *chapter_help[5] = {
         "Select a chapter.",
@@ -5590,39 +5464,39 @@ void fn_7_2538(void) {
     };
 #endif
 
-    fn_1_134AD4();
-    fn_1_13ABA8(VERSION_SELECT(0x28000000, 0x24000000, 0x28000000));
-    switch (lbl_7_bss_30) {
+    SelS_DispSpriteBG();
+    sels_disp_button_guide(VERSION_SELECT(0x28000000, 0x24000000, 0x28000000));
+    switch (story_mode_select_step) {
     case 1:
 #if VERSION == VERSION_PAL
-        fn_1_1380F0(chapter_help[lbl_801A66B4]);
+        sels_disp_message_bar(chapter_help[main_language]);
 #elif VERSION == VERSION_JPN
-        fn_1_1380F0("\203X\203g\201[\203\212\201[\202\360\221I\221\360\202\265\202\304\202\255\202\276\202\263\202\242\201B");
+        sels_disp_message_bar("\203X\203g\201[\203\212\201[\202\360\221I\221\360\202\265\202\304\202\255\202\276\202\263\202\242\201B");
 #else
-        fn_1_1380F0("Select a chapter.");
+        sels_disp_message_bar("Select a chapter.");
 #endif
         break;
     case 2:
 #if VERSION == VERSION_PAL
-        fn_1_1380F0(level_help[lbl_801A66B4]);
+        sels_disp_message_bar(level_help[main_language]);
 #elif VERSION == VERSION_JPN
-        fn_1_1380F0("\203\214\203x\203\213\202\360\221I\221\360\202\265\202\304\202\255\202\276\202\263\202\242\201B");
+        sels_disp_message_bar("\203\214\203x\203\213\202\360\221I\221\360\202\265\202\304\202\255\202\276\202\263\202\242\201B");
 #else
-        fn_1_1380F0("Select a level.");
+        sels_disp_message_bar("Select a level.");
 #endif
         break;
     }
-    pkt1 = lbl_1_rodata_26F8;
-    pkt1.image = 0x10000 - 17898;
+    pkt1 = sprite_default_packet;
+    pkt1.image = 0xBA16;
     pkt1.x = 167.0f;
     pkt1.y = 38.0f;
     pkt1.z = 90.0f;
     pkt1.flags = 10;
-    fn_1_4F734(&pkt1);
-    fn_1_133DBC(NULL);
+    SprToBuf(&pkt1);
+    SelS_DispPolygonBG(NULL);
     {
-        Vec eye = {0.0f, 0.0f, -8.5f};
-        Vec at = {0.0f, 0.0f, 0.0f};
+        Vec3 eye = {0.0f, 0.0f, -8.5f};
+        Vec3 at = {0.0f, 0.0f, 0.0f};
 
         cam.eye = eye;
         cam.at = at;
@@ -5632,78 +5506,78 @@ void fn_7_2538(void) {
         cam.at.x = 0.0f;
         cam.at.y = 0.0f;
         cam.at.z = 0.0f;
-        if (lbl_7_bss_30 == 3) {
-            cam.eye.z = -8.5f + 0.3f * (30 - lbl_7_bss_4);
+        if (story_mode_select_step == 3) {
+            cam.eye.z = -8.5f + 0.3f * (30 - story_mode_wait_timer);
         }
-        fn_8006F038(&cam.eye, &cam.at, 0);
+        mathutil_mtxA_from_view_look_at_roll(&cam.eye, &cam.at, 0);
     }
-    lbl_8006DCDC();
-    fn_80074D08(0);
-    fn_1_520A0();
+    mathutil_mtxA_to_mtxB();
+    av_material_set_light_mask(0);
+    sprite_save_wide_anchor();
     {
         static const GXColor black = {0, 0, 0, 0xFF};
 
-        pkt2 = lbl_1_rodata_26F8;
-        fn_1_52088();
+        pkt2 = sprite_default_packet;
+        sprite_clear_wide_anchor();
         pkt2.image = 0x12;
         pkt2.x = 320.0f;
         pkt2.y = 240.0f;
-        pkt2.scale_x *= 640.0f / fn_1_48690(0x12);
-        pkt2.scale_y *= 480.0f / fn_1_486C4(pkt2.image);
+        pkt2.scale_x *= 640.0f / bitmap_get_image_width(0x12);
+        pkt2.scale_y *= 480.0f / bitmap_get_image_height(pkt2.image);
         pkt2.z = 220.0f;
         pkt2.flags = 10;
         pkt2.color = black;
         pkt2.alpha = 0.3f;
-        fn_1_4E724(&pkt2);
+        sprite_draw_now(&pkt2);
     }
-    fn_1_520CC();
+    sprite_restore_wide_anchor();
     save_perspective();
-    if (fn_1_A5DC4()) {
+    if (screen_is_wide()) {
         set_perspective(55.0f, 1.7777778f, 0.1f, 90000.0f);
     } else {
         set_perspective(55.0f, 1.3333334f, 0.1f, 90000.0f);
     }
-    fn_1_56000(0, 7, 0);
+    objput_set_z_mode(0, 7, 0);
     {
         s32 courses[10] = {1, 2, 3, 4, 5, 6, 7, 8, 9, 0};
-        u8 mtx[0x30];
-        Vec light = {0.0f, 0.8f, 0.0f};
+        Mtx mtx;
+        Vec3 model_pos = {0.0f, 0.8f, 0.0f};
 
-        light.x = 0.0f;
-        light.y = 0.8f;
-        light.z = 0.0f;
-        lbl_8006D7F4(0.0f, 0.0f, 0.0f);
-        lbl_8006DB74(mtx);
-        lbl_8006DCA4();
-        lbl_8006E0A4(&light);
-        fn_80072558();
-        fn_1_56018(1);
-        fn_1_560F0(0, mtx);
-        fn_1_55FF0(0.5f);
-        fn_1_556B8(lbl_1_bss_38460[SCENE_MODELS_STORY]->entries[(s8)courses[chapter]].model);
-        fn_1_56018(0);
-        fn_1_56000(1, 3, 1);
+        model_pos.x = 0.0f;
+        model_pos.y = 0.8f;
+        model_pos.z = 0.0f;
+        mathutil_mtxA_from_translate_xyz(0.0f, 0.0f, 0.0f);
+        mathutil_mtxA_to_mtx(mtx);
+        mathutil_mtxA_from_mtxB();
+        mathutil_mtxA_translate(&model_pos);
+        gxutil_load_pos_nrm_mtxA();
+        objput_load_or_clear_tex_mtxs(1);
+        objput_set_tex_mtx(0, mtx);
+        objput_set_alpha(0.5f);
+        objput_draw_model_immediate(scene_models[SCENE_MODELS_STORY]->entries[(s8)courses[chapter]].model);
+        objput_load_or_clear_tex_mtxs(0);
+        objput_set_z_mode(1, 3, 1);
         restore_perspective();
     }
-    fn_1_49410();
-    fn_1_4965C(2);
-    fn_1_495C8(9);
+    font_reset();
+    font_set_style(2);
+    font_set_align(9);
 #if VERSION != VERSION_JPN
-    fn_1_495B0(0x80000000);
+    font_enable_flags(0x80000000);
 #endif
-    fn_1_49738(fn_1_5233C);
-    fn_1_49748(8.0f);
+    font_set_vertex_callback(sprite_outline_callback);
+    font_set_vertex_callback_param(8.0f);
 #if VERSION == VERSION_JPN
-    fn_1_4955C(1.1666666f, 1.1666666f);
-    fn_1_496FC(320.0f, 200.0f);
-    fn_1_4AF64("%s", lbl_7_rodata_0[chapter].title[STORY_LANGUAGE]);
+    font_set_scale(1.1666666f, 1.1666666f);
+    font_set_pos(320.0f, 200.0f);
+    font_printf_furigana_markup("%s", story_mode_chapters[chapter].title[STORY_LANGUAGE]);
 #else
-    fn_1_4955C(1.0f, 1.1666666f);
-    fn_1_49590(VERSION_SELECT(0.25f, 0.5f, 0.25f));
-    fn_1_496FC(320.0f, 200.0f);
-    fn_1_4CF3C(480.0f, "%s", lbl_7_rodata_0[chapter].title[STORY_LANGUAGE]);
+    font_set_scale(1.0f, 1.1666666f);
+    font_set_space_scale(VERSION_SELECT(0.25f, 0.5f, 0.25f));
+    font_set_pos(320.0f, 200.0f);
+    font_printf_fit_width(480.0f, "%s", story_mode_chapters[chapter].title[STORY_LANGUAGE]);
 #endif
-    if (!(lbl_1_data_414 & (0x8000 >> chapter)) && fn_1_F9CA0(0, chapter)) {
+    if (!(story_seen_chapters & (0x8000 >> chapter)) && game_progress_is_chapter_owned(0, chapter)) {
 #if VERSION == VERSION_PAL
         char *new_text[5] = {
             "New!",
@@ -5714,59 +5588,59 @@ void fn_7_2538(void) {
         };
 #endif
 
-        fn_1_49410();
-        fn_1_4965C(2);
+        font_reset();
+        font_set_style(2);
 #if VERSION == VERSION_PAL
-        fn_1_495B0(0x80000000);
+        font_enable_flags(0x80000000);
 #endif
-        fn_1_495C8(1);
-        fn_1_49738(fn_1_5233C);
-        fn_1_49748(2.0f);
-        fn_1_4955C(0.75f, 0.75f);
-        fn_1_496FC(320.0f, 250.0f);
-        fn_1_495A0(0.75f + 0.25f * lbl_8006D188((65536.0f * (((s32)lbl_801A66A0) % 30) / 30.0f)));
+        font_set_align(1);
+        font_set_vertex_callback(sprite_outline_callback);
+        font_set_vertex_callback_param(2.0f);
+        font_set_scale(0.75f, 0.75f);
+        font_set_pos(320.0f, 250.0f);
+        font_set_alpha(0.75f + 0.25f * mathutil_sin((65536.0f * (((s32)game_frame_count) % 30) / 30.0f)));
 #if VERSION == VERSION_PAL
-        fn_1_4AE0C(new_text[lbl_801A66B4]);
+        font_printf(new_text[main_language]);
 #else
-        fn_1_4AE0C("NEW!");
+        font_printf("NEW!");
 #endif
     }
     if (chapter > 0) {
-        pkt3 = lbl_1_rodata_26F8;
-        pkt3.image = 0x10000 - 17917;
+        pkt3 = sprite_default_packet;
+        pkt3.image = 0xBA03;
         pkt3.x = 40.0f;
         pkt3.y = 200.0f;
         pkt3.flags = 10;
-        pkt3.scale_x = pkt3.scale_y = 1.0f + 0.5f * lbl_7_bss_34[0] / 15.0f;
-        fn_1_4F734(&pkt3);
+        pkt3.scale_x = pkt3.scale_y = 1.0f + 0.5f * story_mode_select_arrow_timers[0] / 15.0f;
+        SprToBuf(&pkt3);
     }
-    if (chapter < 9 && fn_1_F9CA0(0, chapter + 1)) {
-        pkt4 = lbl_1_rodata_26F8;
-        pkt4.image = 0x10000 - 17917;
+    if (chapter < 9 && game_progress_is_chapter_owned(0, chapter + 1)) {
+        pkt4 = sprite_default_packet;
+        pkt4.image = 0xBA03;
         pkt4.x = 600.0f;
         pkt4.y = 200.0f;
         pkt4.flags = 10;
         pkt4.rotation_z = -32768;
-        pkt4.scale_x = pkt4.scale_y = 1.0f + 0.5f * lbl_7_bss_34[1] / 15.0f;
-        fn_1_4F734(&pkt4);
+        pkt4.scale_x = pkt4.scale_y = 1.0f + 0.5f * story_mode_select_arrow_timers[1] / 15.0f;
+        SprToBuf(&pkt4);
     }
     {
         f32 xs[2][3] = {{224.0f, 416.0f, 0.0f}, {184.0f, 320.0f, 456.0f}};
 
-        hard = fn_1_F9CA0(2, chapter) ? 1 : 0;
-        pkt5 = lbl_1_rodata_26F8;
-        pkt5.image = 0x10000 - 17886;
+        has_very_hard = game_progress_is_chapter_owned(2, chapter) ? 1 : 0;
+        pkt5 = sprite_default_packet;
+        pkt5.image = 0xBA22;
         pkt5.x = 320.0f;
         pkt5.y = 356.0f;
         pkt5.flags = 10;
-        if (lbl_7_bss_28 <= 100) {
-            pkt5.scale_x = 80.0f * lbl_7_bss_28 / 100.0f;
+        if (story_mode_window_open <= 100) {
+            pkt5.scale_x = 80.0f * story_mode_window_open / 100.0f;
             pkt5.scale_y = 0.5f;
-            fn_1_4F734(&pkt5);
+            SprToBuf(&pkt5);
         } else {
-            fn_1_50A90(&pkt5, 640, 3, 640, (s32)(82.0f * ((lbl_7_bss_28 - 100) / 100.0f)));
+            sprite_draw_nine_slice_tiled(&pkt5, 640, 3, 640, (s32)(82.0f * ((story_mode_window_open - 100) / 100.0f)));
         }
-        if (lbl_7_bss_28 == 200) {
+        if (story_mode_window_open == 200) {
 #if VERSION == VERSION_PAL
             char *names[5][3] = {
                 {"NORMAL", "HARD", "VERY HARD"},
@@ -5777,231 +5651,232 @@ void fn_7_2538(void) {
             };
 #endif
 
-            switch (lbl_7_bss_30) {
+            switch (story_mode_select_step) {
             case 1:
-                fn_1_49410();
-                fn_1_495FC();
-                fn_1_4965C(2);
-                fn_1_495B0(0x80000000);
-                fn_1_495C8(1);
-                fn_1_4955C(VERSION_SELECT(0.75f, 0.75f, 0.8333333f), 0.8333333f);
-                fn_1_4966C(0.0f, 16.0f);
-                fn_1_496FC(320.0f, VERSION_SELECT(328.0f, 328.0f, 332.0f));
-                fn_1_49590(0.5f);
+                font_reset();
+                font_enable_shadow();
+                font_set_style(2);
+                font_enable_flags(0x80000000);
+                font_set_align(1);
+                font_set_scale(VERSION_SELECT(0.75f, 0.75f, 0.8333333f), 0.8333333f);
+                font_set_spacing(0.0f, 16.0f);
+                font_set_pos(320.0f, VERSION_SELECT(328.0f, 328.0f, 332.0f));
+                font_set_space_scale(0.5f);
 #if VERSION == VERSION_PAL
-                fn_1_4CF3C(600.0f, "%s", lbl_7_rodata_0[chapter].story[STORY_LANGUAGE]);
+                font_printf_fit_width(600.0f, "%s", story_mode_chapters[chapter].story[STORY_LANGUAGE]);
 #else
-                fn_1_4AF64("%s", lbl_7_rodata_0[chapter].story[STORY_LANGUAGE]);
+                font_printf_furigana_markup("%s", story_mode_chapters[chapter].story[STORY_LANGUAGE]);
 #endif
                 break;
             case 2:
-                if (!hard) {
-                    fn_7_31F4(0x10000 - 17897, VERSION_SELECT("NORMAL", names[lbl_801A66B4][0], "NORMAL"), lbl_7_bss_10->difficulty == 0, xs[0][0], 345.0f);
-                    fn_7_31F4(0x10000 - 17896, VERSION_SELECT("HARD", names[lbl_801A66B4][1], "HARD"), lbl_7_bss_10->difficulty == 1, xs[0][1], 345.0f);
+                if (!has_very_hard) {
+                    story_mode_disp_difficulty_button(0xBA17, VERSION_SELECT("NORMAL", names[main_language][0], "NORMAL"), story_mode_progress->difficulty == 0, xs[0][0], 345.0f);
+                    story_mode_disp_difficulty_button(0xBA18, VERSION_SELECT("HARD", names[main_language][1], "HARD"), story_mode_progress->difficulty == 1, xs[0][1], 345.0f);
                 } else {
-                    fn_7_31F4(0x10000 - 17897, VERSION_SELECT("NORMAL", names[lbl_801A66B4][0], "NORMAL"), lbl_7_bss_10->difficulty == 0, xs[1][0], 345.0f);
-                    fn_7_31F4(0x10000 - 17896, VERSION_SELECT("HARD", names[lbl_801A66B4][1], "HARD"), lbl_7_bss_10->difficulty == 1, xs[1][1], 345.0f);
-                    fn_7_31F4(0x10000 - 17895, VERSION_SELECT("VERY HARD", names[lbl_801A66B4][2], "VERY HARD"), lbl_7_bss_10->difficulty == 2, xs[1][2], 345.0f);
+                    story_mode_disp_difficulty_button(0xBA17, VERSION_SELECT("NORMAL", names[main_language][0], "NORMAL"), story_mode_progress->difficulty == 0, xs[1][0], 345.0f);
+                    story_mode_disp_difficulty_button(0xBA18, VERSION_SELECT("HARD", names[main_language][1], "HARD"), story_mode_progress->difficulty == 1, xs[1][1], 345.0f);
+                    story_mode_disp_difficulty_button(0xBA19, VERSION_SELECT("VERY HARD", names[main_language][2], "VERY HARD"), story_mode_progress->difficulty == 2, xs[1][2], 345.0f);
                 }
-                pkt5 = lbl_1_rodata_26F8;
-                pkt5.x = xs[hard][lbl_7_bss_10->difficulty];
+                pkt5 = sprite_default_packet;
+                pkt5.x = xs[has_very_hard][story_mode_progress->difficulty];
                 pkt5.y = 345.0f;
-                pkt5.z = pkt5.z - 0.003f;
+                pkt5.z -= 0.003f;
                 pkt5.flags = 10;
                 pkt5.alpha = 0.5f;
-                pkt5.image = 0x10000 - 17892;
-                pkt5.color.r = (40.0f + 40.0f * lbl_8006D188((16384.0f + 65536.0f * (lbl_7_bss_C % 60) / 60.0f)));
-                pkt5.color.g = (80.0f + 80.0f * lbl_8006D188((16384.0f + 65536.0f * (lbl_7_bss_C % 60) / 60.0f)));
-                pkt5.color.b = (80.0f + 80.0f * lbl_8006D188((16384.0f + 65536.0f * (lbl_7_bss_C % 60) / 60.0f)));
-                fn_1_50A90(&pkt5, 7, 7, 128, 24);
+                pkt5.image = 0xBA1C;
+                pkt5.color.r = (40.0f + 40.0f * mathutil_sin((16384.0f + 65536.0f * (story_mode_frame_count % 60) / 60.0f)));
+                pkt5.color.g = (80.0f + 80.0f * mathutil_sin((16384.0f + 65536.0f * (story_mode_frame_count % 60) / 60.0f)));
+                pkt5.color.b = (80.0f + 80.0f * mathutil_sin((16384.0f + 65536.0f * (story_mode_frame_count % 60) / 60.0f)));
+                sprite_draw_nine_slice_tiled(&pkt5, 7, 7, 128, 24);
                 if (chapter > 0) {
-                    fn_1_49410();
-                    fn_1_494DC(5);
-                    fn_1_495B0(0x80000000);
-                    fn_1_495C8(2);
-                    fn_1_496FC(320.0f, 365.0f);
+                    font_reset();
+                    font_set_type(5);
+                    font_enable_flags(0x80000000);
+                    font_set_align(2);
+                    font_set_pos(320.0f, 365.0f);
                     {
                         GXColor yellow = {0xFF, 0xFF, 0x00, 0x00};
 
-                        fn_1_49514(&yellow);
+                        font_set_color(yellow);
                     }
-                    fn_1_49590(0.5f);
-                    fn_1_4AE0C("BEST TIME");
-                    fn_1_49410();
-                    fn_1_494DC(5);
-                    fn_1_496FC(320.0f, 365.0f);
-                    if (fn_1_F9E80(lbl_7_bss_10->difficulty, chapter)) {
-                        if (lbl_1_bss_7F0C0.story[lbl_7_bss_10->difficulty].times[chapter].min != 0 ||
-                            lbl_1_bss_7F0C0.story[lbl_7_bss_10->difficulty].times[chapter].sec != 0 ||
-                            lbl_1_bss_7F0C0.story[lbl_7_bss_10->difficulty].times[chapter].ms != 0) {
-                            fn_1_4AE0C("%2d'%02d\"%03d\n", lbl_1_bss_7F0C0.story[lbl_7_bss_10->difficulty].times[chapter].min,
-                                       lbl_1_bss_7F0C0.story[lbl_7_bss_10->difficulty].times[chapter].sec,
-                                       lbl_1_bss_7F0C0.story[lbl_7_bss_10->difficulty].times[chapter].ms);
+                    font_set_space_scale(0.5f);
+                    font_printf("BEST TIME");
+                    font_reset();
+                    font_set_type(5);
+                    font_set_pos(320.0f, 365.0f);
+                    if (game_progress_is_chapter_cleared(story_mode_progress->difficulty, chapter)) {
+                        if (game_progress.story[story_mode_progress->difficulty].times[chapter].min != 0 ||
+                            game_progress.story[story_mode_progress->difficulty].times[chapter].sec != 0 ||
+                            game_progress.story[story_mode_progress->difficulty].times[chapter].ms != 0) {
+                            font_printf("%2d'%02d\"%03d\n", game_progress.story[story_mode_progress->difficulty].times[chapter].min,
+                                       game_progress.story[story_mode_progress->difficulty].times[chapter].sec,
+                                       game_progress.story[story_mode_progress->difficulty].times[chapter].ms);
                             return;
                         }
                     }
-                    fn_1_4AE0C(" -'--\"---\n");
+                    font_printf(" -'--\"---\n");
                 }
                 break;
             }
         }
     }
 }
-/* fzgx:end fn_7_2538 */
+/* fzgx:end story_mode_disp_chapter_select */
 
-/* fzgx:begin fn_7_31F4 */
-void fn_7_31F4(u32 image, const char *text, u8 active, f32 x, f32 y) {
+/* fzgx:begin story_mode_disp_difficulty_button */
+void story_mode_disp_difficulty_button(u32 image, const char *text, u8 active, f32 x, f32 y) {
     FontDrawPacket pkt;
     f32 alpha = 1.0f;
 
     if (!active) {
         alpha = 0.5f;
     }
-    pkt = lbl_1_rodata_26F8;
-    pkt.image = 0x10000 - 17887;
+    pkt = sprite_default_packet;
+    pkt.image = 0xBA21;
     pkt.x = x;
     pkt.y = y;
-    pkt.z = pkt.z - 0.002f;
+    pkt.z -= 0.002f;
     pkt.alpha = alpha;
     pkt.flags = 11;
-    fn_1_4F734(&pkt);
+    SprToBuf(&pkt);
     pkt.rotation_z = -32768;
-    fn_1_4F734(&pkt);
-    pkt = lbl_1_rodata_26F8;
+    SprToBuf(&pkt);
+    pkt = sprite_default_packet;
     pkt.image = image;
     pkt.x = x;
     pkt.y = y;
-    pkt.z = pkt.z - 0.004f;
+    pkt.z -= 0.004f;
     pkt.alpha = alpha;
     pkt.flags = 15;
-    fn_1_4F734(&pkt);
+    SprToBuf(&pkt);
     pkt.flags = 0x100007;
-    fn_1_4F734(&pkt);
+    SprToBuf(&pkt);
     pkt.rotation_z = -32768;
     pkt.flags = 15;
-    fn_1_4F734(&pkt);
+    SprToBuf(&pkt);
     pkt.flags = 0x100007;
-    fn_1_4F734(&pkt);
-    fn_1_49410();
-    fn_1_4965C(2);
-    fn_1_495C8(1);
-    fn_1_495A0(alpha);
-    fn_1_4966C(-1.0f, 0.0f);
-    fn_1_4955C(0.5f, 0.5833333f);
-    fn_1_4954C(0.09f);
-    fn_1_496FC(x, y - 7.0f);
+    SprToBuf(&pkt);
+    font_reset();
+    font_set_style(2);
+    font_set_align(1);
+    font_set_alpha(alpha);
+    font_set_spacing(-1.0f, 0.0f);
+    font_set_scale(0.5f, 0.5833333f);
+    font_set_z(0.09f);
+    font_set_pos(x, y - 7.0f);
 #if VERSION == VERSION_PAL
-    fn_1_4CF3C(104.0f, "%s", text);
+    font_printf_fit_width(104.0f, "%s", text);
 #else
-    fn_1_4AE0C("%s", text);
+    font_printf("%s", text);
 #endif
 }
-/* fzgx:end fn_7_31F4 */
+/* fzgx:end story_mode_disp_difficulty_button */
 
-/* fzgx:begin fn_7_33F0 */
-void fn_7_33F0(void) {
+/* fzgx:begin story_mode_disp_mission */
+void story_mode_disp_mission(void) {
     FontDrawPacket pkt;
     f32 top;
     f32 y;
     f32 line;
     f32 wave;
-    GXColor unread_6F0 = {0xFF, 0xFF, 0xFF, 0x00}; /* Not read by any code. Kept as in the retail data order. */
-    f32 unread_6F4[1] = {224.0f}; /* Not read by any code. Kept as in the retail data order. */
+    GXColor unused_white_color = {0xFF, 0xFF, 0xFF, 0x00}; /* Not read by any code. Kept as in the retail data order. */
+    f32 unused_float_224[1] = {224.0f}; /* Not read by any code. Kept as in the retail data order. */
 
-    y = lbl_7_bss_3C <= 0 ? lbl_7_bss_3C + 233 : 233;
-    pkt = lbl_1_rodata_26F8;
-    pkt.image = 0x10000 - 17886;
+    y = story_mode_mission_scroll_y <= 0 ? story_mode_mission_scroll_y + 233 : 233;
+    pkt = sprite_default_packet;
+    pkt.image = 0xBA22;
     pkt.x = 320.0f;
     pkt.y = y;
     pkt.flags = 10;
-    if (lbl_7_bss_28 <= 100) {
-        pkt.scale_x = 80.0f * lbl_7_bss_28 / 100.0f;
+    if (story_mode_window_open <= 100) {
+        pkt.scale_x = 80.0f * story_mode_window_open / 100.0f;
         pkt.scale_y = 0.5f;
-        fn_1_4F734(&pkt);
+        SprToBuf(&pkt);
     } else {
-        fn_1_50A90(&pkt, 640, 3, 640, (s32)(136.0f * ((lbl_7_bss_28 - 100) / 100.0f)));
+        sprite_draw_nine_slice_tiled(&pkt, 640, 3, 640, (s32)(136.0f * ((story_mode_window_open - 100) / 100.0f)));
     }
-    if (lbl_7_bss_28 != 200) {
+    if (story_mode_window_open != 200) {
         return;
     }
-    pkt = lbl_1_rodata_26F8;
+    pkt = sprite_default_packet;
     top = 16.0f + y;
-    pkt.image = 0x10000 - 17889;
+    pkt.image = 0xBA1F;
     pkt.x = 320.0f;
     pkt.y = top;
-    pkt.z = pkt.z - 0.01f;
+    pkt.z -= 0.01f;
     pkt.flags = 10;
-    fn_1_50A90(&pkt, 7, 7, 474, 90);
-    pkt = lbl_1_rodata_26F8;
-    pkt.image = 0x10000 - 17892;
+    sprite_draw_nine_slice_tiled(&pkt, 7, 7, 474, 90);
+    pkt = sprite_default_packet;
+    pkt.image = 0xBA1C;
     pkt.x = 320.0f;
     pkt.y = top;
-    pkt.z = pkt.z - 0.03f;
+    pkt.z -= 0.03f;
     pkt.alpha = 0.5f;
-    pkt.image = 0x10000 - 17892;
-    wave = lbl_8006D188((65536.0f * (((s32)lbl_801A66A0) % 15) / 15.0f));
+    pkt.image = 0xBA1C;
+    wave = mathutil_sin((65536.0f * (((s32)game_frame_count) % 15) / 15.0f));
     pkt.color.r = (40.0f + 40.0f * wave);
-    wave = lbl_8006D188((65536.0f * (((s32)lbl_801A66A0) % 15) / 15.0f));
+    wave = mathutil_sin((65536.0f * (((s32)game_frame_count) % 15) / 15.0f));
     pkt.color.g = (80.0f + 80.0f * wave);
-    wave = lbl_8006D188((65536.0f * (((s32)lbl_801A66A0) % 15) / 15.0f));
+    wave = mathutil_sin((65536.0f * (((s32)game_frame_count) % 15) / 15.0f));
     pkt.flags = 10;
     pkt.color.b = (80.0f + 80.0f * wave);
-    fn_1_50A90(&pkt, 7, 7, 474, 90);
-    pkt = lbl_1_rodata_26F8;
-    pkt.image = 0x10000 - 17894;
+    sprite_draw_nine_slice_tiled(&pkt, 7, 7, 474, 90);
+    pkt = sprite_default_packet;
+    pkt.image = 0xBA1A;
     pkt.x = 320.0f;
     pkt.y = top;
-    pkt.z = pkt.z - 0.04f;
+    pkt.z -= 0.04f;
     pkt.scale_y = 1.1621622f;
     pkt.flags = 15;
-    fn_1_4F734(&pkt);
+    SprToBuf(&pkt);
     pkt.flags = 0x100007;
-    fn_1_4F734(&pkt);
+    SprToBuf(&pkt);
     pkt.rotation_z = -32768;
     pkt.flags = 15;
-    fn_1_4F734(&pkt);
+    SprToBuf(&pkt);
     pkt.flags = 0x100007;
-    fn_1_4F734(&pkt);
-    pkt = lbl_1_rodata_26F8;
-    pkt.image = 0x10000 - 17903;
+    SprToBuf(&pkt);
+    pkt = sprite_default_packet;
+    pkt.image = 0xBA11;
     pkt.x = 197.0f;
     pkt.y = y - 58.0f;
-    pkt.z = pkt.z - 0.01f;
-    fn_1_4F734(&pkt);
-    pkt = lbl_1_rodata_26F8;
-    pkt.image = 0x10000 - 17902;
+    pkt.z -= 0.01f;
+    SprToBuf(&pkt);
+    pkt = sprite_default_packet;
+    pkt.image = 0xBA12;
     pkt.x = 372.0f;
     pkt.y = y - 58.0f;
-    pkt.z = pkt.z - 0.01f;
-    fn_1_51678(&pkt, 0x10000 - 17902, lbl_7_bss_10->chapter * 36, 0, 36, 24);
-    fn_1_4F734(&pkt);
-    fn_1_49410();
-    fn_1_495FC();
-    fn_1_4965C(2);
-    fn_1_4954C(0.0001f);
-    fn_1_495C8(1);
+    pkt.z -= 0.01f;
+    sprite_set_image_rect(&pkt, 0xBA12, story_mode_progress->chapter * 36, 0, 36, 24);
+    SprToBuf(&pkt);
+    font_reset();
+    font_enable_shadow();
+    font_set_style(2);
+    font_set_z(0.0001f);
+    font_set_align(1);
 #if VERSION != VERSION_JPN
-    fn_1_495B0(0x80000000);
+    font_enable_flags(0x80000000);
 #endif
-    fn_1_4955C(0.8333333f, 0.8333333f);
-    fn_1_4966C(0.0f, 12.0f);
-    if (strstr(lbl_7_rodata_0[lbl_7_bss_10->chapter].mission[STORY_LANGUAGE][lbl_7_bss_10->difficulty], "\n") != NULL) {
+    font_set_scale(0.8333333f, 0.8333333f);
+    font_set_spacing(0.0f, 12.0f);
+    if (strstr(story_mode_chapters[story_mode_progress->chapter].mission[STORY_LANGUAGE][story_mode_progress->difficulty], "\n") != NULL) {
         line = 22.0f;
     } else {
         line = 9.0f;
     }
-    fn_1_496FC(320.0f, (14.0f + y) - line);
-    fn_1_49590(0.5f);
+    font_set_pos(320.0f, (14.0f + y) - line);
+    font_set_space_scale(0.5f);
 #if VERSION == VERSION_PAL
-    fn_1_4CF3C(450.0f, "%s", lbl_7_rodata_0[lbl_7_bss_10->chapter].mission[STORY_LANGUAGE][lbl_7_bss_10->difficulty]);
+    font_printf_fit_width(450.0f, "%s", story_mode_chapters[story_mode_progress->chapter].mission[STORY_LANGUAGE][story_mode_progress->difficulty]);
 #else
-    fn_1_4AF64("%s", lbl_7_rodata_0[lbl_7_bss_10->chapter].mission[STORY_LANGUAGE][lbl_7_bss_10->difficulty]);
+    font_printf_furigana_markup("%s", story_mode_chapters[story_mode_progress->chapter].mission[STORY_LANGUAGE][story_mode_progress->difficulty]);
 #endif
 }
-/* fzgx:end fn_7_33F0 */
+/* fzgx:end story_mode_disp_mission */
 
 /* fzgx:begin disp_pause_menu */
-void disp_pause_menu(s32 *timer) {
+void disp_pause_menu(void *context) {
+    s32 *timer = context;
     f32 f;
     FontDrawPacket pkt;
     u8 *state;
@@ -6009,13 +5884,13 @@ void disp_pause_menu(s32 *timer) {
     f32 y;
     s32 n;
 
-    state = fn_1_40B14();
+    state = game_get_mission_display_state_ptr();
     t = (10.0f - *timer) / 10.0f;
     if (*state == 3) {
         t = 1.0f - t;
     }
-    t = t * t;
-    pkt = lbl_1_rodata_26F8;
+    t *= t;
+    pkt = sprite_default_packet;
     pkt.x = 320.0f;
     pkt.y = 200.0f;
     pkt.z = 1e-6f;
@@ -6031,8 +5906,8 @@ void disp_pause_menu(s32 *timer) {
     if (f > 1.0f) {
         f = 1.0f;
     }
-    fn_1_50A90(&pkt, 18, n, 480, (s32)(188.0f * f));
-    pkt = lbl_1_rodata_26F8;
+    sprite_draw_nine_slice_tiled(&pkt, 18, n, 480, (s32)(188.0f * f));
+    pkt = sprite_default_packet;
     pkt.image = 0xBA11;
     pkt.x = 214.0f;
     y = 200.0f - 60.0f * t;
@@ -6040,39 +5915,39 @@ void disp_pause_menu(s32 *timer) {
     pkt.z = 9e-7f;
     pkt.scale_y = t;
     pkt.alpha = t;
-    fn_1_4F734(&pkt);
-    pkt = lbl_1_rodata_26F8;
+    SprToBuf(&pkt);
+    pkt = sprite_default_packet;
     pkt.image = 0xBA12;
     pkt.x = 390.0f;
     pkt.y = y;
     pkt.z = 9e-7f;
     pkt.scale_y = t;
     pkt.alpha = t;
-    fn_1_51678(&pkt, 0xBA12, lbl_7_bss_10->chapter * 36, 0, 36, 24);
-    fn_1_4F734(&pkt);
-    fn_1_49410();
-    fn_1_495FC();
-    fn_1_4954C(9e-7f);
-    fn_1_495C8(1);
-    fn_1_49590(0.4f);
-    fn_1_4966C(0.0f, 16.0f);
-    fn_1_4965C(2);
-    fn_1_495B0(0x80000000);
-    fn_1_494DC(42);
-    fn_1_4955C(0.8f, 0.8f * t);
-    fn_1_495A0(t);
+    sprite_set_image_rect(&pkt, 0xBA12, story_mode_progress->chapter * 36, 0, 36, 24);
+    SprToBuf(&pkt);
+    font_reset();
+    font_enable_shadow();
+    font_set_z(9e-7f);
+    font_set_align(1);
+    font_set_space_scale(0.4f);
+    font_set_spacing(0.0f, 16.0f);
+    font_set_style(2);
+    font_enable_flags(0x80000000);
+    font_set_type(42);
+    font_set_scale(0.8f, 0.8f * t);
+    font_set_alpha(t);
 #if VERSION == VERSION_PAL
-    fn_1_496FC(320.0f, 200.0f + 10.0f * t + (strstr(lbl_7_rodata_0[lbl_7_bss_10->chapter].mission[STORY_LANGUAGE][lbl_7_bss_10->difficulty], "\n") != NULL ? 0.0f : 13.0f));
+    font_set_pos(320.0f, 200.0f + 10.0f * t + (strstr(story_mode_chapters[story_mode_progress->chapter].mission[STORY_LANGUAGE][story_mode_progress->difficulty], "\n") != NULL ? 0.0f : 13.0f));
 #else
-    fn_1_496FC(320.0f, 200.0f + 10.0f * t);
+    font_set_pos(320.0f, 200.0f + 10.0f * t);
 #endif
 #if VERSION == VERSION_PAL
-    fn_1_4CF3C(450.0f, "%s", lbl_7_rodata_0[lbl_7_bss_10->chapter].mission[STORY_LANGUAGE][lbl_7_bss_10->difficulty]);
+    font_printf_fit_width(450.0f, "%s", story_mode_chapters[story_mode_progress->chapter].mission[STORY_LANGUAGE][story_mode_progress->difficulty]);
 #else
-    fn_1_4AF64("%s", lbl_7_rodata_0[lbl_7_bss_10->chapter].mission[STORY_LANGUAGE][lbl_7_bss_10->difficulty]);
+    font_printf_furigana_markup("%s", story_mode_chapters[story_mode_progress->chapter].mission[STORY_LANGUAGE][story_mode_progress->difficulty]);
 #endif
-    if (lbl_7_bss_10->difficulty > 0) {
-        u32 images[3] = {0x10000 - 17897, 0x10000 - 17896, 0x10000 - 17895};
+    if (story_mode_progress->difficulty > 0) {
+        u32 images[3] = {0xBA17, 0xBA18, 0x10000 - 17895};
 #if VERSION == VERSION_PAL
         char *names[5][3] = {
             {"NORMAL", "HARD", "VERY HARD"},
@@ -6085,7 +5960,7 @@ void disp_pause_menu(s32 *timer) {
         char *names[3] = {"NORMAL", "HARD", "VERY HARD"};
 #endif
 
-        pkt = lbl_1_rodata_26F8;
+        pkt = sprite_default_packet;
         pkt.image = 0xBA21;
         pkt.x = 320.0f;
         y = 200.0f - 20.0f * t;
@@ -6094,73 +5969,73 @@ void disp_pause_menu(s32 *timer) {
         pkt.scale_y = t;
         pkt.alpha = t;
         pkt.flags = 11;
-        fn_1_4F734(&pkt);
+        SprToBuf(&pkt);
         pkt.rotation_z = -32768;
-        fn_1_4F734(&pkt);
-        pkt = lbl_1_rodata_26F8;
-        pkt.image = images[lbl_7_bss_10->difficulty];
+        SprToBuf(&pkt);
+        pkt = sprite_default_packet;
+        pkt.image = images[story_mode_progress->difficulty];
         pkt.x = 320.0f;
         pkt.y = y;
         pkt.z = 8e-7f;
         pkt.scale_y = t;
         pkt.alpha = t;
         pkt.flags = 15;
-        fn_1_4F734(&pkt);
+        SprToBuf(&pkt);
         pkt.flags = 0x100007;
-        fn_1_4F734(&pkt);
+        SprToBuf(&pkt);
         pkt.rotation_z = -32768;
         pkt.flags = 15;
-        fn_1_4F734(&pkt);
+        SprToBuf(&pkt);
         pkt.flags = 0x100007;
-        fn_1_4F734(&pkt);
-        fn_1_49410();
-        fn_1_4965C(2);
-        fn_1_495C8(1);
-        fn_1_495A0(t);
-        fn_1_4966C(-1.0f, 0.0f);
-        fn_1_4955C(0.5f, 0.5833333f * t);
-        fn_1_4954C(VERSION_SELECT(9e-7f, 7e-7f, 9e-7f));
-        fn_1_496FC(320.0f, 200.0f - 27.0f * t);
+        SprToBuf(&pkt);
+        font_reset();
+        font_set_style(2);
+        font_set_align(1);
+        font_set_alpha(t);
+        font_set_spacing(-1.0f, 0.0f);
+        font_set_scale(0.5f, 0.5833333f * t);
+        font_set_z(VERSION_SELECT(9e-7f, 7e-7f, 9e-7f));
+        font_set_pos(320.0f, 200.0f - 27.0f * t);
 #if VERSION == VERSION_PAL
-        fn_1_4CF3C(104.0f, "%s", names[lbl_801A66B4][lbl_7_bss_10->difficulty]);
+        font_printf_fit_width(104.0f, "%s", names[main_language][story_mode_progress->difficulty]);
 #else
-        fn_1_4AE0C("%s", names[lbl_7_bss_10->difficulty]);
+        font_printf("%s", names[story_mode_progress->difficulty]);
 #endif
     }
 }
 /* fzgx:end disp_pause_menu */
 
-/* fzgx:begin fn_7_3FCC */
-void fn_7_3FCC(void) {
-    fn_1_435C(lbl_7_bss_18);
-    if (lbl_7_data_12E68 != -1) {
-        fn_1_426C(lbl_7_data_12E68);
-        lbl_7_data_12E68 = -1;
+/* fzgx:begin story_mode_remove_scenario_events */
+void story_mode_remove_scenario_events(void) {
+    event_set_manager(story_mode_main_event_manager);
+    if (story_mode_scenario_main_event != -1) {
+        event_remove(story_mode_scenario_main_event);
+        story_mode_scenario_main_event = -1;
     }
-    fn_1_435C(lbl_7_bss_1C);
-    if (lbl_7_data_12E6C != -1) {
-        fn_1_426C(lbl_7_data_12E6C);
-        lbl_7_data_12E6C = -1;
+    event_set_manager(story_mode_draw_event_manager);
+    if (story_mode_scenario_disp_event != -1) {
+        event_remove(story_mode_scenario_disp_event);
+        story_mode_scenario_disp_event = -1;
     }
 }
-/* fzgx:end fn_7_3FCC */
+/* fzgx:end story_mode_remove_scenario_events */
 
-/* fzgx:begin fn_7_4050 */
-void fn_7_4050(void) {
-    while (fn_1_467F4() || som_is_thread_running()) {
-        fn_1_451E4();
+/* fzgx:begin story_mode_wait_for_loads */
+void story_mode_wait_for_loads(void) {
+    while (load_is_busy() || som_is_thread_running()) {
+        load_update();
         reset_exec();
         VIWaitForRetrace();
     }
 }
-/* fzgx:end fn_7_4050 */
+/* fzgx:end story_mode_wait_for_loads */
 
-/* fzgx:begin fn_7_4094 */
-void fn_7_4094(uintptr_t *handle) {
-    u32 heap = fn_1_4404();
+/* fzgx:begin story_mode_free_stream_buffer */
+void story_mode_free_stream_buffer(uintptr_t *handle) {
+    u32 heap = alloc_switch_to_main_heap();
 
     if (*handle != -1) {
-        fn_1_46B4(__OSCurrHeap, (void *)(*handle), "story_mode.c", VERSION_SELECT(2443, 2483, 2411));
+        alloc_free_to_heap(__OSCurrHeap, (void *)(*handle), "story_mode.c", VERSION_SELECT(2443, 2483, 2411));
         *handle = -1;
     }
     OSSetCurrentHeap(heap);
@@ -6168,11 +6043,11 @@ void fn_7_4094(uintptr_t *handle) {
 #if VERSION != VERSION_PAL
 /* Unknown retail object: .data 0x13F74, 0x67 bytes. No code or data in any REL refers to it. */
 /* "Accessing the memory card. Do not touch the memory card or the power." */
-char lbl_7_data_13F74[] =
+char story_mode_str_memcard_access_warning[] =
     "\x83\x81\x83\x82\x83\x8A\x81[\x83J\x81[\x83h\x82\xC9\x83" "A\x83N\x83Z\x83X\x92\x86[\x82\xBF\x82\xE3\x82\xA4]\x82\xC5\x82\xB7\x81" "B\n"
     "\x83\x81\x83\x82\x83\x8A\x81[\x83J\x81[\x83h\x82\xE2\x93" "d[\x82\xC5\x82\xF1]\x8C\xB9[\x82\xB0\x82\xF1]\x82\xC9\x90G[\x82\xB3\x82\xED]\x82\xE7\x82\xC8\x82\xA2\x82\xC5\x82\xAD\x82\xBE\x82\xB3\x82\xA2\x81" "B\n";
 
 /* Unknown retail object: .rodata 0x778, 8 bytes (2e-7f, 1e-7f). No code or data in any REL refers to it. */
-const f32 lbl_7_rodata_778[2] = {2e-7f, 1e-7f};
+const f32 story_mode_unused_tiny_float_pair[2] = {2e-7f, 1e-7f};
 #endif
-/* fzgx:end fn_7_4094 */
+/* fzgx:end story_mode_free_stream_buffer */

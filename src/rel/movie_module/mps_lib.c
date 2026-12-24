@@ -1,148 +1,151 @@
-#include "types.h"
+#include "sofdec/memsetd.h"
+#include "sofdec/mps.h"
 
-typedef void (*fn_12_6D5C_MovieCallback)(u32);
+extern const char mps_version_string[];
 
-typedef struct fn_12_6D5C_MovieObject {
-    fn_12_6D5C_MovieCallback callback0;
-    union {
-        u32 callback_arg0;
-        fn_12_6D5C_MovieCallback callback1;
-    };
-    u32 callback_arg1;
-    s32 state;
-} fn_12_6D5C_MovieObject;
+MpsHandle *mps_last_handle = 0;
+const char *mps_version_pointer = 0;
+MpsLibWork *mps_library_work[2];
 
-typedef void (*fn_12_6DE8_MovieCallback)(u32);
-
-typedef struct MovieItem {
-    s32 state;
-    u8 pad_04[0xBC];
-} MovieItem;
-
-typedef struct fn_12_6DE8_MovieObject {
-    fn_12_6DE8_MovieCallback callback0;
-    union {
-        u32 callback_arg0;
-        fn_12_6DE8_MovieCallback callback1;
-    };
-    u32 callback_arg1;
-    s32 count;
-    MovieItem items[];
-} fn_12_6DE8_MovieObject;
-extern void UTY_MemsetD(u32 *dst, u32 value, u32 count);
-extern void mps_dec_noop_6704(void);
-extern void MPS_Noop6A88(void);
-
-
-
-
-uintptr_t lbl_12_bss_4DB0 = 0;
-const char *lbl_12_bss_4DB4 = 0;
-u32 lbl_12_bss_4DB8[2];
-
-/* --- rel/movie_module/mps_free_handle.c --- */
-typedef struct fn_12_6A90_MovieModule_u1 {
-    s32 state;
-} fn_12_6A90_MovieModule_u1;
-
-typedef struct fn_12_6A90_MovieError {
-    void (*callback)(void *, s32);
-    void *argument;
-    s32 error;
-} fn_12_6A90_MovieError;
-
-
-static inline s32 fn_12_6A90_report_error(s32 unused, s32 error) {
-    fn_12_6A90_MovieError *handler = (fn_12_6A90_MovieError *)lbl_12_bss_4DB8[0];
-    handler->error = error;
-    if (handler->callback != 0) {
-        handler->callback(handler->argument, error);
+static inline int mps_report_error(int unused, int error) {
+    MpsLibWork *work = mps_library_work[0];
+    work->error = error;
+    if (work->error_callback != 0) {
+        work->error_callback(work->error_object, error);
     }
     return error;
 }
 
-s32 mps_free_handle(fn_12_6A90_MovieModule_u1 *module) {
+static inline void initialize_entry_range(MpsHandle *entries, s32 count, s32 first) {
+    for (; first < count; first++) {
+        entries[first].state = 1;
+    }
+}
+
+static inline s32 initialize_entries(s32 count, void *memory) {
+    MpsLibWork *work;
+    u32 word_count;
+
+    mps_version_pointer = mps_version_string;
+    mps_library_work[0] = memory;
+    word_count = (u32)((count - 1) * sizeof(MpsHandle) + sizeof(MpsLibWork)) >> 2;
+    UTY_MemsetDword((u32 *)memory, 0, word_count);
+    work = mps_library_work[0];
+    work->error_callback = 0;
+    work->error_object = 0;
+    work->error = 0;
+    mps_library_work[0]->handle_count = count;
+    initialize_entry_range(mps_library_work[0]->handles, count, 0);
+    return 0;
+}
+
+int MPS_Init(int count, void *memory) {
+    s32 result = initialize_entries(count, memory);
+    if (result != 0) {
+        return result;
+    }
+    mps_dec_init_noop();
+    mps_get_init_noop();
+    return 0;
+}
+
+static inline s32 mps_check_finish_handle(MpsHandle *handle) {
+    mps_last_handle = handle;
+    if (handle == NULL) {
+        return -1;
+    }
+    if (handle->state == 1) {
+        return -1;
+    }
+    return 0;
+}
+
+void MPS_Finish(void) {
+    MpsHandle *handle;
+    s32 i;
+    s32 count;
+    count = mps_library_work[0]->handle_count;
+    handle = mps_library_work[0]->handles;
+    for (i = 0; i < count; handle++, i++) {
+        if (handle->state != 1) {
+            if (mps_check_finish_handle(handle) != 0) {
+                mps_report_error(0, 0xFF020103);
+            } else {
+                handle->state = 1;
+            }
+        }
+    }
+    mps_dec_finish_noop();
+    mps_get_finish_noop();
+}
+
+int mps_set_error(MpsHandle *handle, int error) {
+    if (handle == 0) {
+        MpsLibWork *work = mps_library_work[0];
+        work->error = error;
+        if (error != 0) {
+            if (work->error_callback != 0) {
+                work->error_callback(work->error_object, error);
+            }
+        }
+    } else {
+        handle->error = error;
+        if (error != 0) {
+            if (handle->error_callback != 0) {
+                handle->error_callback(handle->error_object, error);
+            }
+        }
+    }
+    return error;
+}
+
+static inline s32 mps_check_err_fn_handle(MpsHandle *handle) {
     s32 invalid;
-    lbl_12_bss_4DB0 = (uintptr_t)module;
-    if (module == 0) {
+    if (handle == NULL) {
         invalid = -1;
-    } else if (module->state == 1) {
+    } else if (handle->state == 1) {
         invalid = -1;
     } else {
         invalid = 0;
     }
-    if (invalid != 0) {
-        return fn_12_6A90_report_error(0, 0xff020103);
+    return invalid;
+}
+
+int MPS_SetErrFn(MpsHandle *handle, MpsErrorFn callback, void *object) {
+    s32 invalid;
+
+    if (handle == 0) {
+        MpsLibWork *work = mps_library_work[0];
+        work->error_callback = callback;
+        work->error_object = object;
+    } else {
+        mps_last_handle = handle;
+
+        invalid = mps_check_err_fn_handle(handle);
+        if (invalid != 0) {
+            return mps_report_error(0, 0xFF020101);
+        }
+
+        handle->error_callback = callback;
+        handle->error_object = object;
     }
-    module->state = 1;
     return 0;
 }
 
-/* --- rel/movie_module/mps_alloc_handle.c --- */
-/* --- rel/movie_module/mps_alloc_handle.c --- */
-typedef struct MovieEntry {
-    s32 state;
-    s32 unk04;
-    s32 unk08;
-    s32 unk0c;
-    s32 unk10;
-    s32 unk14;
-    s32 unk18;
-    s32 unk1c;
-    s32 unk20;
-    s32 unk24;
-    s32 unk28;
-    s32 unk2c;
-    s32 unk30;
-    s32 unk34;
-    s32 unk38;
-    s32 unk3c;
-    s32 unk40;
-    s32 unk44;
-    s32 unk48;
-    s32 unk4c;
-    s32 unk50;
-    s32 unk54;
-    s32 unk58;
-    s32 unk5c;
-    s32 unk60;
-    s32 unk64;
-    s32 unk68;
-    s32 unk6c;
-    s32 unk70;
-    s32 unk74;
-    s32 unk78;
-    s32 unk7c;
-    s32 unk80;
-    s32 unk84;
-    s32 unk88;
-    s32 unk8c;
-    s32 unk90;
-    s32 unk94;
-    s32 unk98;
-    s32 unk9c;
-    s32 unka0;
-    s32 unka4;
-    s32 unka8;
-    s32 unkac;
-    s32 unkb0;
-    s32 unkb4;
-    s32 unkb8;
-    s32 unkbc;
-} MovieEntry;
+intptr_t mps_check_handle_invalid(MpsHandle *handle) {
+    mps_last_handle = handle;
+    if (handle == 0) {
+        return -1;
+    }
+    return handle->state == 1 ? -1 : 0;
+}
 
-typedef struct MovieModule {
-    u32 callback_words[3];
-    s32 count;
-    MovieEntry entries[];
-} MovieModule;
-
-static inline MovieEntry *fn_12_6B28_find(MovieModule *module) {
-    MovieEntry *entry;
+static inline MpsHandle *mps_find_free_handle(MpsLibWork *work) {
+    MpsHandle *entry;
     s32 i;
 
-    entry = module->entries;
-    for (i = 0; i < module->count; i++) {
+    entry = work->handles;
+    for (i = 0; i < work->handle_count; i++) {
         if (entry->state == 1) {
             return entry;
         }
@@ -151,249 +154,86 @@ static inline MovieEntry *fn_12_6B28_find(MovieModule *module) {
     return NULL;
 }
 
+MpsHandle *MPS_Create(void) {
+    MpsLibWork *work;
+    MpsHandle *entry;
 
-MovieEntry *mps_alloc_handle(void) {
-    s32 i;
-    MovieModule *module;
-    MovieEntry *entry;
-
-    module = (MovieModule *)((lbl_12_bss_4DB8)[0]);
-    entry = fn_12_6B28_find(module);
+    work = mps_library_work[0];
+    entry = mps_find_free_handle(work);
     if (NULL == entry) {
         return NULL;
     }
-    UTY_MemsetD( (u32 *)(void *)(entry), 0, 0x30);
+    UTY_MemsetDword((u32 *)entry, 0, sizeof(MpsHandle) / sizeof(u32));
     entry->state = 2;
-    entry->unk04 = 0;
-    entry->unk08 = 0;
-    entry->unk0c = 0;
-    entry->unk10 = 2;
-    entry->unk14 = -1;
-    entry->unk18 = -1;
-    entry->unk1c = -1;
-    entry->unk20 = -1;
-    entry->unk24 = -1;
-    entry->unk28 = -1;
-    entry->unk2c = -1;
-    entry->unk30 = -1;
-    entry->unk34 = -1;
-    entry->unk38 = -1;
-    entry->unk3c = -1;
-    entry->unk40 = -1;
-    entry->unk44 = -1;
-    entry->unk48 = -1;
-    entry->unk4c = -1;
-    entry->unk50 = -1;
-    entry->unk54 = -1;
-    entry->unk58 = -1;
-    entry->unk5c = -1;
-    entry->unk60 = -1;
-    entry->unk64 = -1;
-    entry->unk68 = -1;
-    entry->unk6c = -1;
-    entry->unk70 = -1;
-    entry->unk74 = -1;
-    entry->unk78 = -1;
-    entry->unk7c = -1;
-    entry->unk80 = -1;
-    entry->unk84 = -1;
-    entry->unk88 = -1;
-    entry->unk8c = -1;
-    entry->unk90 = -1;
-    entry->unk94 = -1;
-    entry->unk98 = -1;
-    entry->unk9c = -1;
-    entry->unka0 = -1;
-    entry->unka4 = -1;
-    entry->unka8 = -1;
-    entry->unkac = -1;
-    entry->unkb0 = -1;
-    entry->unkb4 = -1;
-    entry->unkb8 = -1;
-    entry->unkbc = -1;
+    entry->error_callback = 0;
+    entry->error_object = 0;
+    entry->error = 0;
+    entry->packet_length_bytes = 2;
+    entry->pack_header.is_mpeg1 = -1;
+    entry->pack_header.scr = -1;
+    entry->pack_header.mux_rate = -1;
+    entry->last_system_header.header_length = -1;
+    entry->last_system_header.rate_bound = -1;
+    entry->last_system_header.audio_bound = -1;
+    entry->last_system_header.video_bound = -1;
+    entry->last_system_header.fixed_flag = -1;
+    entry->last_system_header.csps_flag = -1;
+    entry->last_system_header.audio_lock_flag = -1;
+    entry->last_system_header.video_lock_flag = -1;
+    entry->system_headers[0].header_length = -1;
+    entry->system_headers[0].rate_bound = -1;
+    entry->system_headers[0].audio_bound = -1;
+    entry->system_headers[0].video_bound = -1;
+    entry->system_headers[0].fixed_flag = -1;
+    entry->system_headers[0].csps_flag = -1;
+    entry->system_headers[0].audio_lock_flag = -1;
+    entry->system_headers[0].video_lock_flag = -1;
+    entry->system_headers[1].header_length = -1;
+    entry->system_headers[1].rate_bound = -1;
+    entry->system_headers[1].audio_bound = -1;
+    entry->system_headers[1].video_bound = -1;
+    entry->system_headers[1].fixed_flag = -1;
+    entry->system_headers[1].csps_flag = -1;
+    entry->system_headers[1].audio_lock_flag = -1;
+    entry->system_headers[1].video_lock_flag = -1;
+    entry->system_headers[2].header_length = -1;
+    entry->system_headers[2].rate_bound = -1;
+    entry->system_headers[2].audio_bound = -1;
+    entry->system_headers[2].video_bound = -1;
+    entry->system_headers[2].fixed_flag = -1;
+    entry->system_headers[2].csps_flag = -1;
+    entry->system_headers[2].audio_lock_flag = -1;
+    entry->system_headers[2].video_lock_flag = -1;
+    entry->packet_header.stream_id = -1;
+    entry->packet_header.stream_type = -1;
+    entry->packet_header.stream_index = -1;
+    entry->packet_header.packet_length = -1;
+    entry->packet_header.std_buffer_size = -1;
+    entry->packet_header.pts = -1;
+    entry->packet_header.dts = -1;
+    entry->packet_header.payload_length = -1;
     return entry;
 }
 
-/* --- rel/movie_module/mps_check_handle_invalid.c --- */
-
-intptr_t mps_check_handle_invalid(uintptr_t arg0) {
-    uintptr_t v0;
-    u32 v1;
-    lbl_12_bss_4DB0 = arg0;
-    v0 = arg0;
-    if (arg0 == 0) {
-    v0 = -1;
-    return v0;
-    }
-    v1 = *(u32 *)v0;
-    v0 = (v1 - 1);
-    v0 = ((s32)(~(v0 | (1 - v1))) >> 31);
-    return v0;
-}
-
-/* --- rel/movie_module/mps_set_error_callback.c --- */
-typedef void (*fn_12_6CA8_MovieCallback)(void *, s32);
-
-typedef struct fn_12_6CA8_MovieModule_u1 {
-    s32 state;
-    fn_12_6CA8_MovieCallback callback;
-    void *argument;
-} fn_12_6CA8_MovieModule_u1;
-
-typedef struct fn_12_6CA8_MovieError {
-    fn_12_6CA8_MovieCallback callback;
-    void *argument;
-    s32 error;
-} fn_12_6CA8_MovieError;
-
-
-static inline s32 check_module(fn_12_6CA8_MovieModule_u1 *module) {
+int MPS_Destroy(MpsHandle *handle) {
     s32 invalid;
-    invalid = -1;
-    if (module == NULL) {
+    mps_last_handle = handle;
+    if (handle == 0) {
         invalid = -1;
-    } else if (module->state == 1) {
+    } else if (handle->state == 1) {
         invalid = -1;
     } else {
         invalid = 0;
     }
-    return invalid;
-}
-
-static inline s32 fn_12_6CA8_report_error(s32 unused, s32 error) {
-    fn_12_6CA8_MovieError *handler = (fn_12_6CA8_MovieError *)lbl_12_bss_4DB8[0];
-    handler->error = error;
-    if (handler->callback != 0) {
-        handler->callback(handler->argument, error);
+    if (invalid != 0) {
+        return mps_report_error(0, 0xff020103);
     }
-    return error;
-}
-
-s32 mps_set_error_callback(fn_12_6CA8_MovieModule_u1 *module, fn_12_6CA8_MovieCallback callback, void *argument) {
-    s32 invalid;
-
-    if (module == 0) {
-        fn_12_6CA8_MovieError *handler = (fn_12_6CA8_MovieError *)lbl_12_bss_4DB8[0];
-        handler->callback = callback;
-        handler->argument = argument;
-    } else {
-        lbl_12_bss_4DB0 = (uintptr_t)module;
-
-        invalid = check_module(module);
-        if (invalid != 0) {
-            return fn_12_6CA8_report_error(0, 0xFF020101);
-        }
-
-        module->callback = callback;
-        module->argument = argument;
-    }
-    return 0;
-}
-
-s32 mps_set_error(fn_12_6D5C_MovieObject *movie, s32 value) {
-    if (movie == 0) {
-        movie = (*((fn_12_6D5C_MovieObject * *)&lbl_12_bss_4DB8));
-        movie->callback_arg1 = value;
-        if (value != 0) {
-            if (movie->callback0 != 0) {
-                movie->callback0(movie->callback_arg0);
-            }
-        }
-    } else {
-        movie->state = value;
-        if (value != 0) {
-            if (movie->callback1 != 0) {
-                movie->callback1(movie->callback_arg1);
-            }
-        }
-    }
-    return value;
-}
-
-typedef struct fn_12_6DE8_MovieError {
-    void (*callback)(void *, s32);
-    void *argument;
-    s32 error;
-} fn_12_6DE8_MovieError;
-
-
-static inline s32 fn_12_6DE8_check_item(MovieItem *item) {
-    lbl_12_bss_4DB0 = (uintptr_t)item;
-    if (item == NULL) {
-        return -1;
-    }
-    if (item->state == 1) {
-        return -1;
-    }
-    return 0;
-}
-
-static inline void fn_12_6DE8_report_error(s32 unused, s32 error) {
-    fn_12_6DE8_MovieError *handler = (fn_12_6DE8_MovieError *)(*((fn_12_6DE8_MovieObject * *)&lbl_12_bss_4DB8));
-    handler->error = error;
-    if (handler->callback != 0) {
-        handler->callback(handler->argument, error);
-    }
-}
-
-void mps_shutdown(void) {
-    MovieItem *item;
-    s32 i;
-    s32 count;
-    count = (*((fn_12_6DE8_MovieObject * *)&lbl_12_bss_4DB8))->count;
-    item = (*((fn_12_6DE8_MovieObject * *)&lbl_12_bss_4DB8))->items;
-    for (i = 0; i < count; item++, i++) {
-        if (item->state != 1) {
-            if (fn_12_6DE8_check_item(item) != 0) {
-                fn_12_6DE8_report_error(0, 0xFF020103);
-            } else {
-                item->state = 1;
-            }
-        }
-    }
-    mps_dec_noop_6704();
-    MPS_Noop6A88();
-}
-
-extern const char lbl_12_rodata_668[];
-extern void mps_dec_noop_6708(void);
-extern void MPS_Noop6A8C(void);
-
-static inline void initialize_entry_range(MovieEntry *entries, s32 count, s32 first) {
-    for (; first < count; first++) {
-        entries[first].state = 1;
-    }
-}
-
-static inline s32 initialize_entries(s32 count, void *memory) {
-    MovieModule *workspace;
-    u32 word_count;
-
-    lbl_12_bss_4DB4 = lbl_12_rodata_668;
-    lbl_12_bss_4DB8[0] = (u32)memory;
-    word_count = (u32)((count - 1) * 0xc0 + 0xd0) >> 2;
-    UTY_MemsetD((u32 *)memory, 0, word_count);
-    workspace = (MovieModule *)lbl_12_bss_4DB8[0];
-    workspace->callback_words[0] = 0;
-    workspace->callback_words[1] = 0;
-    workspace->callback_words[2] = 0;
-    ((MovieModule *)lbl_12_bss_4DB8[0])->count = count;
-    initialize_entry_range(((MovieModule *)lbl_12_bss_4DB8[0])->entries, count, 0);
-    return 0;
-}
-
-s32 mps_init(s32 count, void *memory) {
-    s32 result = initialize_entries(count, memory);
-    if (result != 0) {
-        return result;
-    }
-    mps_dec_noop_6708();
-    MPS_Noop6A8C();
+    handle->state = 1;
     return 0;
 }
 
 #ifdef __MWERKS__
 __declspec(section ".rodata")
 #endif
-const char lbl_12_rodata_668[] __attribute__((aligned(8))) =
+const char mps_version_string[] __attribute__((aligned(8))) =
     "\nCRI MPS/GC Ver.1.669 Build:May  9 2003 15:17:49\n";

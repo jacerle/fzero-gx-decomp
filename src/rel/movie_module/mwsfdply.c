@@ -1,34 +1,14 @@
+#include "sofdec/mwsfd.h"
+#include "sofdec/lsc.h"
+#include "sofdec/sfd_lib.h"
 #include "sofdec/mwply.h"
 #include "msl/string.h"
 
 /* mwsfdply.c (CRI MWPLY): start, stop and pause. The library is compiled with deferred inlining,
  * so this file is in the opposite order of the retail code. */
 
-extern int fn_8004F818(int partition, int file, char *filename, int *offset, int *length, int *end_position); /* ADXF_GetFnameRangeEx */
-extern void fn_80056CD0(LSC *loader);                                /* LSC_Stop */
+extern int ADXF_GetFnameRangeEx(int partition, int file, char *filename, void **directory, int *offset, int *sector_count); /* ADXF_GetFnameRangeEx */
 extern SJ *SJMEM_Create(void *buffer, int size);                      /* SJMEM_Create */
-extern int SFD_Standby(SfdHandle *sfd);                              /* SFD_Standby */
-extern int SFD_Pause(SfdHandle *sfd, int paused);                  /* SFD_Pause */
-extern int SFD_GetPaStat(SfdHandle *sfd);                              /* SFD_GetPaStat */
-extern int SFD_Stop(SfdHandle *sfd);                              /* SFD_Stop */
-extern int SFD_Start(SfdHandle *sfd);                              /* SFD_Start */
-extern int SFD_GetCond(SfdHandle *sfd, int condition, int *value);   /* SFD_GetCond */
-extern void MWSFFRM_InitSfhInfTable(MwsPlayer *player);                          /* MWSFFRM_InitSfhInfTable */
-extern void mwPlyLinkStm(MwsPlayer *player, int link);                /* mwPlyLinkStm */
-extern void MWSTM_ReqStop(ADXStream *stream);                          /* MWSTM_ReqStop */
-extern void MWSFSEE_StartFnameSub2(MwsPlayer *player, int offset, int length);  /* MWSFSEE_StartFnameSub2 */
-extern void MWSFSEE_StartFnameSub1(MwsPlayer *player, int offset, int length);  /* MWSFSEE_StartFnameSub1 */
-extern void MWSFTAG_ResetAinfSj(MwsPlayer *player);                          /* MWSFTAG_ResetAinfSj */
-extern void MWSFTAG_InitTagInf(MwsPlayer *player);                          /* MWSFTAG_InitTagInf */
-extern int MWSFTAG_SetAinfSj(MwsPlayer *player);                           /* MWSFTAG_SetAinfSj */
-extern int MWSFCRE_ResetSfdHn(MwsPlayer *player);
-extern void MWSFCRE_SetSupplySj(MwsPlayer *player);                          /* MWSFCRE_SetSupplySj */
-extern int MWSFD_GetPauseBdr(void);                                        /* MWSFD_GetPauseBdr */
-extern SJ *mwPlyGetInputSj(MwsPlayer *player);                           /* mwPlyGetInputSj */
-extern void MWSFD_SetFlowLimit(MwsPlayer *player, int limit, int maximum);  /* MWSFD_SetFlowLimit */
-extern void mwlSfdSleepDecSvr(MwsPlayer *player);                          /* mwlSfdSleepDecSvr */
-extern void MWSST_Reset(MwsPlayer *player);                          /* MWSST_Reset */
-extern void MWSST_Stop(MwsStHandle *sound);                         /* MWSST_Stop */
 
 void mwSfdStartFnameSub(MwsPlayer *player, const char *filename, int offset, int length);
 static inline void mwsfply_StopDecoder(MwsPlayer *player);
@@ -84,7 +64,7 @@ static inline int mwPlySfdStandby(MwsPlayer *player) {
 }
 
 static inline void mw_sfd_start_ex(MwsPlayer *player) {
-    MwsLibraryWork *work = MWSFLIB_GetLibWorkPtr();
+    MWSFLIB_GetLibWorkPtr();
 
     if (player->sfd != 0) {
         if (MWSFCRE_ResetSfdHn(player) != 0) {
@@ -116,9 +96,9 @@ void mwSfdStartFnameSub(MwsPlayer *player, const char *filename, int offset, int
     mwsfply_StopDecoder(player);
     mw_sfd_start_ex(player);
     mwsfply_RecordFname(player, filename);
+    player->file_directory = NULL;
     player->file_offset = 0;
-    player->file_length = 0;
-    player->file_end_position = 0xFFFFF;
+    player->file_sectors = 0xFFFFF;
     player->start_requested = 1;
     MWSFSEE_StartFnameSub1(player, offset, length);
     MWSFSEE_StartFnameSub2(player, offset, length);
@@ -183,12 +163,12 @@ void mwSfdStop(MwsPlayer *player) {
     mwsfply_StopDecoder(player);
     mwPlyLinkStm(player, 0);
     player->entry_count = 0;
-    fn_80056CD0(player->loader);
+    LSC_Stop(player->loader);
 }
 
 static inline void mwsfply_Pause(MwsPlayer *player, int paused) {
     SfdHandle *sfd;
-    int pause_status;
+    intptr_t pause_status;
 
     if (MWSFD_IsEnableHndl(player) == 0) {
         MWSFSVM_Error("E1122604 mwSfdPause; handle is invalid.");
@@ -246,14 +226,14 @@ static inline void mwsfply_RecordFname(MwsPlayer *player, const char *filename) 
 }
 
 static inline void mwsfply_RecordAfs(MwsPlayer *player, int partition, int file) {
-    int length;
-    int end_position;
     int offset;
+    int sector_count;
+    void *directory;
 
-    if (fn_8004F818(partition, file, player->filename, &offset, &length, &end_position) == 0) {
+    if (ADXF_GetFnameRangeEx(partition, file, player->filename, &directory, &offset, &sector_count) == 0) {
+        player->file_directory = directory;
         player->file_offset = offset;
-        player->file_length = length;
-        player->file_end_position = end_position;
+        player->file_sectors = sector_count;
         player->start_requested = 1;
     } else {
         MWSFSVM_Error(afsRangeError);

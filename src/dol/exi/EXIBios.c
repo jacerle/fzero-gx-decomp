@@ -1,3 +1,8 @@
+#include "dolphin/exi.h"
+#include "dolphin/os/OSInterrupt.h"
+#include "dolphin/os/OSInternal.h"
+#include "dolphin/os/OSTime.h"
+#include "dolphin/os/OSContext.h"
 #include <dolphin/exi/EXIPriv.h>
 #include <dolphin/os/OSInterrupt.h>
 #include <dolphin/exi.h>
@@ -5,7 +10,6 @@
 #include <dolphin/types.h>
 #include "sdk_addresses.h"
 #include "msl/string.h"
-extern void __OSEnableBarnacle(s32 chan, u32 dev);
 #include "dolphin/hw_regs.h"
 #include <dolphin/os/OSTime.h>
 #include <dolphin/os/OSContext.h>
@@ -15,7 +19,6 @@ extern void __OSEnableBarnacle(s32 chan, u32 dev);
 #pragma scheduling off
 
 /* --- dol/SetExiInterruptMask.c --- */
-__OSInterruptHandler __OSGetInterruptHandler(__OSInterrupt interrupt);
 
 EXIControl Ecb[3];
 
@@ -27,23 +30,23 @@ void SetExiInterruptMask(s32 chan, EXIControl *exi) {
     switch (chan) {
     case 0:
         if ((exi->exiCallback == 0 && exi2->exiCallback == 0) || (exi->state & 0x10)) {
-            __OSMaskInterrupts((0x80000000u >> (9)) | (0x80000000u >> (15)));
+            __OSMaskInterrupts((0x80000000u >> 9) | (0x80000000u >> 15));
         } else {
-            __OSUnmaskInterrupts((0x80000000u >> (9)) | (0x80000000u >> (15)));
+            __OSUnmaskInterrupts((0x80000000u >> 9) | (0x80000000u >> 15));
         }
         break;
     case 1:
         if (exi->exiCallback == 0 || (exi->state & 0x10)) {
-            __OSMaskInterrupts((0x80000000u >> (12)));
+            __OSMaskInterrupts((0x80000000u >> 12));
         } else {
-            __OSUnmaskInterrupts((0x80000000u >> (12)));
+            __OSUnmaskInterrupts((0x80000000u >> 12));
         }
         break;
     case 2:
         if (__OSGetInterruptHandler(25) == 0 || (exi->state & 0x10)) {
-            __OSMaskInterrupts((0x80000000u >> (25)));
+            __OSMaskInterrupts((0x80000000u >> 25));
         } else {
-            __OSUnmaskInterrupts((0x80000000u >> (25)));
+            __OSUnmaskInterrupts((0x80000000u >> 25));
         }
         break;
     }
@@ -62,7 +65,7 @@ BOOL EXIImm(s32 chan, void *buf, s32 len, u32 type, EXICallback callback) {
     exi->tcCallback = callback;
     if (exi->tcCallback) {
         EXIClearInterrupts(chan, 0, 1, 0);
-        __OSUnmaskInterrupts((0x80000000u >> (10)) >> (3 * chan));
+        __OSUnmaskInterrupts((0x80000000u >> 10) >> (3 * chan));
     }
     exi->state |= 0x02;
     if (type != 0) {
@@ -111,7 +114,7 @@ BOOL EXIDma(s32 chan, void *buf, s32 len, u32 type, EXICallback callback) {
     exi->tcCallback = callback;
     if (exi->tcCallback) {
         EXIClearInterrupts(chan, 0, 1, 0);
-        __OSUnmaskInterrupts((0x80000000u >> (10)) >> (3 * chan));
+        __OSUnmaskInterrupts((0x80000000u >> 10) >> (3 * chan));
     }
     exi->state |= 0x01;
     (__EXIRegs[((chan) * 5) + (1)]) = (u32)buf & 0x3ffffe0;
@@ -143,9 +146,8 @@ static inline void CompleteTransfer(s32 chan) {
     }
 }
 
-extern u32 __OSGetDIConfig(void);
 
-vu16 __OSDeviceCode AT_ADDRESS(FZGX_ADDR___OSDeviceCode);
+AT_EXTERN vu16 __OSDeviceCode AT_ADDRESS(FZGX_ADDR___OSDeviceCode);
 
 BOOL EXISync(s32 chan) {
     EXIControl *exi = &Ecb[chan];
@@ -209,11 +211,10 @@ EXICallback EXISetExiCallback(s32 chan, EXICallback exiCallback) {
 }
 
 /* --- dol/__EXIProbe.c --- */
-u32 __OSBusClock AT_ADDRESS(FZGX_ADDR___OSBusClock);
+AT_EXTERN u32 __OSBusClock AT_ADDRESS(FZGX_ADDR___OSBusClock);
 
-OSTime OSGetTime(void);
 
-s32 __EXIProbeStartTime[2] AT_ADDRESS(FZGX_ADDR___EXIProbeStartTime);
+AT_EXTERN s32 __EXIProbeStartTime[2] AT_ADDRESS(FZGX_ADDR___EXIProbeStartTime);
 
 BOOL __EXIProbe(s32 chan) {
     EXIControl *exi = &Ecb[chan];
@@ -298,7 +299,7 @@ static inline BOOL __EXIAttach(s32 chan, EXICallback extCallback) {
     }
     EXIClearInterrupts(chan, 1, 0, 0);
     exi->extCallback = extCallback;
-    __OSUnmaskInterrupts((0x80000000u >> (11)) >> (3 * chan));
+    __OSUnmaskInterrupts((0x80000000u >> 11) >> (3 * chan));
     exi->state |= 0x08;
     OSRestoreInterrupts(enabled);
     return 1;
@@ -333,7 +334,7 @@ BOOL EXIDetach(s32 chan) {
         return 0;
     }
     exi->state &= ~0x08;
-    __OSMaskInterrupts(((0x80000000u >> (11)) | (0x80000000u >> (9))) >> (3 * chan));
+    __OSMaskInterrupts(((0x80000000u >> 11) | (0x80000000u >> 9)) >> (3 * chan));
     OSRestoreInterrupts(enabled);
     return 1;
 }
@@ -360,10 +361,10 @@ BOOL EXISelect(s32 chan, u32 dev, u32 freq) {
     if (exi->state & 0x08) {
         switch (chan) {
         case 0:
-            __OSMaskInterrupts((0x80000000u >> (11)));
+            __OSMaskInterrupts((0x80000000u >> 11));
             break;
         case 1:
-            __OSMaskInterrupts((0x80000000u >> (14)));
+            __OSMaskInterrupts((0x80000000u >> 14));
             break;
         }
     }
@@ -389,22 +390,21 @@ BOOL EXIDeselect(s32 chan) {
     if (exi->state & 0x08) {
         switch (chan) {
         case 0:
-            __OSUnmaskInterrupts((0x80000000u >> (11)));
+            __OSUnmaskInterrupts((0x80000000u >> 11));
             break;
         case 1:
-            __OSUnmaskInterrupts((0x80000000u >> (14)));
+            __OSUnmaskInterrupts((0x80000000u >> 14));
             break;
         }
     }
     OSRestoreInterrupts(enabled);
-    if (chan != 2 && (cpr & ((1u << (0)) << 7))) {
+    if (chan != 2 && (cpr & ((1u << 0) << 7))) {
         return __EXIProbe(chan) ? 1 : 0;
     }
     return 1;
 }
 
 /* --- dol/EXIIntrruptHandler.c --- */
-void OSSetCurrentContext(OSContext *context);
 
 void EXIIntrruptHandler(__OSInterrupt interrupt, OSContext *context) {
     s32 chan;
@@ -425,7 +425,6 @@ void EXIIntrruptHandler(__OSInterrupt interrupt, OSContext *context) {
 }
 
 /* --- dol/TCIntrruptHandler.c --- */
-void OSSetCurrentContext(OSContext *context);
 
 void TCIntrruptHandler(__OSInterrupt interrupt, OSContext *context) {
     OSContext exceptionContext;
@@ -449,14 +448,13 @@ void TCIntrruptHandler(__OSInterrupt interrupt, OSContext *context) {
 }
 
 /* --- dol/EXTIntrruptHandler.c --- */
-void OSSetCurrentContext(OSContext *context);
 
 void EXTIntrruptHandler(__OSInterrupt interrupt, OSContext *context) {
     s32 chan;
     EXIControl *exi;
     EXICallback callback;
     chan = (interrupt - 11) / 3;
-    __OSMaskInterrupts(((0x80000000u >> (11)) | (0x80000000u >> (9))) >> (3 * chan));
+    __OSMaskInterrupts(((0x80000000u >> 11) | (0x80000000u >> 9)) >> (3 * chan));
     exi = &Ecb[chan];
     callback = exi->extCallback;
     exi->state &= ~0x08;
@@ -472,13 +470,11 @@ void EXTIntrruptHandler(__OSInterrupt interrupt, OSContext *context) {
 }
 
 /* --- dol/EXIInit.c --- */
-void OSRegisterVersion(const char *id);
 
 extern BOOL __OSInIPL;
 
 s32 EXIGetID(s32 chan, u32 dev, u32 *id);
 
-__OSInterruptHandler __OSSetInterruptHandler(__OSInterrupt interrupt, __OSInterruptHandler handler);
 
 #ifdef VERSION_GFZP01
 const char *__EXIVersion = "<< Dolphin SDK - EXI\trelease build: Apr 17 2003 12:33:17 (0x2301) >>";
@@ -501,9 +497,9 @@ void EXIInit(void) {
            (((__EXIRegs[((2) * 5) + (3)]) & 0x1) == 1)) {
         continue;
     }
-    __OSMaskInterrupts((0x80000000u >> (9)) | (0x80000000u >> (10)) | (0x80000000u >> (11)) |
-                       (0x80000000u >> (12)) | (0x80000000u >> (13)) | (0x80000000u >> (14)) |
-                       (0x80000000u >> (15)) | (0x80000000u >> (16)));
+    __OSMaskInterrupts((0x80000000u >> 9) | (0x80000000u >> 10) | (0x80000000u >> 11) |
+                       (0x80000000u >> 12) | (0x80000000u >> 13) | (0x80000000u >> 14) |
+                       (0x80000000u >> 15) | (0x80000000u >> 16));
     (__EXIRegs[((0) * 5) + (0)]) = 0;
     (__EXIRegs[((1) * 5) + (0)]) = 0;
     (__EXIRegs[((2) * 5) + (0)]) = 0;

@@ -1,3 +1,4 @@
+#include "dolphin/gx/GXInternal.h"
 #include <dolphin/gx.h>
 #include <dolphin/gx/GXPriv.h>
 #include "types.h"
@@ -6,13 +7,11 @@
 #include "dolphin/hw_regs.h"
 #include "ppc_intrinsics.h"
 
-extern u32 lbl_801A6BF0;
+extern u32 gx_cpu_fifo;
 
-uintptr_t GXGetCPUFifo(void);
 
-extern u32 lbl_801A6BF4;
+extern u32 gx_gp_fifo;
 
-uintptr_t GXGetGPFifo(void);
 
 static void __GXXfVtxSpecs(void) {
     u32 nCols;
@@ -382,15 +381,15 @@ void __GXSetVAT(void) {
 
     for (i = 0; i < 8; i++) {
         if (gx->dirtyVAT & (1 << (u8)i)) {
-            GXWGFifo.u8 = 8;
-            GXWGFifo.u8 = i | 0x70;
-            GXWGFifo.u32 = gx->vatA[i];
-            GXWGFifo.u8 = 8;
-            GXWGFifo.u8 = i | 0x80;
-            GXWGFifo.u32 = gx->vatB[i];
-            GXWGFifo.u8 = 8;
-            GXWGFifo.u8 = i | 0x90;
-            GXWGFifo.u32 = gx->vatC[i];
+            GX_WRITE_U8(8);
+            GX_WRITE_U8(i | 0x70);
+            GX_WRITE_U32(gx->vatA[i]);
+            GX_WRITE_U8(8);
+            GX_WRITE_U8(i | 0x80);
+            GX_WRITE_U32(gx->vatB[i]);
+            GX_WRITE_U8(8);
+            GX_WRITE_U8(i | 0x90);
+            GX_WRITE_U32(gx->vatC[i]);
         }
     }
     gx->dirtyVAT = 0;
@@ -422,67 +421,67 @@ void GXGetVtxAttrFmt(GXVtxFmt fmt, int attr, GXCompCnt *cnt, GXCompType *type, u
     vc = &gx->vatC[fmt];
     switch (attr) {
     case GX_VA_POS:
-        *cnt = ((int)((*va) >> (0)) & ((1 << (1)) - 1));
-        *type = ((int)((*va) >> (1)) & ((1 << (3)) - 1));
-        *frac = ((int)((*va) >> (4)) & ((1 << (5)) - 1));
+        *cnt = ((int)((*va) >> 0) & ((1 << 1) - 1));
+        *type = ((int)((*va) >> 1) & ((1 << 3) - 1));
+        *frac = ((int)((*va) >> 4) & ((1 << 5) - 1));
         return;
     case GX_VA_NRM:
     case GX_VA_NBT:
-        *cnt = ((int)((*va) >> (9)) & ((1 << (1)) - 1));
+        *cnt = ((int)((*va) >> 9) & ((1 << 1) - 1));
         if (*cnt == GX_TEX_ST && (u8)(*va >> 0x1F) != 0) {
             *cnt = GX_NRM_NBT3;
         }
-        *type = ((int)((*va) >> (10)) & ((1 << (3)) - 1));
+        *type = ((int)((*va) >> 10) & ((1 << 3) - 1));
         *frac = GetFracForNrm(*type);
         return;
     case GX_VA_CLR0:
-        *cnt = ((int)((*va) >> (13)) & ((1 << (1)) - 1));
-        *type = ((int)((*va) >> (14)) & ((1 << (3)) - 1));
+        *cnt = ((int)((*va) >> 13) & ((1 << 1) - 1));
+        *type = ((int)((*va) >> 14) & ((1 << 3) - 1));
         *frac = 0;
         return;
     case GX_VA_CLR1:
-        *cnt = ((int)((*va) >> (17)) & ((1 << (1)) - 1));
-        *type = ((int)((*va) >> (18)) & ((1 << (3)) - 1));
+        *cnt = ((int)((*va) >> 17) & ((1 << 1) - 1));
+        *type = ((int)((*va) >> 18) & ((1 << 3) - 1));
         *frac = 0;
         return;
     case GX_VA_TEX0:
-        *cnt = ((int)((*va) >> (21)) & ((1 << (1)) - 1));
-        *type = ((int)((*va) >> (22)) & ((1 << (3)) - 1));
+        *cnt = ((int)((*va) >> 21) & ((1 << 1) - 1));
+        *type = ((int)((*va) >> 22) & ((1 << 3) - 1));
         *frac = (u8)(*va >> 0x19U) & 0x1F;
         return;
     case GX_VA_TEX1:
-        *cnt = ((int)((*vb) >> (0)) & ((1 << (1)) - 1));
-        *type = ((int)((*vb) >> (1)) & ((1 << (3)) - 1));
+        *cnt = ((int)((*vb) >> 0) & ((1 << 1) - 1));
+        *type = ((int)((*vb) >> 1) & ((1 << 3) - 1));
         *frac = (u8)(*vb >> 4U) & 0x1F;
         return;
     case GX_VA_TEX2:
-        *cnt = ((int)((*vb) >> (9)) & ((1 << (1)) - 1));
-        *type = ((int)((*vb) >> (10)) & ((1 << (3)) - 1));
+        *cnt = ((int)((*vb) >> 9) & ((1 << 1) - 1));
+        *type = ((int)((*vb) >> 10) & ((1 << 3) - 1));
         *frac = (u8)(*vb >> 0xDU) & 0x1F;
         return;
     case GX_VA_TEX3:
-        *cnt = ((int)((*vb) >> (18)) & ((1 << (1)) - 1));
-        *type = ((int)((*vb) >> (19)) & ((1 << (3)) - 1));
+        *cnt = ((int)((*vb) >> 18) & ((1 << 1) - 1));
+        *type = ((int)((*vb) >> 19) & ((1 << 3) - 1));
         *frac = (u8)(*vb >> 0x16U) & 0x1F;
         return;
     case GX_VA_TEX4:
-        *cnt = ((int)((*vb) >> (27)) & ((1 << (1)) - 1));
-        *type = ((int)((*vb) >> (28)) & ((1 << (3)) - 1));
-        *frac = ((int)((*vc) >> (0)) & ((1 << (5)) - 1));
+        *cnt = ((int)((*vb) >> 27) & ((1 << 1) - 1));
+        *type = ((int)((*vb) >> 28) & ((1 << 3) - 1));
+        *frac = ((int)((*vc) >> 0) & ((1 << 5) - 1));
         return;
     case GX_VA_TEX5:
-        *cnt = ((int)((*vc) >> (5)) & ((1 << (1)) - 1));
-        *type = ((int)((*vc) >> (6)) & ((1 << (3)) - 1));
+        *cnt = ((int)((*vc) >> 5) & ((1 << 1) - 1));
+        *type = ((int)((*vc) >> 6) & ((1 << 3) - 1));
         *frac = (u8)(*vc >> 9U) & 0x1F;
         return;
     case GX_VA_TEX6:
-        *cnt = ((int)((*vc) >> (14)) & ((1 << (1)) - 1));
-        *type = ((int)((*vc) >> (15)) & ((1 << (3)) - 1));
+        *cnt = ((int)((*vc) >> 14) & ((1 << 1) - 1));
+        *type = ((int)((*vc) >> 15) & ((1 << 3) - 1));
         *frac = (u8)(*vc >> 0x12) & 0x1F;
         return;
     case GX_VA_TEX7:
-        *cnt = ((int)((*vc) >> (23)) & ((1 << (1)) - 1));
-        *type = ((int)((*vc) >> (24)) & ((1 << (3)) - 1));
+        *cnt = ((int)((*vc) >> 23) & ((1 << 1) - 1));
+        *type = ((int)((*vc) >> 24) & ((1 << 3) - 1));
         *frac = (int)(*vc >> 0x1BU);
         return;
     default:
@@ -493,7 +492,7 @@ void GXGetVtxAttrFmt(GXVtxFmt fmt, int attr, GXCompCnt *cnt, GXCompType *type, u
     }
 }
 
-void GXGetVtxAttrFmtv(GXVtxFmt vat, GXVtxAttrFmt *fmt) {
+void GXGetVtxAttrFmtv(GXVtxFmt vat, GXVtxAttrFmtList *fmt) {
     int attr;
 
     for (attr = 9; attr <= 20; attr++) {
@@ -514,9 +513,9 @@ void GXSetArray(GXAttr attr, void *base_ptr, u8 stride) {
     phyAddr = (uintptr_t)base_ptr & 0x3FFFFFFF;
     do {
         long regAddr;
-        GXWGFifo.u8 = (u8)(8);
-        GXWGFifo.u8 = (u8)(cpAttr | GX_BP_REG_SETMODE0_TEX4);
-        GXWGFifo.u32 = (u32)(phyAddr);
+        GX_WRITE_U8(8);
+        GX_WRITE_U8(cpAttr | GX_BP_REG_SETMODE0_TEX4);
+        GX_WRITE_U32(phyAddr);
         regAddr = cpAttr - 12;
         if (regAddr >= 0 && regAddr < 4) {
             gx->indexBase[regAddr] = phyAddr;
@@ -524,9 +523,9 @@ void GXSetArray(GXAttr attr, void *base_ptr, u8 stride) {
     } while (0);
     do {
         long regAddr;
-        GXWGFifo.u8 = (u8)(8);
-        GXWGFifo.u8 = (u8)(cpAttr | GX_BP_REG_SETIMAGE2_TEX4);
-        GXWGFifo.u32 = (u32)(stride);
+        GX_WRITE_U8(8);
+        GX_WRITE_U8(cpAttr | GX_BP_REG_SETIMAGE2_TEX4);
+        GX_WRITE_U32(stride);
         regAddr = cpAttr - 12;
         if (regAddr >= 0 && regAddr < 4) {
             gx->indexStride[regAddr] = stride;
@@ -537,10 +536,9 @@ void GXSetArray(GXAttr attr, void *base_ptr, u8 stride) {
 // Hardware FIFO register is intentionally volatile.
 
 void GXInvalidateVtxCache(void) {
-    GXWGFifo.u8 = 0x48;
+    GX_WRITE_U8(0x48);
 }
 
-void __GXSetMatrixIndex(GXAttr index);
 
 void GXSetTexCoordGen2(GXTexCoordID dst_coord, GXTexGenType func, GXTexGenSrc src_param, u32 mtx, GXBool normalize, u32 pt_texmtx) {
     u32 reg = 0;

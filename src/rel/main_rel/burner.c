@@ -1,5 +1,16 @@
-/* Built with -fp_contract off (TU-wide build setting, MWCC's default; SMB1's game code from the same engine builds this way).
- * Retail fuses only the sums of squares of the math library's inline-asm kernels. */
+#include "rel/main_rel/camera_api.h"
+#include "dol/render.h"
+#include "rel/main_rel/sel_static_api.h"
+#include "rel/main_rel/sel_static_disp_d_api.h"
+#include "rel/main_rel/game_b_api.h"
+#include "rel/main_rel/background_d_api.h"
+#include "game/main_rel/live_camera_types.h"
+#include "rel/main_rel/coli_api.h"
+#include "minmax.h"
+#include "rel/main_rel/ord_tbl_api.h"
+#include "game/main_rel/sprites.h"
+#include "dol/av_model.h"
+#include "game/vec3.h"
 #include "version.h"
 #include "game/scene_models.h"
 #include "rel/main_rel/frustum.h"
@@ -9,6 +20,7 @@
 #include "msl/string.h"
 #include "rel/main_rel/heap.h"
 #include "types.h"
+#include "dolphin/gx/GXStruct.h"
 #include "ppc_intrinsics.h"
 #include "rel/main_rel/globals.h"
 #include "psvec.h"
@@ -19,380 +31,185 @@
 #include "mathutil_vec_distance_sq.h"
 #include "mathutil_mtxA_set_translate.h"
 #include "game/main_rel/car_types.h"
-extern u8 lbl_1_rodata_EB4[124];
-extern void fn_800794F0(void *dst, void *src, s32 size);
-extern void fn_1_9AF80(uintptr_t arg0, u32 arg1, u32 arg2);
-extern u32 lbl_1_rodata_4210;
-extern void fn_80007AB4(u32 *arg0);
-extern void fn_1_9CC6C(void *arg0, s32 arg1);
-extern void lbl_8006D7B0(void);
-extern s32 lbl_8006D24C(f32, f32);
-extern void mathutil_mtxA_rotate_x(s16);
-extern void mathutil_mtxA_rotate_y(s32);
-extern s32 fn_8006FC5C(const char *, const char *, s32);
-extern s32 fn_8006FC1C(const char *, const char *);
-extern u32 fn_1_9D260(void);
-extern u8 lbl_1_bss_8E51D;
-extern u8 fn_1_7B074(void);
-extern void fn_80071718(uintptr_t);
-extern void fn_800711A8(uintptr_t);
-extern void fn_1_55A84(void (*callback)(void), void *arg0, intptr_t arg1, intptr_t arg2);
-extern void *fn_1_12F118(void);
-extern void fn_1_14F6F8(u8 arg0, u8 arg1, u8 arg2, void *arg3);
+extern void av_copy_memcpy_words(void *dst, void *src, s32 size);
+extern u32 burner_clear_color;
+extern u8 result_mode;
+extern void av_load_free_texture_list(struct AvTextureList *list);
+extern void av_load_free_model_archive(void *archive);
+extern void objput_draw_model_with_func(void (*callback)(void), void *obj, void *callback_arg0, void *callback_arg1);
 
 #include "game/scene_work.h"
-extern u32 fn_1_584AC(void);
-extern void fn_1_862D4(u32 arg0, void *arg1);
-extern u32 fn_1_1FB80(void *arg0, s32 arg1);
-extern u32 game_b_strtable_find(uintptr_t arg0, void *arg1);
-extern void fn_1_4270C(void *arg0, uintptr_t arg1, u32 arg2);
-extern f32 lbl_1_rodata_4260[16];
-extern void lbl_8006D848(f32);
+extern f32 burner_flame_floats[16];
 #include "font.h"
-extern const f32 lbl_1_rodata_8658;
-extern const f32 lbl_1_rodata_8BA8;
-extern const f32 lbl_1_rodata_8A4C;
-extern const f32 lbl_1_rodata_91BC;
-extern void fn_1_4E724(void *);
+#include "rel/main_rel/perspective.h"
+#include "rel/main_rel/background_api.h"
+#include "rel/main_rel/screen_effect_api.h"
+#include "rel/main_rel/car_api.h"
+#include "rel/main_rel/effect_api.h"
+#include "game/car_id.h"
+extern void sprite_draw_now(void *);
 
-typedef struct BurnerObj {
-    struct BurnerObj *prev;
-    struct BurnerObj *next;
-    s32 type;
-    Vec3 pos;           /* 0x0C: local position */
-    Vec3 dir;           /* 0x18: local direction */
-    f32 unk_24;
-    Vec3 color;         /* 0x28: normal colour */
-    Vec3 boostColor;    /* 0x34: boost colour */
-    u32 state;          /* 0x40: 0 normal, 1 boost, 2 burst */
-    s32 frame;
-    u8 *owner;          /* 0x48 */
-    Vec3 worldDir;
-    Vec3 worldPos;
-    Vec3 vel;
-    s16 angle;
-    f32 scale;          /* 0x74 */
-    u8 unk_78[0x3F0];
-    Vec3 curColor;      /* 0x468 */
-    f32 mtx[3][4];      /* 0x474 */
-    f32 unk_4A4;
-    s32 burstTimer;     /* 0x4A8 */
-} BurnerObj;
+#include "game/main_rel/burner_types.h"
 
-typedef struct {
-    BurnerObj *prev;
-    BurnerObj *next;
-    s8 used[120];
-    BurnerObj objs[120];
-} BurnerPool;
 
-typedef struct BurnerType {
-    void (*init)(BurnerObj *obj);
-    void (*remove)(BurnerObj *obj, struct BurnerType *type);
-    void (*f8)(void);
-    void (*draw)(void);
-    void (*f10)(void);
-} BurnerType;
 
-void fn_1_9885C();
-void fn_1_988D8();
-void fn_1_988DC();
-void fn_1_98E18();
-void fn_1_9A0A4();
-void *fn_1_986A4(void);
-void fn_1_987D0(BurnerObj *obj);
-void fn_1_98804(BurnerObj *obj);
-void fn_1_98840(BurnerObj *obj);
-void fn_1_98640(BurnerObj *src);
+void burner_flame_init();
+void burner_flame_remove();
+void burner_flame_update();
+void burner_flame_queue(BurnerObj *b, BurnerType *type);
+void burner_flame_noop();
+void *burner_alloc(void);
+void burner_free(BurnerObj *obj);
+void burner_link(BurnerObj *obj);
+void burner_unlink(BurnerObj *obj);
+void burner_create(BurnerObj *src);
 
-BurnerType lbl_1_data_27DE0[2] = {
-    {fn_1_9885C, fn_1_988D8, fn_1_988DC, fn_1_98E18, fn_1_9A0A4},
+BurnerType burner_types[2] = {
+    {burner_flame_init, burner_flame_remove, burner_flame_update, burner_flame_queue, burner_flame_noop},
 };
 
-f32 lbl_1_bss_6EA00 = 0.0f;
-BurnerPool *lbl_1_bss_6EA04;
-u32 lbl_1_bss_6EA08;
-s32 lbl_1_bss_6EA0C;
+f32 burner_new_burner_brightness = 0.0f;
+BurnerPool *burner_pool;
+u32 burner_trail_index;
+s32 burner_trail_is_filled;
 
-void fn_1_981C4(void) {
-    lbl_1_bss_6EA04 = fn_1_4630(__OSCurrHeap, sizeof(BurnerPool), "burner.c", 378);
-    lbl_1_bss_6EA04->next = NULL;
-    lbl_1_bss_6EA04->prev = NULL;
-    lbl_1_bss_6EA08 = 0;
-    lbl_1_bss_6EA0C = 0;
+void burner_init(void) {
+    burner_pool = alloc_zeroed_from_heap(__OSCurrHeap, sizeof(BurnerPool), "burner.c", 378);
+    burner_pool->next = NULL;
+    burner_pool->prev = NULL;
+    burner_trail_index = 0;
+    burner_trail_is_filled = 0;
 }
-
-typedef struct BurnerNode BurnerNode;
-typedef struct BurnerEntry BurnerEntry;
-typedef void (*BurnerCallback)(BurnerNode *, BurnerEntry *);
-
-struct BurnerNode {
-    u8 pad_0[0x4];
-    BurnerNode *next;
-    u32 index;
-};
-
-struct BurnerEntry {
-    u8 pad_0[0x8];
-    BurnerCallback callback;
-    u8 pad_C[0x8];
-};
 
 /* Dispatchs each queued burner callback, then advances the burner frame. */
-void fn_1_98230(void) {
-    BurnerNode *node = (BurnerNode *)lbl_1_bss_6EA04->next;
+void Burner(void *context) {
+    BurnerObj *obj = burner_pool->next;
 
-    while (node != 0) {
-        BurnerNode *next = node->next;
-        BurnerEntry *entry =
-            (BurnerEntry *)((u8 *)&lbl_1_data_27DE0 + node->index * 0x14);
+    while (obj != NULL) {
+        BurnerObj *next = obj->next;
 
-        entry->callback(node, entry);
-        node = next;
+        burner_types[obj->type].update(obj, &burner_types[obj->type]);
+        obj = next;
     }
 
-    lbl_1_bss_6EA08 += 1;
-    if ((s32)lbl_1_bss_6EA08 >= 4) {
-        lbl_1_bss_6EA08 = 0;
+    burner_trail_index += 1;
+    if ((s32)burner_trail_index >= 4) {
+        burner_trail_index = 0;
     }
 }
 
-  // array of 0x4AC-byte records
+void burner_exit(void) {
+    BurnerObj *obj = burner_pool->next;
 
-typedef struct Fn1982C4Node Fn1982C4Node;
+    while (obj != NULL) {
+        BurnerObj *next = obj->next;
 
-struct Fn1982C4Node {
-    u8 pad_0[0x4];
-    Fn1982C4Node *next;
-    u32 index;
-};
-
-typedef struct {
-    u8 pad_0[0x4];
-    void (*callback)(Fn1982C4Node *);
-    u8 pad_8[0xC];
-} Fn1982C4Entry;
-
-void fn_1_982C4(void) {
-    Fn1982C4Node *node = (Fn1982C4Node *)lbl_1_bss_6EA04->next;
-
-    while (node != 0) {
-        Fn1982C4Node *next = node->next;
-        Fn1982C4Entry *entry = (Fn1982C4Entry *)&lbl_1_data_27DE0;
-        entry = entry + node->index;
-        entry->callback(node);
-        node = next;
+        burner_types[obj->type].remove(obj, &burner_types[obj->type]);
+        obj = next;
     }
 
-    fn_1_46B4(__OSCurrHeap, lbl_1_bss_6EA04, "burner.c", 0x1d0);
+    alloc_free_to_heap(__OSCurrHeap, burner_pool, "burner.c", 0x1d0);
 }
 
-typedef struct BurnerNode_9835C BurnerNode_9835C;
-typedef struct BurnerEntry_9835C BurnerEntry_9835C;
+void BurnerDisp(void *context) {
+    BurnerObj *obj = burner_pool->next;
 
-struct BurnerNode_9835C {
-    u8 pad_0[0x4];
-    BurnerNode_9835C *next;
-    u32 index;
-};
+    while (obj != NULL) {
+        BurnerObj *next = obj->next;
 
-typedef void (*BurnerCallback_9835C)(BurnerNode_9835C *, BurnerEntry_9835C *);
-
-struct BurnerEntry_9835C {
-    u8 pad_0[0xC];
-    BurnerCallback_9835C callback;
-    u8 pad_10[0x4];
-};
-
-void BurnerDisp(void) {
-    BurnerNode_9835C *node = (BurnerNode_9835C *)lbl_1_bss_6EA04->next;
-
-    while (node != 0) {
-        BurnerNode_9835C *next = node->next;
-        BurnerEntry_9835C *entry =
-            (BurnerEntry_9835C *)((u8 *)&lbl_1_data_27DE0 + node->index * 0x14);
-        entry->callback(node, entry);
-        node = next;
+        burner_types[obj->type].queue(obj, &burner_types[obj->type]);
+        obj = next;
     }
 }
 
-typedef struct {
-    u32 x;
-    u32 y;
-    u32 z;
-} Fn1983CCVec3;
-
-typedef struct {
-    u8 unk_00[0x03];
-    s8 unk_03;
-    u8 unk_04[0x3C];
-    s8 unk_40;
-    u8 unk_41[0x03];
-    Fn1983CCVec3 unk_44;
-    Fn1983CCVec3 unk_50;
-    f32 unk_5C;
-    f32 unk_60;
-    f32 unk_64;
-    f32 unk_68;
-    f32 unk_6C;
-    f32 unk_70;
-    f32 unk_74;
-} Fn1983CCEntry;
-
-typedef struct {
-    u8 unk_00[0x08];
-    s32 unk_08;
-    Fn1983CCVec3 unk_0C;
-    Fn1983CCVec3 unk_18;
-    f32 unk_24;
-    f32 unk_28;
-    f32 unk_2C;
-    f32 unk_30;
-    f32 unk_34;
-    f32 unk_38;
-    f32 unk_3C;
-    u8 unk_40[0x08];
-    void *unk_48;
-    u8 unk_4C[0x458];
-    f32 unk_4A4;
-} Fn1983CCWorkData;
-
-typedef union {
-    Fn1983CCWorkData data;
-    u8 raw[0x4B0];
-} Fn1983CCWork;
 
 
-void fn_1_983CC(void *arg0, Fn1983CCEntry *entries) {
-    Fn1983CCWork work;
-    Fn1983CCEntry *entry;
+void burner_create_car_burners(CarBody *car, CarFmi *fmi) {
+    BurnerObj obj;
     s32 i;
 
-    memset(&work, 0, 0x4AC);
-    work.data.unk_48 = arg0;
-    entry = entries;
-    for (i = 0; i < entries->unk_03; i++) {
-        work.data.unk_08 = entry->unk_40;
-        work.data.unk_18 = entry->unk_50;
-        work.data.unk_0C = entry->unk_44;
-        work.data.unk_24 = entry->unk_5C / 14.0f;
-        work.data.unk_28 = entry->unk_60;
-        work.data.unk_2C = entry->unk_64;
-        work.data.unk_30 = entry->unk_68;
-        work.data.unk_34 = entry->unk_6C;
-        work.data.unk_38 = entry->unk_70;
-        work.data.unk_3C = entry->unk_74;
-        work.data.unk_4A4 = lbl_1_bss_6EA00;
-        fn_1_98640((BurnerObj *)&work);
-        entry = (Fn1983CCEntry *)((u8 *)entry + 0x38);
+    memset(&obj, 0, sizeof(obj));
+    obj.owner = car;
+    for (i = 0; i < fmi->burner_count; i++) {
+        obj.type = fmi->burners[i].type;
+        obj.dir = fmi->burners[i].dir;
+        obj.pos = fmi->burners[i].pos;
+        obj.size = fmi->burners[i].strength / 14.0f;
+        obj.color.x = fmi->burners[i].color.x;
+        obj.color.y = fmi->burners[i].color.y;
+        obj.color.z = fmi->burners[i].color.z;
+        obj.boostColor.x = fmi->burners[i].boost_color.x;
+        obj.boostColor.y = fmi->burners[i].boost_color.y;
+        obj.boostColor.z = fmi->burners[i].boost_color.z;
+        obj.brightness = burner_new_burner_brightness;
+        burner_create(&obj);
     }
 }
 
-typedef struct BurnerNode_984F0 BurnerNode_984F0;
+void burner_free_car_burners(void *owner) {
+    BurnerObj *obj = burner_pool->next;
 
-struct BurnerNode_984F0 {
-    u8 pad_0[0x4];
-    BurnerNode_984F0 *next;
-    u32 index;
-    u8 pad_C[0x3C];
-    u32 key;
-};
+    while (obj != NULL) {
+        BurnerObj *next = obj->next;
 
-typedef void (*BurnerCallback_984F0)(BurnerNode_984F0 *, void *);
-
-
-void fn_1_984F0(void *object) {
-    BurnerNode_984F0 *node = (BurnerNode_984F0 *)lbl_1_bss_6EA04->next;
-    u8 *table = (u8 *)&lbl_1_data_27DE0;
-
-    while (node != 0) {
-        BurnerNode_984F0 *next = node->next;
-
-        if (node->key == (uintptr_t)object) {
-            BurnerCallback_984F0 callback = *(BurnerCallback_984F0 *)(table + node->index * 0x14 + 0x4);
-            callback(node, table + node->index * 0x14);
-            fn_1_98840((BurnerObj *)node);
-            fn_1_987D0((BurnerObj *)node);
+        if (obj->owner == owner) {
+            burner_types[obj->type].remove(obj, &burner_types[obj->type]);
+            burner_unlink(obj);
+            burner_free(obj);
         }
 
-        node = next;
+        obj = next;
     }
 }
-
-typedef struct Fn198590Node Fn198590Node;
-
-struct Fn198590Node {
-    u8 unk_00[0x04];
-    Fn198590Node *next;
-    u8 unk_08[0x6C];
-    f32 unk_74;
-    u8 unk_78[0x42C];
-    f32 unk_4A4;
-};
 
 // Reset each linked burner's timing values and advance the shared update slot.
-void fn_1_98590(void) {
-    Fn198590Node *node = (Fn198590Node *)lbl_1_bss_6EA04->next;
-    f32 value = 0.0f;
+void burner_reset_all(void) {
+    BurnerObj *obj = burner_pool->next;
 
-    while (node != 0) {
-        Fn198590Node *next = node->next;
+    while (obj != NULL) {
+        BurnerObj *next = obj->next;
 
-        node->unk_74 = value;
-        node->unk_4A4 = value;
-        node = next;
+        obj->strength = 0.0f;
+        obj->brightness = 0.0f;
+        obj = next;
     }
 
-    lbl_1_bss_6EA08 += 1;
-    if ((s32)lbl_1_bss_6EA08 >= 4) {
-        lbl_1_bss_6EA08 = 0;
+    burner_trail_index += 1;
+    if ((s32)burner_trail_index >= 4) {
+        burner_trail_index = 0;
     }
 }
 
-typedef struct BurnerEntry_985EC BurnerEntry_985EC;
+// Reset the burners of one owner while walking the global entry list.
+void burner_reset_car(void *owner) {
+    BurnerObj *obj = burner_pool->next;
 
-struct BurnerEntry_985EC {
-    u8 unk_00[0x04];
-    BurnerEntry_985EC *next;
-    u8 unk_08[0x40];
-    u32 key;
-    u8 unk_4C[0x28];
-    f32 value;
-    u8 unk_78[0x430];
-    u32 flags;
-};
+    while (obj != NULL) {
+        BurnerObj *next = obj->next;
 
-// Reset matching burner entries while walking the global entry list.
-void fn_1_985EC(u32 key) {
-    BurnerEntry_985EC *node = (BurnerEntry_985EC *)lbl_1_bss_6EA04->next;
-    f32 value = 0.0f;
-    u32 zero = 0;
-
-    while (node != 0) {
-        BurnerEntry_985EC *next = node->next;
-        if (node->key == key) {
-            node->value = value;
-            node->flags = zero;
+        if (obj->owner == owner) {
+            obj->strength = 0.0f;
+            obj->burstTimer = 0;
         }
-        node = next;
+        obj = next;
     }
 }
 
-void fn_1_98634(f32 value) {
-    lbl_1_bss_6EA00 = value;
+void burner_set_new_burner_brightness(f32 value) {
+    burner_new_burner_brightness = value;
 }
 
-void fn_1_98640(BurnerObj *src) {
-    BurnerObj *obj = fn_1_986A4();
+void burner_create(BurnerObj *src) {
+    BurnerObj *obj = burner_alloc();
 
-    fn_800794F0(obj, src, sizeof(BurnerObj));
-    fn_1_98804(obj);
-    lbl_1_data_27DE0[obj->type].init(obj);
+    av_copy_memcpy_words(obj, src, sizeof(BurnerObj));
+    burner_link(obj);
+    burner_types[obj->type].init(obj);
 }
 
-void *fn_1_986A4(void) {
+void *burner_alloc(void) {
     BurnerObj *obj;
-    s8 *used = lbl_1_bss_6EA04->used;
+    s8 *used = burner_pool->used;
     s32 n;
 
     for (n = 120; n != 0; n--, used++) {
@@ -404,28 +221,28 @@ void *fn_1_986A4(void) {
         return NULL;
     }
     *used = 1;
-    obj = &lbl_1_bss_6EA04->objs[120 - n];
+    obj = &burner_pool->objs[120 - n];
     obj->prev = NULL;
     obj->next = NULL;
     return obj;
 }
 
-void fn_1_987D0(BurnerObj *obj) {
-    lbl_1_bss_6EA04->used[((uintptr_t)obj - (uintptr_t)lbl_1_bss_6EA04->objs) / sizeof(BurnerObj)] = 0;
+void burner_free(BurnerObj *obj) {
+    burner_pool->used[((uintptr_t)obj - (uintptr_t)burner_pool->objs) / sizeof(BurnerObj)] = 0;
 }
 
-void fn_1_98804(BurnerObj *obj) {
-    BurnerObj *next = lbl_1_bss_6EA04->next;
+void burner_link(BurnerObj *obj) {
+    BurnerObj *next = burner_pool->next;
 
     obj->next = next;
-    obj->prev = (BurnerObj *)lbl_1_bss_6EA04;
+    obj->prev = (BurnerObj *)burner_pool;
     if (next != NULL) {
         next->prev = obj;
     }
-    lbl_1_bss_6EA04->next = obj;
+    burner_pool->next = obj;
 }
 
-void fn_1_98840(BurnerObj *obj) {
+void burner_unlink(BurnerObj *obj) {
     BurnerObj *next = obj->next;
     BurnerObj *prev = obj->prev;
 
@@ -435,83 +252,63 @@ void fn_1_98840(BurnerObj *obj) {
     }
 }
 
-typedef struct {
-    u32 unk_0;
-    s32 unk_4;
-    u32 unk_8;
-} fn_1_9885C_Triple;
+void burner_flame_init(BurnerObj *obj) {
+    CarBody *owner = obj->owner;
 
-struct fn_1_9885C_Arg0 {
-    u8 pad_0[0x28];
-    fn_1_9885C_Triple unk_28;
-    u8 pad_34[0xC];
-    u32 unk_40;
-    u32 unk_44;
-    u32 unk_48;
-    u8 pad_4C[0x41C];
-    fn_1_9885C_Triple unk_468;
-};
-
-void fn_1_9885C(struct fn_1_9885C_Arg0 *arg0) {
-    u32 v0 = arg0->unk_48;
-    arg0->unk_40 = 0;
-    arg0->unk_468 = arg0->unk_28;
-    arg0->unk_44 = fn_1_584AC() & 1;
-    lbl_8006D7DC((void *)(v0 + 124));
-    lbl_8006DFC4((void *)(v0 + 236));
-    lbl_8006E1B0((void *)((uintptr_t)arg0 + 12), (void *)((uintptr_t)arg0 + 88));
+    obj->state = 0;
+    obj->curColor = obj->color;
+    obj->frame = (u32)effect_rand15() & 1;
+    mathutil_mtxA_from_translate(&owner->pos);
+    mathutil_mtxA_mult_right(owner->body_mtx);
+    mathutil_mtxA_tf_point(&obj->pos, &obj->worldPos);
 }
 
-// fn_1_988D8: empty in retail (single blr).
-void fn_1_988D8(void) {
+void burner_flame_remove(void) {
 }
 
-extern void fn_1_8645C(int index, void *arg);
-extern void *fn_1_868C0(s8 arg0);
-extern void *fn_1_14DDF4(uintptr_t arg0);
-extern u32 fn_1_584AC(void);
+extern Car *car_get_data(s8 index);
 #include "game/mode.h"
 #include "mathutil_data.h"
 
 
 #include "game/effect.h"
 
-void fn_1_988DC(BurnerObj *obj) {
+void burner_flame_update(BurnerObj *obj) {
     EffectObject entry;
     Vec3 newPos;
     Vec3 delta;
     Vec3 prevPos;
-    Vec3 mtx;
+    Vec3 new_dir;
     Vec3 tgt;
     CarBody *p;
     f64 scale;
-    f64 var_f0;
+    f64 accel;
     f32 ratio;
     s32 cnt;
     s32 cur;
     s32 prev;
     u32 flags;
-    s32 c8;
-    s32 c100;
-    s32 c20;
+    s32 short_burst_flag;
+    s32 long_burst_flag;
+    s32 boost_flag;
     s32 i;
-    void *obj1;
-    void *obj2;
+    Car *car;
+    Car *booster_car;
     s16 id;
     f32 old;
     f32 v;
 
-    p = (CarBody *)obj->owner;
+    p = obj->owner;
     i = 0;
-    flags = p->unk_0;
-    c8 = flags & 0x80000;
+    flags = p->flags;
+    short_burst_flag = flags & 0x80000;
     prevPos = obj->worldPos;
-    c20 = flags & 0x20;
-    c100 = flags & 0x100000;
-    if (c8 != 0) {
+    boost_flag = flags & 0x20;
+    long_burst_flag = flags & 0x100000;
+    if (short_burst_flag != 0) {
         obj->burstTimer = 0x1e;
     }
-    if (c100 != 0) {
+    if (long_burst_flag != 0) {
         obj->burstTimer = 0x3c;
     }
     prev = obj->burstTimer;
@@ -520,20 +317,20 @@ void fn_1_988DC(BurnerObj *obj) {
         obj->burstTimer = prev - 1;
     }
     cnt = obj->burstTimer;
-    cnt = cnt * cnt;
+    cnt *= cnt;
     obj->frame++;
     cur = obj->state;
     ratio = cnt / 900.0f;
     switch (cur) {
     case 0:
-        if (c20 != 0) {
+        if (boost_flag != 0) {
             obj->state = 1;
-            obj->scale *= 2.0f;
-            if (obj->scale > 10.0f) {
-                obj->scale = 10.0f;
+            obj->strength *= 2.0f;
+            if (obj->strength > 10.0f) {
+                obj->strength = 10.0f;
             }
         }
-        if (c100 != 0) {
+        if (long_burst_flag != 0) {
             obj->state = 2;
         }
         if (i == 0) {
@@ -541,39 +338,39 @@ void fn_1_988DC(BurnerObj *obj) {
         }
         if (obj->state == 2) {
             scale = 0.8 * ratio;
-            old = obj->scale;
+            old = obj->strength;
             v = (old * (1.0 + scale));
-            obj->scale = v;
+            obj->strength = v;
         } else {
             scale = 0.1 * ratio;
-            old = obj->scale;
+            old = obj->strength;
             v = (old * (1.0 + scale));
-            obj->scale = v;
+            obj->strength = v;
         }
-        v = obj->scale;
+        v = obj->strength;
         if (v > 10.0f) {
-            obj->scale = 10.0f;
+            obj->strength = 10.0f;
         }
-        if ((c8 | c100) == 0) {
+        if ((short_burst_flag | long_burst_flag) == 0) {
             break;
         }
-        if (p->index != camera_get_mode()) {
+        if (p->index != camera_get_current_view_car()) {
             break;
         }
-        if (fn_1_58C4() != 1) {
+        if (camera_get_view_count() != 1) {
             break;
         }
         memset(&entry, 0, sizeof(entry));
         entry.type = 6;
         id = p->index;
-        entry.id = id;
-        fn_1_8645C(id, lbl_801A6D00->mtxA);
-        lbl_8006E1B0(&obj->pos, &entry.pos);
-        entry.unk_94 = obj->pos;
+        entry.car_index = id;
+        car_get_model_mtx(id, av_system_mathutil_data->mtxA);
+        mathutil_mtxA_tf_point(&obj->pos, &entry.pos);
+        entry.per_type_vec_a = obj->pos;
         entry.color.x = 0.003921568859368563f * obj->color.x;
         entry.color.y = 0.003921568859368563f * obj->color.y;
         entry.color.z = 0.003921568859368563f * obj->color.z;
-        fn_1_58E3C(&entry);
+        effect_spawn(&entry);
         break;
     case 2:
         if (i == 0) {
@@ -581,59 +378,59 @@ void fn_1_988DC(BurnerObj *obj) {
         }
         break;
     case 1:
-        if (c20 == 0) {
+        if (boost_flag == 0) {
             obj->state = 0;
         }
         break;
     }
-    lbl_8006DBAC((u8 *)p->mtx);
-    if (p->unk_6 > 0x28) {
-        obj1 = fn_1_868C0((s8)p->index);
-        if (obj1 != NULL) {
-            if (*(u32 *)((u8 *)obj1 + 928) != 0) {
-                lbl_8006E0A4(fn_1_14DDF4(*(u32 *)((u8 *)obj1 + 928)));
+    mathutil_mtxA_from_mtx(p->mtx);
+    if (p->kind > 0x28) {
+        car = car_get_data((s8)p->index);
+        if (car != NULL) {
+            if (car->parts != NULL) {
+                mathutil_mtxA_translate(parts_get_booster_point(car->parts));
             }
         }
     }
-    lbl_8006E1B0(&obj->pos, &newPos);
+    mathutil_mtxA_tf_point(&obj->pos, &newPos);
     delta.x = newPos.x - prevPos.x;
     delta.y = newPos.y - prevPos.y;
     delta.z = newPos.z - prevPos.z;
-    lbl_8006E1C0(&obj->dir, &mtx);
-    lbl_8006D668(&mtx);
+    mathutil_mtxA_tf_vec(&obj->dir, &new_dir);
+    mathutil_vec_normalize_len(&new_dir);
 {
-    f32 var_f4;
-    var_f4 = p->unk_224;
-    if (lbl_1_bss_960 != 0xe) {
-        v = p->unk_200;
-        var_f0 = v < 0.0 ? 0.0 : (v > 1.0 ? 1.0 : v);
-        var_f4 = (var_f4 * var_f0);
+    f32 goal_strength;
+    goal_strength = p->engine_speed;
+    if (mode_current != MD_WINNING) {
+        v = p->accel;
+        accel = CLAMP_LOW_FIRST(v, 0.0, 1.0);
+        goal_strength = (goal_strength * accel);
     }
-    if (p->unk_214 != 0) {
-        var_f4 *= 0.0f;
+    if (p->restart_timer != 0) {
+        goal_strength *= 0.0f;
     }
-    if (c20 != 0) {
-        var_f4 *= 2.0f;
+    if (boost_flag != 0) {
+        goal_strength *= 2.0f;
     }
     if (i != 0) {
         if (obj->state == 2) {
             scale = 0.8 * ratio;
-            var_f4 = (var_f4 * (1.0 + scale));
+            goal_strength = (goal_strength * (1.0 + scale));
         } else {
             scale = 0.1 * ratio;
-            var_f4 = (var_f4 * (1.0 + scale));
+            goal_strength = (goal_strength * (1.0 + scale));
         }
     }
-    old = obj->scale;
-    v = 0.15f * (var_f4 - old);
+    old = obj->strength;
+    v = 0.15f * (goal_strength - old);
 }
-    obj->scale = old + v;
-    v = obj->scale;
+    obj->strength = old + v;
+    v = obj->strength;
     if (v > 10.0f) {
-        obj->scale = 10.0f;
+        obj->strength = 10.0f;
     }
-    obj->angle = (u16)fn_1_584AC() - 0x8000;
-    if ((c20 != 0) || (i != 0)) {
+    obj->angle = (u16)effect_rand15() - 0x8000;
+    if ((boost_flag != 0) || (i != 0)) {
         tgt = obj->boostColor;
     } else {
         tgt = obj->color;
@@ -649,323 +446,182 @@ void fn_1_988DC(BurnerObj *obj) {
     obj->curColor.z = old + v;
     obj->worldPos = newPos;
     obj->vel = delta;
-    obj->worldDir = mtx;
-    if (p->unk_6 > 0x28) {
-        obj2 = fn_1_868C0((s8)p->index);
-        if ((obj2 != NULL) && (*(u32 *)((u8 *)obj2 + 928) != 0)) {
-            lbl_8006DBAC((u8 *)p->mtx);
-            lbl_8006E0A4(fn_1_14DDF4(*(u32 *)((u8 *)obj2 + 928)));
-            lbl_8006DB74(obj->mtx);
+    obj->worldDir = new_dir;
+    if (p->kind > 0x28) {
+        booster_car = car_get_data((s8)p->index);
+        if ((booster_car != NULL) && (booster_car->parts != NULL)) {
+            mathutil_mtxA_from_mtx(p->mtx);
+            mathutil_mtxA_translate(parts_get_booster_point(booster_car->parts));
+            mathutil_mtxA_to_mtx(obj->mtx);
         }
     } else {
-        lbl_8006DD14((u8 *)p->mtx, obj->mtx);
+        mathutil_mtx_copy(p->mtx, obj->mtx);
     }
 }
 
 
-typedef struct fn_1_984F0_BurnerNode fn_1_984F0_BurnerNode;
-
-struct fn_1_984F0_BurnerNode {
-    u8 pad_0[0x4];
-    fn_1_984F0_BurnerNode *next;
-    u32 index;
-    u8 pad_C[0x3C];
-    u32 key;
-};
-
-
-typedef struct {
-    f32 x, y, z;
-} fn_1_98E18_Vec;
-
-typedef struct {
-    u8 pad0[0x4c];
-    fn_1_98E18_Vec dir;
-    fn_1_98E18_Vec pos;
-    u8 pad64[0x10];
-    f32 radius;
-} fn_1_98E18_Burner;
-
-typedef struct {
-    u8 pad0[0x4];
-    void (*callback)(void);
-    fn_1_98E18_Burner *entry;
-} fn_1_98E18_Event;
-
-typedef struct {
-    f32 x;
-    f32 y;
-    f32 z;
-} fn_1_9CCE8_Vec3;
-
-typedef struct {
-    u8 pad[0x1e];
-    u8 count;
-} Burner;
-
-struct FormatTable {
-    const char *fmt[44][6];
-};
-
-struct FormatEntry {
-    s16 f[5];
-};
-
-struct EntryTable {
-    struct FormatEntry e[44];
-};
+typedef struct BurnerNode {
+    OrdTblNode node;
+    BurnerObj *burner;
+} BurnerNode;
 
 
 
-extern void *ord_tbl_get_entry_for_pos(fn_1_98E18_Vec *pos);
 
 
+void burner_flame_draw_node(OrdTblNode *node);
+extern u32 burner_clear_color;
+extern u8 result_mode;
+extern void av_load_free_texture_list(struct AvTextureList *list);
+extern void av_load_free_model_archive(void *archive);
+extern void objput_draw_model_with_func(void (*callback)(void), void *obj, void *callback_arg0, void *callback_arg1);
 
-extern void *fn_1_868C0(s8 index);
-extern void *fn_1_14DDF4(uintptr_t arg0);
-extern u32 fn_1_584AC(void);
+extern f32 burner_flame_floats[16];
 
-extern void * ord_tbl_alloc_node(u32 amount);
-void fn_1_98F28();
-extern void ord_tbl_insert_node(void **arg0, void **arg1);
-extern u8 lbl_1_rodata_EB4[124];
-extern void fn_1_9AF80(uintptr_t arg0, u32 arg1, u32 arg2);
-extern u32 lbl_1_rodata_4210;
-extern void fn_80007AB4(u32 *arg0);
-extern void fn_1_9CC6C(void *arg0, s32 arg1);
-extern void lbl_8006D7B0(void);
-extern s32 lbl_8006D24C(f32, f32);
-extern void mathutil_mtxA_rotate_x(s16);
-extern void mathutil_mtxA_rotate_y(s32);
-extern s32 fn_8006FC5C(const char *, const char *, s32);
-extern s32 fn_8006FC1C(const char *, const char *);
-extern u32 fn_1_9D260(void);
-extern u8 lbl_1_bss_8E51D;
-extern u8 fn_1_7B074(void);
-extern void fn_80071718(uintptr_t);
-extern void fn_800711A8(uintptr_t);
-extern void fn_1_55A84(void (*callback)(void), void *arg0, intptr_t arg1, intptr_t arg2);
-extern void * fn_1_12F118(void);
-extern void fn_1_14F6F8(u8 arg0, u8 arg1, u8 arg2, void *arg3);
-
-extern void fn_1_862D4(u32 arg0, void *arg1);
-extern u32 fn_1_1FB80(void *arg0, s32 arg1);
-extern u32 game_b_strtable_find(uintptr_t arg0, void *arg1);
-extern void fn_1_4270C(void *arg0, uintptr_t arg1, u32 arg2);
-extern f32 lbl_1_rodata_4260[16];
-extern void lbl_8006D848(f32);
-
-extern const f32 lbl_1_rodata_8658;
-extern const f32 lbl_1_rodata_8BA8;
-extern const f32 lbl_1_rodata_8A4C;
-extern const f32 lbl_1_rodata_91BC;
-extern void fn_1_4E724(void *);
+extern void sprite_draw_now(void *);
 
 
 
 
 
 
-void fn_1_98E18(fn_1_98E18_Burner *b) {
-    fn_1_98E18_Vec p;
+void burner_flame_queue(BurnerObj *b, BurnerType *type) {
+    Vec3 p;
     void *data;
-    fn_1_98E18_Event *event;
+    BurnerNode *event;
     f32 r;
 
-    p = b->pos;
-    r = 0.5f * (10.0f * (b->radius / 0.5f));
-    p.x = p.x + b->dir.x * r;
-    p.y = p.y + b->dir.y * r;
-    p.z = p.z + b->dir.z * r;
+    p = b->worldPos;
+    r = 0.5f * (10.0f * (b->strength / 0.5f));
+    p.x = p.x + b->worldDir.x * r;
+    p.y = p.y + b->worldDir.y * r;
+    p.z = p.z + b->worldDir.z * r;
     r += 1.7f;
 
-    lbl_8006DCA4();
-    if (test_sphere_in_frustum( (fn_1_98E18_Vec *)(&p), r)) {
-        lbl_8006DCA4();
-        data = ord_tbl_get_entry_for_pos(&b->pos);
-        event = (fn_1_98E18_Event *)ord_tbl_alloc_node(0xc);
+    mathutil_mtxA_from_mtxB();
+    if (test_sphere_in_frustum( &p, r)) {
+        mathutil_mtxA_from_mtxB();
+        data = ord_tbl_get_entry_for_pos(&b->worldPos);
+        event = ord_tbl_alloc_node(sizeof(BurnerNode));
         if (event != 0) {
-            event->callback = fn_1_98F28;
-            event->entry = b;
-            ord_tbl_insert_node( (void **)(data), (void **)(event));
+            event->node.drawFunc = burner_flame_draw_node;
+            event->burner = b;
+            ord_tbl_insert_node(data, &event->node);
         }
     }
 }
 
-typedef Vec3 fn_1_98F28_Vec;
-
-typedef struct {
-    u8 r, g, b, a;
-} fn_1_98F28_Color;
-
-typedef struct {
-    fn_1_98F28_Vec pos;
-    f32 size;
-    s16 rot;
-    u16 flags;
-    fn_1_98F28_Color color;
-} fn_1_98F28_Sprite;
-
-typedef struct {
-    u8 pad_0[0x4];
-    s16 cam;
-    s16 kind;
-    u8 pad_8[0x74];
-    fn_1_98F28_Vec pos;     /* 0x7C */
-    u8 pad_88[0x3ED];
-    s8 player;              /* 0x475 */
-} fn_1_98F28_Owner;
-
-typedef struct {
-    u8 pad_0[0x8];
-    fn_1_98F28_Vec pos;
-    u8 pad_14[0x10];
-    void *tex;
-} fn_1_98F28_Emitter;
-
-typedef struct {
-    u8 pad_0[0xC];
-    u8 rot[0x18];
-    f32 scale;
-    u8 pad_28[0x1C];
-    s32 flags;
-    fn_1_98F28_Owner *owner;
-    fn_1_98F28_Vec dir;
-    fn_1_98F28_Vec pos;
-    u8 pad_64[0xC];
-    s16 angle;
-    f32 speed;
-    fn_1_98F28_Vec trail[4][21];
-    fn_1_98F28_Vec color;
-    u8 mtx[0x30];
-    f32 bright;
-    s32 boost;
-} fn_1_98F28_Burner;
-
-typedef struct {
-    u8 pad_0[0x8];
-    fn_1_98F28_Burner *burner;
-} fn_1_98F28_Event;
 
 
-extern f32 fn_1_9A0A8(fn_1_98F28_Owner *owner);
-extern f32 get_perspective_tan(void);
-extern f32 lbl_8006D534(void *, void *);
-extern u32 fn_1_584AC(void);
-extern int fn_1_6EC0(u8);
-extern void bg_draw_sprite_list(s32, fn_1_98F28_Sprite *);
-extern void bg_draw_sprite(fn_1_98F28_Sprite *);
-extern void fn_1_6A0C(u8, void *);
-extern void lbl_8006D7B0(void);
-extern void lbl_8006DF44(void);
+extern f32 burner_calc_near_camera_fade(CarBody *owner);
 
 
 #define LC_MTX ((f32 *)LC_BASE)
 
-static inline void fn_1_98F28_near_clip(f32 z, f32 depth) {
+static inline void burner_pull_to_camera(f32 z, f32 depth) {
     if (z < -(depth + 0.1f)) {
-        lbl_8006DB74(lbl_801A6D00->unk_60);
-        lbl_8006D758();
-        lbl_8006E14C((depth + z) / z);
-        lbl_8006DFC4(lbl_801A6D00->unk_60);
+        mathutil_mtxA_to_mtx(av_system_mathutil_data->scratchMtx);
+        mathutil_mtxA_from_identity();
+        mathutil_mtxA_scale_uniform((depth + z) / z);
+        mathutil_mtxA_mult_right(av_system_mathutil_data->scratchMtx);
     }
 }
 
-static inline void fn_1_98F28_min(f32 *v, f32 hi) {
+static inline void burner_limit_max(f32 *v, f32 hi) {
     if (*v > hi) {
         *v = hi;
     }
 }
 
-static inline f32 fn_1_98F28_clamp(f32 v, f32 lo, f32 hi) {
-    return v < lo ? lo : (v > hi ? hi : v);
+static inline f32 burner_clamp(f32 v, f32 lo, f32 hi) {
+    return CLAMP_LOW_FIRST(v, lo, hi);
 }
 
-void fn_1_98F28(fn_1_98F28_Event *event) {
-    fn_1_98F28_Burner *b = event->burner;
+void burner_flame_draw_node(OrdTblNode *node) {
+    BurnerObj *b = ((BurnerNode *)node)->burner;
     s16 ang;
-    fn_1_98F28_Emitter *em;
-    fn_1_98F28_Owner *owner = b->owner;
+    AvModel *em;
+    CarBody *owner = b->owner;
     s32 i;
-    fn_1_98F28_Vec pos;
-    fn_1_98F28_Vec dir;
-    fn_1_98F28_Vec fwd;
-    fn_1_98F28_Vec color;
+    Vec3 pos;
+    Vec3 dir;
+    Vec3 fwd;
+    Vec3 color;
     f32 size;
     f32 bright;
-    f32 speed;
+    f32 strength;
     f32 sz;
     f32 t;
     f32 fade;
-    f32 dist;
+    f32 pers_tan;
     f32 z;
-    fn_1_98F28_Emitter *emit;
+    AvModel *emit;
 
-    color = b->color;
-    bright = fn_1_9A0A8(owner);
+    color = b->curColor;
+    bright = burner_calc_near_camera_fade(owner);
     if (1.0f == bright) {
-        if (b->bright > 0.0f) {
-            bright = b->bright;
+        if (b->brightness > 0.0f) {
+            bright = b->brightness;
         }
     }
-    size = b->scale;
-    if (b->speed > 1.0) {
-        size *= 1.0f + (b->speed - 1.0f) / 40.0f;
+    size = b->size;
+    if (b->strength > 1.0) {
+        size *= 1.0f + (b->strength - 1.0f) / 40.0f;
     }
-    if (b->boost) {
-        size *= 1.0f + (b->boost * b->boost) / 900.0f / 5.0f;
+    if (b->burstTimer) {
+        size *= 1.0f + (b->burstTimer * b->burstTimer) / 900.0f / 5.0f;
     }
-    fade = 1.0f - 0.05f * (b->flags & 1);
-    dist = get_perspective_tan();
-    dir = b->dir;
-    lbl_8006DCA4();
-    lbl_8006E1C0(&dir, &fwd);
-    fn_80074788(0);
-    fn_80072864(0);
-    fn_800745A4(0, 1, 4, 60, 0, 125);
-    fn_800734A8(0, 0, 0, 255);
-    fn_80072AB0(0, 0, 0);
-    fn_800735C8(0, 12);
-    fn_80073620(0, 28);
-    fn_80073C6C(0);
-    fn_80072C24(0, 15, 14, 12, 15);
-    fn_80072D64(0, 0, 0, 0, 1, 0);
-    fn_80072CC4(0, 7, 6, 4, 7);
-    fn_80072E20(0, 0, 0, 0, 1, 0);
-    fn_80073678(1);
-    fn_80074660(1);
+    fade = 1.0f - 0.05f * (b->frame & 1);
+    pers_tan = get_perspective_tan();
+    dir = b->worldDir;
+    mathutil_mtxA_from_mtxB();
+    mathutil_mtxA_tf_vec(&dir, &fwd);
+    gx_cache_set_num_chans(0);
+    gx_cache_set_cull_mode(0);
+    gx_cache_set_tex_coord_gen2(0, 1, 4, 60, 0, 125);
+    gx_cache_set_tev_order(0, 0, 0, 255);
+    gx_cache_set_tev_swap_mode(0, 0, 0);
+    gx_cache_set_tev_kcolor_sel(0, 12);
+    gx_cache_set_tev_kalpha_sel(0, 28);
+    gx_cache_set_tev_direct(0);
+    gx_cache_set_tev_color_in(0, 15, 14, 12, 15);
+    gx_cache_set_tev_color_op(0, 0, 0, 0, 1, 0);
+    gx_cache_set_tev_alpha_in(0, 7, 6, 4, 7);
+    gx_cache_set_tev_alpha_op(0, 0, 0, 0, 1, 0);
+    gx_cache_set_num_tev_stages(1);
+    gx_cache_set_num_tex_gens(1);
 #if VERSION != VERSION_JPN
-    fn_80073898(0);
-    fn_80073C6C(0);
+    gx_cache_set_num_ind_stages(0);
+    gx_cache_set_tev_direct(0);
 #endif
-    fn_80074918(1, 3, 0);
-    fn_800720B0(0);
-    fn_800728A8(1, 4, 1, 0);
-    if (fn_1_6EC0(fn_1_5910())) {
-        if (owner->cam == camera_get_mode()) {
-            fn_80074918(1, 7, 0);
+    gx_cache_set_z_mode(1, 3, 0);
+    gxutil_set_fog_enable(0);
+    gx_cache_set_blend_mode(1, 4, 1, 0);
+    if (camera_is_view_driving(camera_get_current_view())) {
+        if (owner->index == camera_get_current_view_car()) {
+            gx_cache_set_z_mode(1, 7, 0);
         }
     }
 
-    emit = (fn_1_98F28_Emitter *)lbl_1_bss_38458->entries[EFFECT_MODEL_17].model;
-    if (b->speed > 1.0f) {
-        lbl_8006DCA4();
-        lbl_8006DFC4(b->mtx);
-        lbl_8006E0A4(b->rot);
-        sz = size * ((0.8f + 1.6000001f / b->speed) * fade);
-        if (owner->kind == 4) {
+    emit = (AvModel *)effect_models->entries[EFFECT_MODEL_17].model;
+    if (b->strength > 1.0f) {
+        mathutil_mtxA_from_mtxB();
+        mathutil_mtxA_mult_right(b->mtx);
+        mathutil_mtxA_translate(&b->pos);
+        sz = size * ((0.8f + 1.6000001f / b->strength) * fade);
+        if (owner->kind == CAR_FSTING) {
             sz *= 0.6f;
         }
-        if (test_sphere_in_frustum(&emit->pos, sz)) {
-            fn_1_98F28_Sprite p;
-            fn_1_98F28_Vec c;
-            fn_80073778(emit->tex, 0);
+        if (test_sphere_in_frustum(&emit->center, sz)) {
+            BgSprite p;
+            Vec3 c;
+            gx_cache_load_tex_obj(emit->textureObjects, 0);
             p.flags = 0;
-            p.pos = emit->pos;
+            p.pos = emit->center;
             p.size = 0.70710677f * sz;
-            p.rot = b->angle;
-            t = b->speed - 1.0f;
-            fn_1_98F28_min(&t, 1.0f);
+            p.rotZ = b->angle;
+            t = b->strength - 1.0f;
+            burner_limit_max(&t, 1.0f);
             c.x = bright * (color.x * t);
             c.y = bright * (color.y * t);
             c.z = bright * (color.z * t);
@@ -977,27 +633,27 @@ void fn_1_98F28(fn_1_98F28_Event *event) {
         }
     }
 
-    if ((1.0f + fwd.z) * b->speed > 0.0f) {
-        emit = (fn_1_98F28_Emitter *)lbl_1_bss_38458->entries[EFFECT_MODEL_14].model;
-        lbl_8006D9D8(&b->pos);
-        lbl_8006D7B0();
+    if ((1.0f + fwd.z) * b->strength > 0.0f) {
+        emit = (AvModel *)effect_models->entries[EFFECT_MODEL_14].model;
+        mathutil_mtxA_from_mtxB_translate(&b->worldPos);
+        mathutil_mtxA_set_3x3_identity();
         sz = (1.7f * fade) * size;
-        if (owner->kind == 4) {
+        if (owner->kind == CAR_FSTING) {
             sz *= 0.6f;
         }
-        if (test_sphere_in_frustum(&emit->pos, sz)) {
-            fn_1_98F28_Sprite p;
-            fn_1_98F28_Vec c;
+        if (test_sphere_in_frustum(&emit->center, sz)) {
+            BgSprite p;
+            Vec3 c;
             z = LC_MTX[11];
             psvec_set(&pos, z, LC_MTX[7], LC_MTX[3]);
-            fn_1_98F28_near_clip(z, 1.7f);
-            fn_80073778(emit->tex, 0);
+            burner_pull_to_camera(z, 1.7f);
+            gx_cache_load_tex_obj(emit->textureObjects, 0);
             p.flags = 0;
-            p.pos = emit->pos;
+            p.pos = emit->center;
             p.size = 0.70710677f * sz;
-            p.rot = 0;
-            t = b->speed;
-            fn_1_98F28_min(&t, 1.0f);
+            p.rotZ = 0;
+            t = b->strength;
+            burner_limit_max(&t, 1.0f);
             t = t * (0.5f * (1.0f + fwd.z));
             c.x = bright * (color.x * t);
             c.y = bright * (color.y * t);
@@ -1011,29 +667,29 @@ void fn_1_98F28(fn_1_98F28_Event *event) {
     }
 
     if (fwd.z > 0.0f) {
-        speed = b->speed;
-        if (speed > 1.2f) {
-            f32 ex = speed - 1.2f;
-            emit = (fn_1_98F28_Emitter *)lbl_1_bss_38458->entries[EFFECT_MODEL_23].model;
-            lbl_8006D9D8(&b->pos);
-        lbl_8006D7B0();
+        strength = b->strength;
+        if (strength > 1.2f) {
+            f32 ex = strength - 1.2f;
+            emit = (AvModel *)effect_models->entries[EFFECT_MODEL_23].model;
+            mathutil_mtxA_from_mtxB_translate(&b->worldPos);
+        mathutil_mtxA_set_3x3_identity();
             sz = 0.24f + 0.64f * fwd.z;
             psvec_set(&pos, LC_MTX[11], LC_MTX[7], LC_MTX[3]);
             if (pos.z < 0.0f) {
-                sz = dist * (sz * (-0.2f * pos.z));
-                if (test_sphere_in_frustum(&emit->pos, sz)) {
-                    fn_1_98F28_Sprite p;
-                    fn_1_98F28_Vec c;
+                sz = pers_tan * (sz * (-0.2f * pos.z));
+                if (test_sphere_in_frustum(&emit->center, sz)) {
+                    BgSprite p;
+                    Vec3 c;
                     z = pos.z;
-                    fn_1_98F28_near_clip(z, 2.0f);
-                    fn_80073778(emit->tex, 0);
+                    burner_pull_to_camera(z, 2.0f);
+                    gx_cache_load_tex_obj(emit->textureObjects, 0);
                     p.flags = 0;
-                    p.pos = emit->pos;
+                    p.pos = emit->center;
                     p.size = 0.70710677f * sz;
                     t = (2.0f * ex) / (-0.2f * pos.z);
-                    fn_1_98F28_min(&t, 0.5f);
-                    t = t * fwd.z;
-                    t = t * (0.5f + 0.5f * (b->flags & 1));
+                    burner_limit_max(&t, 0.5f);
+                    t *= fwd.z;
+                    t = t * (0.5f + 0.5f * (b->frame & 1));
                     c.x = bright * (color.x * t);
                     c.y = bright * (color.y * t);
                     c.z = bright * (color.z * t);
@@ -1041,11 +697,11 @@ void fn_1_98F28(fn_1_98F28_Event *event) {
                     p.color.g = __OSf32tou8(c.y);
                     p.color.b = __OSf32tou8(c.z);
                     p.color.a = 255;
-                    lbl_8006E15C(1.0f, 0.6f, 1.0f);
+                    mathutil_mtxA_scale_xyz(1.0f, 0.6f, 1.0f);
                     psvec_set(&pos, LC_MTX[11], LC_MTX[7], LC_MTX[3]);
-                    p.rot = (32768.0f * pos.x + 24576.0f * pos.y) / pos.z;
+                    p.rotZ = (32768.0f * pos.x + 24576.0f * pos.y) / pos.z;
                     bg_draw_sprite(&p);
-                    p.rot = (s16)((53248.0f * pos.x + 40960.0f * pos.y) / pos.z) + 0x6000;
+                    p.rotZ = (s16)((53248.0f * pos.x + 40960.0f * pos.y) / pos.z) + 0x6000;
                     p.size *= 0.75f;
                     bg_draw_sprite(&p);
                 }
@@ -1054,22 +710,22 @@ void fn_1_98F28(fn_1_98F28_Event *event) {
     }
 
     {
-        fn_1_98F28_Sprite buf[21];
+        BgSprite buf[21];
         f32 fa;
         f32 edge;
         f32 g;
 
         memset(buf, 0, 0x1e1);
-        lbl_8006DCA4();
-        lbl_8006E1B0(&b->pos, &pos);
-        edge = (1.0 - PPC_FABS(lbl_8006D534(&pos, &fwd)));
+        mathutil_mtxA_from_mtxB();
+        mathutil_mtxA_tf_point(&b->worldPos, &pos);
+        edge = (1.0 - PPC_FABS(mathutil_vec_cos_between(&pos, &fwd)));
         fa = 0.11313709f * (10.0f + 80.0f * edge);
-        fa = -(fa * size / (pos.z * dist));
+        fa = -(fa * size / (pos.z * pers_tan));
         if (fa > 0.05f) {
-            fn_1_98F28_Color col;
-            fn_1_98F28_Vec c;
+            GXColor col;
+            Vec3 c;
             s32 n;
-            fn_1_98F28_Sprite *pp;
+            BgSprite *pp;
             f32 rem;
             f32 cy;
             f32 cz;
@@ -1080,12 +736,12 @@ void fn_1_98F28(fn_1_98F28_Event *event) {
             } else {
                 g = 9.999999f * (fa - 0.05f);
             }
-            rem = b->speed;
+            rem = b->strength;
             cy = color.y;
             cz = color.z;
             sz = 0.11313709f * (1.0f + 0.9f * rem);
             sz *= size;
-            em = (fn_1_98F28_Emitter *)lbl_1_bss_38458->entries[EFFECT_MODEL_45].model;
+            em = (AvModel *)effect_models->entries[EFFECT_MODEL_45].model;
             c.x = bright * (color.x * g);
             c.y = bright * (cy * g);
             c.z = bright * (cz * g);
@@ -1096,18 +752,18 @@ void fn_1_98F28(fn_1_98F28_Event *event) {
             ang = b->angle;
             pp = buf;
             n = 0;
-            pos = b->pos;
-            fn_1_6A0C(fn_1_5910(), lbl_801A6D00->mtxA);
-            mathutil_mtxA_set_translate(&b->pos);
-            lbl_8006DF44();
+            pos = b->worldPos;
+            camera_get_view_follow_mtx(camera_get_current_view(), av_system_mathutil_data->mtxA);
+            mathutil_mtxA_set_translate(&b->worldPos);
+            mathutil_mtxA_rigid_invert();
             while (rem > 0.0f) {
-                lbl_8006E1B0(&pos, &b->trail[lbl_1_bss_6EA08][n]);
+                mathutil_mtxA_tf_point(&pos, &b->trail[burner_trail_index][n]);
                 pp->pos = pos;
-                pp->pos.x += 0.2f * ((u16)fn_1_584AC() / 32767.0f - 0.5f);
-                pp->pos.y += 0.2f * ((u16)fn_1_584AC() / 32767.0f - 0.5f);
-                pp->pos.z += 0.2f * ((u16)fn_1_584AC() / 32767.0f - 0.5f);
+                pp->pos.x += 0.2f * ((u16)effect_rand15() / 32767.0f - 0.5f);
+                pp->pos.y += 0.2f * ((u16)effect_rand15() / 32767.0f - 0.5f);
+                pp->pos.z += 0.2f * ((u16)effect_rand15() / 32767.0f - 0.5f);
                 pp->size = 0.70710677f * sz;
-                pp->rot = ang;
+                pp->rotZ = ang;
                 if (rem < 4.0f) {
                                         c.x = bright * (g * (color.x * (rem / 4.0f)));
                     c.y = bright * (g * (cy * (rem / 4.0f)));
@@ -1128,51 +784,51 @@ void fn_1_98F28(fn_1_98F28_Event *event) {
                 ang += 0x2345;
                 sz *= 0.95f;
             }
-            fn_80073778(em->tex, 0);
-            lbl_8006DCA4();
+            gx_cache_load_tex_obj(em->textureObjects, 0);
+            mathutil_mtxA_from_mtxB();
             if (n > 0) {
                 bg_draw_sprite_list(n, buf);
             }
         }
     }
 
-    if (fn_1_58C4() < 2) {
-        if (owner->cam == camera_get_mode()) {
-            if (fn_1_6EC0(fn_1_5910())) {
-                if (lbl_1_bss_6EA0C == 0 && (s32)lbl_1_bss_6EA08 >= 3) {
-                    lbl_1_bss_6EA0C = 1;
+    if (camera_get_view_count() < 2) {
+        if (owner->index == camera_get_current_view_car()) {
+            if (camera_is_view_driving(camera_get_current_view())) {
+                if (burner_trail_is_filled == 0 && (s32)burner_trail_index >= 3) {
+                    burner_trail_is_filled = 1;
                 }
-                if (lbl_1_bss_6EA0C != 0) {
+                if (burner_trail_is_filled != 0) {
                     f32 g;
                     f32 rem;
                     f32 cy = color.y;
                     f32 cz = color.z;
 
                     for (i = 0; i < 4; i++) {
-                        fn_1_98F28_Sprite buf2[21];
-                        fn_1_98F28_Color col;
-                        fn_1_98F28_Vec c;
+                        BgSprite sprites[21];
+                        GXColor col;
+                        Vec3 c;
                         s32 n;
-                        fn_1_98F28_Sprite *pp;
+                        BgSprite *pp;
                         s32 j;
-                        s32 age;
+                        s32 recency;
                         f32 sz;
 
-                        memset(buf2, 0, 0x1e1);
-                        lbl_8006DCA4();
-                        lbl_8006E1B0(&b->pos, &pos);
-                        rem = b->speed;
+                        memset(sprites, 0, 0x1e1);
+                        mathutil_mtxA_from_mtxB();
+                        mathutil_mtxA_tf_point(&b->worldPos, &pos);
+                        rem = b->strength;
                         g = 1.0f;
-                        em = (fn_1_98F28_Emitter *)lbl_1_bss_38458->entries[EFFECT_MODEL_45].model;
+                        em = (AvModel *)effect_models->entries[EFFECT_MODEL_45].model;
                         sz = 0.11313709f * (1.0f + 0.9f * rem);
             sz *= size;
-                        if (i < (s32)lbl_1_bss_6EA08) {
-                            age = i + 4;
-                            age -= lbl_1_bss_6EA08;
+                        if (i < (s32)burner_trail_index) {
+                            recency = i + 4;
+                            recency -= burner_trail_index;
                         } else {
-                            age = i - lbl_1_bss_6EA08;
+                            recency = i - burner_trail_index;
                         }
-                        g = g * (0.25f * age);
+                        g = g * (0.25f * recency);
                         c.x = bright * (color.x * g);
                         c.y = bright * (cy * g);
                         c.z = bright * (cz * g);
@@ -1181,25 +837,25 @@ void fn_1_98F28(fn_1_98F28_Event *event) {
                         col.b = __OSf32tou8(c.z);
                         col.a = 255;
                         ang = b->angle;
-                        pp = buf2;
+                        pp = sprites;
                         n = 0;
-                        pos = b->pos;
-                        fn_1_6A0C(fn_1_5910(), lbl_801A6D00->mtxA);
-                        mathutil_mtxA_set_translate(&b->pos);
+                        pos = b->worldPos;
+                        camera_get_view_follow_mtx(camera_get_current_view(), av_system_mathutil_data->mtxA);
+                        mathutil_mtxA_set_translate(&b->worldPos);
                         for (j = 0; rem > 0.0f; rem -= 0.5f, j++) {
-                            fn_1_98F28_Vec *prev = &b->trail[lbl_1_bss_6EA08][j];
-                            fn_1_98F28_Vec *cur = &b->trail[i][j];
-                            f32 d2 = mathutil_vec_distance_sq(cur, prev);
-                            if (d2 < 0.05) {
+                            Vec3 *newest = &b->trail[burner_trail_index][j];
+                            Vec3 *older = &b->trail[i][j];
+                            f32 dist_sq = mathutil_vec_distance_sq(older, newest);
+                            if (dist_sq < 0.05) {
                                 continue;
                             }
                             {
-                                lbl_8006E1B0(cur, pp);
-                                pp->pos.x += 0.15f * ((u16)fn_1_584AC() / 32767.0f - 0.5f);
-                                pp->pos.y += 0.15f * ((u16)fn_1_584AC() / 32767.0f - 0.5f);
-                                pp->pos.z += 0.15f * ((u16)fn_1_584AC() / 32767.0f - 0.5f);
-                                pp->size = 0.70710677f * sz * fn_1_98F28_clamp(2.0f * d2, 0.1f, 1.0f);
-                                pp->rot = ang;
+                                mathutil_mtxA_tf_point(older, &pp->pos);
+                                pp->pos.x += 0.15f * ((u16)effect_rand15() / 32767.0f - 0.5f);
+                                pp->pos.y += 0.15f * ((u16)effect_rand15() / 32767.0f - 0.5f);
+                                pp->pos.z += 0.15f * ((u16)effect_rand15() / 32767.0f - 0.5f);
+                                pp->size = 0.70710677f * sz * burner_clamp(2.0f * dist_sq, 0.1f, 1.0f);
+                                pp->rotZ = ang;
                                 if (rem < 4.0f) {
                                                                         c.x = bright * (g * (color.x * (rem / 4.0f)));
                                     c.y = bright * (g * (cy * (rem / 4.0f)));
@@ -1220,10 +876,10 @@ void fn_1_98F28(fn_1_98F28_Event *event) {
                                 sz *= 0.95f;
                             }
                         }
-                        fn_80073778(em->tex, 0);
-                        lbl_8006DCA4();
+                        gx_cache_load_tex_obj(em->textureObjects, 0);
+                        mathutil_mtxA_from_mtxB();
                         if (n > 0) {
-                            bg_draw_sprite_list(n, buf2);
+                            bg_draw_sprite_list(n, sprites);
                         }
                     }
                 }
@@ -1232,11 +888,9 @@ void fn_1_98F28(fn_1_98F28_Event *event) {
     }
 }
 
-// fn_1_9A0A4: empty in retail (single blr).
-void fn_1_9A0A4(void) {
+void burner_flame_noop(void) {
 }
 
-extern int fn_1_6EC0(u8);
 
 static inline f32 clampz(f32 t)
 {
@@ -1247,15 +901,15 @@ static inline f32 clampz(f32 t)
 }
 
 /* 0 when the car is close to the current camera, rising to 1 at a squared distance of 50 */
-f32 fn_1_9A0A8(fn_1_98F28_Owner *owner)
+f32 burner_calc_near_camera_fade(CarBody *owner)
 {
     Vec3 camera;
     f32 r = 1.0f;
     f32 d;
 
-    if (fn_1_6EC0(owner->player)) {
-        if (owner->player == fn_1_5910()) {
-            fn_1_681C(owner->player, &camera);
+    if (camera_is_view_driving(owner->camera_slot)) {
+        if (owner->camera_slot == camera_get_current_view()) {
+            camera_get_view_pos(owner->camera_slot, &camera);
             d = mathutil_vec_distance_sq(&camera, &owner->pos);
             if (clampz(d - 15.0f) / 35.0f < 0.0f) {
                 r = 0.0f;
@@ -1271,9 +925,9 @@ f32 fn_1_9A0A8(fn_1_98F28_Owner *owner)
 
 #if VERSION != VERSION_JPN
 /* Unknown retail object: 12 zero bytes after the "burner.c" literal in GFZE01/GFZP01 .data; GFZJ01 has none. */
-extern u8 lbl_1_data_27E14[12];
+extern u8 burner_pad_1[12];
 
-u8 lbl_1_data_27E14[12] __attribute__((aligned(4))) = {
+u8 burner_pad_1[12] __attribute__((aligned(4))) = {
     0x00U, 0x00U, 0x00U, 0x00U, 0x00U, 0x00U, 0x00U, 0x00U, 0x00U, 0x00U, 0x00U, 0x00U
 };
 #endif

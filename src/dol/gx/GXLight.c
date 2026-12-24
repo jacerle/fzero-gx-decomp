@@ -1,3 +1,5 @@
+#include "dolphin/gx/GXLightObj.h"
+#include "msl/math_functions.h"
 #include <dolphin/gx.h>
 #include <dolphin/gx/GXPriv.h>
 #include "types.h"
@@ -6,9 +8,6 @@
 #include "dolphin/hw_regs.h"
 #include <types.h>
 
-typedef struct _GXLightObj {
-    u32 dummy[16];
-} GXLightObj;
 
 struct __GXLightObjInt_struct {
     u32 reserved[3];
@@ -19,7 +18,6 @@ struct __GXLightObjInt_struct {
     f32 ldir[3];
 };
 
-extern f32 cosf(f32);
 
 void GXInitLightSpot(GXLightObj *lt_obj, f32 cutoff, GXSpotFn spot_func) {
     f32 a0, a1, a2;
@@ -119,43 +117,26 @@ void GXInitLightDistAttn(GXLightObj *lt_obj, f32 ref_dist, f32 ref_br, GXDistAtt
     obj->k[2] = k2;
 }
 
-struct fn_80035680_Arg1 {
-    u8 pad_0[0x28];
-    f32 unk_28;
-    f32 unk_2C;
-    f32 unk_30;
-};
+void GXInitLightPos(GXLightObj *lt_obj, f32 x, f32 y, f32 z) {
+    struct __GXLightObjInt_struct *obj = (struct __GXLightObjInt_struct *)lt_obj;
 
-void GXInitLightPos(f32 arg0, struct fn_80035680_Arg1 *arg1, f32 arg2, f32 arg3) {
-    arg1->unk_28 = arg0;
-    arg1->unk_2C = arg2;
-    arg1->unk_30 = arg3;
+    obj->lpos[0] = x;
+    obj->lpos[1] = y;
+    obj->lpos[2] = z;
 }
 
-struct fn_80035690_Arg3 {
-    u8 pad_0[0x34];
-    f32 unk_34;
-    f32 unk_38;
-    f32 unk_3C;
-};
+void GXInitLightDir(GXLightObj *lt_obj, f32 nx, f32 ny, f32 nz) {
+    struct __GXLightObjInt_struct *obj = (struct __GXLightObjInt_struct *)lt_obj;
 
-f32 GXInitLightDir(f32 arg0, f32 arg1, f32 arg2, struct fn_80035690_Arg3 *arg3) {
-    arg3->unk_34 = (-arg0);
-    arg3->unk_38 = (-arg1);
-    arg3->unk_3C = (-arg2);
-    return (-arg1);
+    obj->ldir[0] = -nx;
+    obj->ldir[1] = -ny;
+    obj->ldir[2] = -nz;
 }
 
-struct fn_800356AC_Arg0 {
-    u8 pad_0[0xC];
-    u32 unk_C;
-};
-struct fn_800356AC_Arg1 {
-    u32 unk_0;
-};
+void GXInitLightColor(GXLightObj *lt_obj, GXColor color) {
+    struct __GXLightObjInt_struct *obj = (struct __GXLightObjInt_struct *)lt_obj;
 
-void GXInitLightColor(struct fn_800356AC_Arg0 *arg0, struct fn_800356AC_Arg1 *arg1) {
-    arg0->unk_C = arg1->unk_0;
+    obj->Color = GXCOLOR_AS_U32(color);
 }
 
 void GXLoadLightObjImm(void *light_obj, u32 light_id) {
@@ -164,8 +145,8 @@ void GXLoadLightObjImm(void *light_obj, u32 light_id) {
 
     index = 31 - PPC_CNTLZW(light_id);
     addr = (index & 7) * 16 + 0x600;
-    GXWGFifo.u8 = 0x10;
-    GXWGFifo.u32 = addr | 0xF0000;
+    GX_WRITE_U8(0x10);
+    GX_WRITE_U32(addr | 0xF0000);
     WriteLightObjPS(light_obj, &GXWGFifo);
     gx->bpSentNot = 1;
 }

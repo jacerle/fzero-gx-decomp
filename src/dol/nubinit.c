@@ -1,3 +1,4 @@
+#include "dol/trk.h"
 #include "types.h"
 
 typedef union {
@@ -5,33 +6,10 @@ typedef union {
     u8 byte[4];
 } EndianTest;
 
-extern void TRK_board_display(const char *);
-extern u32 TRKTerminateSerialHandler(void);
 BOOL gTRKBigEndian __attribute__((aligned(8)));
-extern void MWTRACE(u32, ...);
-extern void usr_put_initialize(void);
-extern s32 TRKInitializeEventQueue(void);
-extern int TRKInitializeMessageBuffers(void);
-extern int TRKInitializeDispatcher(void);
-extern void InitializeProgramEndTrap(void);
-extern s32 TRKInitializeSerialHandler(void);
-extern s32 TRKInitializeTarget(void);
+extern u32 TRKInitializeEventQueue(void);
+extern u32 TRKInitializeMessageBuffers(void);
 extern void *gTRKInputPendingPtr;
-extern s32 TRKInitializeIntDrivenUART(u32, u32, u32, void **);
-extern void TRKTargetSetInputPendingPtr(void *);
-
-void TRKNubWelcome(void) {
-#ifdef VERSION_GFZP01
-    TRK_board_display("MetroTRK for GAMECUBE v2.6");
-#else
-    TRK_board_display("MetroTRK for GAMECUBE v2.0");
-#endif
-}
-
-s32 TRKTerminateNub(void) {
-    TRKTerminateSerialHandler();
-    return 0;
-}
 
 static inline int TRKInitializeEndian(void) {
     EndianTest endian;
@@ -97,4 +75,17 @@ int TRKInitializeNub(void)
     }
 
     return result;
+}
+
+s32 TRKTerminateNub(void) {
+    TRKTerminateSerialHandler();
+    return 0;
+}
+
+void TRKNubWelcome(void) {
+#ifdef VERSION_GFZP01
+    TRK_board_display("MetroTRK for GAMECUBE v2.6");
+#else
+    TRK_board_display("MetroTRK for GAMECUBE v2.0");
+#endif
 }

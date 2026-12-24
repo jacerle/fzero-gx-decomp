@@ -1,10 +1,10 @@
+#include "dolphin/os/OSCache.h"
 #include <dolphin/card/CARDPriv.h>
 #include "types.h"
 
-extern CARDControl lbl_80177960[2];
+extern CARDControl __CARDBlock[2];
 
 /* --- dol/__CARDUpdateFatBlock.c --- */
-void DCStoreRange(void *addr, u32 nBytes);
 
 /* --- dol/WriteCallback_CARDDir.c --- */
 /* --- dol/WriteCallback_CARDDir.c --- */
@@ -13,7 +13,7 @@ void WriteCallback_CARDDir(s32 chan, s32 result);
 void WriteCallback_CARDDir(s32 chan, s32 result) {
     CARDControl *card;
     CARDCallback callback;
-    card = &lbl_80177960[chan];
+    card = &__CARDBlock[chan];
     if (0 <= result) {
         CARDDir *dir0 = (CARDDir *)((u8 *)card->workArea + 0x2000);
         CARDDir *dir1 = (CARDDir *)((u8 *)card->workArea + 0x4000);
@@ -43,18 +43,22 @@ void EraseCallback_CARDDir(s32 chan, s32 result);
 
 static inline CARDDir *__card_get_dir_block_inline(CARDControl *card) { return card->currentDir; }
 
+/* Card address of a system block, from its position in the work area. */
+static inline u32 __card_get_block_addr_inline(CARDControl *card, void *block) {
+    return ((u32)block - (u32)card->workArea) / (8 * 1024) * card->sectorSize;
+}
+
 void EraseCallback_CARDDir(s32 chan, s32 result) {
     CARDControl *card;
     CARDCallback callback;
     CARDDir *dir;
-    u32 tmp[2];
     u32 addr;
-    card = &lbl_80177960[chan];
+    card = &__CARDBlock[chan];
     if (result < 0) {
         goto error; // fzgx-allow: S1 SDK error cleanup path
     }
     dir = __card_get_dir_block_inline(card);
-    addr = ((u32)dir - (u32)card->workArea) / 0x2000 * card->sectorSize;
+    addr = __card_get_block_addr_inline(card, dir);
     result = __CARDWrite(chan, addr, 0x2000, dir, WriteCallback_CARDDir);
     if (result < 0) {
         goto error; // fzgx-allow: S1 SDK error cleanup path
@@ -72,17 +76,15 @@ error:
 }
 
 /* --- dol/__CARDUpdateDir.c --- */
-void DCStoreRange(void *addr, u32 nBytes);
 
 void EraseCallback_CARDDir(s32 chan, s32 result);
 
 s32 __CARDUpdateDir(s32 chan, CARDCallback callback) {
     CARDControl *card;
     CARDDirCheck *check;
-    u32 tmp[2];
     u32 addr;
     CARDDir *dir;
-    card = &lbl_80177960[chan];
+    card = &__CARDBlock[chan];
     if (!card->attached) {
         return -3;
     }
@@ -92,6 +94,6 @@ s32 __CARDUpdateDir(s32 chan, CARDCallback callback) {
     __CARDCheckSum(dir, 0x2000 - sizeof(u32), &check->checkSum, &check->checkSumInv);
     DCStoreRange(dir, 0x2000);
     card->eraseCallback = callback;
-    addr = ((u32)dir - (u32)card->workArea) / 0x2000 * card->sectorSize;
+    addr = __card_get_block_addr_inline(card, dir);
     return __CARDEraseSector(chan, addr, EraseCallback_CARDDir);
 }

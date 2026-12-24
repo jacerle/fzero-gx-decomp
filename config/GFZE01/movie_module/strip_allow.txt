@@ -4,7 +4,6 @@
 # A global function here is a CRI library call that retail does not keep because nothing calls it.
 # Its messages are in the retail .rodata at the place its definition gives them.
 # The weak constants of the sqrtf in msl/math.h go when no function of the module uses it.
-DCT_AcFdctDouble  # dct_ac.c
 MWSFD_CnvFrmHighHalfARGB8888  # mwsfdsfx.c
 MWSFD_CnvFrmLowHalfARGB8888  # mwsfdsfx.c
 MWSFD_MakeTblZ16  # mwsfdsfx.c
@@ -87,7 +86,7 @@ sfd_Min  # sfd_con.c
 sfd_SearchAudioFrame  # sfd_con.c
 sfd_SearchPack  # sfd_con.c
 sfd_SearchPacket  # sfd_con.c
-sfh_is_free  # sfh_main.c, inlined in fn_12_32EAC
+sfh_is_free  # sfh_main.c, inlined in SFH_IsSfdHeader
 sfmpvf_IsEarlier  # sfd_mpvf.c
 sfpl2_PauseSub  # sfd_pl2.c
 sfply_ChkCrePara  # sfd_ply.c
@@ -124,7 +123,7 @@ sftim_CheckStagnant  # sfd_tim.c
 sftim_IsClockOn  # sfd_tim.c
 sftim_IsFrameClockOn  # sfd_tim.c
 sftim_IsNtscFilm  # sfd_tim.c
-sftim_ToFloat  # sfd_tim.c
+sftim_JudgeFrmTime  # sfd_tim.c
 sftim_VbInHn  # sfd_tim.c
 sftrn_CallFinish  # sfd_trn.c
 sftrn_CallInit  # sfd_trn.c

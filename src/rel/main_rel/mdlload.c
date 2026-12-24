@@ -1,6 +1,16 @@
+#include "rel/main_rel/camera_api.h"
+#include "dolphin/gx/GXInternal.h"
+#include "dol/av_material.h"
+#include "dol/mathutil_angle.h"
+#include "dol/av.h"
+#include "rel/main_rel/bg_lig_b_api.h"
+#include "rel/main_rel/coli_api.h"
+#include "dolphin/os_address.h"
 #include "game/fog_channel.h"
+#include "game/mode.h"
 #include "dol/av_model_archive.h"
 #include "rel/main_rel/load_api.h"
+#include "game/load_handle.h"
 #include "rel/main_rel/som_api.h"
 #include "rel/main_rel/camera_view.h"
 #include "dolphin/gx/GXFunc.h"
@@ -10,8 +20,6 @@
 #include "dol/mathutil.h"
 #include "dol/mem_util.h"
 #include "rel/main_rel/heap.h"
-/* Built with -fp_contract off (TU-wide build setting, MWCC's default; SMB1's game code from the same engine builds this way).
- * Retail fuses only the squared distances and the cross product of the math library's inline-asm kernels. */
 #include "types.h"
 #include "game/main_rel/course_work.h"
 #include "rel/main_rel/sprite_color.h"
@@ -24,95 +32,60 @@
 #include "mathutil_vec_distance_sq.h"
 #include "game/rand.h"
 
-typedef struct { u32 dummy[8]; } MdlTexObj;
 
-typedef struct {
-    Vec3 pos;
-    Vec3 vel;
-    Vec3 scale;
-    f32 value;
-    s16 phase;
-    s16 step;
-    s16 count;
-} MdlSpark;
-
-extern u32 lbl_801A63C0;
+extern u32 game_rand_seed;
 #include "game/game_main.h"
 #include "mathutil_data.h"
-extern u8 lbl_1_bss_3BC0[32];
+#include "dol/gx_state_cache.h"
+#include "rel/main_rel/perspective.h"
+#include "rel/main_rel/background_api.h"
+#include "rel/main_rel/car_api.h"
+#include "rel/main_rel/game_api.h"
+#include "minmax.h"
+extern u8 som_lz_header[32];
 
-extern f32 lbl_8006D188(s32 angle);
 /* SMB1 mathutil_vec_normalize_len (DOL mathutil asm) */
 /* SMB1 mathutil_mtxA_tf_vec (DOL mathutil asm) */
-extern void GXInitTexObj(MdlTexObj *obj, void *image, u16 width, u16 height, int format, int wrapS, int wrapT, u8 mipmap);
-extern void GXInitTexObjLOD(MdlTexObj *obj, int minFilt, int magFilt, f32 minLod, f32 maxLod, f32 lodBias, u8 biasClamp,
-                            u8 edgeLod, int maxAniso);
-extern void fn_800738E0(s32, s32, s32);
-extern void fn_800739E0(s32, s32, s32);
-extern void fn_80073E8C(s32, s32, s32, s32, s32, s32, s32, s32, s32, s32);
-extern void fn_1_627C(s32 index);
-extern s32 fn_1_66B8(void *pos, f32 radius);
-extern void fn_1_6898(u8 index, void *out);
-extern void fn_1_6914(u8 index, void *out);
-extern void fn_1_6990(u8 index, void *out);
-extern s32 fn_1_6EC0(u8 index);
-extern s32 fn_1_7000(void);
-extern s32 fn_1_1FB80(void *data, s32 mode);
-extern s16 fn_1_3F0C8(void);
-extern void fn_1_862A8(s32 mode, Vec3 *out);
-extern void fn_1_8636C(s32 mode, void *out);
-extern u32 fn_1_864E8(s32 mode);
-extern f32 fn_1_8652C(s32 mode);
-extern void fn_1_9A508(void);
-extern void fn_1_9A7A8(GXColor *color);
-extern void fn_1_9AD54(void);
-extern void fn_1_9AD88(Obj_1_data_2A7E0 *obj);
-extern void *fn_1_9D260(void);
-extern void get_perspective(f32 *, f32 *, f32 *, f32 *);
-extern f32 get_perspective_tan(void);
-extern void fn_1_105AB8(u8 *base, s32 index);
-extern void fn_1_106084(u8 *base, s32 index, f32 t, f32 num, f32 den);
-extern void fn_1_1067A8(void *obj, f32 value, f32 limit);
-extern void bg_lig_spawn_line_particle(void *obj, u32 *arg1, s16 arg2);
+extern void car_get_ground_normal(s32 car_index, Vec3 *out);
+extern void background_set_add_color(GXColor *color);
 
-void *fn_1_D3B6C(AvModelArchive *model);
-void fn_1_D3BE8(void *resource);
-void fn_1_D3F24(BgLigWork *work);
-void fn_1_D3F88(BgLigWork *work);
-s32 fn_1_D3E90(void);
-void fn_1_D4174(BgLigWork *work, void *arg);
-void fn_1_D47D8(void *state, s32 index);
-void fn_1_D4360(void *state);
-void fn_1_D4964(u8 *base);
-void fn_1_D5958(void *state);
-void fn_1_D42A8(f32 *distances, int index);
-void fn_1_D4FFC(u8 *base, u32 index);
-void fn_1_D47F0(void *base, u32 index);
-struct fn_1_D59A8_obj;
-void fn_1_D59A8(struct fn_1_D59A8_obj *obj);
-void fn_1_D4370(void *arg0);
-void fn_1_D41D8(void);
-void fn_1_D3FDC(BgLigWork *work, void *arg);
-void fn_1_D523C(void *state);
-void fn_1_D550C(void *arg);
+void *mdlload_count_archive_models(AvModelArchive *model);
+void mdlload_count_model(void *resource);
+void bg_lig_init_spot_lights(BgLigWork *work);
+void bg_lig_exit_spot_lights(BgLigWork *work);
+s32 bg_lig_is_rain_hidden(void);
+void bg_lig_draw_spot_lights(BgLigWork *work, u32 view_count_mask);
+void bg_lig_reset_saved_fog(BgLigWork *work, s32 view);
+void bg_lig_init_flash(BgLigWork *work);
+void bg_lig_init_rain_road_textures(BgLigWork *work);
+void bg_lig_init_undrawn_clouds(BgLigWork *work);
+void bg_lig_calc_view_move_sq(BgLigWork *work, int view);
+void bg_lig_select_rain_road_drops(BgLigWork *work, u32 view);
+void bg_lig_update_flash_fog(BgLigWork *work, u32 view);
+void bg_lig_update_undrawn_clouds(BgLigWork *work);
+void bg_lig_update_flash(BgLigWork *work);
+void bg_lig_spawn_random_thunder(void);
+void bg_lig_update_spot_lights(BgLigWork *work, u32 view_count_mask);
+void bg_lig_append_rain_road_stages(AvMaterialCall *state);
+void bg_lig_spawn_undrawn_cloud(BgLigCloud *e);
 
-extern u8 lbl_1_bss_7AD58;
-s32 lbl_1_bss_7AD60;
-s32 lbl_1_bss_7AD64;
-s32 lbl_1_bss_7AD68;
-s32 lbl_1_bss_7AD6C;
-s32 lbl_1_bss_7AD70;
+extern u8 mdlload_model_count;
+s32 bg_lig_rain_road_last_tex_coord;
+s32 bg_lig_rain_road_last_tex_map;
+s32 bg_lig_rain_road_last_tex_mtx;
+s32 bg_lig_rain_road_last_tev_stage;
+s32 bg_lig_rain_road_last_ind_stage;
 
-void *fn_1_D358C(const char *path, void *texture) {
-    return fn_1_D3B6C(fn_80070F44(path, texture));
+void *mdlload_model_archive(const char *path, void *texture) {
+    return mdlload_count_archive_models(av_load_model_archive(path, texture));
 }
 
-void *fn_1_D35B0(void *data, void *base, void *texture) {
-    return fn_1_D3B6C(fn_80071100(data, base, texture));
+void *mdlload_model_archive_from_memory(void *data, void *base, void *texture) {
+    return mdlload_count_archive_models(av_load_model_archive_from_memory(data, base, texture));
 }
 
-void *fn_1_D35D4(void *name, void *user) {
-    u8 local[0x58];
+void *mdlload_model_archive_lz(void *name, void *textures) {
+    LoadHandle local;
     u32 size1;
     u32 size0;
     void *buffer1;
@@ -120,315 +93,304 @@ void *fn_1_D35D4(void *name, void *user) {
     void *buffer0;
     AvModelArchive *object;
 
-    if (fn_1_45730(name, local) == 0) {
+    if (load_open(name, &local) == 0) {
         return 0;
     }
-    if (fn_1_458A0(local, lbl_1_bss_3BC0, 32, 0) < 0) {
+    if (load_read(&local, som_lz_header, 32, 0) < 0) {
         return 0;
     }
 
-    size0 = (PPC_LWBRX(lbl_1_bss_3BC0, 0) + 39) & ~31;
-    size1 = (PPC_LWBRX(lbl_1_bss_3BC0, 4) + 31) & ~31;
+    size0 = (PPC_LWBRX(som_lz_header, 0) + 39) & ~31;
+    size1 = OSRoundUp32B(PPC_LWBRX(som_lz_header, 4));
 
-    buffer0 = fn_1_45D0(__OSCurrHeap, ((size1 + 31) & ~31) + 32, "mdlload.c", 0x7a);
-    data = (u8 *)buffer0 + 32;
+    buffer0 = alloc_from_heap(__OSCurrHeap, OSRoundUp32B(size1) + AV_ARCHIVE_HEADER_SIZE, "mdlload.c", 0x7a);
+    data = (u8 *)buffer0 + AV_ARCHIVE_HEADER_SIZE;
     if (data == 0) {
         return 0;
     }
-    buffer1 = fn_1_45D0(__OSCurrHeap, size0, "mdlload.c", 0x80);
+    buffer1 = alloc_from_heap(__OSCurrHeap, size0, "mdlload.c", 0x80);
     if (buffer1 == 0) {
         return 0;
     }
-    if (fn_1_458A0(local, buffer1, size0, 0) < 0) {
+    if (load_read(&local, buffer1, size0, 0) < 0) {
         return 0;
     }
-    if (fn_1_45850(local) == 0) {
+    if (load_close(&local) == 0) {
         return 0;
     }
     som_decode_mem(buffer1, data);
-    fn_1_46B4(__OSCurrHeap, buffer1, "mdlload.c", 0x8e);
+    alloc_free_to_heap(__OSCurrHeap, buffer1, "mdlload.c", 0x8e);
     DCFlushRange(data, size1);
-    object = fn_80071100(data, buffer0, user);
+    object = av_load_model_archive_from_memory(data, buffer0, textures);
     object->flags &= ~AV_MODEL_ARCHIVE_CALLER_STORAGE;
-    return fn_1_D3B6C(object);
+    return mdlload_count_archive_models(object);
 }
 
-// Loads, prepares, and submits the owner's model payload.
-void *fn_1_D3768(void *name, void *user) {
-    u8 buffer[0x58];
+// Reads the size from the header and decodes the .lz straight from the file.
+void *mdlload_model_archive_lz_unbuffered(void *name, void *textures) {
+    LoadHandle buffer;
     u32 data_size;
     AvModelArchive *result;
     u32 aligned_size;
     void *data;
 
-    if (fn_1_45730(name, buffer) == 0) {
+    if (load_open(name, &buffer) == 0) {
         return 0;
     }
-    if (fn_1_458A0(buffer, lbl_1_bss_3BC0, 32, 0) < 0) {
+    if (load_read(&buffer, som_lz_header, 32, 0) < 0) {
         return 0;
     }
 
-    (void)PPC_LWBRX(lbl_1_bss_3BC0, 0);
-    data_size = PPC_LWBRX(lbl_1_bss_3BC0, 4);
-    aligned_size = (data_size + 0x1f) & ~0x1f;
-    data = fn_1_45D0(__OSCurrHeap, ((aligned_size + 0x1f) & ~0x1f) + 0x20, "mdlload.c", 0x7a);
-    result = (AvModelArchive *)((u8 *)data + 0x20);
+    (void)PPC_LWBRX(som_lz_header, 0);
+    data_size = PPC_LWBRX(som_lz_header, 4);
+    aligned_size = OSRoundUp32B(data_size);
+    data = alloc_from_heap(__OSCurrHeap, OSRoundUp32B(aligned_size) + AV_ARCHIVE_HEADER_SIZE, "mdlload.c", 0x7a);
+    result = (AvModelArchive *)((u8 *)data + AV_ARCHIVE_HEADER_SIZE);
     if (result == 0) {
         return 0;
     }
-    if (fn_1_45850(buffer) == 0) {
+    if (load_close(&buffer) == 0) {
         return 0;
     }
 
     som_decode_file_async(name, result);
     DCFlushRange(result, aligned_size);
-    result = fn_80071100(result, data, user);
+    result = av_load_model_archive_from_memory(result, data, textures);
     result->flags &= ~AV_MODEL_ARCHIVE_CALLER_STORAGE;
-    return fn_1_D3B6C(result);
+    return mdlload_count_archive_models(result);
 }
 
-void *fn_1_D3884(void *name) {
-    return fn_80071484(name);
+void *mdlload_texture_list(void *name) {
+    return av_load_texture_list(name);
 }
 
-void *fn_1_D38A4(void *data, void *base) {
-    return fn_80071678(data, base);
+void *mdlload_texture_list_from_memory(void *data, void *base) {
+    return av_load_texture_list_from_memory(data, base);
 }
 
-void *fn_1_D38C4(void *name) {
-    u8 path[96];
+void *mdlload_texture_list_lz(void *name) {
+    LoadHandle file;
     u32 size2;
     u32 size;
-    void *data2;
-    s32 *aligned;
+    void *compressed_data;
+    AvTextureFile *aligned;
     void *data;
     struct AvTextureList *result;
 
-    if (fn_1_45730(name, path) == 0) {
+    if (load_open(name, &file) == 0) {
         return 0;
     }
-    if (fn_1_458A0(path, lbl_1_bss_3BC0, 0x20, 0) < 0) {
+    if (load_read(&file, som_lz_header, 0x20, 0) < 0) {
         return 0;
     }
 
-    size = (PPC_LWBRX(lbl_1_bss_3BC0, 0) + 0x27) & ~0x1f;
-    size2 = (PPC_LWBRX(lbl_1_bss_3BC0, 4) + 0x1f) & ~0x1f;
+    size = (PPC_LWBRX(som_lz_header, 0) + 0x27) & ~0x1f;
+    size2 = OSRoundUp32B(PPC_LWBRX(som_lz_header, 4));
 
-    data = fn_1_45D0(__OSCurrHeap, ((size2 + 0x1f) & ~0x1f) + 0x20, "mdlload.c", 0x1d6);
-    aligned = (s32 *)(((uintptr_t)data + 0x3f) & ~(uintptr_t)0x1f);
+    data = alloc_from_heap(__OSCurrHeap, OSRoundUp32B(size2) + 0x20, "mdlload.c", 0x1d6);
+    aligned = (AvTextureFile *)(((uintptr_t)data + 0x3f) & ~(uintptr_t)0x1f);
     if (aligned == 0) {
         return 0;
     }
-    data2 = fn_1_45D0(__OSCurrHeap, size, "mdlload.c", 0x1dc);
-    if (data2 == 0) {
+    compressed_data = alloc_from_heap(__OSCurrHeap, size, "mdlload.c", 0x1dc);
+    if (compressed_data == 0) {
         return 0;
     }
-    if (fn_1_458A0(path, data2, size, 0) < 0) {
+    if (load_read(&file, compressed_data, size, 0) < 0) {
         return 0;
     }
-    if (fn_1_45850(path) == 0) {
+    if (load_close(&file) == 0) {
         return 0;
     }
 
-    som_decode_mem(data2, aligned);
-    fn_1_46B4(__OSCurrHeap, data2, "mdlload.c", 0x1ea);
+    som_decode_mem(compressed_data, aligned);
+    alloc_free_to_heap(__OSCurrHeap, compressed_data, "mdlload.c", 0x1ea);
     DCFlushRange(aligned, size2);
 
-    result = fn_80071678(aligned, data);
+    result = av_load_texture_list_from_memory(aligned, data);
     result->flags = 0;
     return result;
 }
 
-void *fn_1_D3A4C(void *name) {
-    u8 buffer[96];
-    s32 *aligned;
+void *mdlload_texture_list_lz_unbuffered(void *name) {
+    LoadHandle buffer;
+    AvTextureFile *aligned;
     u32 size;
     struct AvTextureList *list;
-    u32 value0;
-    u32 value1;
+    u32 first_header_word;
+    u32 unpacked_size;
 
-    if (fn_1_45730(name, buffer) == 0) {
+    if (load_open(name, &buffer) == 0) {
         return 0;
     }
-    if (fn_1_458A0(buffer, lbl_1_bss_3BC0, 32, 0) < 0) {
+    if (load_read(&buffer, som_lz_header, 32, 0) < 0) {
         return 0;
     }
 
-    value0 = PPC_LWBRX(lbl_1_bss_3BC0, 0);
-    value1 = PPC_LWBRX(lbl_1_bss_3BC0, 4);
-    size = (value1 + 31) & ~31;
-    list = fn_1_45D0(__OSCurrHeap, (((size + 31) & ~31) + 32), "mdlload.c", 470);
-    aligned = (s32 *)(((uintptr_t)list + 63) & ~(uintptr_t)31);
+    first_header_word = PPC_LWBRX(som_lz_header, 0);
+    unpacked_size = PPC_LWBRX(som_lz_header, 4);
+    size = OSRoundUp32B(unpacked_size);
+    list = alloc_from_heap(__OSCurrHeap, (OSRoundUp32B(size) + 32), "mdlload.c", 470);
+    aligned = (AvTextureFile *)(((uintptr_t)list + 63) & ~(uintptr_t)31);
     if (aligned == NULL) {
         return 0;
     }
-    if (fn_1_45850(buffer) == 0) {
+    if (load_close(&buffer) == 0) {
         return 0;
     }
 
     som_decode_file_async(name, aligned);
     DCFlushRange(aligned, size);
-    list = fn_80071678(aligned, list);
+    list = av_load_texture_list_from_memory(aligned, list);
     list->flags = 0;
     return list;
 }
 
-void *fn_1_D3B6C(AvModelArchive *model) {
+void *mdlload_count_archive_models(AvModelArchive *model) {
     s32 index;
 
-    if (model != 0 && model > (AvModelArchive *)OSGetArenaHi()) {
-        for (index = 0; index < (s32)model->count; index++) {
-            fn_1_D3BE8(model->entries[index].name);
+    if (model != 0 && model > OSGetArenaHi()) {
+        for (index = 0; index < model->count; index++) {
+            mdlload_count_model(model->entries[index].name);
         }
     }
 
     return model;
 }
 
-// Increment the model-loader byte counter.
-void fn_1_D3BE8(void *resource) {
-    lbl_1_bss_7AD58++;
+// Counts one model; nothing reads the counter.
+void mdlload_count_model(void *resource) {
+    mdlload_model_count++;
 }
 
-// fn_1_D3C00: empty in retail (single blr).
-void fn_1_D3C00(void) {
+void bg_lig_load(void) {
 }
 
 
-void fn_1_D3C04(void) {
-    BgLigWork *state = (BgLigWork *)lbl_1_data_2A7E0.unk_3C;
+void bg_lig_init(void) {
+    BgLigWork *state = current_background.work;
 
     state->spots.count = 0;
-    fn_1_9A508();
-    fn_1_D3F24(state);
-    state->unk_FD64 = (u32)-1;
+    background_init_common();
+    bg_lig_init_spot_lights(state);
+    state->object_index = -1;
 }
 
-/* Initializes the model-loader state for every available entry. */
-void fn_1_D3C58(void) {
-    Obj_1_data_2A7E0_At3C *state;
-    s32 count;
-    s32 index;
+/* Per view: rain and saved fog; then flash, clouds and rain road. */
+void bg_lig_start(void) {
+    BgLigWork *work = current_background.work;
+    s32 count = camera_get_view_count();
+    s32 view;
 
-    state = lbl_1_data_2A7E0.unk_3C;
-    count = fn_1_58C4();
-    for (index = 0; index < count; index++) {
-        fn_1_5948(index);
-        fn_1_105AB8((u8 *)&state->unk_20, index);
-        fn_1_D47D8(state, index);
-        fn_1_627C(index);
+    for (view = 0; view < count; view++) {
+        camera_setup_view(view);
+        rain_init_view(&work->rain, view);
+        bg_lig_reset_saved_fog(work, view);
+        camera_reset_viewport(view);
     }
-    fn_1_D5958(state);
-    fn_1_D4360(state);
-    fn_1_D4964((u8 *)state);
+    bg_lig_init_undrawn_clouds(work);
+    bg_lig_init_flash(work);
+    bg_lig_init_rain_road_textures(work);
 }
 
-void fn_1_D3CF4(void) {
+void bg_lig_update(void) {
     int count;
-    int i;
-    u8 *obj;
-    void *t1;
+    int view;
+    BgLigWork *work;
+    u32 view_count_mask;
 
-    obj = (u8 *)lbl_1_data_2A7E0.unk_3C;
-    fn_1_9AD54();
-    t1 = fn_1_9D260();
-    count = fn_1_58C4();
-    for (i = 0; i < count; i++) {
-        fn_1_5948(i);
-        fn_1_D42A8((f32 *)obj, i);
-        if (fn_1_D3E90() == 0) {
-            fn_1_106084(obj + 0x20, i, *(f32 *)(obj + 0xC040), ((f32 *)obj)[i], 30.0f);
+    work = current_background.work;
+    background_update_common();
+    view_count_mask = background_get_view_count_mask();
+    count = camera_get_view_count();
+    for (view = 0; view < count; view++) {
+        camera_setup_view(view);
+        bg_lig_calc_view_move_sq(work, view);
+        if (bg_lig_is_rain_hidden() == 0) {
+            rain_update_view(&work->rain, view, work->lightning.brightness, work->view_distance[view], 30.0f);
         }
-        fn_1_D4FFC(obj, i);
-        fn_1_D47F0(obj, i);
-        fn_1_627C(i);
+        bg_lig_select_rain_road_drops(work, view);
+        bg_lig_update_flash_fog(work, view);
+        camera_reset_viewport(view);
     }
-    fn_1_D59A8((struct fn_1_D59A8_obj *)obj);
-    fn_1_D4370(obj);
-    fn_1_D41D8();
-    fn_1_D3FDC((BgLigWork *)obj, t1);
+    bg_lig_update_undrawn_clouds(work);
+    bg_lig_update_flash(work);
+    bg_lig_spawn_random_thunder();
+    bg_lig_update_spot_lights(work, view_count_mask);
 }
 
-void fn_1_D3DDC(void) {
-    fn_1_D3F88((BgLigWork *)lbl_1_data_2A7E0.unk_3C);
+void bg_lig_exit(void) {
+    bg_lig_exit_spot_lights((BgLigWork *)current_background.work);
 }
 
-/* Refreshes the model state and applies the indexed limit when loading is inactive. */
-void fn_1_D3E08(void) {
-    u32 model_index;
-    Obj_1_data_2A7E0_At3C *model;
-    void *update_value;
+/* Draws rain and spot lights. */
+void bg_lig_draw(void) {
+    u32 view;
+    BgLigWork *work;
+    u32 view_count_mask;
 
-    model_index = fn_1_5910();
-    model = lbl_1_data_2A7E0.unk_3C;
-    fn_1_9AD88(&lbl_1_data_2A7E0);
-    update_value = fn_1_9D260();
+    view = camera_get_current_view();
+    work = current_background.work;
+    background_draw_common();
+    view_count_mask = background_get_view_count_mask();
 
-    if (fn_1_D3E90() == 0) {
-        fn_1_1067A8(&model->unk_20, ((f32 *)model)[model_index], 30.0f);
+    if (bg_lig_is_rain_hidden() == 0) {
+        rain_draw_view(&work->rain, work->view_distance[view], 30.0f);
     }
 
-    fn_1_D4174((BgLigWork *)model, update_value);
+    bg_lig_draw_spot_lights(work, view_count_mask);
 }
 
-// fn_1_D3E8C: empty in retail (single blr).
-void fn_1_D3E8C(void) {
+void bg_lig_noop(void) {
 }
 
-s32 fn_1_D3E90(void) {
-    s16 value;
-    u8 data[8];
+s32 bg_lig_is_rain_hidden(void) {
+    s16 car_index;
+    Vec3 view_pos;
 
-    value = camera_get_mode();
-    if (value != -1 && fn_1_6EC0(fn_1_5910()) != 0 &&
-        (fn_1_864E8(value) & 0x20) != 0) {
+    car_index = camera_get_current_view_car();
+    if (car_index != -1 && camera_is_view_driving(camera_get_current_view()) != 0 &&
+        (car_get_flags(car_index) & 0x20) != 0) {
         return 1;
     }
 
-    if (fn_1_7000() != 0) {
+    if (camera_is_live_stage_shot() != 0) {
         return 1;
     }
 
-    fn_1_681C(fn_1_5910(), data);
-    return fn_1_1FB80(data, 1);
+    camera_get_view_pos(camera_get_current_view(), &view_pos);
+    return coli_get_trigger_area_flags(&view_pos, 1);
 }
 
 
 
-void fn_1_D3F24(BgLigWork *work) {
+void bg_lig_init_spot_lights(BgLigWork *work) {
     s32 count;
     SpotLight *light;
 
     light = work->spots.lights;
-    count = work->spots.count;
-    while (count > 0) {
+    for (count = work->spots.count; count > 0; count--, light++) {
         light->point_count = 1;
-        fn_1_103090(light);
-        count--;
-        light++;
+        spot_light_init_peek(light);
     }
 }
 
-// Iterate through items in a structure, calling fn_1_1030A4 on each.
-void fn_1_D3F88(BgLigWork *work) {
+// Iterate through items in a structure, calling spot_light_exit on each.
+void bg_lig_exit_spot_lights(BgLigWork *work) {
     s32 count;
     SpotLight *light;
 
     light = work->spots.lights;
-    count = work->spots.count;
-    while (count > 0) {
-        fn_1_1030A4(light);
-        count--;
-        light++;
+    for (count = work->spots.count; count > 0; count--, light++) {
+        spot_light_exit(light);
     }
 }
 
 
-void fn_1_D3FDC(BgLigWork *work, void *arg) {
+void bg_lig_update_spot_lights(BgLigWork *work, u32 view_count_mask) {
     s32 count;
     SpotLight *light = work->spots.lights;
-    count = work->spots.count;
-    while (count > 0) {
+    for (count = work->spots.count; count > 0; count--, light++) {
         if ((light->flags >> 28) & 1) {
             light->color.x = 0.65f;
             light->color.y = 0.75f;
@@ -438,169 +400,105 @@ void fn_1_D3FDC(BgLigWork *work, void *arg) {
             light->color.y = 0.0f;
             light->color.z = 0.0f;
         } else {
-            light->color.x = PPC_FABS(lbl_8006D188((182.04444885253906f * lbl_801A66A0)));
-            light->color.y = PPC_FABS(lbl_8006D188((0.5 * (182.04444885253906f * lbl_801A66A0))));
-            light->color.z = PPC_FABS(lbl_8006D188((2.0 * (182.04444885253906f * lbl_801A66A0))));
+            light->color.x = PPC_FABS(mathutil_sin((182.04444885253906f * game_frame_count)));
+            light->color.y = PPC_FABS(mathutil_sin((0.5 * (182.04444885253906f * game_frame_count))));
+            light->color.z = PPC_FABS(mathutil_sin((2.0 * (182.04444885253906f * game_frame_count))));
         }
-        fn_1_1030D4(light, arg);
-        count--;
-        light++;
+        spot_light_update_rot(light, view_count_mask);
     }
 }
 
 /* Process each model-load entry in the caller-provided table. */
-void fn_1_D4174(BgLigWork *work, void *arg) {
+void bg_lig_draw_spot_lights(BgLigWork *work, u32 view_count_mask) {
     s32 count;
     SpotLight *light;
 
     light = work->spots.lights;
-    count = work->spots.count;
-    while (count > 0) {
-        fn_1_103264(light, arg);
-        count--;
-        light++;
+    for (count = work->spots.count; count > 0; count--, light++) {
+        spot_light_draw(light, view_count_mask);
     }
 }
 
-typedef struct {
-    u8 pad_0[0xC];
-    s16 unk_C;
-    s16 unk_E;
-    u8 pad_10[0x4];
-    u32 unk_14;
-    u8 pad_18[0x8];
-    u32 unk_20;
-} MdlloadItem;
 
-void fn_1_D41D8(void) {
-    Obj_1_bss_3BE0_Target **root;
+void bg_lig_spawn_random_thunder(void) {
+    CourseFile **root;
     s32 i;
-    MdlloadItem *item;
+    CourseSpawn *item;
 
-    if (fn_1_3F0C8() == 0x28) {
+    if (game_get_submode() == SMD_GAME_RACE_START) {
         return;
     }
 
-    root = &lbl_1_bss_3BE0;
-    i = 0;
-    item = (MdlloadItem *)(*root)->unk_A8;
-    while (i < (s32)(*root)->unk_A4) {
-        if (item->unk_20 & 1) {
+    root = &stcoli_data;
+    item = (*root)->spawns;
+    for (i = 0; i < (*root)->spawn_count; i++, item++) {
+        if (item->flags & 1) {
             s32 random_value;
             s32 divisor;
             s32 remainder;
 
-            random_value = (lbl_801A63C0 * 0x676A4B6B + 0x33CB);
-            lbl_801A63C0 = random_value;
+            random_value = (game_rand_seed * 0x676A4B6B + 0x33CB);
+            game_rand_seed = random_value;
             random_value = (random_value >> 16) & 0x7FFF;
-            divisor = (u16)item->unk_C;
+            divisor = (u16)item->rot_x;
             remainder = random_value % divisor;
             if ((remainder >> 7) == 0) {
-                bg_lig_spawn_line_particle(item, &item->unk_14, item->unk_E);
+                bg_lig_spawn_thunder(&item->pos, &item->scale, item->rot_y);
             }
         }
-        i++;
-        item++;
     }
 }
 
-void fn_1_D42A8(f32 *distances, int index) {
+void bg_lig_calc_view_move_sq(BgLigWork *work, int view) {
     Vec3 a;
     Vec3 b;
-    fn_1_681C(index, &a);
-    fn_1_6898(index, &b);
-    distances[index] = mathutil_vec_distance_sq(&a, &b) < 30.0f ? mathutil_vec_distance_sq(&a, &b) : 30.0f;
+    camera_get_view_pos(view, &a);
+    camera_get_view_prev_pos(view, &b);
+    work->view_distance[view] = MIN(mathutil_vec_distance_sq(&a, &b), 30.0f);
 }
 
-struct D4370State {
-    f32 unk_0;
-    s32 unk_4;
-    s32 unk_8;
-    f32 arrC[5];
-    s32 arr20[5];
-    s32 unk_34;
-    s32 unk_38;
-};
-
-struct D4370Obj {
-    u8 pad_0[0xC040];
-    struct D4370State state;
-};
-
-void fn_1_D4360(void *base) {
-    ((struct D4370Obj *)base)->state.unk_34 = 200;
+void bg_lig_init_flash(BgLigWork *work) {
+    work->lightning.pause = 200;
 }
 
-void fn_1_D4370(void *arg0) {
+void bg_lig_update_flash(BgLigWork *work) {
     GXColor color;
     GXColor white;
     GXColor pink;
-    GXColor from, to, sp8;
-    f32 temp_f4;
-    f32 temp_f4_2;
-    f32 var_f0;
-    struct D4370State *temp_r30;
-    struct D4370State *var_r4;
-    s32 var_r5;
-    u32 temp_r4_2;
-    u32 temp_r6;
-    u32 temp_r7;
-    u32 temp_r9;
-    u32 temp_r9_2;
-    s32 idx;
+    GXColor from, to, add_color;
+    f32 brightness;
+    f32 color_scale;
+    LightningWork *lightning = &work->lightning;
+    s32 i;
 
-    temp_r30 = &((struct D4370Obj *)arg0)->state;
-    if (temp_r30->unk_34 != 0) {
-        temp_r30->unk_34 = temp_r30->unk_34 - 1;
-        if (temp_r30->unk_34 <= 0) {
-            var_r4 = temp_r30;
-            var_r5 = 0;
-            temp_r9 = (lbl_801A63C0 * 0x676A4B6B) + 0x33CB;
-            lbl_801A63C0 = temp_r9;
-            temp_r30->unk_8 = ((s32)((temp_r9 >> 0x10U) & 0x7FFF) % 3) + 1;
-            temp_r30->unk_4 = 0;
-            while (var_r5 < temp_r30->unk_8) {
-                temp_r9_2 = (lbl_801A63C0 * 0x676A4B6B) + 0x33CB;
-                lbl_801A63C0 = temp_r9_2;
-                temp_r7 = ((temp_r9_2 >> 0x10U) & 0x7FFF) >> 0x1FU;
-                if (((((temp_r9_2 >> 0x10U) & 1) ^ temp_r7) - temp_r7) != 0) {
-                    var_f0 = (1.0f);
-                } else {
-                    var_f0 = (0.5f);
-                }
-                var_r4->arrC[0] = var_f0;
-                var_r5 += 1;
-                temp_r6 = (lbl_801A63C0 * 0x676A4B6B) + 0x33CB;
-                lbl_801A63C0 = temp_r6;
-                var_r4->arr20[0] = ((s32)((temp_r6 >> 0x10U) & 0x7FFF) % 60) + 0xA;
-                var_r4 = (struct D4370State *)((u8 *)(var_r4) + 4);
+    if (lightning->pause != 0) {
+        lightning->pause--;
+        if (lightning->pause <= 0) {
+            lightning->count = rand15() % 3 + 1;
+            lightning->index = 0;
+            for (i = 0; i < lightning->count; i++) {
+                lightning->strengths[i] = rand15() % 2 ? 1.0f : 0.5f;
+                lightning->delays[i] = rand15() % 60 + 10;
             }
-            temp_r30->unk_38 = temp_r30->arr20[temp_r30->unk_4];
-            temp_r30->unk_0 = temp_r30->arrC[temp_r30->unk_4];
+            lightning->timer = lightning->delays[lightning->index];
+            lightning->brightness = lightning->strengths[lightning->index];
         }
     } else {
-        temp_r30->unk_38 = temp_r30->unk_38 - 1;
-        var_f0 = temp_r30->unk_0 - (0.0250000004f);
-        var_f0 = (var_f0 > (0.0f)) ? var_f0 : (0.0f);
-        temp_r30->unk_0 = var_f0;
-        idx = temp_r30->unk_4;
-        if (idx == (temp_r30->unk_8 - 1)) {
-            if (temp_r30->unk_0 <= (0.0f)) {
-                temp_r4_2 = (lbl_801A63C0 * 0x676A4B6B) + 0x33CB;
-                lbl_801A63C0 = temp_r4_2;
-                temp_r30->unk_34 = ((s32)((temp_r4_2 >> 0x10U) & 0x7FFF) % 180) + 0x78;
-                temp_r30->unk_38 = 0;
-                temp_r30->unk_0 = (0.0f);
+        lightning->timer--;
+        lightning->brightness = MAX(lightning->brightness - 0.025f, 0.0f);
+        if (lightning->index == lightning->count - 1) {
+            if (lightning->brightness <= 0.0f) {
+                lightning->pause = rand15() % 180 + 120;
+                lightning->timer = 0;
+                lightning->brightness = 0.0f;
             }
-        } else if (temp_r30->unk_38 <= 0) {
-            temp_r30->unk_4 = idx + 1;
-            temp_r30->unk_38 = temp_r30->arr20[temp_r30->unk_4];
-            var_f0 = temp_r30->unk_0 + temp_r30->arrC[temp_r30->unk_4];
-            var_f0 = (var_f0 < (1.0f)) ? var_f0 : (1.0f);
-            temp_r30->unk_0 = var_f0;
+        } else if (lightning->timer <= 0) {
+            lightning->index++;
+            lightning->timer = lightning->delays[lightning->index];
+            lightning->brightness = MIN(lightning->brightness + lightning->strengths[lightning->index], 1.0f);
         }
     }
-    temp_f4 = temp_r30->unk_0;
+    brightness = lightning->brightness;
     white.r = 0xFF;
     white.g = 0xFF;
     white.b = 0xFF;
@@ -609,64 +507,45 @@ void fn_1_D4370(void *arg0) {
     pink.g = 0xB4;
     pink.b = 0xD2;
     pink.a = 0x80;
-    if (temp_f4 > (0.99000001f)) {
+    if (brightness > 0.99000001f) {
         color = white;
-        color.r = (color.r * temp_f4);
-        color.g = (color.g * temp_f4);
-        color.b = (color.b * temp_f4);
-        color.a = (color.a * temp_f4);
+        color.r = (color.r * brightness);
+        color.g = (color.g * brightness);
+        color.b = (color.b * brightness);
+        color.a = (color.a * brightness);
     } else {
         to = pink;
         from = white;
-        color = fn_1_539CC(&from, &to, ((0.5f) * temp_r30->unk_0));
-        temp_f4_2 = temp_r30->unk_0 / (1.64999998f);
-        color.r = (color.r * temp_f4_2);
-        color.g = (color.g * temp_f4_2);
-        color.b = (color.b * temp_f4_2);
-        color.a = (color.a * temp_f4_2);
+        color = color_blend(&from, &to, ((0.5f) * lightning->brightness));
+        color_scale = lightning->brightness / 1.64999998f;
+        color.r = (color.r * color_scale);
+        color.g = (color.g * color_scale);
+        color.b = (color.b * color_scale);
+        color.a = (color.a * color_scale);
     }
-    sp8 = color;
-    fn_1_9A7A8(&sp8);
+    add_color = color;
+    background_set_add_color(&add_color);
 }
 
-struct Entry {
-    s8 flag[0x18];
-};
-
-struct Base {
-    char pad[0xe780];
-    struct Entry entries[1];
-};
-
-void fn_1_D47D8(void *state, s32 index) {
-    struct Base *base = state;
-
-    base->entries[index].flag[0] = -1;
+void bg_lig_reset_saved_fog(BgLigWork *work, s32 view) {
+    work->saved_fog[view].key.type = -1;
 }
 
-typedef struct {
-    u8 pad_0[0xC040];
-    f32 level;
-    u8 pad_C044[0x273C];
-    FogChannel saved[1];
-} D47F0State;
-
-void fn_1_D47F0(void *base, u32 index) {
-    D47F0State *state = base;
-    u8 temp[0x18];
+void bg_lig_update_flash_fog(BgLigWork *work, u32 view) {
+    Vec3 view_pos;
     u32 result;
-    FogChannel *entry = &lbl_1_bss_6D620[index];
-    FogChannel *cached = &state->saved[index];
+    FogChannel *entry = &stage_view_fogs[view];
+    FogChannel *cached = &work->saved_fog[view];
 
-    fn_1_681C(index, temp);
-    result = fn_1_1FB80(temp, 1);
-    if (state->level > 0.0f && !(result & 1)) {
+    camera_get_view_pos(view, &view_pos);
+    result = coli_get_trigger_area_flags(&view_pos, 1);
+    if (work->lightning.brightness > 0.0f && !(result & 1)) {
         if (cached->key.type == -1) {
             *cached = *entry;
         }
         entry->key.type = 4;
         entry->key.start = 0.0f;
-        entry->key.end = 3000.0f * (1.0f - state->level) + 100.0f * state->level;
+        entry->key.end = 3000.0f * (1.0f - work->lightning.brightness) + 100.0f * work->lightning.brightness;
         entry->key.r = 0x17;
         entry->key.g = 0x1a;
         entry->key.b = 0x1d;
@@ -676,220 +555,187 @@ void fn_1_D47F0(void *base, u32 index) {
     }
 }
 
-void fn_1_D4964(u8 *base) {
-    u8 *v0 = base + 0xC140;
-    s32 loc_C8[16] = {0, 0, 14, 14, 0, 0, 14, 14, 12, 12, 9, 9, 12, 12, 9, 9};
-    s32 loc_88[16] = {0, 0, -180, -180, 0, 0, -180, -180, -30, -30, 0, 0, -30, -30, 0, 0};
-    s32 loc_48[16] = {0, 0, 20, -20, 0, 0, 20, -20, 10, -10, -10, 10, 10, -10, -10, 10};
-    s32 loc_8[16] = {0, 0, 20, 20, 0, 0, -20, -20, 10, 10, -10, -10, -10, -10, 10, 10};
-    int v10, v18, v15, v19, v21, v16, v25, v33, slope;
-    int v40, v47, v35, y, x, v53;
-    fn_80008BEC((v0 + 32), 0, 512);
-    for (v10=0; v10<16; v10++) {
-        for(v15=0;v15<8;v15++) {
-            for(v18=0;v18<8;v18++) {
-                v19=v15*8+v18;
-                v21=v19/2;
-                v16=((v19&1)^((u32)v19>>31))-((u32)v19>>31);
-                if(v21+v10*32<512) {
-                    v25=loc_88[v10];
-                    slope=loc_48[v10];
-                    if(slope>0) v25+=v18*slope;
-                    else v25+=(v18-7)*slope;
-                    slope=loc_8[v10];
-                    if(slope>0) v25+=v15*slope;
-                    else v25+=(v15-7)*slope;
-                    if(rand15()%100<v25) {
-                        v33=rand15()%loc_C8[v10];
-                        if(v16) ((u8 *)(v0+32))[v10*32+v21]|=v33;
-                        else ((u8 *)(v0+32))[v10*32+v21]|=v33<<4;
+void bg_lig_init_rain_road_textures(BgLigWork *work) {
+    RainRippleWork *ripples = &work->ripples;
+    u8 *noise;
+    s32 intensity_range[16] = {0, 0, 14, 14, 0, 0, 14, 14, 12, 12, 9, 9, 12, 12, 9, 9};
+    s32 base_chance[16] = {0, 0, -180, -180, 0, 0, -180, -180, -30, -30, 0, 0, -30, -30, 0, 0};
+    s32 slope_x[16] = {0, 0, 20, -20, 0, 0, 20, -20, 10, -10, -10, 10, 10, -10, -10, 10};
+    s32 slope_y[16] = {0, 0, 20, 20, 0, 0, -20, -20, 10, 10, -10, -10, -10, -10, 10, 10};
+    int block, col, row, texel, byte_index, odd, chance, intensity, slope;
+    int frame, drop, density, y, drop_x;
+    mem_util_set(ripples->noise, 0, sizeof(ripples->noise));
+    noise = ripples->noise;
+    for (block=0; block<16; block++) {
+        for(row=0;row<8;row++) {
+            for(col=0;col<8;col++) {
+                texel=row*8+col;
+                byte_index=texel/2;
+                odd=texel%2;
+                if(byte_index+block*32<512) {
+                    chance=base_chance[block];
+                    slope=slope_x[block];
+                    if(slope>0) chance+=col*slope;
+                    else chance+=(col-7)*slope;
+                    slope=slope_y[block];
+                    if(slope>0) chance+=row*slope;
+                    else chance+=(row-7)*slope;
+                    if(rand15()%100<chance) {
+                        intensity=rand15()%intensity_range[block];
+                        if(odd) noise[block*32+byte_index]|=intensity;
+                        else noise[block*32+byte_index]|=intensity<<4;
                     }
                 }
             }
         }
     }
-    DCFlushRange((v0+32),512);
-    fn_80008BEC((v0+544),0,9216);
-    for(v35=0;v35<4;v35++) {
-        *(s16 *)(v0+9768+v35*2)=v35*3+1;
-        for(v40=0;v40<8;v40++) {
-            for(v47=0;v47<*(s16 *)(v0+9768+v35*2);v47++) {
-                v53=rand15()%16;
+    DCFlushRange(ripples->noise, sizeof(ripples->noise));
+    mem_util_set(ripples->frames, 0, sizeof(ripples->frames));
+    for(density=0;density<4;density++) {
+        ripples->densities[density]=density*3+1;
+        for(frame=0;frame<8;frame++) {
+            for(drop=0;drop<ripples->densities[density];drop++) {
+                drop_x=rand15()%16;
                 y=rand15()%16;
-                *(u8 *)(v0+544+v35*2304+v40*288+v53+y*16)=16;
-                *(u8 *)(v0+544+v35*2304+((v40+1)%8)*288+v53+y*16)=1;
-                *(u8 *)(v0+544+v35*2304+((v40+2)%8)*288+v53+y*16)=17;
+                ripples->frames[density][frame].pixels[drop_x+y*16]=16;
+                ripples->frames[density][(frame+1)%8].pixels[drop_x+y*16]=1;
+                ripples->frames[density][(frame+2)%8].pixels[drop_x+y*16]=17;
             }
         }
     }
-    DCFlushRange((v0+544),9216);
-    GXInitTexObj((MdlTexObj *)v0,(v0+32),32,32,0,1,1,0);
-    GXInitTexObjLOD((MdlTexObj *)v0,1,1,0.0f,0.0f,0.0f,0,0,0);
+    DCFlushRange(ripples->frames, sizeof(ripples->frames));
+    GXInitTexObj(&ripples->noise_tex_obj, ripples->noise,32,32,0,1,1,0);
+    GXInitTexObjLOD(&ripples->noise_tex_obj,1,1,0.0f,0.0f,0.0f,0,0,0);
     {
-    int v58, v56;
-    for(v56=0;v56<4;v56++) {
-        for(v58=0;v58<8;v58++) {
-            GXInitTexObj((MdlTexObj *)(v0+v56*2304+v58*288+800),(v0+v56*2304+v58*288+544),16,16,2,1,1,0);
-            GXInitTexObjLOD((MdlTexObj *)(v0+v56*2304+v58*288+800),0,0,0.0f,0.0f,0.0f,0,0,0);
+    int tex_frame, tex_density;
+    for(tex_density=0;tex_density<4;tex_density++) {
+        for(tex_frame=0;tex_frame<8;tex_frame++) {
+            GXInitTexObj(&ripples->frames[tex_density][tex_frame].tex_obj,ripples->frames[tex_density][tex_frame].pixels,16,16,2,1,1,0);
+            GXInitTexObjLOD(&ripples->frames[tex_density][tex_frame].tex_obj,0,0,0.0f,0.0f,0.0f,0,0,0);
         }
     }
     }
     GXInvalidateTexAll();
-    lbl_1_data_2A7E0.unk_2C[0] = (void *)fn_1_D523C;
+    current_background.material_callbacks[0] = bg_lig_append_rain_road_stages;
 }
 
-struct MdlLoadState_D4FFC {
-    u8 pad_0[0x2620];
-    f32 rand0;
-    f32 rand1;
-    s16 thresh[4];
-    s16 sel[4];
-};
-
-void fn_1_D4FFC(u8 *base, u32 index) {
-    struct MdlLoadState_D4FFC *s = (struct MdlLoadState_D4FFC *)(base + 0xC140);
-    Vec3 pos;
+void bg_lig_select_rain_road_drops(BgLigWork *work, u32 view) {
+    RainRippleWork *ripples = &work->ripples;
+    Vec3 normal;
     Vec3 ref = {0.0f, 1.0f, 0.0f};
-    s16 mode;
-    f32 dist;
+    s16 car_index;
+    f32 cos_slope;
     s32 i;
 
-    mode = camera_get_mode();
-    if (mode != -1 && fn_1_6EC0(index) && (fn_1_864E8(mode) & 0x20)) {
-        s->sel[index] = -1;
+    car_index = camera_get_current_view_car();
+    if (car_index != -1 && camera_is_view_driving(view) && (car_get_flags(car_index) & 0x20)) {
+        ripples->levels[view] = -1;
         return;
     }
-    if (mode != -1) {
-        fn_1_862A8(camera_get_mode(), &pos);
-        dist = lbl_8006D6FC(&pos, &ref);
-        s->sel[index] = -1;
+    if (car_index != -1) {
+        car_get_ground_normal(camera_get_current_view_car(), &normal);
+        cos_slope = mathutil_vec_cos_between_unchecked(&normal, &ref);
+        ripples->levels[view] = -1;
         for (i = 0; i < 4; i++) {
-            if (dist > 0.9f * s->thresh[i] / s->thresh[3]) {
-                s->sel[index] = i;
+            if (cos_slope > 0.9f * ripples->densities[i] / ripples->densities[3]) {
+                ripples->levels[view] = i;
             }
         }
-        if ((lbl_801A66A0 & 7) == 0) {
-            s->rand0 = rand15() / 32767.0f;
-            s->rand1 = rand15() / 32767.0f;
+        if ((game_frame_count & 7) == 0) {
+            ripples->offset_s = rand15() / 32767.0f;
+            ripples->offset_t = rand15() / 32767.0f;
         }
     } else {
-        s->sel[index] = -1;
+        ripples->levels[view] = -1;
     }
 }
 
-typedef struct {
-    u8 pad_0[0x15];
-    u8 unk_15;
-} D523C_Mode;
 
-typedef struct {
-    u8 pad_0[0x4];
-    D523C_Mode *unk_4;
-    u8 pad_8[0x4];
-    s32 unk_C;
-    s32 unk_10;
-    s32 unk_14;
-    s32 unk_18;
-    s32 unk_1C;
-} D523C_State;
 
-/* the block at +0xC140 of lbl_1_data_2A7E0.unk_3C; field names as fn_1_D4FFC's view of it */
-typedef struct {
-    u8 pad_0[0x2620];
-    f32 rand0;
-    f32 rand1;
-    s16 thresh[4];
-    s16 sel[4];
-    s16 unk_2638;
-    s16 unk_263A;
-} D523C_Tex;
-
-/* Callback stored by fn_1_D4964 in lbl_1_data_2A7E0.unk_2C[0]. Does nothing when the sel entry for fn_1_5910's port is
+/* Callback stored by bg_lig_init_rain_road_textures in current_background.unk_2C[0]. Does nothing when the sel entry for camera_get_current_view's view is
  * -1, when state->unk_4->unk_15 is 2, or (unless it is 1) when the five state words equal the ones saved last time;
  * otherwise saves them, issues the GX setup calls with a 2x4 texture matrix (GXLoadTexMtxImm) and advances the words. */
-void fn_1_D523C(void *arg) {
-    D523C_State *state = arg;
+void bg_lig_append_rain_road_stages(AvMaterialCall *state) {
     f32 mtx[3][4];
-    f32 *obj;
-    D523C_Tex *tex;
-    s32 n10_1 = state->unk_10 + 1;
-    s32 n10_2 = state->unk_10 + 2;
-    s32 n18 = state->unk_18;
-    s32 n18_1 = n18 + 1;
-    s32 n18_2 = n18 + 2;
-    s32 n14_3 = state->unk_14 + 3;
-    s32 n14_6 = state->unk_14 + 6;
-    s32 nC = state->unk_C;
-    s32 nC_1 = nC + 1;
-    s32 n1C = state->unk_1C;
-    s32 n1C_1 = n1C + 1;
-    u32 port;
+    BgLigWork *work;
+    RainRippleWork *ripples;
+    s32 used_tex_coord = state->tev.coord + 1;
+    s32 end_tex_coord = state->tev.coord + 2;
+    s32 first_tex_map = state->tev.map;
+    s32 second_tex_map = first_tex_map + 1;
+    s32 end_tex_map = first_tex_map + 2;
+    s32 used_tex_mtx = state->tev.texMtx + 3;
+    s32 end_tex_mtx = state->tev.texMtx + 6;
+    s32 tev_stage = state->tev.stage;
+    s32 end_tev_stage = tev_stage + 1;
+    s32 ind_stage = state->tev.indStage;
+    s32 end_ind_stage = ind_stage + 1;
+    u32 view;
     u8 mode;
     f32 scale;
 
-    port = fn_1_5910();
-    obj = (f32 *)lbl_1_data_2A7E0.unk_3C;
-    tex = (D523C_Tex *)((u8 *)obj + 0xC140);
-    if (tex->sel[port] == -1) {
+    view = camera_get_current_view();
+    work = current_background.work;
+    ripples = &work->ripples;
+    if (ripples->levels[view] == -1) {
         return;
     }
-    mode = state->unk_4->unk_15;
+    mode = state->material->id;
     if (mode == 2 ||
-        (mode != 1 && lbl_1_bss_7AD60 == state->unk_10 && lbl_1_bss_7AD64 == state->unk_18 &&
-         lbl_1_bss_7AD68 == state->unk_14 && lbl_1_bss_7AD6C == state->unk_C &&
-         lbl_1_bss_7AD70 == state->unk_1C)) {
+        (mode != 1 && bg_lig_rain_road_last_tex_coord == state->tev.coord && bg_lig_rain_road_last_tex_map == state->tev.map &&
+         bg_lig_rain_road_last_tex_mtx == state->tev.texMtx && bg_lig_rain_road_last_tev_stage == state->tev.stage &&
+         bg_lig_rain_road_last_ind_stage == state->tev.indStage)) {
         return;
     }
-    lbl_1_bss_7AD60 = state->unk_10;
-    lbl_1_bss_7AD64 = state->unk_18;
-    lbl_1_bss_7AD68 = state->unk_14;
-    lbl_1_bss_7AD6C = state->unk_C;
-    lbl_1_bss_7AD70 = state->unk_1C;
-    fn_80072EDC(nC, 1);
-    fn_800734A8(nC, n10_1, n18_1, 4);
-    fn_800745A4(n10_1, 1, 4, n14_3, 0, 0x7D);
-    fn_80073778(tex, n18_1);
-    fn_80072AB0(nC, 0, 0);
-    mtx[0][0] = tex->unk_2638;
+    bg_lig_rain_road_last_tex_coord = state->tev.coord;
+    bg_lig_rain_road_last_tex_map = state->tev.map;
+    bg_lig_rain_road_last_tex_mtx = state->tev.texMtx;
+    bg_lig_rain_road_last_tev_stage = state->tev.stage;
+    bg_lig_rain_road_last_ind_stage = state->tev.indStage;
+    gx_cache_set_tev_op(tev_stage, 1);
+    gx_cache_set_tev_order(tev_stage, used_tex_coord, second_tex_map, 4);
+    gx_cache_set_tex_coord_gen2(used_tex_coord, 1, 4, used_tex_mtx, 0, 0x7D);
+    gx_cache_load_tex_obj(&ripples->noise_tex_obj, second_tex_map);
+    gx_cache_set_tev_swap_mode(tev_stage, 0, 0);
+    mtx[0][0] = ripples->scale_s;
     mtx[0][1] = 0.0f;
     mtx[0][2] = 0.0f;
-    mtx[0][3] = tex->rand0;
+    mtx[0][3] = ripples->offset_s;
     mtx[1][0] = 0.0f;
-    scale = obj[port] < 23.0f ? obj[port] : 23.0f;
+    scale = MIN(work->view_distance[view], 23.0f);
     scale = 1.0f - scale / 24.0f;
-    mtx[1][1] = tex->unk_263A * scale;
+    mtx[1][1] = ripples->scale_t * scale;
     mtx[1][2] = 0.0f;
-    mtx[1][3] = tex->rand1;
-    GXLoadTexMtxImm(mtx, n14_3, 1);
-    fn_800738E0(n1C, n10_1, n18);
-    fn_80073778((u8 *)tex + tex->sel[port] * 0x900 + ((lbl_801A66A0 >> 1) & 7) * 0x120 + 0x320, n18);
-    fn_80073E8C(nC, n1C, 0x10, 0x10, 0x10, 0x10, 2, 1, 0, 0);
-    fn_800739E0(state->unk_1C, 4, 4);
-    state->unk_1C = n1C_1;
-    state->unk_C = nC_1;
-    state->unk_10 = n10_2;
-    state->unk_18 = n18_2;
-    state->unk_14 = n14_6;
+    mtx[1][3] = ripples->offset_t;
+    GXLoadTexMtxImm(mtx, used_tex_mtx, 1);
+    gx_cache_set_ind_tex_order(ind_stage, used_tex_coord, first_tex_map);
+    gx_cache_load_tex_obj(&ripples->frames[ripples->levels[view]][(game_frame_count >> 1) & 7].tex_obj, first_tex_map);
+    gx_cache_set_tev_ind_tile(tev_stage, ind_stage, 0x10, 0x10, 0x10, 0x10, 2, 1, 0, 0);
+    gx_cache_set_ind_tex_coord_scale(state->tev.indStage, 4, 4);
+    state->tev.indStage = end_ind_stage;
+    state->tev.stage = end_tev_stage;
+    state->tev.coord = end_tex_coord;
+    state->tev.map = end_tex_map;
+    state->tev.texMtx = end_tex_mtx;
 }
 
 /* pos += dir * len */
-static inline void spark_offset(Vec3 *pos, Vec3 *dir, f32 len) {
+static inline void bg_lig_cloud_offset(Vec3 *pos, Vec3 *dir, f32 len) {
     pos->x += dir->x * len;
     pos->y += dir->y * len;
     pos->z += dir->z * len;
 }
 
 /* *out = range * a random value in [-0.5, 0.5] */
-static inline void spark_rand_range(f32 *out, f32 range, s32 r) {
+static inline void bg_lig_cloud_rand_range(f32 *out, f32 range, s32 r) {
     *out = range * (r / 32767.0f - 0.5f);
 }
 
-/* one step of the executable's random generator, lbl_801A63C0 */
-void fn_1_D550C(void *arg) {
-    MdlSpark *e = arg;
+/* one step of the executable's random generator, game_rand_seed */
+void bg_lig_spawn_undrawn_cloud(BgLigCloud *e) {
     Vec3 eye;
-    Vec3 at;
-    Vec3 v48;
+    Vec3 prev_eye;
+    Vec3 interest;
     Vec3 zero = {0.0f, 0.0f, 0.0f}; /* unused: retail keeps only its .rodata initializer */
     static const Vec3 forward = {0.0f, 0.0f, -1.0f};
     Vec3 dir;
@@ -902,37 +748,37 @@ void fn_1_D550C(void *arg) {
     f32 b;
     f32 c;
     f32 d;
-    s32 mode;
+    s32 car_index;
     f32 base;
     f32 dist;
     f32 t;
     s32 r;
 
-    fn_1_681C(0, &eye);
-    fn_1_6898(0, &at);
-    fn_1_6914(0, &v48);
-    fn_1_6990(0, &up);
-    mode = camera_get_mode();
-    if (mode < 0) {
+    camera_get_view_pos(0, &eye);
+    camera_get_view_prev_pos(0, &prev_eye);
+    camera_get_view_interest(0, &interest);
+    camera_get_view_up(0, &up);
+    car_index = camera_get_current_view_car();
+    if (car_index < 0) {
         return;
     }
     dir = forward;
-    fn_1_8636C(mode, lbl_801A6D00->mtxA);
-    lbl_8006E1C0(&dir, &dir);
-    lbl_8006D668(&dir);
+    car_get_body_mtx(car_index, av_system_mathutil_data->mtxA);
+    mathutil_mtxA_tf_vec(&dir, &dir);
+    mathutil_vec_normalize_len(&dir);
     get_perspective(&a, &b, &c, &d);
     pos = eye;
     t = 1.5f * (rand15() / 32767.0f) - 0.5f;
-    base = fn_1_8652C(mode) / 10.0f;
+    base = car_get_speed(car_index) / 10.0f;
     r = rand15();
     dist = base + (c + t * (100.0f - c));
-    spark_offset(&pos, &dir, dist);
-    spark_rand_range(&s, (dist / 10.0f) * get_perspective_tan(), r);
+    bg_lig_cloud_offset(&pos, &dir, dist);
+    bg_lig_cloud_rand_range(&s, (dist / 10.0f) * get_perspective_tan(), r);
     r = rand15();
-    spark_offset(&pos, &up, s);
+    bg_lig_cloud_offset(&pos, &up, s);
     mathutil_vec_cross_prod(&dir, &up, &side);
-    spark_rand_range(&s, b * (dist * get_perspective_tan()), r);
-    spark_offset(&pos, &side, s);
+    bg_lig_cloud_rand_range(&s, b * (dist * get_perspective_tan()), r);
+    bg_lig_cloud_offset(&pos, &side, s);
     e->pos = pos;
     size = 136.0f * (1.0f - t);
     e->scale.x = size;
@@ -944,88 +790,79 @@ void fn_1_D550C(void *arg) {
     e->count = 20;
 }
 
-// fn_1_D5958: iterate through 4 structures, calling fn_1_D550C on each.
-void fn_1_D5958(void *arg) {
-    void *ptr = arg;
-    int i = 0;
-    for (; i < 4; i++) {
-        fn_1_D550C((char *)ptr + 0xc07c);
-        ptr = (char *)ptr + 0x30;
+// bg_lig_init_undrawn_clouds: iterate through 4 structures, calling bg_lig_spawn_undrawn_cloud on each.
+void bg_lig_init_undrawn_clouds(BgLigWork *work) {
+    int i;
+
+    for (i = 0; i < 4; i++) {
+        bg_lig_spawn_undrawn_cloud(&work->sparks[i]);
     }
 }
 
-struct fn_1_D59A8_elem {
-    f32 pos[3];
-    u8 pad_C[0x18];
-    f32 unk_24;
-    s16 unk_28;
-    s16 unk_2A;
-    s16 unk_2C;
-};
-struct fn_1_D59A8_obj {
-    u8 pad_0[0xC07C];
-    struct fn_1_D59A8_elem elems[3];
-};
-/* Distance from pos to the nearest player. */
-static inline f32 nearest_player_dist(Vec3 *pos) {
+/* Distance from pos to the nearest view. */
+static inline f32 bg_lig_nearest_view_dist(Vec3 *pos) {
     Vec3 v;
     u32 count;
     u32 j;
     f32 best;
 
-    count = fn_1_58C4();
-    fn_1_681C(0, &v);
-    best = lbl_8006D0B4(mathutil_vec_distance_sq(pos, &v));
+    count = camera_get_view_count();
+    camera_get_view_pos(0, &v);
+    best = mathutil_sqrt(mathutil_vec_distance_sq(pos, &v));
     for (j = 1; j < count; j++) {
-        fn_1_681C(j, &v);
-        best = best < lbl_8006D0B4(mathutil_vec_distance_sq(pos, &v)) ? best : lbl_8006D0B4(mathutil_vec_distance_sq(pos, &v));
+        camera_get_view_pos(j, &v);
+        best = MIN(best, mathutil_sqrt(mathutil_vec_distance_sq(pos, &v)));
     }
     return best;
 }
 
 /* out = base + dir * len */
-static inline void add_scaled(f32 *out, f32 *base, f32 *dir, f32 len) {
-    out[0] = base[0] + dir[0] * len;
-    out[1] = base[1] + dir[1] * len;
-    out[2] = base[2] + dir[2] * len;
+static inline void add_scaled(Vec3 *out, Vec3 *base, Vec3 *dir, f32 len) {
+    out->x = base->x + dir->x * len;
+    out->y = base->y + dir->y * len;
+    out->z = base->z + dir->z * len;
 }
 
-void fn_1_D59A8(struct fn_1_D59A8_obj *obj) {
-    f32 v44[3]; f32 v38[3]; f32 v2c[3]; f32 v20[3]; f32 v14[3];
-    f32 step1;
+void bg_lig_update_undrawn_clouds(BgLigWork *work) {
+    Vec3 eye;
+    Vec3 at;
+    Vec3 eye0;
+    Vec3 at0;
+    Vec3 dir;
+    f32 step;
     s32 i;
     f32 best;
-    fn_1_681C(0, v44);
-    fn_1_6898(0, v38);
-    step1 = 0.08f;
+
+    camera_get_view_pos(0, &eye);
+    camera_get_view_prev_pos(0, &at);
+    step = 0.08f;
     for (i = 0; i < 3; i++) {
-        obj->elems[i].unk_2C = obj->elems[i].unk_2C - 1;
-        obj->elems[i].pos[0] = obj->elems[i].pos[0] + step1;
-        obj->elems[i].pos[2] += 0.1f;
-        obj->elems[i].unk_28 = obj->elems[i].unk_28 + obj->elems[i].unk_2A;
-        best = nearest_player_dist((Vec3 *)obj->elems[i].pos);
-        if (fn_1_66B8(obj->elems[i].pos, 4.0f) == 0) {
-            fn_1_D550C(obj->elems[i].pos);
+        work->sparks[i].count = work->sparks[i].count - 1;
+        work->sparks[i].pos.x = work->sparks[i].pos.x + step;
+        work->sparks[i].pos.z += 0.1f;
+        work->sparks[i].phase = work->sparks[i].phase + work->sparks[i].step;
+        best = bg_lig_nearest_view_dist(&work->sparks[i].pos);
+        if (camera_is_sphere_visible(&work->sparks[i].pos, 4.0f) == 0) {
+            bg_lig_spawn_undrawn_cloud(&work->sparks[i]);
         }
-        if (obj->elems[i].unk_2C < -180 && best > 30.0f) {
-            fn_1_D550C(obj->elems[i].pos);
+        if (work->sparks[i].count < -180 && best > 30.0f) {
+            bg_lig_spawn_undrawn_cloud(&work->sparks[i]);
         }
     }
-    obj->elems[i].unk_2C = obj->elems[i].unk_2C - 1;
-    fn_1_681C(0, v2c);
-    fn_1_6914(0, v20);
-    v14[0] = v20[0] - v2c[0];
-    v14[1] = v20[1] - v2c[1];
-    v14[2] = v20[2] - v2c[2];
-    lbl_8006D668(v14);
-    add_scaled(obj->elems[3].pos, v2c, v14, 20.0f);
-    obj->elems[3].unk_24 = 70.0f;
+    work->sparks[i].count = work->sparks[i].count - 1;
+    camera_get_view_pos(0, &eye0);
+    camera_get_view_interest(0, &at0);
+    dir.x = at0.x - eye0.x;
+    dir.y = at0.y - eye0.y;
+    dir.z = at0.z - eye0.z;
+    mathutil_vec_normalize_len(&dir);
+    add_scaled(&work->sparks[3].pos, &eye0, &dir, 20.0f);
+    work->sparks[3].value = 70.0f;
 }
 
 /* sqrt(0.5); nothing in retail references it */
-const f32 lbl_1_rodata_6320 = 0.70710677f;
+const f32 mdlload_unused_f32_sqrt_half = 0.70710677f;
 
-// fn_1_D5C68: returns a constant.
-int fn_1_D5C68(void) {
+s32 bg_lig_register_model(s32 kind, AvModelEntry *entry) {
     return 0;
 }

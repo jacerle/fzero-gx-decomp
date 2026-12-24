@@ -1,12 +1,11 @@
+#include "dolphin/os/OSInternal.h"
+#include "dolphin/os.h"
 #include "types.h"
 
 typedef u32 (*__init_cpp_Fn)(void);
 
 extern u32 _ctors[];
 extern u32 PPCHalt(void);
-extern void __OSPSInit(void);
-extern void __OSFPRInit(void);
-extern void __OSCacheInit(void);
 
 /* The SDK's mixed startup unit enters these routines without a C frame.
  * The instructions below are from the GX .init routines; see the TU map

@@ -1,8 +1,12 @@
+#include "dolphin/os/OSCache.h"
+#include "dolphin/dsp.h"
+#include "dolphin/os/OSRtc.h"
+#include "dolphin/os/OSTime.h"
 #include <dolphin/card/CARDPriv.h>
 #include "sdk_addresses.h"
 #include "dolphin/hw_regs.h"
 
-extern CARDControl lbl_80177960[2];
+extern CARDControl __CARDBlock[2];
 
 /* --- dol/FormatCallback.c --- */
 void FormatCallback(s32 chan, s32 result);
@@ -10,7 +14,7 @@ void FormatCallback(s32 chan, s32 result);
 void FormatCallback(s32 chan, s32 result) {
     CARDControl *card;
     CARDCallback callback;
-    card = &lbl_80177960[chan];
+    card = &__CARDBlock[chan];
     if (result < 0) {
         goto error; // fzgx-allow: S1 SDK error cleanup path
     }
@@ -41,11 +45,7 @@ error:
 }
 
 /* --- dol/__CARDFormatRegionAsync.c --- */
-OSTime OSGetTime(void);
-void DCStoreRange(void *addr, u32 nBytes);
-void __CARDDefaultApiCallback(s32 chan, s32 result);
 
-OSSram *__OSLockSram();
 OSSramEx *__OSLockSramEx();
 void FormatCallback(s32 chan, s32 result);
 
@@ -65,7 +65,7 @@ s32 __CARDFormatRegionAsync(s32 chan, u16 encode, CARDCallback callback) {
     if (result < 0) {
         return result;
     }
-    id = (CARDID *)card->workArea;
+    id = card->workArea;
     memset(id, 0xff, (8 * 1024));
     viDTVStatus = __VIRegs[55];
     id->encode = encode;
@@ -90,7 +90,7 @@ s32 __CARDFormatRegionAsync(s32 chan, u16 encode, CARDCallback callback) {
         CARDDirCheck *check;
         dir = (CARDDir *)((u8 *)card->workArea + (1 + i) * (8 * 1024));
         memset(dir, 0xff, (8 * 1024));
-        check = ((CARDDirCheck *)&(dir)[127]);
+        check = ((CARDDirCheck *)&dir[127]);
         check->checkCode = i;
         __CARDCheckSum(dir, (8 * 1024) - sizeof(u32), &check->checkSum, &check->checkSumInv);
     }
@@ -112,8 +112,8 @@ s32 __CARDFormatRegionAsync(s32 chan, u16 encode, CARDCallback callback) {
     return result;
 }
 
-extern u16 __CARDGetFontEncode(s32 chan, CARDCallback callback);
+extern u16 __CARDGetFontEncode(void);
 
 s32 CARDFormatAsync(s32 chan, CARDCallback callback) {
-    return __CARDFormatRegionAsync(chan, __CARDGetFontEncode(chan, callback), callback);
+    return __CARDFormatRegionAsync(chan, __CARDGetFontEncode(), callback);
 }

@@ -1,4 +1,8 @@
-/* Built with -fp_contract off (TU-wide build setting, MWCC's default; SMB1's game code from the same engine builds this way). */
+#include "game/quat.h"
+#include "msl/math_functions.h"
+#include "dol/mathutil_angle.h"
+#include "dol/av.h"
+#include "dol/mathutil.h"
 #include "types.h"
 #include "game/vec3.h"
 #include "mathutil_vec_dot_prod.h"
@@ -6,24 +10,13 @@
 /* Quaternion routines of the engine math library. A separate retail file from mathutil.c: its literal
  * pool (the second of three in .sdata2) repeats mathutil.c's FLT_EPSILON and 1.0f. */
 
-typedef struct Vec4 {
-    f32 x;
-    f32 y;
-    f32 z;
-    f32 w;
-} Vec4;
 
 #include "mathutil_data.h"
-extern f64 sin(f64);
-extern f64 acos(f64);
 
-extern f32 lbl_8006D0B4(f32);
-extern f32 lbl_8006D0E8(f32);
-extern f32 lbl_8006D188(s16);
 
 static int vec_is_zero(f32 length_squared) { return length_squared < 1.1920929e-07f; }
 
-void fn_8006E5FC(f32 *arg0) {
+void mathutil_mtxA_to_quat(Quat *quat) {
     f32 q[4];
     s32 order[3] = {1, 2, 0};
     f32 t;
@@ -33,44 +26,44 @@ void fn_8006E5FC(f32 *arg0) {
     s32 k;
     f32 f;
 
-    t = lbl_801A6D00->mtxA[0][0] + lbl_801A6D00->mtxA[1][1] + lbl_801A6D00->mtxA[2][2];
+    t = av_system_mathutil_data->mtxA[0][0] + av_system_mathutil_data->mtxA[1][1] + av_system_mathutil_data->mtxA[2][2];
 
     if (t > 0.0f) {
-        s = lbl_8006D0B4(1.0f + t);
+        s = mathutil_sqrt(1.0f + t);
         f = 0.5f / s;
-        arg0[3] = 0.5f * s;
-        arg0[0] = f * (lbl_801A6D00->mtxA[2][1] - lbl_801A6D00->mtxA[1][2]);
-        arg0[1] = f * (lbl_801A6D00->mtxA[0][2] - lbl_801A6D00->mtxA[2][0]);
-        arg0[2] = f * (lbl_801A6D00->mtxA[1][0] - lbl_801A6D00->mtxA[0][1]);
+        quat->w = 0.5f * s;
+        quat->x = f * (av_system_mathutil_data->mtxA[2][1] - av_system_mathutil_data->mtxA[1][2]);
+        quat->y = f * (av_system_mathutil_data->mtxA[0][2] - av_system_mathutil_data->mtxA[2][0]);
+        quat->z = f * (av_system_mathutil_data->mtxA[1][0] - av_system_mathutil_data->mtxA[0][1]);
     } else {
         i = 0;
-        if (lbl_801A6D00->mtxA[1][1] > lbl_801A6D00->mtxA[0][0]) {
+        if (av_system_mathutil_data->mtxA[1][1] > av_system_mathutil_data->mtxA[0][0]) {
             i = 1;
         }
-        if (lbl_801A6D00->mtxA[2][2] > lbl_801A6D00->mtxA[i][i]) {
+        if (av_system_mathutil_data->mtxA[2][2] > av_system_mathutil_data->mtxA[i][i]) {
             i = 2;
         }
         j = order[i];
         k = order[j];
-        s = lbl_8006D0B4(1.0f + (lbl_801A6D00->mtxA[i][i] - (lbl_801A6D00->mtxA[j][j] + lbl_801A6D00->mtxA[k][k])));
+        s = mathutil_sqrt(1.0f + (av_system_mathutil_data->mtxA[i][i] - (av_system_mathutil_data->mtxA[j][j] + av_system_mathutil_data->mtxA[k][k])));
         q[i] = 0.5f * s;
         if (0.0f != s) {
             s = 0.5f / s;
         }
-        q[3] = s * (lbl_801A6D00->mtxA[k][j] - lbl_801A6D00->mtxA[j][k]);
-        q[j] = s * (lbl_801A6D00->mtxA[j][i] + lbl_801A6D00->mtxA[i][j]);
-        q[k] = s * (lbl_801A6D00->mtxA[k][i] + lbl_801A6D00->mtxA[i][k]);
-        arg0[0] = q[0];
-        arg0[1] = q[1];
-        arg0[2] = q[2];
-        arg0[3] = q[3];
+        q[3] = s * (av_system_mathutil_data->mtxA[k][j] - av_system_mathutil_data->mtxA[j][k]);
+        q[j] = s * (av_system_mathutil_data->mtxA[j][i] + av_system_mathutil_data->mtxA[i][j]);
+        q[k] = s * (av_system_mathutil_data->mtxA[k][i] + av_system_mathutil_data->mtxA[i][k]);
+        quat->x = q[0];
+        quat->y = q[1];
+        quat->z = q[2];
+        quat->w = q[3];
     }
 }
 
-static inline f32 mathutil_cos(s16 angle) { return lbl_8006D188(angle + 0x4000); }
+static inline f32 mathutil_cos(s16 angle) { return mathutil_sin((s16)(angle + 0x4000)); }
 
 /* Rotation by angle about axis (SMB1: mathutil_quat_from_axis_angle). The squared length is the mathutil kernel. */
-void fn_8006E7E4(Vec4 *quat, Vec3 *axis, s32 angle) {
+void mathutil_quat_from_axis_angle(Quat *quat, Vec3 *axis, s32 angle) {
     f32 scale = mathutil_vec_dot_prod(axis, axis);
 
     if (vec_is_zero(scale)) {
@@ -81,7 +74,7 @@ void fn_8006E7E4(Vec4 *quat, Vec3 *axis, s32 angle) {
     } else {
         s32 half = (s16)angle;
 
-        scale = lbl_8006D0E8(scale) * lbl_8006D188(half >> 1);
+        scale = mathutil_rsqrt(scale) * mathutil_sin((s16)(half >> 1));
         half >>= 1;
         quat->x = axis->x * scale;
         quat->y = axis->y * scale;
@@ -90,23 +83,23 @@ void fn_8006E7E4(Vec4 *quat, Vec3 *axis, s32 angle) {
     }
 }
 
-void fn_8006E8DC(Vec4 *arg0) {
+void mathutil_quat_normalize(Quat *quat) {
     f32 scale = 0.0f;
-    f32 length_squared = (arg0->x * arg0->x) + (arg0->y * arg0->y) + (arg0->z * arg0->z) + (arg0->w * arg0->w);
+    f32 length_squared = (quat->x * quat->x) + (quat->y * quat->y) + (quat->z * quat->z) + (quat->w * quat->w);
 
     if (length_squared > scale) {
-        scale = lbl_8006D0E8(length_squared);
+        scale = mathutil_rsqrt(length_squared);
     } else {
         scale = 1.0f;
     }
 
-    arg0->x = arg0->x * scale;
-    arg0->y = arg0->y * scale;
-    arg0->z = arg0->z * scale;
-    arg0->w = arg0->w * scale;
+    quat->x *= scale;
+    quat->y *= scale;
+    quat->z *= scale;
+    quat->w *= scale;
 }
 
-void fn_8006E978(f32 *arg0, Vec3 *arg1, Vec3 *arg2) {
+void mathutil_quat_from_two_vecs(Quat *quat, Vec3 *from, Vec3 *to) {
     f32 cx;
     f32 cy;
     f32 cz;
@@ -117,61 +110,64 @@ void fn_8006E978(f32 *arg0, Vec3 *arg1, Vec3 *arg2) {
     f32 n;
     f32 s;
 
-    dot = arg1->x * arg2->x + arg1->y * arg2->y + arg1->z * arg2->z;
+    dot = from->x * to->x + from->y * to->y + from->z * to->z;
     if (dot > 0.99999f) {
-        arg0[2] = 0.0f;
-        arg0[1] = 0.0f;
-        arg0[0] = 0.0f;
-        arg0[3] = 1.0f;
+        quat->z = 0.0f;
+        quat->y = 0.0f;
+        quat->x = 0.0f;
+        quat->w = 1.0f;
     } else if (dot < -0.99999f) {
-        ay = arg1->x;
-        az = -arg1->y;
+        ay = from->x;
+        az = -from->y;
         ax = 0.0f;
-        if (lbl_8006D0B4(arg1->x * arg1->x + az * az) < 1e-06) {
-            ax = -arg1->z;
+        if (mathutil_sqrt(from->x * from->x + az * az) < 1e-06) {
+            ax = -from->z;
             ay = 0.0f;
-            az = arg1->x;
+            az = from->x;
         }
-        n = lbl_8006D0E8(ax * ax + ay * ay + az * az);
-        ax = ax * n;
-        ay = ay * n;
-        az = az * n;
-        arg0[0] = ax;
-        arg0[1] = ay;
-        arg0[2] = az;
-        arg0[3] = 0.0f;
+        n = mathutil_rsqrt(ax * ax + ay * ay + az * az);
+        ax *= n;
+        ay *= n;
+        az *= n;
+        quat->x = ax;
+        quat->y = ay;
+        quat->z = az;
+        quat->w = 0.0f;
     } else {
-        cx = arg1->y * arg2->z - arg1->z * arg2->y;
-        cy = arg1->z * arg2->x - arg1->x * arg2->z;
-        cz = arg1->x * arg2->y - arg1->y * arg2->x;
-        n = lbl_8006D0E8(cx * cx + cy * cy + cz * cz);
-        cx = cx * n;
-        cy = cy * n;
-        cz = cz * n;
-        s = lbl_8006D0B4(0.5f * (1.0f - dot));
-        cx = cx * s;
-        cy = cy * s;
-        cz = cz * s;
-        arg0[0] = cx;
-        arg0[1] = cy;
-        arg0[2] = cz;
-        arg0[3] = lbl_8006D0B4(0.5f * (1.0f + dot));
+        cx = from->y * to->z - from->z * to->y;
+        cy = from->z * to->x - from->x * to->z;
+        cz = from->x * to->y - from->y * to->x;
+        n = mathutil_rsqrt(cx * cx + cy * cy + cz * cz);
+        cx *= n;
+        cy *= n;
+        cz *= n;
+        s = mathutil_sqrt(0.5f * (1.0f - dot));
+        cx *= s;
+        cy *= s;
+        cz *= s;
+        quat->x = cx;
+        quat->y = cy;
+        quat->z = cz;
+        quat->w = mathutil_sqrt(0.5f * (1.0f + dot));
     }
 }
 
-void fn_8006EB4C(Vec4 *arg0, const Vec4 *arg1, const Vec4 *arg2, f32 arg3) {
+/* Quaternion slerp. The inputs are not const: SMB1's mathutil_quat_slerp (the AV library's earlier copy) takes
+ * plain pointers, and callers pass the output as an input (motasglist_b.c: `mathutil_quat_slerp(&q1, &q0, &q1, t)`), so
+ * each input component is reloaded after the previous output store. */
+void mathutil_quat_slerp(Quat *dest, Quat *from, Quat *to, f32 t) {
     f32 bx;
     f32 by;
     f32 bz;
     f32 bw;
     f32 dot;
-    f32 w0;
-    f32 w1;
+    f32 from_weight;
+    f32 to_weight;
     f32 ang;
     f32 s;
 
-    bx = arg2->x;
-    dot = arg1->w * (bw = arg2->w) + (arg1->z * (bz = arg2->z) + (arg1->x * bx + arg1->y * (by = arg2->y)));
+    bx = to->x;
+    dot = from->w * (bw = to->w) + (from->z * (bz = to->z) + (from->x * bx + from->y * (by = to->y)));
     if (dot < 0.0f) {
         dot = -dot;
         bx = -bx;
@@ -182,16 +178,16 @@ void fn_8006EB4C(Vec4 *arg0, const Vec4 *arg1, const Vec4 *arg2, f32 arg3) {
     if (1.0f - dot > 1e-06) {
         ang = acos(dot);
         s = sin(ang);
-        w0 = 1.0f - arg3;
-        w0 = sin(w0 * ang) / s;
-        w1 = sin(arg3 * ang) / s;
+        from_weight = 1.0f - t;
+        from_weight = sin(from_weight * ang) / s;
+        to_weight = sin(t * ang) / s;
     } else {
-        w0 = 1.0f - arg3;
-        w1 = arg3;
+        from_weight = 1.0f - t;
+        to_weight = t;
     }
-    arg0->x = w0 * arg1->x + w1 * bx;
-    arg0->y = w0 * arg1->y + w1 * by;
-    arg0->z = w0 * arg1->z + w1 * bz;
-    arg0->w = w0 * arg1->w + w1 * bw;
+    dest->x = from_weight * from->x + to_weight * bx;
+    dest->y = from_weight * from->y + to_weight * by;
+    dest->z = from_weight * from->z + to_weight * bz;
+    dest->w = from_weight * from->w + to_weight * bw;
 }
 

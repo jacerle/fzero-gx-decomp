@@ -1,3 +1,4 @@
+#include "dolphin/gx/GXInternal.h"
 #include <dolphin/gx.h>
 #include <dolphin/gx/GXPriv.h>
 #include <types.h>
@@ -149,8 +150,8 @@ void GXSetColorUpdate(u8 enable) {
     u32 reg = gx->cmode0;
 
     SET_REG_FIELD_RLWIMI(reg, 1, 3, enable);
-    GXWGFifo.u8 = 0x61;
-    GXWGFifo.u32 = reg;
+    GX_WRITE_U8(0x61);
+    GX_WRITE_U32(reg);
     gx->cmode0 = reg;
     gx->bpSentNot = 0;
 }
@@ -159,8 +160,8 @@ void GXSetAlphaUpdate(u8 enable) {
     u32 reg = gx->cmode0;
 
     SET_REG_FIELD_RLWIMI(reg, 1, 4, enable);
-    GXWGFifo.u8 = 0x61;
-    GXWGFifo.u32 = reg;
+    GX_WRITE_U8(0x61);
+    GX_WRITE_U32(reg);
     gx->cmode0 = reg;
     gx->bpSentNot = 0;
 }
@@ -169,10 +170,10 @@ void GXSetZMode(u8 compare_enable, s32 func, u8 update_enable) {
     u32 reg = gx->zmode;
 
     SET_REG_FIELD_RLWIMI(reg, 1, 0, compare_enable);
-    GXWGFifo.u8 = 0x61;
+    GX_WRITE_U8(0x61);
     SET_REG_FIELD_RLWIMI(reg, 3, 1, func);
     SET_REG_FIELD_RLWIMI(reg, 1, 4, update_enable);
-    GXWGFifo.u32 = reg;
+    GX_WRITE_U32(reg);
     gx->zmode = reg;
     gx->bpSentNot = 0;
 }
@@ -184,7 +185,7 @@ void GXSetZCompLoc(GXBool before_tex) {
 }
 
 
-static u32 lbl_8012B3E0[8] = {
+static u32 gx_pixel_fmt_table[8] = {
     0x00000000U, 0x00000001U, 0x00000002U, 0x00000003U, 0x00000004U, 0x00000004U, 0x00000004U, 0x00000005U
 };
 
@@ -193,7 +194,7 @@ void GXSetPixelFmt(GXPixelFmt pix_fmt, GXZFmt16 z_fmt) {
     u8 aa;
 
     oldPeCtrl = gx->peCtrl;
-    SET_REG_FIELD(gx->peCtrl, 3, 0, lbl_8012B3E0[pix_fmt]);
+    SET_REG_FIELD(gx->peCtrl, 3, 0, gx_pixel_fmt_table[pix_fmt]);
     SET_REG_FIELD(gx->peCtrl, 3, 3, z_fmt);
 
     if (oldPeCtrl != gx->peCtrl) {
@@ -206,7 +207,7 @@ void GXSetPixelFmt(GXPixelFmt pix_fmt, GXZFmt16 z_fmt) {
         gx->dirtyState |= 4;
     }
 
-    if (lbl_8012B3E0[pix_fmt] == 4) {
+    if (gx_pixel_fmt_table[pix_fmt] == 4) {
         SET_REG_FIELD(gx->cmode1, 2, 9, (pix_fmt - 4) & 0x3);
         SET_REG_FIELD(gx->cmode1, 8, 24, 0x42);
         GX_WRITE_RAS_REG(gx->cmode1);
@@ -219,8 +220,8 @@ void GXSetDither(u8 enable) {
     u32 reg = gx->cmode0;
 
     SET_REG_FIELD_RLWIMI(reg, 1, 2, enable);
-    GXWGFifo.u8 = 0x61;
-    GXWGFifo.u32 = reg;
+    GX_WRITE_U8(0x61);
+    GX_WRITE_U32(reg);
     gx->cmode0 = reg;
     gx->bpSentNot = 0;
 }
@@ -230,8 +231,8 @@ void GXSetDstAlpha(u8 enable, u8 alpha) {
 
     SET_REG_FIELD_RLWIMI(reg, 8, 0, alpha);
     SET_REG_FIELD_RLWIMI(reg, 1, 8, enable);
-    GXWGFifo.u8 = 0x61;
-    GXWGFifo.u32 = reg;
+    GX_WRITE_U8(0x61);
+    GX_WRITE_U32(reg);
     gx->cmode1 = reg;
     gx->bpSentNot = 0;
 }
@@ -247,7 +248,6 @@ void GXSetFieldMask(GXBool odd_mask, GXBool even_mask) {
     gx->bpSentNot = 0;
 }
 
-extern void __GXFlushTextureState(void);
 
 void GXSetFieldMode(GXBool field_mode, GXBool half_aspect_ratio) {
     u32 reg;

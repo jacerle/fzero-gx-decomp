@@ -1,87 +1,74 @@
+#include "dol/trk/circle_buffer.h"
+#include "dol/trk.h"
 #include "types.h"
 #include "msl/string.h"
 
-typedef struct CircleBuffer {
-    u32 read_ptr;
-    u32 write_ptr;
-    u32 start_ptr;
-    u32 size;
-    u32 bytes_to_read;
-    u32 bytes_to_write;
-    u32 cs;
-} CircleBuffer;
 
 extern void MWEnterCriticalSection(void *);
 extern void MWExitCriticalSection(void *);
-extern u32 MWInitializeCriticalSection(void *, u32, u32);
 
-s32 CircleBufferReadBytes(CircleBuffer *arg0, u32 arg1, u32 arg2) {
-    u32 v2;
+u32 CBGetBytesAvailableForRead(CircleBuffer *cb) {
+    return cb->bytes_to_read;
+}
 
-    if (arg2 > arg0->bytes_to_read) {
+void CircleBufferInitialize(CircleBuffer *cb, uintptr_t buffer, u32 size) {
+    uintptr_t start;
+    cb->start_ptr = buffer;
+    cb->size = size;
+    cb->read_ptr = cb->start_ptr;
+    start = cb->start_ptr;
+    cb->write_ptr = start;
+    cb->bytes_to_read = 0;
+    cb->bytes_to_write = cb->size;
+    MWInitializeCriticalSection(&cb->cs);
+}
+
+s32 CircleBufferWriteBytes(CircleBuffer *cb, void *src, u32 length) {
+    u32 to_end;
+
+    if (length > cb->bytes_to_write) {
         return -1;
     }
-    MWEnterCriticalSection(&arg0->cs);
-    v2 = arg0->size - (arg0->read_ptr - arg0->start_ptr);
-    if (arg2 < v2) {
-        memcpy((void *)arg1, (const void *)arg0->read_ptr, arg2);
-        arg0->read_ptr += arg2;
+    MWEnterCriticalSection(&cb->cs);
+    to_end = cb->size - (u32)(cb->write_ptr - cb->start_ptr);
+    if (to_end >= length) {
+        memcpy((void *)cb->write_ptr, src, length);
+        cb->write_ptr += length;
     } else {
-        memcpy((void *)arg1, (const void *)arg0->read_ptr, v2);
-        memcpy((void *)(arg1 + v2), (const void *)arg0->start_ptr, arg2 - v2);
-        arg0->read_ptr = arg0->start_ptr + arg2 - v2;
+        memcpy((void *)cb->write_ptr, src, to_end);
+        memcpy((void *)cb->start_ptr, (u8 *)src + to_end, length - to_end);
+        cb->write_ptr = cb->start_ptr + length - to_end;
     }
-    if (arg0->size == arg0->read_ptr - arg0->start_ptr) {
-        arg0->read_ptr = arg0->start_ptr;
+    if (cb->size == cb->write_ptr - cb->start_ptr) {
+        cb->write_ptr = cb->start_ptr;
     }
-    arg0->bytes_to_write += arg2;
-    arg0->bytes_to_read -= arg2;
-    MWExitCriticalSection(&arg0->cs);
+    cb->bytes_to_write -= length;
+    cb->bytes_to_read += length;
+    MWExitCriticalSection(&cb->cs);
     return 0;
 }
 
-s32 CircleBufferWriteBytes(CircleBuffer *arg0, void *arg1, u32 arg2) {
-    u32 v0;
-    u32 v1;
-    u32 v2;
-    if (arg2 > arg0->bytes_to_write) {
-        v0 = -1;
-    } else {
-        MWEnterCriticalSection(&arg0->cs);
-        v1 = arg0->size - (arg0->write_ptr - arg0->start_ptr);
-        if (v1 >= arg2) {
-            memcpy((void *)arg0->write_ptr, arg1, arg2);
-            arg0->write_ptr += arg2;
-        } else {
-            memcpy((void *)arg0->write_ptr, arg1, v1);
-            memcpy((void *)arg0->start_ptr, (u8 *)arg1 + v1, arg2 - v1);
-            arg0->write_ptr = arg0->start_ptr + arg2 - v1;
-        }
-        v2 = arg0->start_ptr;
-        v0 = arg0->size;
-        if (v0 == arg0->write_ptr - v2) {
-            arg0->write_ptr = v2;
-        }
-        arg0->bytes_to_write -= arg2;
-        arg0->bytes_to_read += arg2;
-        MWExitCriticalSection(&arg0->cs);
-        v0 = 0;
+s32 CircleBufferReadBytes(CircleBuffer *cb, uintptr_t dest, u32 length) {
+    uintptr_t to_end;
+
+    if (length > cb->bytes_to_read) {
+        return -1;
     }
-    return v0;
-}
-
-void CircleBufferInitialize(CircleBuffer *arg0, uintptr_t arg1, u32 arg2) {
-    u32 v0;
-    arg0->start_ptr = arg1;
-    arg0->size = arg2;
-    arg0->read_ptr = arg0->start_ptr;
-    v0 = arg0->start_ptr;
-    arg0->write_ptr = v0;
-    arg0->bytes_to_read = 0;
-    arg0->bytes_to_write = arg0->size;
-    MWInitializeCriticalSection(&arg0->cs, v0, arg2);
-}
-
-u32 CBGetBytesAvailableForRead(CircleBuffer *arg0) {
-    return arg0->bytes_to_read;
+    MWEnterCriticalSection(&cb->cs);
+    to_end = cb->size - (cb->read_ptr - cb->start_ptr);
+    if (length < to_end) {
+        memcpy((void *)dest, (const void *)cb->read_ptr, length);
+        cb->read_ptr += length;
+    } else {
+        memcpy((void *)dest, (const void *)cb->read_ptr, to_end);
+        memcpy((void *)(dest + to_end), (const void *)cb->start_ptr, length - to_end);
+        cb->read_ptr = cb->start_ptr + length - to_end;
+    }
+    if (cb->size == cb->read_ptr - cb->start_ptr) {
+        cb->read_ptr = cb->start_ptr;
+    }
+    cb->bytes_to_write += length;
+    cb->bytes_to_read -= length;
+    MWExitCriticalSection(&cb->cs);
+    return 0;
 }

@@ -2,6 +2,7 @@
 #define GAME_MAIN_REL_PARTS_H
 
 #include "types.h"
+#include "game/main_rel/car_fmi.h"
 
 /* Body, cockpit and booster indices. The loader skips -1 and uses one bit
  * per level of detail. Consecutive requests are 0x10 bytes apart. */
@@ -12,24 +13,50 @@ typedef struct PartSelection {
 } PartSelection;
 
 typedef struct CarPartLod {
-    u32 unk_0;
-    struct CarModel *unk_4;
-    struct CarModel **unk_8;
+    u32 count;
+    struct AvModel *models;
+    struct AvModel **entries;
 } CarPartLod;
 
-/* Three 0x360-byte records per vehicle. fn_1_818BC assigns each machine
- * 0xA20 bytes of lbl_1_bss_6D840. The loader fills the first four LODs. */
+/* Three 0x360-byte records per vehicle. car_load_race_cars assigns each machine
+ * 0xA20 bytes of car_part_buffers. The loader fills the first four LODs. */
 typedef struct CarPart {
     s16 index;
     u8 pad_2[0x1E];
-    u8 data[0x320];
-    void *unk_340;
-    CarPartLod *unk_344[6];
+    CarFmi fmi;
+    void *textures;
+    CarPartLod *lods[6];
     u8 pad_35C[4];
 } CarPart;
 
-void fn_1_14D728(PartSelection *selection, CarPart *parts);
-void fn_1_14D8DC(PartSelection *selections, CarPart *parts, s16 count);
-void fn_1_14D994(CarPart *parts, u32 lod_mask, int load_texture);
+/* The body, cockpit and booster of one machine. */
+typedef CarPart MachineParts[3];
+
+/* The stock parts, 25 machines. Retail reserves 0x20 bytes more than they need. */
+typedef struct CustomizeStockParts {
+    MachineParts machines[25];
+    u8 pad_FD20[0x20];
+} CustomizeStockParts;
+
+struct MachineRecord;
+
+void parts_load_car(PartSelection *selection, CarPart *parts);
+void parts_load_cars(PartSelection *selections, CarPart *parts, s16 count);
+void parts_load_all(CarPart *parts, u32 lod_mask, int parts_load_common_texture);
+void parts_load_custom_car(struct MachineRecord *record, CarPart *parts, u32 lod_mask);
+void parts_free_car(CarPart *parts);
+void parts_free_cars(CarPart *parts, s16 count);
+/* The attachment points in the body's model: the first and the second of them. */
+void *parts_get_cockpit_point(CarPart *parts);
+void *parts_get_booster_point(CarPart *parts);
+/* Drawing: the body supplies the cockpit and booster attachment points. */
+void parts_draw_body(CarPart *parts, void **cockpit, void **booster, s16 index, f32 alpha);
+void parts_draw_body_immediate(CarPart *parts, void **cockpit, void **booster, s16 index, f32 alpha);
+void parts_draw_cockpit(CarPart *parts, void *origin, s16 index, f32 alpha);
+void parts_draw_cockpit_immediate(CarPart *parts, void *origin, s16 index, f32 alpha);
+void parts_draw_booster(CarPart *parts, void *origin, s16 index, f32 alpha);
+void parts_draw_booster_immediate(CarPart *parts, void *origin, s16 index, f32 alpha);
+void parts_draw_car(CarPart *parts, s16 lod, f32 alpha);
+void parts_draw_car_immediate(CarPart *parts, s16 lod, f32 alpha);
 
 #endif

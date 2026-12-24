@@ -118,18 +118,18 @@ typedef struct AXFX_CHORUS {
     s32 oldLeft[4];
     s32 oldRight[4];
     s32 oldSur[4];
-    u32 unk_58;
-    u32 unk_5c;
-    s32 unk_60;
-    u32 unk_64;
-    u32 unk_68;
-    u32 *unk_6c;
-    u32 *unk_70;
-    void *unk_74;
-    u32 unk_78;
-    u32 unk_7c;
-    u32 unk_80;
-    s32 unk_84;
+    u32 currentPosLo;
+    u32 currentPosHi;
+    s32 pitchOffset;
+    u32 pitchOffsetPeriodCount;
+    u32 pitchOffsetPeriod;
+    u32 *srcDest;
+    u32 *srcSmpBase;
+    void *srcOld;
+    u32 srcPosLo;
+    u32 srcPosHi;
+    u32 srcPitchLo;
+    s32 srcPitchHi;
     u32 trigger;
     u32 target;
     u32 baseDelay;
@@ -155,5 +155,9 @@ CHECK_SIZE(AXFX_REVERBHI, 0x1E0);
 CHECK_SIZE(AXFX_REVERBHI_DPL2, 0x26C);
 CHECK_SIZE(AXFX_CHORUS, 0x9C);
 CHECK_SIZE(AXFX_DELAY, 0x60);
+/* dol/axfx/axfx.c */
+void AXFXSetHooks(void *(*alloc)(u32), void (*free)(void *));
+/* dol/axfx/reverb_std.c */
+void AXFXReverbStdCallback(AXFX_BUFFERUPDATE* bufferUpdate, AXFX_REVERBSTD* reverb);
 
 #endif

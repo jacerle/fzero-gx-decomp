@@ -3,7 +3,7 @@
 
 #include "types.h"
 #include "game/vec3.h"
-#include "rel/main_rel/background_curve.h"
+#include "game/course_data.h"
 
 /* One screen point whose depth and alpha are read back after the frame is drawn (background_c.c). */
 typedef struct PeekZPoint {
@@ -22,50 +22,6 @@ typedef struct PeekZNode {
 
 void peek_z_add_node(PeekZNode *node);
 void peek_z_remove_node(PeekZNode *node);
-
-/* Rotation curves of a course object. */
-typedef struct CourseObjectAnim {
-    f32 start;
-    f32 end;
-    u8 pad_8[0x6C];
-    BackgroundCurve rot_x;
-    u8 pad_7C[0x10];
-    BackgroundCurve rot_y;
-    u8 pad_94[0x10];
-    BackgroundCurve rot_z;
-} CourseObjectAnim;
-
-typedef struct CourseModel {
-    u8 pad_00[0x08];
-    Vec3 center;
-    f32 radius;
-    u8 pad_18[0x0C];
-    void *unk_24;
-} CourseModel;
-
-typedef struct CourseModelEntry {
-    u8 pad_00[0x08];
-    CourseModel *model;
-} CourseModelEntry;
-
-typedef struct CourseModelRef {
-    u8 pad_00[0x08];
-    CourseModelEntry *entry;
-} CourseModelRef;
-
-/* A placed object of the course file, as the lights and flares see it. */
-typedef struct CourseObject {
-    u8 pad_00[0x08];
-    CourseModelRef *model;
-    Vec3 pos;
-    s16 rot_x;
-    s16 rot_y;
-    s16 rot_z;
-    u16 flags; /* 1: hold the last frame of the animation */
-    Vec3 scale;
-    u8 pad_2C[0x04];
-    CourseObjectAnim *anim;
-} CourseObject;
 
 /* A light beam attached to a course object (0xAC bytes; the "SPOT LIGHT" of the retail messages). */
 typedef struct SpotLight {
@@ -92,10 +48,10 @@ typedef struct SpotLightList {
     SpotLight lights[32];
 } SpotLightList;
 
-void fn_1_103090(SpotLight *light);
-void fn_1_1030A4(SpotLight *light);
-void fn_1_1030D4(SpotLight *light, void *arg);
-void fn_1_103264(SpotLight *light, void *arg);
+void spot_light_init_peek(SpotLight *light);
+void spot_light_exit(SpotLight *light);
+void spot_light_update_rot(SpotLight *light, u32 view_count_mask);
+void spot_light_draw(SpotLight *light, u32 view_count_mask);
 
 typedef struct CourseFlarePeek {
     PeekZNode node;
@@ -111,11 +67,11 @@ typedef struct CourseFlare {
     f32 count[4];
     Vec3 points[4][20];
     CourseFlarePeek peek[4];
-    CourseModel *model;
+    struct AvModel *model;
 } CourseFlare;
 
-void fn_1_103D28(CourseFlare *flare, f32 target, u32 count);
-void fn_1_103F10(CourseFlare *flare);
-void fn_1_103F58(CourseFlare *flare);
+void sun_flare_init(CourseFlare *flare, f32 target, u32 count);
+void sun_flare_exit(CourseFlare *flare);
+void sun_flare_draw(CourseFlare *flare);
 
 #endif

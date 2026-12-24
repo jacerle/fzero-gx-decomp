@@ -1,3 +1,11 @@
+#include "dolphin/os/OSAlarm.h"
+#include "dolphin/os/OSInternal.h"
+#include "dolphin/dsp.h"
+#include "dolphin/card.h"
+#include "dolphin/card/CARDPriv.h"
+#include "dolphin/exi.h"
+#include "dolphin/os/OSInterrupt.h"
+#include "dolphin/os/OSReset.h"
 #include <dolphin/card/CARDPriv.h>
 #include <dolphin/exi.h>
 #include <dolphin/os.h>
@@ -7,34 +15,28 @@
 #include <dolphin/os/OSThread.h>
 #include <dolphin/os/OSTime.h>
 #include "sdk_addresses.h"
-extern void OSWakeupThread(OSThreadQueue *queue);
 
-CARDControl lbl_80177960[2];
-DVDDiskID lbl_80177B80;
-u16 lbl_801A6BC0;
+CARDControl __CARDBlock[2];
+DVDDiskID __CARDDiskNone;
+u16 __CARDEncode;
 
-void OSCancelAlarm(OSAlarm *alarm);
-void OSSetAlarm(OSAlarm *alarm, OSTime tick, OSAlarmHandler handler);
 void __CARDTxHandler(s32 chan, OSContext *context);
 void __CARDUnlockedHandler(s32 chan, OSContext *context);
 s32 __CARDReadStatus(s32 chan, u8 *status);
 s32 __CARDClearStatus(s32 chan);
 s32 __CARDStart(s32 chan, CARDCallback txCallback, CARDCallback exiCallback);
 s32 Retry(s32 chan);
-s32 CARDUnmount(s32 chan);
-u16 *__CARDGetFatBlock(CARDControl *card);
-CARDDir *fn_8002C4BC(CARDControl *card);
 void __CARDSetDiskID(const DVDDiskID *id);
 
 void __CARDSyncCallback(s32 chan, s32 result) {
-    OSWakeupThread(&lbl_80177960[chan].threadQueue);
+    OSWakeupThread(&__CARDBlock[chan].threadQueue);
 }
 
 void __CARDExtHandler(s32 chan, OSContext *context) {
     CARDControl *card;
     CARDCallback callback;
 
-    card = &lbl_80177960[chan];
+    card = &__CARDBlock[chan];
     if (card->attached) {
         card->attached = FALSE;
         EXISetExiCallback(chan, 0);
@@ -60,7 +62,7 @@ void __CARDExiHandler(s32 chan, OSContext *context) {
     CARDCallback callback;
     u8 status;
     s32 result;
-    card = &lbl_80177960[chan];
+    card = &__CARDBlock[chan];
     OSCancelAlarm(&card->alarm);
     if (!card->attached) {
         return;
@@ -89,13 +91,12 @@ fatal:
     }
 }
 
-BOOL EXIProbe(s32 chan);
 
 void __CARDTxHandler(s32 chan, OSContext *context) {
     CARDControl *card;
     CARDCallback callback;
     BOOL err;
-    card = &lbl_80177960[chan];
+    card = &__CARDBlock[chan];
     err = !EXIDeselect(chan);
     EXIUnlock(chan);
     callback = card->txCallback;
@@ -109,7 +110,7 @@ void __CARDUnlockedHandler(s32 chan, OSContext *context) {
     CARDControl *card;
     CARDCallback callback;
 
-    card = &lbl_80177960[chan];
+    card = &__CARDBlock[chan];
     callback = card->unlockCallback;
     if (callback) {
         card->unlockCallback = 0;
@@ -170,14 +171,14 @@ s32 __CARDClearStatus(s32 chan) {
 
 void TimeoutHandler(OSAlarm *alarm, OSContext *context);
 
-extern CARDControl lbl_80177960[2];
+extern CARDControl __CARDBlock[2];
 
 void TimeoutHandler(OSAlarm *alarm, OSContext *context) {
     s32 chan;
     CARDControl *card;
     CARDCallback callback;
     for (chan = 0; chan < 2; ++chan) {
-        card = &lbl_80177960[chan];
+        card = &__CARDBlock[chan];
         if (alarm == &card->alarm) {
             break;
         }
@@ -193,15 +194,13 @@ void TimeoutHandler(OSAlarm *alarm, OSContext *context) {
     }
 }
 
-void OSCancelAlarm(OSAlarm *alarm);
 
 s32 Retry(s32 chan);
 
-void OSSetAlarm(OSAlarm *alarm, OSTime tick, OSAlarmHandler handler);
 
 void TimeoutHandler(OSAlarm *alarm, OSContext *context);
 
-u32 __OSBusClock AT_ADDRESS(FZGX_ADDR___OSBusClock);
+AT_EXTERN u32 __OSBusClock AT_ADDRESS(FZGX_ADDR___OSBusClock);
 
 static inline void SetupTimeoutAlarm(CARDControl *card) {
     OSCancelAlarm(&card->alarm);
@@ -222,7 +221,7 @@ static inline void SetupTimeoutAlarm(CARDControl *card) {
 
 s32 Retry(s32 chan) {
     CARDControl *card;
-    card = &lbl_80177960[chan];
+    card = &__CARDBlock[chan];
     if (!EXISelect(chan, 0, 4)) {
         EXIUnlock(chan);
         return -3;
@@ -260,7 +259,7 @@ void UnlockedCallback(s32 chan, s32 result);
 void UnlockedCallback(s32 chan, s32 result) {
     CARDCallback callback;
     CARDControl *card;
-    card = &lbl_80177960[chan];
+    card = &__CARDBlock[chan];
     if (result >= 0) {
         card->unlockCallback = UnlockedCallback;
         if (!EXILock(chan, 0, __CARDUnlockedHandler)) {
@@ -292,14 +291,10 @@ void UnlockedCallback(s32 chan, s32 result) {
     }
 }
 
-void OSCancelAlarm(OSAlarm *alarm);
 
-void OSSetAlarm(OSAlarm *alarm, OSTime tick, OSAlarmHandler handler);
 
 void TimeoutHandler(OSAlarm *alarm, OSContext *context);
 
-BOOL OSDisableInterrupts(void);
-BOOL OSRestoreInterrupts(BOOL level);
 void UnlockedCallback(s32 chan, s32 result);
 
 s32 __CARDStart(s32 chan, CARDCallback txCallback, CARDCallback exiCallback) {
@@ -307,7 +302,7 @@ s32 __CARDStart(s32 chan, CARDCallback txCallback, CARDCallback exiCallback) {
     CARDControl *card;
     s32 result;
     enabled = OSDisableInterrupts();
-    card = &lbl_80177960[chan];
+    card = &__CARDBlock[chan];
     if (!card->attached) {
         result = -3;
     } else {
@@ -338,7 +333,7 @@ s32 __CARDStart(s32 chan, CARDCallback txCallback, CARDCallback exiCallback) {
 s32 __CARDReadSegment(s32 chan, CARDCallback callback) {
     CARDControl *card;
     s32 result;
-    card = &lbl_80177960[chan];
+    card = &__CARDBlock[chan];
     card->cmd[0] = 0x52;
     card->cmd[1] = ((u8)(((card->addr) >> 17) & 0x7f));
     card->cmd[2] = ((u8)(((card->addr) >> 9) & 0xff));
@@ -368,7 +363,7 @@ s32 __CARDReadSegment(s32 chan, CARDCallback callback) {
 s32 __CARDWritePage(s32 chan, CARDCallback callback) {
     CARDControl *card;
     s32 result;
-    card = &lbl_80177960[chan];
+    card = &__CARDBlock[chan];
     card->cmd[0] = 0xF2;
     card->cmd[1] = ((u8)(((card->addr) >> 17) & 0x7f));
     card->cmd[2] = ((u8)(((card->addr) >> 9) & 0xff));
@@ -397,7 +392,7 @@ s32 __CARDWritePage(s32 chan, CARDCallback callback) {
 s32 __CARDEraseSector(s32 chan, u32 addr, CARDCallback callback) {
     CARDControl *card;
     s32 result;
-    card = &lbl_80177960[chan];
+    card = &__CARDBlock[chan];
     card->cmd[0] = 0xF1;
     card->cmd[1] = ((u8)(((addr) >> 17) & 0x7f));
     card->cmd[2] = ((u8)(((addr) >> 9) & 0xff));
@@ -426,29 +421,22 @@ const char *__CARDVersion = "<< Dolphin SDK - CARD\trelease build: Apr 17 2003 1
 const char *__CARDVersion = "<< Dolphin SDK - CARD\trelease build: Sep  5 2002 05:35:20 (0x2301) >>";
 #endif
 
-s32 OnReset_CARDBios(u32 arg0);
-OSResetFunctionInfo lbl_8012AA50 = {
+s32 OnReset_CARDBios(u32 final);
+OSResetFunctionInfo card_reset_function_info = {
     (BOOL (*)(BOOL))OnReset_CARDBios,
     0x7F,
     NULL,
     NULL,
 };
-extern u16 OSGetFontEncode(void);
-extern void OSRegisterVersion(const char *);
-extern void DSPInit(void);
-extern void OSInitAlarm(void);
-extern void OSInitThreadQueue(OSThreadQueue *);
-extern void OSCreateAlarm(OSAlarm *);
-extern void OSRegisterResetFunction(OSResetFunctionInfo *);
 
 void CARDInit(void) {
     int chan;
 
-    if (lbl_80177960[0].diskID && lbl_80177960[1].diskID) {
+    if (__CARDBlock[0].diskID && __CARDBlock[1].diskID) {
         return;
     }
 
-    lbl_801A6BC0 = OSGetFontEncode();
+    __CARDEncode = OSGetFontEncode();
 
     OSRegisterVersion(__CARDVersion);
 
@@ -456,7 +444,7 @@ void CARDInit(void) {
     OSInitAlarm();
 
     for (chan = 0; chan < 2; ++chan) {
-        CARDControl *card = &lbl_80177960[chan];
+        CARDControl *card = &__CARDBlock[chan];
 
         card->result = -3;
         OSInitThreadQueue(&card->threadQueue);
@@ -464,39 +452,39 @@ void CARDInit(void) {
     }
     __CARDSetDiskID((const DVDDiskID *)0x80000000); /* fzgx-allow: A1,A2 OS lowmem disk ID */
 
-    OSRegisterResetFunction(&lbl_8012AA50);
+    OSRegisterResetFunction(&card_reset_function_info);
 }
 
 u16 __CARDGetFontEncode(void) {
-    return lbl_801A6BC0;
+    return __CARDEncode;
 }
 
 u16 __CARDSetFontEncode(u16 encode) {
-    u16 prev = lbl_801A6BC0;
+    u16 prev = __CARDEncode;
     switch (encode) {
     case 0:
     case 1:
-        lbl_801A6BC0 = encode;
+        __CARDEncode = encode;
         break;
     }
     return prev;
 }
 
 void __CARDSetDiskID(const DVDDiskID *id) {
-    CARDControl *storage = lbl_80177960;
+    CARDControl *storage = __CARDBlock;
     storage[0].diskID = id ? id : (const DVDDiskID *)&storage[2];
     storage[1].diskID = id ? id : (const DVDDiskID *)&storage[2];
 }
 
 const DVDDiskID *CARDGetDiskID(s32 chan) {
-    return lbl_80177960[chan].diskID;
+    return __CARDBlock[chan].diskID;
 }
 
 s32 CARDSetDiskID(s32 chan, const DVDDiskID *diskID) {
     CARDControl *card;
     BOOL enabled;
 
-    card = &lbl_80177960[chan];
+    card = &__CARDBlock[chan];
     enabled = OSDisableInterrupts();
     if (card->result == -1) {
         return -1;
@@ -510,7 +498,7 @@ s32 __CARDGetControlBlock(s32 chan, CARDControl **pcard) {
     BOOL enabled;
     s32 result;
     CARDControl *card;
-    card = &lbl_80177960[chan];
+    card = &__CARDBlock[chan];
     if (chan < 0 || chan >= 2 || card->diskID == ((void *)0)) {
         return -128;
     }
@@ -548,7 +536,7 @@ s32 CARDGetResultCode(s32 chan) {
     if (chan < 0 || chan >= 2) {
         return -128;
     }
-    card = &lbl_80177960[chan];
+    card = &__CARDBlock[chan];
     return card->result;
 }
 
@@ -564,7 +552,7 @@ s32 CARDFreeBlocks(s32 chan, s32 *byteNotUsed, s32 *filesNotUsed) {
         return result;
     }
     fat = __CARDGetFatBlock(card);
-    dir = fn_8002C4BC(card);
+    dir = __CARDGetDirBlock(card);
     if (fat == 0 || dir == 0) {
         return __CARDPutControlBlock(card, -6);
     }
@@ -583,13 +571,12 @@ s32 CARDFreeBlocks(s32 chan, s32 *byteNotUsed, s32 *filesNotUsed) {
     return __CARDPutControlBlock(card, 0);
 }
 
-void OSSleepThread(OSThreadQueue *queue);
 
 s32 __CARDSync(s32 channel) {
     CARDControl *card;
     s32 result;
     BOOL enabled;
-    card = &lbl_80177960[channel];
+    card = &__CARDBlock[channel];
     enabled = OSDisableInterrupts();
     while ((result = CARDGetResultCode(channel)) == -1) {
         OSSleepThread(&card->threadQueue);
@@ -598,14 +585,14 @@ s32 __CARDSync(s32 channel) {
     return result;
 }
 
-s32 OnReset_CARDBios(u32 arg0) {
-    u32 v0;
-    if ((s32)arg0 == 0 && ((s32)CARDUnmount(0) == -1 || (s32)CARDUnmount(1) == -1)) {
-    v0 = 0;
+s32 OnReset_CARDBios(u32 final) {
+    u32 ready;
+    if ((s32)final == 0 && ((s32)CARDUnmount(0) == -1 || (s32)CARDUnmount(1) == -1)) {
+    ready = 0;
     } else {
-    v0 = 1;
+    ready = 1;
     }
-    return v0;
+    return ready;
 }
 
-extern u16 lbl_801A6BC0;
+extern u16 __CARDEncode;

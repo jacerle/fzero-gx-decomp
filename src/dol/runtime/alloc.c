@@ -1,6 +1,8 @@
 /* MSL C alloc.c (Metrowerks runtime library): malloc and free over variable-size blocks, with six
  * pools of fixed-size blocks for requests of 68 bytes and less. The block functions follow zeldaret/tp
  * (CC0, state/sdkimports/licenses/tp.txt). */
+#include "msl/stdlib.h"
+#include "dol/runtime.h"
 #include "types.h"
 
 typedef struct Block Block;
@@ -45,8 +47,8 @@ typedef struct MemPoolObj {
     FixStart fix_start[6];
 } MemPoolObj;
 
-MemPoolObj lbl_801A3380 __attribute__((aligned(8))); /* protopool */
-u8 lbl_801A6DD8 __attribute__((aligned(8)));         /* protopool initialized */
+MemPoolObj protopool __attribute__((aligned(8))); /* protopool */
+u8 protopool_init __attribute__((aligned(8)));         /* protopool initialized */
 
 static const unsigned long fix_pool_sizes[] = {4, 12, 20, 36, 52, 68};
 
@@ -90,11 +92,7 @@ static const unsigned long fix_pool_sizes[] = {4, 12, 20, 36, 52, 68};
     (!classify(ptr) ? FixSubBlock_size(FixSubBlock_from_pointer(ptr))                              \
                     : SubBlock_size(SubBlock_from_pointer(ptr)) - 8)
 
-void *memset(void *dst, int value, u32 size);
-void __begin_critical_region(s32 region);
-void __end_critical_region(s32 region);
-Block *__sys_alloc(u32 size);
-void __sys_free(Block *block);
+#include "msl/string.h"
 
 static void Block_link(Block *ths, SubBlock *sb);
 static void Block_unlink(Block *ths, SubBlock *sb);
@@ -465,12 +463,12 @@ static void init_pool_obj(MemPoolObj *pool) {
 }
 
 static MemPoolObj *get_malloc_pool(void) {
-    if (!lbl_801A6DD8) {
-        init_pool_obj(&lbl_801A3380);
-        lbl_801A6DD8 = 1;
+    if (!protopool_init) {
+        init_pool_obj(&protopool);
+        protopool_init = 1;
     }
 
-    return &lbl_801A3380;
+    return &protopool;
 }
 
 void *allocate_from_fixed_pools(MemPoolObj *pool, unsigned long size) {
@@ -637,7 +635,7 @@ void __pool_free(MemPoolObj *pool, void *ptr) {
     }
 }
 
-void *malloc(unsigned long size) {
+void *malloc(size_t size) {
     void *ptr;
 
     __begin_critical_region(1);

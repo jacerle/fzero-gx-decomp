@@ -1,3 +1,7 @@
+#include "dolphin/os/OSInternal.h"
+#include "dolphin/os/OSInterrupt.h"
+#include "dolphin/base/PPCArch.h"
+#include "dolphin/os_address.h"
 #include "version.h"
 #include <types.h>
 #include <dolphin/os/OSInterrupt.h>
@@ -29,12 +33,12 @@ ARCallback ARRegisterDMACallback(ARCallback callback) {
 }
 
 u32 ARGetDMAStatus(void) {
-    u32 v0;
-    u32 t0;
-    t0 = OSDisableInterrupts();
-    v0 = __DSPRegs[5] & 0x200;
-    OSRestoreInterrupts(t0);
-    return v0;
+    u32 status;
+    u32 interrupt_state;
+    interrupt_state = OSDisableInterrupts();
+    status = __DSPRegs[5] & 0x200;
+    OSRestoreInterrupts(interrupt_state);
+    return status;
 }
 
 void ARStartDMA(u32 type, uintptr_t mainmem_addr, u32 aram_addr, u32 length) {
@@ -59,31 +63,29 @@ u32 ARAlloc(u32 value) {
     previous = __AR_StackPointer;
     __AR_StackPointer += value;
     *__AR_BlockLength = value;
-    __AR_BlockLength = (u32 *)((u8 *)__AR_BlockLength + 4);
-    __AR_FreeBlocks = __AR_FreeBlocks - 1;
+    __AR_BlockLength++;
+    __AR_FreeBlocks -= 1;
     OSRestoreInterrupts(state);
     return previous;
 }
 
-u32 ARFree(u32 *arg0) {
+u32 ARFree(u32 *length) {
     u32 state = OSDisableInterrupts();
-    __AR_BlockLength = (u32 *)((u8 *)__AR_BlockLength - 4);
-    if (arg0 != 0) {
-        *arg0 = *__AR_BlockLength;
+    __AR_BlockLength--;
+    if (length != 0) {
+        *length = *__AR_BlockLength;
     }
     {
         u32 value = *__AR_BlockLength;
-        __AR_StackPointer = __AR_StackPointer - value;
-        __AR_FreeBlocks = __AR_FreeBlocks + 1;
+        __AR_StackPointer -= value;
+        __AR_FreeBlocks += 1;
     }
     OSRestoreInterrupts(state);
     return __AR_StackPointer;
 }
 
 
-void OSRegisterVersion(const char *id);
 
-__OSInterruptHandler __OSSetInterruptHandler(__OSInterrupt interrupt, __OSInterruptHandler handler);
 
 #if VERSION == VERSION_PAL
 const char *__ARVersion = "<< Dolphin SDK - AR\trelease build: Apr 17 2003 12:33:55 (0x2301) >>";
@@ -108,7 +110,7 @@ u32 ARInit(u32 *stack_index_addr, u32 num_entries) {
     old = OSDisableInterrupts();
     __AR_Callback = 0;
     __OSSetInterruptHandler(6, __ARHandler);
-    __OSUnmaskInterrupts((0x80000000u >> (6)));
+    __OSUnmaskInterrupts((0x80000000u >> 6));
     __AR_StackPointer = 0x4000;
     __AR_FreeBlocks = num_entries;
     __AR_BlockLength = stack_index_addr;
@@ -122,10 +124,10 @@ u32 ARInit(u32 *stack_index_addr, u32 num_entries) {
 
 void __ARHandler(__OSInterrupt interrupt, OSContext *context) {
     OSContext exceptionContext;
-    u16 tmp;
-    tmp = __DSPRegs[5];
-    tmp = (u16)((tmp & ~0x00000088) | 0x20);
-    __DSPRegs[5] = tmp;
+    u16 dsp_control;
+    dsp_control = __DSPRegs[5];
+    dsp_control = (u16)((dsp_control & ~0x00000088) | 0x20);
+    __DSPRegs[5] = dsp_control;
     OSClearContext(&exceptionContext);
     OSSetCurrentContext(&exceptionContext);
     if (__AR_Callback) {
@@ -135,8 +137,7 @@ void __ARHandler(__OSInterrupt interrupt, OSContext *context) {
     OSSetCurrentContext(context);
 }
 
-void *memset(void *dest, int value, size_t n);
-extern void PPCSync(void);
+#include "msl/string.h"
 
 #if VERSION == VERSION_PAL
 void __ARClearInterrupt(void);
@@ -148,10 +149,10 @@ void __ARClearInterrupt(void);
 #if VERSION == VERSION_PAL
 /* PAL's SDK build keeps these two as ordinary functions between __ARHandler and __ARChecksize. */
 void __ARClearInterrupt(void) {
-    u16 tmp;
-    tmp = __DSPRegs[5];
-    tmp = (u16)((tmp & ~(0x00000080 | 0x00000008)) | 0x00000020);
-    __DSPRegs[5] = tmp;
+    u16 dsp_control;
+    dsp_control = __DSPRegs[5];
+    dsp_control = (u16)((dsp_control & ~(0x00000080 | 0x00000008)) | 0x00000020);
+    __DSPRegs[5] = dsp_control;
 }
 
 u16 __ARGetInterruptStatus(void) {
@@ -159,10 +160,10 @@ u16 __ARGetInterruptStatus(void) {
 }
 #else
 static inline void __ARClearInterrupt(void) {
-    u16 tmp;
-    tmp = __DSPRegs[5];
-    tmp = (u16)((tmp & ~(0x00000080 | 0x00000008)) | 0x00000020);
-    __DSPRegs[5] = tmp;
+    u16 dsp_control;
+    dsp_control = __DSPRegs[5];
+    dsp_control = (u16)((dsp_control & ~(0x00000080 | 0x00000008)) | 0x00000020);
+    __DSPRegs[5] = dsp_control;
 }
 #endif
 
@@ -220,75 +221,75 @@ void __ARChecksize(void) {
     ARAM_mode = 3;
     ARAM_size = __AR_InternalSize = 0x1000000;
     __DSPRegs[9] = (u16)((__DSPRegs[9] & ~(0x00000007 | 0x00000038)) | 0x20 | 2 | 1);
-    test_data = (u32 *)((((uintptr_t)((uintptr_t)(test_data_pad)) + 32 - 1) & ~(32 - 1)));
-    dummy_data = (u32 *)((((uintptr_t)((uintptr_t)(dummy_data_pad)) + 32 - 1) & ~(32 - 1)));
-    buffer = (u32 *)((((uintptr_t)((uintptr_t)(buffer_pad)) + 32 - 1) & ~(32 - 1)));
-    save1 = (u32 *)((((uintptr_t)((uintptr_t)(save_pad_1)) + 32 - 1) & ~(32 - 1)));
-    save2 = (u32 *)((((uintptr_t)((uintptr_t)(save_pad_2)) + 32 - 1) & ~(32 - 1)));
-    save3 = (u32 *)((((uintptr_t)((uintptr_t)(save_pad_3)) + 32 - 1) & ~(32 - 1)));
-    save4 = (u32 *)((((uintptr_t)((uintptr_t)(save_pad_4)) + 32 - 1) & ~(32 - 1)));
-    save5 = (u32 *)((((uintptr_t)((uintptr_t)(save_pad_5)) + 32 - 1) & ~(32 - 1)));
+    test_data = (u32 *)OSRoundUp32B(test_data_pad);
+    dummy_data = (u32 *)OSRoundUp32B(dummy_data_pad);
+    buffer = (u32 *)OSRoundUp32B(buffer_pad);
+    save1 = (u32 *)OSRoundUp32B(save_pad_1);
+    save2 = (u32 *)OSRoundUp32B(save_pad_2);
+    save3 = (u32 *)OSRoundUp32B(save_pad_3);
+    save4 = (u32 *)OSRoundUp32B(save_pad_4);
+    save5 = (u32 *)OSRoundUp32B(save_pad_5);
     for (i = 0; i < 8; i++) {
-        *(test_data + i) = 0xdeadbeef;
-        *(dummy_data + i) = 0xbad0bad0;
+        test_data[i] = 0xdeadbeef;
+        dummy_data[i] = 0xbad0bad0;
     }
-    DCFlushRange((void *)test_data, 0x20);
-    DCFlushRange((void *)dummy_data, 0x20);
+    DCFlushRange(test_data, 0x20);
+    DCFlushRange(dummy_data, 0x20);
     __AR_ExpansionSize = 0;
-    DCInvalidateRange((void *)save1, 0x20);
-    __ARReadDMA((uintptr_t)save1, ARAM_size + 0, 0x20);
+    DCInvalidateRange(save1, 0x20);
+    __ARReadDMA((uintptr_t)save1, ARAM_size, 0x20);
     PPCSync();
-    __ARWriteDMA((uintptr_t)test_data, ARAM_size + 0x0000000, 0x20);
-    memset((void *)buffer, 0, 0x20);
-    DCFlushRange((void *)buffer, 0x20);
-    __ARReadDMA((uintptr_t)buffer, ARAM_size + 0x0000000, 0x20);
+    __ARWriteDMA((uintptr_t)test_data, ARAM_size, 0x20);
+    memset(buffer, 0, 0x20);
+    DCFlushRange(buffer, 0x20);
+    __ARReadDMA((uintptr_t)buffer, ARAM_size, 0x20);
     PPCSync();
     if (buffer[0] == test_data[0]) {
-        DCInvalidateRange((void *)save2, 0x20);
+        DCInvalidateRange(save2, 0x20);
         __ARReadDMA((uintptr_t)save2, ARAM_size + 0x0200000, 0x20);
         PPCSync();
-        DCInvalidateRange((void *)save3, 0x20);
+        DCInvalidateRange(save3, 0x20);
         __ARReadDMA((uintptr_t)save3, ARAM_size + 0x1000000, 0x20);
         PPCSync();
-        DCInvalidateRange((void *)save4, 0x20);
+        DCInvalidateRange(save4, 0x20);
         __ARReadDMA((uintptr_t)save4, ARAM_size + 0x0000200, 0x20);
         PPCSync();
-        DCInvalidateRange((void *)save5, 0x20);
+        DCInvalidateRange(save5, 0x20);
         __ARReadDMA((uintptr_t)save5, ARAM_size + 0x0400000, 0x20);
         PPCSync();
         __ARWriteDMA((uintptr_t)dummy_data, ARAM_size + 0x0200000, 0x20);
-        __ARWriteDMA((uintptr_t)test_data, ARAM_size + 0x0000000, 0x20);
-        memset((void *)buffer, 0, 0x20);
-        DCFlushRange((void *)buffer, 0x20);
+        __ARWriteDMA((uintptr_t)test_data, ARAM_size, 0x20);
+        memset(buffer, 0, 0x20);
+        DCFlushRange(buffer, 0x20);
         __ARReadDMA((uintptr_t)buffer, ARAM_size + 0x0200000, 0x20);
         PPCSync();
         if (buffer[0] == test_data[0]) {
-            __ARWriteDMA((uintptr_t)save1, ARAM_size + 0x0000000, 0x20);
+            __ARWriteDMA((uintptr_t)save1, ARAM_size, 0x20);
             ARAM_mode |= 0 << 1;
             ARAM_size += 0x0200000;
             __AR_ExpansionSize = 0x0200000;
         } else {
             __ARWriteDMA((uintptr_t)dummy_data, ARAM_size + 0x1000000, 0x20);
-            __ARWriteDMA((uintptr_t)test_data, ARAM_size + 0x0000000, 0x20);
-            memset((void *)buffer, 0, 0x20);
-            DCFlushRange((void *)buffer, 0x20);
+            __ARWriteDMA((uintptr_t)test_data, ARAM_size, 0x20);
+            memset(buffer, 0, 0x20);
+            DCFlushRange(buffer, 0x20);
             __ARReadDMA((uintptr_t)buffer, ARAM_size + 0x1000000, 0x20);
             PPCSync();
             if (buffer[0] == test_data[0]) {
-                __ARWriteDMA((uintptr_t)save1, ARAM_size + 0x0000000, 0x20);
+                __ARWriteDMA((uintptr_t)save1, ARAM_size, 0x20);
                 __ARWriteDMA((uintptr_t)save2, ARAM_size + 0x0200000, 0x20);
                 ARAM_mode |= 4 << 1;
                 ARAM_size += 0x0400000;
                 __AR_ExpansionSize = 0x0400000;
             } else {
                 __ARWriteDMA((uintptr_t)dummy_data, ARAM_size + 0x0000200, 0x20);
-                __ARWriteDMA((uintptr_t)test_data, ARAM_size + 0x0000000, 0x20);
-                memset((void *)buffer, 0, 0x20);
-                DCFlushRange((void *)buffer, 0x20);
+                __ARWriteDMA((uintptr_t)test_data, ARAM_size, 0x20);
+                memset(buffer, 0, 0x20);
+                DCFlushRange(buffer, 0x20);
                 __ARReadDMA((uintptr_t)buffer, ARAM_size + 0x0000200, 0x20);
                 PPCSync();
                 if (buffer[0] == test_data[0]) {
-                    __ARWriteDMA((uintptr_t)save1, ARAM_size + 0x0000000, 0x20);
+                    __ARWriteDMA((uintptr_t)save1, ARAM_size, 0x20);
                     __ARWriteDMA((uintptr_t)save2, ARAM_size + 0x0200000, 0x20);
                     __ARWriteDMA((uintptr_t)save3, ARAM_size + 0x1000000, 0x20);
                     ARAM_mode |= 8 << 1;
@@ -296,13 +297,13 @@ void __ARChecksize(void) {
                     __AR_ExpansionSize = 0x0800000;
                 } else {
                     __ARWriteDMA((uintptr_t)dummy_data, ARAM_size + 0x0400000, 0x20);
-                    __ARWriteDMA((uintptr_t)test_data, ARAM_size + 0x0000000, 0x20);
-                    memset((void *)buffer, 0, 0x20);
-                    DCFlushRange((void *)buffer, 0x20);
+                    __ARWriteDMA((uintptr_t)test_data, ARAM_size, 0x20);
+                    memset(buffer, 0, 0x20);
+                    DCFlushRange(buffer, 0x20);
                     __ARReadDMA((uintptr_t)buffer, ARAM_size + 0x0400000, 0x20);
                     PPCSync();
                     if (buffer[0] == test_data[0]) {
-                        __ARWriteDMA((uintptr_t)save1, ARAM_size + 0x0000000, 0x20);
+                        __ARWriteDMA((uintptr_t)save1, ARAM_size, 0x20);
                         __ARWriteDMA((uintptr_t)save2, ARAM_size + 0x0200000, 0x20);
                         __ARWriteDMA((uintptr_t)save3, ARAM_size + 0x1000000, 0x20);
                         __ARWriteDMA((uintptr_t)save4, ARAM_size + 0x0000200, 0x20);
@@ -310,7 +311,7 @@ void __ARChecksize(void) {
                         ARAM_size += 0x1000000;
                         __AR_ExpansionSize = 0x1000000;
                     } else {
-                        __ARWriteDMA((uintptr_t)save1, ARAM_size + 0x0000000, 0x20);
+                        __ARWriteDMA((uintptr_t)save1, ARAM_size, 0x20);
                         __ARWriteDMA((uintptr_t)save2, ARAM_size + 0x0200000, 0x20);
                         __ARWriteDMA((uintptr_t)save3, ARAM_size + 0x1000000, 0x20);
                         __ARWriteDMA((uintptr_t)save4, ARAM_size + 0x0000200, 0x20);
@@ -324,6 +325,6 @@ void __ARChecksize(void) {
         }
         __DSPRegs[9] = (u16)((__DSPRegs[9] & ~(0x07 | 0x38)) | ARAM_mode);
     }
-    *(u32 *)((void *)((u32)(0x00D0) + (0xC000 << 16))) = ARAM_size;
+    *(u32 *)OSPhysicalToUncached(0x00D0) = ARAM_size;
     __AR_Size = ARAM_size;
 }

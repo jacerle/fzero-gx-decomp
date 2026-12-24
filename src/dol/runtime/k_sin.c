@@ -1,14 +1,14 @@
+#include "dol/runtime.h"
 #include "types.h"
+#include "msl/double_words.h"
 
 
 /* --- dol/__kernel_rem_pio2.c --- */
-extern double ldexp(double, int);
 
-extern double floor(double);
 
-extern const int lbl_80095590[];
+extern const int init_jk[];
 
-extern const double lbl_800955A0[];
+extern const double PIo2[];
 
 static const double zero = 0.0;
 
@@ -18,21 +18,17 @@ static const double two24 = 1.67772160000000000000e+07;
 
 static const double twon24 = 5.96046447753906250000e-08;
 
-int __kernel_rem_pio2(double *x, double *y, int e0, int nx, int prec, const int *ipio2);
 
 /* --- dol/__kernel_sin.c --- */
 
 f64 __kernel_sin(f64 x, f64 y, u32 mode) {
     union {
         f64 d;
-        struct {
-            u32 hi;
-            u32 lo;
-        } words;
+        DOUBLE_WORDS(u32, u32) words;
     } value;
     f64 z;
-    f64 x2;
-    f64 x3;
+    f64 x_squared;
+    f64 x_cubed;
     f64 t;
     f64 p;
 
@@ -44,17 +40,17 @@ f64 __kernel_sin(f64 x, f64 y, u32 mode) {
     }
 
     z = value.d;
-    x2 = z * z;
-    x3 = x2 * z;
-    p = x2 * ((x2 * ((1.58969099521155e-10 * x2) + (-2.5050760253406863e-08))) + 2.7557313707070068e-06) + (-0.0001984126982985795);
-    p = x2 * p + 0.00833333333332249;
+    x_squared = z * z;
+    x_cubed = x_squared * z;
+    p = x_squared * ((x_squared * ((1.58969099521155e-10 * x_squared) + (-2.5050760253406863e-08))) + 2.7557313707070068e-06) + -0.0001984126982985795;
+    p = x_squared * p + 0.00833333333332249;
 
     if ((s32)mode == 0) {
-        p = x3 * (x2 * p + (-0.16666666666666632)) + z;
+        p = x_cubed * (x_squared * p + -0.16666666666666632) + z;
         return p;
     } else {
         f64 t;
-        t = x3 * p;
-        return z - ((x2 * (0.5 * y - t) - y) - (-0.16666666666666632) * x3);
+        t = x_cubed * p;
+        return z - ((x_squared * (0.5 * y - t) - y) - -0.16666666666666632 * x_cubed);
     }
 }

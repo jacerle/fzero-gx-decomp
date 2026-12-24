@@ -1,5 +1,11 @@
-/* Built with -fp_contract off (TU-wide build setting, MWCC's default; SMB1's game code from the same engine builds this way).
- * Retail fuses only the sums of squares, dot products and cross products of the math library's inline-asm kernels. */
+#include "rel/main_rel/coli_api.h"
+#include "rel/main_rel/stcoli_api.h"
+#include "rel/main_rel/coli_b_api.h"
+#include "minmax.h"
+#include "game/vec3.h"
+#include "game/main_rel/car_progress.h"
+#include "game/course_data.h"
+#include "dolphin/gx/GXStruct.h"
 #include "game/machine_parameters.h"
 #include "version.h"
 #include "dolphin/gx/GXFunc.h"
@@ -30,2465 +36,160 @@
 #include "fpscr_floorf.h"
 #include "rel/main_rel/camera.h"
 #include "rel/main_rel/car_test.h"
-
-/* stcoli_bind_groups */
-typedef struct Fn1_1384C_Found Fn1_1384C_Found;
-
-/* stcoli_bind_groups */
-struct Fn1_1384C_Found {
-    u8 pad_00[0x1A];
-    u16 unk_1A;
-    u16 unk_1C;
-    u32 unk_20;
-    u8 pad_24[0x1C];
-};
-
-
-/* stcoli_bind_groups */
-typedef struct {
-    Fn1_1384C_Found *unk_0;
-    u8 *unk_4;
-} Fn1_1384C_Ent;
-
-/* stcoli_bind_groups */
-typedef struct {
-    s32 unk_0;
-    u32 unk_4;
-    Fn1_1384C_Ent *unk_8;
-} Fn1_1384C_Sub;
-
-/* stcoli_bind_groups */
-typedef struct {
-    Fn1_1384C_Sub *unk_0;
-    u32 unk_4;
-} Fn1_1384C_List;
-
-
-
-/* stcoli_bind_groups */
-typedef struct Fn1_13A28 Fn1_13A28;
-
-/* stcoli_bind_groups */
-struct Fn1_13A28 {
-    u8 unk_00[4];
-    Fn1_13A28 *unk_04;
-    Fn1_13A28 *unk_08;
-    s32 unk_0c;
-    Fn1_13A28 *unk_10;
-    u8 unk_14[0x10];
-    Fn1_13A28 *unk_24;
-    Fn1_13A28 *unk_28;
-    Fn1_13A28 *unk_2c;
-    Fn1_13A28 *unk_30;
-    Fn1_13A28 *unk_34;
-    Fn1_13A28 *unk_38;
-    Fn1_13A28 *unk_3c;
-    Fn1_13A28 *unk_40;
-    Fn1_13A28 *unk_44;
-    u8 unk_48[8];
-};
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
+#include "rel/main_rel/background_api.h"
+#include "rel/main_rel/screen_effect_api.h"
 
 
 
 /* stcoli_unload */
-typedef struct Node {
-    u32 unk_0;
-    u8 pad_4[0x8];
-    s32 count;
-    struct Node *children;
-    u8 pad_14[0x50 - 0x14];
-} Node;
+/* coli_sweep_road */
 
-/* stcoli_unload */
-typedef struct StcoliNode StcoliNode;
-
-/* stcoli_unload */
-struct StcoliNode {
-    u32 flags;
-    u8 pad[8];
-    s32 count;
-    StcoliNode *items;
-    u8 rest[0x3c];
-};
-
-/* stcoli_unload */
-typedef struct StcoliVec {
-    u32 x;
-    u32 y;
-    u32 z;
-} StcoliVec;
-
-
-
-/* stcoli_unload */
-typedef struct {
-    s32 f00, f04, f08, f0c, f10, f14, f18, f1c, f20; /* key counts of the curves at f24 to f44 */
-    BackgroundCurveKey *f24, *f28, *f2c, *f30, *f34, *f38, *f3c, *f40, *f44;
-} Cfg;
-
-/* stcoli_unload */
-typedef struct {
-    u8 pad_0[0x4];
-    Cfg *cfg;
-    u8 pad_8[0xc];
-    f32 fx;
-    f32 fy;
-    f32 fz;
-    f32 rxv;
-    f32 ryv;
-    f32 rzv;
-    f32 sxv;
-    f32 syv;
-    f32 szv;
-} Entity;
-
-
-
-/* stcoli_unload */
-typedef struct {
-    f32 m[10];
-    f64 d;
-} Mtx;
-
-
-
-
-/* stcoli_unload */
-typedef struct {
-    s32 f00;
-    s32 f04;
-    s32 f08;
-    s32 f0c;
-    s32 f10;
-    s32 f14;
-    s32 f18;
-    s32 f1c;
-    s32 f20;
-    BackgroundCurveKey *f24;
-    BackgroundCurveKey *f28;
-    BackgroundCurveKey *f2c;
-    BackgroundCurveKey *f30;
-    BackgroundCurveKey *f34;
-    BackgroundCurveKey *f38;
-    BackgroundCurveKey *f3c;
-    BackgroundCurveKey *f40;
-    BackgroundCurveKey *f44;
-} fn_1_18784_Cfg;
-
-/* stcoli_unload */
-typedef struct {
-    u32 f00;
-    fn_1_18784_Cfg *cfg;
-    u32 f08;
-    u32 f0c;
-    u32 f10;
-    u32 f14;
-    f32 f18;
-} Src;
-
-/* stcoli_unload */
-typedef struct {
-    u32 f00;
-    fn_1_18784_Cfg *cfg;
-    u32 f08;
-    s32 f0c;
-    Src *f10;
-    u32 f14;
-    f32 f18;
-    f32 f1c;
-    f32 f20;
-    f32 f24;
-    f32 f28;
-    f32 f2c;
-} Motion;
-
-/* stcoli_unload */
-struct fn_1_2D524_Copy200 { char *a[10][5]; };
-
-/* stcoli_unload */
-struct fn_1_2D524_Copy8 { char *a[2]; };
-
-/* stcoli_unload */
-struct fn_1_2D524_lbl_1_rodata_BD8 {
-    u8 pad_0[0x24];
-    f32 unk_24;
-    u8 pad_28[0x30];
-    struct fn_1_2D524_Copy200 unk_58;
-    struct fn_1_2D524_Copy8 unk_120;
-    f32 unk_128;
-    f32 unk_12C;
-    f32 unk_130;
-};
-
-
-
-
-/* stcoli_unload */
-typedef struct StcoliNode_fn_1_14F18 StcoliNode_fn_1_14F18;
-
-/* stcoli_unload */
-struct StcoliNode_fn_1_14F18 {
-    u32 flags;
-    u8 pad[8];
-    s32 count;
-    StcoliNode_fn_1_14F18 *items;
-    u8 rest[0x3c];
-};
-
-
-
-
-
-
-
-
-/* stcoli_unload */
-typedef struct {
-    f32 d;
-    Vec3 n;
-    Vec3 verts[1];
-} fn_1_14F18_Poly;
-
-/* fn_1_15248 */
-typedef struct {
-    u8 pad_0[0x14c];
-    Vec3 pos;
-    u8 pad_158[0x200 - 0x158];
-    f32 unk_200;
-} Fn183D28Body;
-
-/* fn_1_15248 */
-typedef struct {
-    u8 pad_0[0x8];
-    Vec3 dir;
-    f32 radius;
-} Fn183D28Target;
-
-/* fn_1_15248 */
-typedef struct {
-    s16 limit;
-    s16 pad_2;
-    Fn183D28Target **target;
-    u8 pad_8[4];
-} Fn183D28Entry;
-
-/* fn_1_15248 */
-typedef struct {
-    u8 pad_0[0x8];
-    Fn183D28Target **target;
-} Fn183D28Slot;
-
-/* fn_1_15248 */
-typedef struct {
-    u8 pad_0[0x344];
-    Fn183D28Slot *slots[1];
-} Fn183D28Alt;
-
-/* fn_1_15248 */
-typedef struct {
-    u8 pad_0[0x320];
-    s16 index;
-    u8 pad_322[0xa];
-    Fn183D28Body *body;
-    Fn183D28Entry entries[6];
-    u8 pad_378[0x18];
-    u32 flags;
-    u8 pad_394[0xc];
-    Fn183D28Alt *alt;
-} Fn183D28Car;
-
-
-/* fn_1_15248 */
-typedef struct {
-    u8 pad_0[0x3ba];
-    s16 state;
-    u8 pad_3BC[0x84];
-} CarTestCar;
-
-/* fn_1_15248 */
-typedef struct {
-    u8 pad_0[0x4];
-    Vec3 normal;
-    Vec3 verts[1];
-} fn_1_15248_Poly;
-
-/* fn_1_15578 */
-typedef struct {
-    u8 pad_0[0x24];
-    void *polys58;
-    s16 **lists58[11];
-    u8 pad_54[0x60 - 0x54];
-    f32 x0;
-    f32 z0;
-    f32 sx;
-    f32 sz;
-    s32 nx;
-    s32 nz;
-    void *polys70;
-    s16 **lists70[14];
-    u8 pad_b4[0x4B0 - 0xB4];
-} Cell;
-
-/* fn_1_15578 */
-typedef struct {
-    u8 pad_0[0x2C];
-    u8 mtx0[0x30];
-    u8 mtx1[0x30];
-    u8 pad_8c[0xA0 - 0x8C];
-} CellMtx;
-
-/* fn_1_15578 */
-typedef struct {
-    u32 flags;
-    Vec3 center;
-    f32 radius;
-    s32 n58;
-    s32 n70;
-    u8 *polys58;
-    u8 *polys70;
-} Model;
-
-/* fn_1_15578 */
-typedef struct {
-    u8 pad_0[0xC];
-    Model *model;
-} ModelRef;
-
-/* fn_1_15578 */
-typedef struct {
-    u8 pad_0[0x10];
-    Vec3 pos;
-    s16 rx;
-    s16 ry;
-    s16 rz;
-    u16 pad_22;
-    Vec3 scale;
-} Xform2;
-
-/* fn_1_15578 */
-typedef struct {
-    u32 flags;
-    u8 pad_4[4];
-    ModelRef *ref;
-    Vec3 pos;
-    s16 rx;
-    s16 ry;
-    s16 rz;
-    u16 mask;
-    Vec3 scale;
-    u8 pad_2c[8];
-    Xform2 *xf;
-    u8 pad_38[4];
-    void *mtx;
-} Obj;
-
-/* fn_1_15578 */
-typedef struct {
-    u8 pad_0[0x584];
-    f32 radius;
-    f32 unk588;
-} Racer;
-
-
-
-/* fn_1_16BA0 */
-typedef struct {
-    u8 pad_0[0x8];
-    f32 a0;
-    f32 ax;
-    f32 ay;
-    f32 az;
-    u8 pad_18[0xC];
-    f32 b0;
-    f32 bx;
-    f32 by;
-    f32 bz;
-    u8 pad_34[0x18];
-    s8 canBack;
-    s8 canFwd;
-    u8 pad_4E[0x2];
-} fn_1_16BA0_Plane;
-
-/* fn_1_16BA0 */
-typedef struct {
-    s32 count;
-    fn_1_16BA0_Plane *planes;
-    u8 pad_8[0x4];
-} fn_1_16BA0_Seg;
-
-
-/* fn_1_16E68 */
-typedef struct {
-    u8 pad_0[0x8];
-    f32 d1;
-    f32 n1x, n1y, n1z;
-    u8 pad_18[0xC];
-    f32 d2;
-    f32 n2x, n2y, n2z;
-    u8 pad_34[0x1C];
-} StcoliPlanePair;
-
-/* fn_1_16E68 */
-typedef struct {
-    u32 unk_0;
-    StcoliPlanePair *planes;
-    u32 unk_8;
-} StcoliSegment;
-
-
-/* fn_1_17098 */
-typedef struct Fn_1_28660 {
-    int field00;
-    short field04;
-    unsigned char pad06[0x212];
-    int field218;
-    unsigned char pad21c[0x2e0];
-    int field4fc;
-    unsigned char pad500[0x8c];
-    int field58c;
-} Fn_1_28660;
-
-
-/* fn_1_17098 */
-typedef struct Fn_1_2A638 {
-    unsigned char pad00[0x08];
-    f32 field08;
-    f32 field0c;
-    f32 field10;
-    unsigned char pad14[0x30];
-    f32 field44;
-    f32 field48;
-} Fn_1_2A638;
-
-/* fn_1_17098 */
-typedef struct Fn_1_2A678_Values {
-    int x;
-    int y;
-    int z;
-} Fn_1_2A678_Values;
-
-/* fn_1_17098 */
-typedef struct Fn_1_2A678_Source {
-    unsigned char pad00[0x7c];
-    Fn_1_2A678_Values values;
-} Fn_1_2A678_Source;
-
-/* fn_1_17098 */
-typedef struct Fn_1_2A678_Dest {
-    unsigned char pad00[0xc];
-    Fn_1_2A678_Values values;
-} Fn_1_2A678_Dest;
-
-/* One hover corner: 4 x 0x5C at machine +0x244 (Body.parts, HoverMachine.unk_244) */
-typedef struct HoverCorner {
-    u32 flags;          /* 0x00 ground/air state (0x2 in contact) */
-    u8 pad_4[0x4];
-    Vec3 unk_8;         /* 0x08 */
-    Vec3 unk_14;        /* 0x14 */
-    Vec3 unk_20;       /* 0x20 world position, current */
-    Vec3 unk_2C;   /* 0x2C track normal 1 */
-    Vec3 unk_38;   /* 0x38 track normal 2 */
-    f32 unk_44;          /* 0x44 slope / compression */
-    u8 pad_48[0x4];
-    Vec3 unk_4C;     /* 0x4C suspension force (machine frame) */
-    f32 unk_58;      /* 0x58 suspension magnitude */
-} HoverCorner;
-
-/* fn_1_17098 */
-typedef struct Body {
-    u32 flags;
-    u8 pad_4[0x4];
-    f32 mass;
-    u8 pad_C[0x10];
-    f32 f1C;
-    f32 f20;
-    u8 pad_24[0x58];
-    Vec3 pos;           /* 0x7C */
-    Vec3 prevPos;       /* 0x88 */
-    Vec3 vel;           /* 0x94 */
-    u8 pad_A0[0x18];
-    f32 fB8;
-    u8 pad_BC[0x8];
-    f32 fC4;
-    f32 fC8;
-    f32 fCC;
-    f32 fD0;
-    u8 pad_D4[0x18];
-    f32 mtxEC[12];
-    f32 mtx11C[12];
-    u8 pad_14C[0x30];
-    f32 f17C;
-    u8 pad_180[0x4];
-    f32 f184;
-    u8 pad_188[0x58];
-    Vec3 pos1E0;        /* 0x1E0 */
-    u8 pad_1EC[0x8];
-    f32 f1F4;
-    f32 f1F8;
-    f32 f1FC;
-    u8 pad_200[0x4];
-    f32 f204;
-    u8 pad_208[0x10];
-    u32 f218;
-    u8 pad_21C[0x28];
-    HoverCorner parts[4]; /* 0x244 */
-    u8 pad_3B4[0xC8];
-    u32 f47C;
-    u8 pad_480[0x1];
-    u8 b481;
-    u8 pad_482[0x1];
-    u8 b483;
-    u8 pad_484[0x30];
-    Vec3 v4B4;
-    u8 b4C0;
-    u8 pad_4C1[0x2];
-    u8 b4C3;
-    u8 pad_4C4[0x1];
-    u8 b4C5;
-    u8 pad_4C6[0x2];
-    Vec3 pos4C8;        /* 0x4C8 */
-    u8 pad_4D4[0xAC];
-    f32 f580;
-    u8 pad_584[0x8];
-    u32 f58C;
-    u8 pad_590[0x2];
-    u8 b592;
-    u8 b593;
-    u8 pad_594[0x46];
-    u16 h5DA;
-} Body;
-
-
-/* fn_1_17098 */
-typedef struct Sig_fn_1_2A694_N { u8 p[0x98]; u32 v98; u32 v9c; } Sig_fn_1_2A694_N;
-
-
-
-
-/* fn_1_17098 */
-
-
-
-
-/* fn_1_17098 */
-struct Sig_fn_1_18B40_fn_1_18B40_Obj {
-    u32 flags;
-    u8 pad_4[0x8];
-    s32 count;
-    struct Sig_fn_1_18B40_fn_1_18B40_Obj *entries;
-    u8 pad_14[0x38];
-    s32 unk_4C;
-};
-
-/* fn_1_17098 */
-struct Sig_fn_1_18B40_fn_1_18B40_Vec { u32 x, y, z; };
-
-/* fn_1_17098 */
-typedef struct ColiRange {
-    f32 a, b;
-    u8 pad8[0x44];
-    s8 enabledA, enabledB;
-    u8 pad4E[2];
-} ColiRange;
-
-/* fn_1_17098 */
-typedef struct ColiEntry {
-    u32 unk0;
-    ColiRange *ranges;
-    struct Sig_fn_1_18B40_fn_1_18B40_Obj *obj;
-} ColiEntry;
-
-/* fn_1_17098 */
-typedef struct ColiResult {
-    s32 count;
-    u32 flags;
-    s32 any;
-    u8 padC[0x10];
-    u32 values[4];
-    f32 times[4];
-    u32 masks[4];
-    s32 ids[4];
-} ColiResult;
-
-/* fn_1_17098 */
-typedef struct ColiContext {
-    ColiResult *result;
-    s32 *other;
-} ColiContext;
-
-/* fn_1_17920 */
-typedef struct {
-    f32 unk_0;
-    f32 unk_4;
-} fn_1_17920_Record;
-
-/* fn_1_17920 */
-typedef struct {
-    u32 unk_0;
-    fn_1_17920_Record *unk_4;
-    void *unk_8;
-} fn_1_17920_Slot;
-
-
-/* fn_1_17B5C */
-typedef struct {
-    u8 pad_0[0x40];
-    f32 unk_40;
-    f32 unk_44;
-    u8 pad_48[0x5];
-    s8 unk_4D;
-} Fn17B5C_Record;
-
-/* fn_1_17B5C */
-typedef struct {
-    u32 unk_0;
-    Fn17B5C_Record *unk_4;
-    u32 unk_8;
-} Fn17B5C_Slot;
-
-/* fn_1_17B5C */
-typedef struct Entry {
-    char pad[0x4d];
-    s8 active;
-} Entry;
-
-/* fn_1_17B5C */
-typedef struct Slot {
-    int pad;
-    Entry *entry;
-    int tail;
-} Slot;
-
-/* fn_1_17B5C */
-typedef struct Root {
-    char pad[0xc];
-    Slot *slots;
-} Root;
-
-/* fn_1_17B5C */
-typedef struct {
-    u8 pad_0[0x8];
-    u32 unk_8;
-} fn_1_17FCC_StcoliEntry;
-
-/* fn_1_17B5C */
-typedef struct {
-    int unk_0;
-    int unk_4;
-    int unk_8;
-} Entry_180F4;
-
-/* fn_1_18B40 */
-struct fn_1_18B40_Obj {
-    u32 flags;
-    u8 pad_4[0x8];
-    s32 count;
-    struct fn_1_18B40_Obj *entries;
-    u8 pad_14[0x38];
-    s32 unk_4C;
-};
-
-/* fn_1_18B40 */
-struct fn_1_18B40_Vec {
+struct ColiNodeScale {
     u32 x;
     u32 y;
     u32 z;
 };
 
 
-/* fn_1_192E8 */
-struct fn_1_192E8_Arg4 {
-    u32 unk_0;
-    u8 pad_4[0x38];
-    f32 unk_3C;
-    f32 unk_40;
-};
+/* coli_calc_point_lineseg_distance */
+struct LinesegPoint { u8 pad_0[8]; f32 z; };
+
+struct LinesegStart { u32 x; u32 y; u32 z; };
+
+struct LinesegClosest { u32 x; u32 y; u32 z; };
+
+/* coli_calc_lineseg_lineseg_distance_sq */
 
 
-/* fn_1_192E8 */
-struct fn_1_192E8_Node {
-    s32 index;
-    u32 unk_4;
-    u32 unk_8;
-    u8 pad_C[0x30];
-    u32 links[4];
-};
 
-/* fn_1_192E8 */
-struct fn_1_192E8_Table {
-    s32 count;
-    u8 pad_4[8];
-    Vec3 normal;
-    u32 unk_18;
-    struct fn_1_192E8_Arg4 *objects[8];
-    u32 flags[4];
-    s32 ids[4];
-};
-
-/* fn_1_192E8 */
-struct fn_1_192E8_Context {
-    struct fn_1_192E8_Node *node;
-    struct fn_1_192E8_Table *table;
-};
-
-/* fn_1_19AE0 */
-typedef struct {
+struct RoadPointFrame {
     u8 pad_0[0x30];
-    f32 unk_30;
-} SegSub;
-
-/* fn_1_19AE0 */
-typedef struct {
-    u32 unk_0;
-    u8 pad_4[0x4];
-    SegSub *unk_8;
-    u8 pad_C[0x30];
-    f32 unk_3C;
-    f32 unk_40;
-} Seg;
-
-/* fn_1_19AE0 */
-typedef struct {
-    s32 unk_0;
-    u8 pad_4[0x4];
-    u32 unk_8;
-    u8 pad_C[0xC];
-    u32 unk_18;
-    void *unk_1C[4]; /* segment of any kind */
-    f32 unk_2C[4];
-    u32 unk_3C[4];
-    s32 unk_4C[4];
-} Rec_19AE0;
-
-/* fn_1_19AE0 */
-typedef struct {
-    Rec_19AE0 *unk_0;
-    Rec_19AE0 *unk_4;
-} Ctx;
-
-/* fn_1_19AE0 */
-typedef struct {
-    u8 pad_0[0x18];
-    Vec3 unk_18;
-} Plane;
-
-/* fn_1_19AE0 */
-typedef struct {
-    u8 pad_0[0x508];
-    Plane *unk_508;
-} PlaneOwner;
-
-/* fn_1_1ACC0 */
-typedef struct {
-    u8 pad_0[0x40];
-    f32 unk_40;
-} fn_1_1ACC0_Seg;
-
-
-
-/* fn_1_1B010 */
-typedef struct {
-u32 flags;
-u8 *cfg;
-} StcoliEntity;
-
-/* fn_1_1B2A4 */
-typedef struct {
-    u8 pad_0[0x1C];
-    s32 unk_1C;
-    u8 pad_20[0x20];
-    BackgroundCurveKey *unk_40;
-} SegChild;
-
-/* fn_1_1B2A4 */
-typedef struct {
-    u32 unk_0;
-    SegChild *unk_4;
-    u8 pad_8[0x28];
-    f32 unk_30;
-    u8 pad_34[0x8];
-    f32 unk_3C;
-    f32 unk_40;
-} Seg_1B2A4;
-
-/* fn_1_1C0D0 */
-typedef struct {
-    u8 pad_0[0x1C];
-    s32 unk_1C;
-    u8 pad_20[0x20];
-    BackgroundCurveKey *unk_40;
-} fn_1_1C0D0_Cfg;
-
-/* fn_1_1C0D0 */
-typedef struct {
-    u32 unk_0;
-    fn_1_1C0D0_Cfg *unk_4;
-    u8 pad_8[0x28];
-    f32 unk_30;
-} fn_1_1C0D0_Wall;
-
-/* fn_1_1C0D0 */
-typedef struct {
-    s32 unk_0;
-    u8 pad_4[0x18];
-    fn_1_1C0D0_Wall *unk_1C[4];
-    f32 unk_2C[4];
-    u32 unk_3C[4];
-    s32 unk_4C[4];
-} fn_1_1C0D0_List;
-
-/* fn_1_1C0D0 */
-typedef struct fn_1_1C0D0_Ctx {
-    fn_1_1C0D0_List *unk_0;
-    fn_1_1C0D0_List *unk_4;
-} fn_1_1C0D0_Ctx;
-
-/* fn_1_1D0CC */
-typedef struct {
-    u32 unk_0;
-} Segment;
-
-/* fn_1_1D0CC */
-typedef struct {
-    s32 unk_0;
-    u8 pad_4[0x18];
-    void *unk_1C[4]; /* segment of any kind */
-    f32 unk_2C[4];
-    u32 unk_3C[4];
-    s32 unk_4C[4];
-} CollNode;
-
-/* fn_1_1D0CC */
-typedef struct {
-    CollNode *unk_0;
-    CollNode *unk_4;
-} CollCtx;
-
-/* fn_1_1DCD8 */
-typedef struct {
-    u8 pad_0[0x4];
-    s32 unk_4;
-    u8 pad_8[0x20];
-    BackgroundCurveKey *unk_28;
-} SegCfg;
-
-/* fn_1_1DCD8 */
-typedef struct {
-    u8 pad_0[0x4];
-    SegCfg *unk_4;
-    u8 pad_8[0x10];
-    f32 unk_18;
-} SegSrc;
-
-/* fn_1_1DCD8 */
-typedef struct {
-    u32 unk_0;
-    u8 pad_4[0x8];
-    s32 unk_C;
-    SegSrc *unk_10;
-} Segment_1DCD8;
-
-
-/* fn_1_1FB80 */
-typedef struct {
-    u8 pad_0[0xC];
-    s16 rot_x;
-    s16 rot_y;
-    s16 rot_z;
-    u8 pad_12[2];
-    f32 size_x;
-    f32 size_y;
-    f32 size_z;
-    u32 flags;
-} ColiVolume_fn_1_1FB80;
-
-/* fn_1_1FDB0 */
-struct fn_1_1FDB0_Arg0 { u8 pad_0[8]; f32 unk_8; };
-
-/* fn_1_1FDB0 */
-struct fn_1_1FDB0_Arg1 { u32 unk_0; u32 unk_4; u32 unk_8; };
-
-/* fn_1_1FDB0 */
-struct fn_1_1FDB0_Arg2 { u8 pad_0[8]; f32 unk_8; };
-
-/* fn_1_1FDB0 */
-struct fn_1_1FDB0_Arg3 { u32 unk_0; u32 unk_4; u32 unk_8; };
-
-
-
-/* fn_1_1FFA0 */
-typedef struct StcoliNode_fn_1_1FFA0 StcoliNode_fn_1_1FFA0;
-
-/* fn_1_1FFA0 */
-struct StcoliNode_fn_1_1FFA0 {
-    u32 flags;
-    u8 pad[8];
-    s32 count;
-    StcoliNode_fn_1_1FFA0 *items;
-    u8 rest[0x3c];
-};
-
-
-
-
-
-
-
-
-/* fn_1_1FFA0 */
-typedef struct Fn_1_20258 {
-    unsigned char pad00[0x30];
-    f32 field30;
-    f32 field34;
-    unsigned char pad38[4];
-    f32 field3c;
-    unsigned char pad40[0x28];
-    f32 field68;
-    f32 field6c;
-    unsigned char pad70[0xc];
-    u32 flags;
-} Fn_1_20258;
-
-/* fn_1_203E4 */
-typedef struct {
-    u8 pad_0[0x3C];
-    f32 unk_3C;
-    f32 unk_40;
-    u8 pad_44[0x24];
-    f32 unk_68;
-    f32 unk_6C;
-    Vec3 pos;
-    u32 unk_7C;
-} fn_1_203E4_Obj;
-
-
-/* fn_1_207DC */
-struct fn_1_207DC_obj {
-    u8 pad_0[0x30];
-    f32 unk_30;
-    f32 unk_34;
+    f32 scale_x;
+    f32 scale_y;
     u8 pad_38[4];
-    f32 unk_3C;
+    f32 capsule_flat_width;
     u8 pad_40[0x28];
-    f32 unk_68;
-    f32 unk_6C;
+    f32 road_flat_width;
+    f32 hcylin;
     u8 pad_70[0xC];
-    u32 unk_7C;
+    u32 m_search;
 };
 
-/* fn_1_207DC */
-typedef struct Fn_1_20994_Object {
-    u32 unk_0;
-    u32 unk_4;
-    u32 unk_8;
-    u8 pad_0C[0x71];
-    u8 unk_7D;
-} Fn_1_20994_Object;
-
-/* fn_1_20A5C */
-typedef struct {
-    u8 pad_0[0x8];
-    f32 d0;
-    Vec3 n0;
-    Vec3 a;
-    f32 d1;
-    Vec3 n1;
-    Vec3 b;
-    u8 pad_40[0x8];
-    f32 w;
-    u8 pad_4c[0x4];
-} fn_1_20A5C_Rec;
-
-/* fn_1_20A5C */
-typedef struct {
-    s32 count;
-    fn_1_20A5C_Rec *recs;
-    void *unk_8;
-} fn_1_20A5C_Seg;
-
-/* Course collision header (*lbl_1_bss_3BE0). globals.h declares the symbol with its generated placeholder
- * type (all u32 words), so the units of this file read it through this layout. */
-typedef struct {
-    u8 pad_0[0x8];
-    s32 count;
-    fn_1_20A5C_Seg *segs;
-    u8 pad_10[0x18 - 0x10];
-    s32 ncells;
-    Cell *cells;
-    u8 pad_20[0x48 - 0x20];
-    s32 nobj;
-    s32 firstobj;
-    s32 firstobj2;
-    Obj *objs;
-    u8 pad_58[0x7D - 0x58];
-    u8 single;
-    u8 pad_7e[0xBC - 0x7E];
-    s16 **grid;
-    f32 x0;
-    f32 z0;
-    f32 sx;
-    f32 sz;
-    s32 nx;
-    s32 nz;
-} ColiCourse;
-
-
-/* fn_1_210A8 */
-typedef struct {
-    u8 pad_0[0x8];
-    f32 unk_8;
-    f32 unk_C;
-    f32 unk_10;
-    f32 unk_14;
-    Vec3 unk_18;
-    f32 unk_24;
-    f32 unk_28;
-    f32 unk_2C;
-    f32 unk_30;
-    Vec3 unk_34;
-    u8 pad_40[0x10];
-} fn_1_210A8_Rec;
-
-/* fn_1_210A8 */
-typedef struct {
-    s32 unk_0;
-    fn_1_210A8_Rec *unk_4;
-    Segment *unk_8;
-} fn_1_210A8_Seg;
-
-
-
-/* fn_1_214C4 */
-typedef struct StcoliNode_fn_1_214C4 StcoliNode_fn_1_214C4;
-
-/* fn_1_214C4 */
-struct StcoliNode_fn_1_214C4 {
-    u32 flags;
-    u8 pad[8];
-    s32 count;
-    StcoliNode_fn_1_214C4 *items;
-    u8 rest[0x3c];
-};
-
-
-
-
-
-
-
-
-/* fn_1_214C4 */
-typedef struct { u8 pad_0[0x40]; f32 lo; f32 hi; } Seg_214C4;
-
-/* fn_1_214C4 */
-typedef struct { u32 a; Seg_214C4 *seg; u32 b; } Ent;
-
-
-/* fn_1_216F0 */
-typedef struct fn_1_216F0_Rec {
-    u8 pad_0[0x8];
-    f32 unk_8;
-    Vec3 unk_C;
-    u8 pad_18[0x8];
-    f32 unk_20;
-    f32 unk_24;
-    Vec3 unk_28;
-    u8 pad_34[0x8];
-    f32 unk_3C;
-    u8 pad_40[0x10];
-} fn_1_216F0_Rec;
-
-/* fn_1_216F0 */
-typedef struct fn_1_216F0_Seg {
-    u32 unk_0;
-    fn_1_216F0_Rec *unk_4;
-    u32 unk_8;
-} fn_1_216F0_Seg;
-
-/* fn_1_2192C */
-typedef struct Fn_1_21BE4 {
-    u32 flags;
-    unsigned char pad04[0x38];
-    f32 field3c;
-    f32 field40;
-} Fn_1_21BE4;
-
-/* fn_1_21F18 */
-typedef struct {
-    u8 pad_0[0x4];
-    s32 key;
-    u8 pad_8[0x20];
-    BackgroundCurveKey *curve;
-} StcoliCurveSrc;
-
-/* fn_1_21F18 */
-typedef struct {
-    u8 pad_0[0x4];
-    StcoliCurveSrc *src;
-    u8 pad_8[0x10];
-    f32 value;
-} StcoliCurveOwner;
-
-/* fn_1_21F18 */
-typedef struct {
-    u8 pad_0[0xc];
-    s32 mode;
-    StcoliCurveOwner *owner;
-} StcoliDrawEntity;
-
-/* fn_1_2221C */
-typedef struct {
-    u8 pad_0[0x4];
-    s32 unk_4;
-    u8 pad_8[0x10];
-    s32 unk_18;
-    u8 pad_1C[0xC];
-    BackgroundCurveKey *unk_28;
-    u8 pad_2C[0x10];
-    BackgroundCurveKey *unk_3C;
-} fn_1_2221C_Anim;
-
-/* fn_1_2221C */
-typedef struct {
-    u8 pad_0[0x4];
-    fn_1_2221C_Anim *anim;
-    u8 pad_8[0x10];
-    f32 unk_18;
-    u8 pad_1C[0x10];
-    f32 unk_2C;
-} fn_1_2221C_Obj;
-
-
-/* fn_1_224F8 */
-typedef struct {
-    Vec3 pos;
-    s16 rot_x;
-    s16 rot_y;
-    s16 rot_z;
-    u8 pad_12[2];
-    f32 width;
-    f32 height;
-    u8 pad_1C[4];
-    u32 round;
-} StcoliGate;
-
-
-/* fn_1_2277C */
-typedef struct StcoliWheel {
-    s32 state;          /* 0x00 */
-    f32 f04;            /* 0x04 */
-    Vec3 pos;      /* 0x08 */
-    Vec3 vel;      /* 0x14 */
-    u8 pad20[0x24];
-    f32 f44;            /* 0x44 */
-    f32 f48;            /* 0x48 */
-    u8 pad4C[0x10];
-} StcoliWheel;
-
-/* fn_1_2277C */
-typedef struct StcoliPoint {
-    Vec3 pos;      /* 0x00 */
-    u8 pad0C[0x18];
-    Vec3 vel;      /* 0x24 */
-} StcoliPoint;
-
-/* fn_1_2277C */
-typedef struct StcoliObj {
-    u32 flags;              /* 0x000 */
-    s16 s04;                /* 0x004 */
-    s16 s06;                /* 0x006 */
-    f32 size;               /* 0x008 */
-    u8 pad00C[0x30];
-    char name[32];          /* 0x03C */
-    u8 pad05C[0x50];
-    f32 fAC;                /* 0x0AC */
-    f32 fB0;                /* 0x0B0 */
-    f32 fB4;                /* 0x0B4 */
-    u8 pad0B8[0x170];
-    f32 f228;               /* 0x228 */
-    u8 pad22C[0x18];
-    StcoliWheel wheels[4];  /* 0x244 */
-    StcoliPoint points[4];  /* 0x3B4 */
-    s8 s474;                /* 0x474 */
-    s8 s475;                /* 0x475 */
-    u8 pad476[0x10E];
-    f32 maxLen;             /* 0x584 */
-    f32 maxX;               /* 0x588 */
-    u8 pad58C[4];
-    u8 b590;                /* 0x590 */
-    u8 pad591[0x49];
-    s16 s5DA;               /* 0x5DA */
-} StcoliObj;
-
-
-/* fn_1_22B10 */
-typedef struct StcoliNode_fn_1_22B10 StcoliNode_fn_1_22B10;
-
-/* fn_1_22B10 */
-struct StcoliNode_fn_1_22B10 {
-    u32 flags;
-    u8 pad[8];
-    s32 count;
-    StcoliNode_fn_1_22B10 *items;
-    u8 rest[0x3c];
-};
-
-
-
-
-
-
-
-
-/* fn_1_22E8C */
-typedef struct Fn_1_22E8COutput {
-    unsigned int flags;
-    unsigned char pad04[0x04];
-    float field08;
-    float field0c;
-    float field10;
-    float field14;
-    float field18;
-    float field1c;
-    float field20;
-    float field24;
-    float field28;
-    float field2c;
-    float field30;
-    float field34;
-    float field38;
-    unsigned char pad3c[0x1e4];
-    float field220;
-    unsigned char pad224[0x08];
-    float field22c;
-    float field230;
-    float field234;
-    float field238;
-    float field23c;
-    unsigned char pad240[0x237];
-    unsigned char field477;
-} Fn_1_22E8COutput;
-
-/* fn_1_22F90 */
-typedef struct { u8 pad_0[0x254]; f32 unk_254; u8 pad_258[0xB4]; f32 unk_30C; u8 pad_310[0x2D0]; Mtx unk_5E0; } Sig_fn_1_29968_Owner;
-
-/* fn_1_22F90 */
-typedef struct { unsigned char *field00; unsigned char *field04; unsigned char data[0xb8]; } Sig_fn_1_235C8_Fn_1_235C8;
-
-/* fn_1_22F90 */
-typedef struct { unsigned char pad00[0x80]; int field80; unsigned char pad84[0x0c]; int *field90; int *field94; unsigned char pad98[0x04]; int field9c; unsigned char padA0[0x18]; int fieldb8; unsigned char padbc[0x0c]; int fieldc8; unsigned char padcc[0x0c]; int fieldd8; unsigned char pade0[0x40]; int field11c; unsigned char pad120[0x3c]; int field15c; unsigned char tail160[0x9c]; } Sig_fn_1_23640_Fn_1_23640;
-
-
-
-
-/* fn_1_23500 */
-typedef struct Fn_1_23500 {
-    int flags;
-    unsigned char pad04[4];
-    f32 field08;
-    unsigned char pad0c[0x88];
-    f32 field94;
-    unsigned char pad98[0x168];
-    f32 field200;
-    unsigned char pad204[0x20];
-    f32 field224;
-    unsigned char pad228[0x259];
-    unsigned char field481;
-} Fn_1_23500;
-
-
-
-
-
-
-
-
-
-
-
-
-/* fn_1_239C4 */
-struct fn_1_239C4_Arg0 {
-    u32 flags; s16 id; s16 type; f32 scale; u8 pad0C[0x70];
-    Vec3 pos; u8 pad88[0xc]; Vec3 vel; u8 padA0[0x4c];
-    Vec3 vecEC; u8 padF8[0x3d0]; Vec3 prevPos; u8 pad4D4[0x2c];
-    Vec3 impulse; u8 pad50C[0x80]; u32 unk_58C;
-};
-
-
-/* fn_1_239C4 */
-typedef struct Fn_1_248C0 {
-    u32 unk_00;
-    unsigned char pad04[0x471];
-    signed char unk_475;
-    unsigned char pad476[0x3d];
-    unsigned char unk_4b3;
-} Fn_1_248C0;
-
-/* fn_1_24A4C */
-typedef struct {
-    u8 pad00[8];
-    f32 f08;
-    f32 f0C;
-    f32 f10;
-    Vec3 prev;
-    Vec3 cur;
-    u8 pad2C[0x44 - 0x2c];
-    f32 f44;
-    f32 f48;
-    u8 pad4C[0x5c - 0x4c];
-} fn_1_24A4C_Wheel;
-
-/* fn_1_24A4C */
-typedef struct {
-    u8 pad00[0xc];
-    Vec3 prev;
-    Vec3 cur;
-    u8 pad24[0x30 - 0x24];
-} fn_1_24A4C_Spring;
-
-/* fn_1_24A4C */
-typedef struct {
-    u32 flags;
-    s16 id;
-    u8 pad06[2];
-    f32 mass;
-    u8 pad0c[0x7c - 0xc];
-    Vec3 pos;
-    Vec3 prevPos;
-    Vec3 vel;
-    u8 padA0[0xd8 - 0xa0];
-    f32 maxSpeed;
-    u8 padDC[0xec - 0xdc];
-    u8 mtx[0x17c - 0xec];
-    f32 speed;
-    u8 pad180[0x214 - 0x180];
-    u16 timer214;
-    u8 pad216[2];
-    u32 flags218;
-    u8 pad21C[0x244 - 0x21c];
-    fn_1_24A4C_Wheel wheel[4];
-    fn_1_24A4C_Spring spring[4];
-    u8 pad474;
-    s8 s475;
-    u8 pad476[0x4b4 - 0x476];
-    Vec3 v4b4;
-    u8 u4c0;
-    u8 pad4c1[0x4e0 - 0x4c1];
-    u16 timer4e0;
-    u8 pad4e2[0x58c - 0x4e2];
-    u32 flags58c;
-} fn_1_24A4C_Car;
-
-
-
-
-/* fn_1_24F10 */
-typedef struct Fn_1_24F10 {
-    int flags;
-    unsigned char pad04[0x2c];
-    f32 field30;
-    unsigned char pad34[0x150];
-    f32 field184;
-    unsigned char pad188[0x8c];
-    u16 field214;
-    unsigned char pad216[0x0e];
-    f32 field224;
-    unsigned char pad228[0x284];
-    f32 field4ac;
-    unsigned char pad4b0[0xe3];
-    u8 field593;
-    unsigned char pad594[0x46];
-    u16 field5da;
-} Fn_1_24F10;
-
-/* fn_1_24F10 */
-typedef struct Fn_1_25004_Obj {
-    u32 flags00;
-    s16 field04;
-    u8 pad06[0x8e];
-    f32 field94;
-    f32 field98;
-    f32 field9c;
-    f32 fielda0;
-    f32 fielda4;
-    f32 fielda8;
-    u8 padac[0xd0];
-    f32 field17c;
-    u8 pad180[0x4];
-    f32 field184;
-    u8 pad188[0x9c];
-    f32 field224;
-    u8 pad228[0x24c];
-    u8 field474;
-    u8 pad475[0x117];
-    u32 flags58c;
-} Fn_1_25004_Obj;
-
-
-/* fn_1_24F10 */
-typedef struct Fn_1_250F8 {
-    u32 flags;
-    u8 pad04[0x180];
-    f32 field184;
-    u8 pad188[0x88];
-    u16 field210;
-    u8 pad212[0x01];
-    u8 field213;
-    u8 pad214[0x03];
-    u8 field217;
-    u8 pad218[0x29A];
-    u8 field4b2;
-    u8 pad4b3[0xD9];
-    u32 field58c;
-} Fn_1_250F8;
-
-/* fn_1_253A4 */
-typedef struct {
-    u32 flag;                   // 0x0
-    u8 _4[0x5c - 0x4];
-} Corner;
-
-/* fn_1_253A4 */
-typedef struct {
-    u32 state;                  // 0x0
-    u8 _4[0x14 - 0x4];
-    f32 f14;                    // 0x14
-    f32 f18;                    // 0x18
-    u8 _1c[0xa4 - 0x1c];
-    f32 fa4;                    // 0xa4
-    u8 _a8[0x1f8 - 0xa8];
-    f32 f1f8;                   // 0x1f8
-    f32 f1fc;                   // 0x1fc
-    u8 _200[0x20c - 0x200];
-    f32 f20c;                   // 0x20c
-    u8 _210[0x244 - 0x210];
-    Corner corner[4];           // 0x244
-} ColObj;
-
-
-
-/* fn_1_25480 */
-typedef struct StcoliNode_fn_1_25480 StcoliNode_fn_1_25480;
-
-/* fn_1_25480 */
-struct StcoliNode_fn_1_25480 {
-    u32 flags;
-    u8 pad[8];
-    s32 count;
-    StcoliNode_fn_1_25480 *items;
-    u8 rest[0x3c];
-};
-
-
-
-
-
-/* fn_1_25480 */
-typedef struct Fn_1_25480_Obj {
-    u32 flags;          /* 0x000 */
-    u8 pad_4[0x4];
-    f32 mass;           /* 0x008 */
-    u8 pad_C[0x10];
-    f32 f1C;            /* 0x01C */
-    f32 f20;            /* 0x020 */
-    u8 pad_24[0x8];
-    f32 f2C;            /* 0x02C */
-    u8 pad_30[0x64];
-    Vec3 vel;          /* 0x094 */
-    f32 fA0;            /* 0x0A0 */
-    u8 pad_A4[0x4];
-    f32 fA8;            /* 0x0A8 */
-    u8 pad_AC[0xC];
-    f32 fB8;            /* 0x0B8 */
-    u8 pad_BC[0x4];
-    f32 fC0;            /* 0x0C0 */
-    u8 pad_C4[0x4];
-    f32 fC8;            /* 0x0C8 */
-    f32 fCC;            /* 0x0CC */
-    f32 fD0;            /* 0x0D0 */
-    f32 fD4;            /* 0x0D4 */
-    u8 pad_D8[0xE4];
-    f32 f1BC;           /* 0x1BC */
-    f32 f1C0;           /* 0x1C0 */
-    f32 f1C4;           /* 0x1C4 */
-    u8 pad_1C8[0x24];
-    f32 f1EC;           /* 0x1EC */
-    f32 f1F0;           /* 0x1F0 */
-    u8 pad_1F4[0x4];
-    f32 f1F8;           /* 0x1F8 */
-    f32 f1FC;           /* 0x1FC */
-    u8 pad_200[0x18];
-    u32 f218;           /* 0x218 */
-    u8 pad_21C[0x264];
-    u8 b480;            /* 0x480 */
-    u8 pad_481[0x53];
-    f32 f4D4;           /* 0x4D4 */
-    u8 pad_4D8[0xB4];
-    u32 f58C;           /* 0x58C */
-    u8 pad_590[0x80];
-    f32 f610;           /* 0x610 */
-} Fn_1_25480_Obj;
-
-/* fn_1_25480 */
-typedef struct Fn_1_25870 {
-    u32 flags;
-    unsigned char pad04[0x1f4];
-    f32 field1f8;
-    f32 field1fc;
-    unsigned char pad200[0x24];
-    f32 field224;
-    unsigned char pad228[0x1c];
-    u32 field244;
-    unsigned char pad248[0x58];
-    u32 field2a0;
-    unsigned char pad2a4[0x58];
-    u32 field2fc;
-    unsigned char pad300[0x58];
-    u32 field358;
-    unsigned char pad35c[0x11a];
-    u8 field476;
-    u8 field477;
-} Fn_1_25870;
-
-/* fn_1_25A14 */
-
-/* fn_1_25A14 */
-typedef struct fn_1_25A14_Corner5C {
-    u32 unk_0;
-    u8 pad_4[0x58];
-} fn_1_25A14_Corner5C;
-
-/* fn_1_25A14 */
-typedef struct fn_1_25A14_Corner30 {
-    Vec3 unk_0;
-    Vec3 unk_C;
-    Vec3 unk_18;
-    Vec3 unk_24;
-} fn_1_25A14_Corner30;
-
-/* fn_1_25A14 */
-typedef struct fn_1_25A14_Course {
-    u8 pad_0[0x90];
-    s32 *unk_90;
-} fn_1_25A14_Course;
-
-/* fn_1_25A14 */
-typedef struct fn_1_25A14_Machine {
-    u32 unk_0;
-    s16 unk_4;
-    u8 pad_6[0x192];
-    Vec3 unk_198;
-    Vec3 unk_1A4;
-    Vec3 unk_1B0;
-    u8 pad_1BC[0xC];
-    f32 unk_1C8;
-    u8 pad_1CC[0x4C];
-    u32 unk_218;
-    u8 pad_21C[0x28];
-    fn_1_25A14_Corner5C unk_244[4];
-    fn_1_25A14_Corner30 unk_3B4[4];
-    u8 pad_474[0x14];
-    TrackQuery *unk_488[4];
-    u8 pad_498[0x4];
-    fn_1_25A14_Course *unk_49C;
-    u8 pad_4A0[0x6C];
-    u8 unk_50C;
-    u8 pad_50D[0x2];
-    u8 unk_50F;
-    u8 pad_510[0x7C];
-    u32 unk_58C;
-    u8 pad_590[0x8C];
-    u32 unk_61C;
-} fn_1_25A14_Machine;
-
-/* fn_1_266A8 */
-typedef struct CollisionObject {
-    u32 flags;
-    u8 pad4[4];
-    f32 scale;
-    u8 padC[0x70];
-    Vec3 position;
-    u8 pad88[0xC];
-    Vec3 velocity;
-    u8 padA0[0x24];
-    f32 field_c4;
-    f32 field_c8;
-    u8 padCC[0xB0];
-    f32 field_17c;
-    u8 pad180[4];
-    f32 field_184;
-    u8 pad188[2];
-    u8 field_18a;
-    u8 field_18b;
-    u8 pad18C[0x24];
-    Vec3 collision;
-    Vec3 normal;
-    u8 pad1C8[0x4B];
-    u8 field_213;
-    u16 field_214;
-    u8 field_216;
-    u8 pad217[0xD];
-    f32 field_224;
-    f32 field_228;
-    u8 pad22C[0x18];
-    u32 field_244;
-    u8 pad248[0x58];
-    u32 field_2a0;
-    u8 pad2A4[0x58];
-    u32 field_2fc;
-    u8 pad300[0x58];
-    u32 field_358;
-    u8 pad35C[0x58];
-    struct { Vec3 point; u8 pad[0x18]; Vec3 dest; } parts[4];
-    s8 field_474;
-    u8 pad475[0xC];
-    u8 field_481;
-    u8 pad482[0x2A];
-    f32 field_4ac;
-    u8 pad4B0[0x50];
-    Vec3 field_500;
-    u8 pad50C[0x87];
-    u8 field_593;
-    u8 pad594[0x46];
-    u16 field_5da;
-} CollisionObject;
-
-/* fn_1_26F34 */
-typedef struct Sig_fn_1_2A3E4_Fn_1_2A3E4 {
- u32 flags; unsigned char pad04[0x186]; u8 active; unsigned char pad18b[0x85]; u16 value210;
-} Sig_fn_1_2A3E4_Fn_1_2A3E4;
-
-
-
-
-/* fn_1_278B8 */
-struct fn_1_AA54_lbl_1_rodata_388 {
-    f64 unk_0;
-};
-
-/* fn_1_278B8 */
-typedef struct camera_reset_transition_Camera {
-    u8 pad_00[0xA4];
-    s16 unk_A4;
-} camera_reset_transition_Camera;
-
-/* fn_1_278B8 */
-typedef struct camera_update_transition_Camera {
-    u8 pad_00[0x78];
-    s16 unk_78;
-    u8 pad_7A[0x2A];
-    s16 unk_A4;
-} camera_update_transition_Camera;
-
-
-
-/* fn_1_278B8 */
-typedef struct { u8 pad_0[0x4]; f32 unk_4; u32 unk_8; f32 unk_C; } Bss_104C;
-
-
-/* fn_1_278B8 */
-typedef struct { u8 pad_0[0x20]; u32 unk_20; } Inner;
-
-/* fn_1_278B8 */
-typedef struct { u8 pad_0[0x8]; Inner *unk_8; } Outer;
-
-/* fn_1_278B8 */
-typedef struct {
-    u8 data[0x10];
-} CamEntry;
-
-
-/* fn_1_278B8 */
-typedef struct {
-    u32 flags;
-    u8 pad_4[0x78];
-    Vec3 position;
-    Vec3 previous;
-    u8 pad_94[0x140];
-    Vec3 displacement;
-} CollisionObject_278B8;
-
-/* fn_1_27E34 */
-typedef struct {
-    u32 flag;
-    u8 pad_4[0x18];
-    u32 f_1c;
-    u8 pad_20[0x1c];
-    u32 m_3c;
-    u8 pad_40[0xc];
-    u32 f_4c;
-    u8 pad_50[0xc];
-} Agg;
-
-/* fn_1_27E34 */
-typedef struct {
-    Agg *a;
-    Agg *b;
-} Group;
-
-
-
-
-/* fn_1_27E34 */
-typedef struct {
-    u32 flags;
-    s16 f_4;
-    u8 pad_6[0x1b6];
-    Vec3 v_1bc;
-    f32 v_1c8;
-    u32 v_1cc;
-    f32 v_1d0;
-    Vec3 v_1d4;
-    u8 pad_1e0[0x3c];
-    u32 v_21c;
-    u8 pad_220[0x268];
-    Group *g_488;
-    Group *g_48c;
-    Group *g_490;
-    Group *g_494;
-    u8 pad_498[0x64];
-    u32 v_4fc;
-    u8 pad_500[0x11c];
-    s32 v_61c;
-} Object;
-
-/* fn_1_28184 */
-typedef struct Racer28184 {
-    u32 flags;          /* 0x000 */
-    s16 id;             /* 0x004 */
-    u8 pad_006[0x2];
-    f32 unk_8;          /* 0x008 */
-    u8 pad_00C[0x24];
-    f32 unk_30;         /* 0x030 */
-    u8 pad_034[0x48];
-    Vec3 pos;           /* 0x07C */
-    Vec3 center;        /* 0x088 */
-    Vec3 vel;           /* 0x094 */
-    u8 pad_0A0[0x24];
-    f32 unk_C4;         /* 0x0C4 */
-    f32 unk_C8;         /* 0x0C8 */
-    u8 pad_0CC[0x20];
-    u8 mtx[0x90];       /* 0x0EC */
-    f32 unk_17C;        /* 0x17C */
-    u8 pad_180[0x4];
-    f32 unk_184;        /* 0x184 */
-    u8 pad_188[0x34];
-    Vec3 axis;          /* 0x1BC */
-    u8 pad_1C8[0x4C];
-    u16 unk_214;        /* 0x214 */
-    u8 pad_216[0x2];
-    u32 flags2;         /* 0x218 */
-    u8 pad_21C[0x8];
-    f32 unk_224;        /* 0x224 */
-    u8 pad_228[0x284];
-    f32 unk_4AC;        /* 0x4AC */
-    u8 pad_4B0[0xE3];
-    u8 unk_593;         /* 0x593 */
-    u8 pad_594[0x46];
-    u16 unk_5DA;        /* 0x5DA */
-} Racer28184;
-
-
-/* fn_1_28660 */
-typedef struct Fn_1_287E8 {
-    unsigned int flags;
-    unsigned char pad04[0x178];
-    f32 field17c;
-    unsigned char pad180[0x10];
-    unsigned int field190;
-    unsigned short field194;
-    unsigned char field196;
-    unsigned char pad197[0x65];
-    f32 field1fc;
-    f32 field200;
-    unsigned char pad204[0x0e];
-    s8 field212;
-    unsigned char pad213[0x26d];
-    unsigned char field480;
-    unsigned char pad481[0x43];
-    unsigned char field4c4;
-} Fn_1_287E8;
-
-
-
-/* fn_1_28F08 */
-typedef struct {
-    f32 pad[43];
-    f32 inv_x;
-    f32 inv_y;
-    f32 inv_z;
-} ScaleInfo;
-
-/* fn_1_29044 */
-typedef struct {
-    u8 pad[0xA0];
-    Vec3 v;
-} Object29044;
-
-/* fn_1_290E8 */
-typedef struct {
-    u32 unk_0;
-    u8 pad_4[0x4];
-    f32 unk_8;
-    u8 pad_C[0x88];
-    Vec3 unk_94;
-    u8 pad_A0[0x4C];
-    f32 unk_EC[12];
-    u8 pad_11C[0x64];
-    f32 unk_180;
-    u8 pad_184[0x38];
-    Vec3 unk_1BC;
-    f32 unk_1C8;
-    u8 pad_1CC[0x50];
-    u32 unk_21C;
-} Racer290E8;
-
-
-/* fn_1_294D0 */
-typedef struct StcoliNode_fn_1_294D0 StcoliNode_fn_1_294D0;
-
-/* fn_1_294D0 */
-struct StcoliNode_fn_1_294D0 {
-    u32 flags;
-    u8 pad[8];
-    s32 count;
-    StcoliNode_fn_1_294D0 *items;
-    u8 rest[0x3c];
-};
-
-
-
-
-
-/* fn_1_294D0 */
-typedef struct fn_1_294D0_Body {
-    u32 flags;           /* 0x000 */
-    u8 pad_4[0x4];
-    f32 mass;            /* 0x008 */
-    u8 pad_C[0x88];
-    Vec3 vel;           /* 0x094 */
-    u8 pad_A0[0x11C];
-    Vec3 normal;        /* 0x1BC */
-    u8 pad_1C8[0x2B0];
-    f32 drag;            /* 0x478 */
-    u8 pad_47C[0x64];
-    u16 boostTimer;      /* 0x4E0 */
-} fn_1_294D0_Body;
-
-
-/* fn_1_294D0 */
-typedef struct StcoliNode_fn_1_29800 StcoliNode_fn_1_29800;
-
-/* fn_1_294D0 */
-struct StcoliNode_fn_1_29800 {
-    u32 flags;
-    u8 pad[8];
-    s32 count;
-    StcoliNode_fn_1_29800 *items;
-    u8 rest[0x3c];
-};
-
-
-
-
-
-
-
-
-/* fn_1_294D0 */
-struct S {
-    u32 flags;
-    u8 pad_4[0x17C];
-    f32 f180;
-    u8 pad_184[0x70];
-    f32 f1F4;
-    u8 pad_1F8[0x4];
-    f32 f1FC;
-    u8 pad_200[0x1C];
-    u32 f21C;
-    u8 pad_220[0x261];
-    u8 b481;
-    u8 pad_482[0x1];
-    u8 b483;
-    u8 pad_484[0x108];
-    u32 f58C;
-};
-
-/* fn_1_29A0C */
-typedef struct {
-    f32 x;
-    f32 y;
-    f32 z;
-    f32 w;
-} Quat_29A0C;
-
-/* fn_1_29A0C */
-typedef struct {
-    f32 unk_0[3][4];
-} Mtx34;
-
-/* fn_1_29A0C */
-typedef struct {
-    u32 unk_0;
-    s16 unk_4;
-    s16 unk_6;
-    f32 unk_8;
-    u8 pad_C[0x10];
-    f32 unk_1C;
-    u8 pad_20[0x5C];
-    Vec3 unk_7C;
-    u8 pad_88[0xC];
-    Vec3 unk_94;
-    u32 unk_A0;
-    f32 unk_A4;
-    u32 unk_A8;
-    f32 unk_AC;
-    f32 unk_B0;
-    f32 unk_B4;
-    u8 pad_B8[0xC];
-    f32 unk_C4;
-    f32 unk_C8;
-    u8 pad_CC[0x20];
-    Mtx34 unk_EC;
-    u8 pad_11C[0x30];
-    Mtx34 unk_14C;
-    f32 unk_17C;
-    u8 pad_180[0xC];
-    f32 unk_18C;
-    u32 unk_190;
-    u8 pad_194[0x2];
-    u8 unk_196;
-    u8 pad_197[0x59];
-    f32 unk_1F0;
-    u8 pad_1F4[0x24];
-    u32 unk_218;
-    u8 pad_21C[0x8];
-    f32 unk_224;
-    u8 pad_228[0x2C];
-    f32 unk_254;
-    u8 pad_258[0xB4];
-    f32 unk_30C;
-    u8 pad_310[0x168];
-    f32 unk_478;
-    u8 pad_47C[0x5];
-    u8 unk_481;
-    u8 pad_482[0x2E];
-    s16 unk_4B0;
-    u8 pad_4B2[0x22];
-    f32 unk_4D4;
-    f32 unk_4D8;
-    u8 pad_4DC[0x8];
-    f32 unk_4E4;
-    f32 unk_4E8;
-    f32 unk_4EC;
-    u8 pad_4F0[0x9C];
-    u32 unk_58C;
-    u8 pad_590[0x34];
-    Quat_29A0C unk_5C4;
-    f32 unk_5D4;
-    u8 pad_5D8[0x8];
-    Mtx34 unk_5E0;
-} Machine;
-
-
-/* fn_1_2A214 */
-typedef struct {
-    unsigned int flags;
-    unsigned char pad4[0x9c];
-    float a0;
-    float a4;
-    float a8;
-    float pad_ac;
-    float b0;
-} StColiObj;
-
-/* fn_1_2A2A4 */
-typedef struct {
-    u8 pad00[0xec];
-    u8 field_ec[0xd0];
-    u8 pad_1bc[0x1bc];
-} Fn1_2A2A4Object;
-
-/* fn_1_2A2A4 */
-typedef struct Fn_1_2A318 {
-    unsigned char pad000[0x184];
-    f32 field184;
-    unsigned char pad188[0x02];
-    unsigned char field18a;
-    unsigned char pad18b[0x85];
-    u16 field210;
-    unsigned char field212;
-    unsigned char pad213[0x26f];
-    unsigned char field482;
-    unsigned char pad483[0x10f];
-    unsigned char field592;
-    unsigned char pad593[0x47];
-    u16 field5da;
-} Fn_1_2A318;
-
-/* fn_1_2A41C */
-typedef struct Fn_1_2A41C {
-    u32 flags;
-    unsigned char pad04[0x190];
-    u16 value194;
-} Fn_1_2A41C;
-
-
-/* fn_1_2A694 */
-typedef struct O { u32 flags; s16 id; u8 p[0x46e]; u8 v474; u8 p2[0x23]; u32 field498; Sig_fn_1_2A694_N *field49c; u8 p3[0xec]; u32 field58c; } O;
-
-
-
-/* fn_1_2A8D0 */
-typedef struct Sig_fn_1_2A694_O_2A8D0 { u32 flags; s16 id; u8 p[0x46e]; s8 v474; u8 p2[0x23]; u32 field498; Sig_fn_1_2A694_N *field49c; u8 p3[0xec]; u32 field58c; } Sig_fn_1_2A694_O_2A8D0;
-
-
-/* fn_1_2ABD4 */
-typedef struct fn_1_2ABD4_Body {
-    u32 flags;              /* 0x000 */
-    s16 id;                 /* 0x004 */
-    u8 pad_6[0x2];
-    f32 mass;               /* 0x008 */
-    u8 pad_C[0x1BC];
-    f32 f1C8;               /* 0x1C8 */
-    u8 pad_1CC[0x2B5];
-    u8 b481;                /* 0x481 */
-    u8 pad_482[0x16];
-    u32 f498;               /* 0x498 */
-} fn_1_2ABD4_Body;
-
-/* fn_1_2ABD4 */
-typedef struct fn_1_2ABD4_Wheel {
-    u32 flags;              /* 0x00 */
-    u8 pad_4[0x4];
-    Vec3 pos;     /* 0x08 */
-    u8 pad_14[0xC];
-    Vec3 contact; /* 0x20 */
-    Vec3 normal;  /* 0x2C */
-    Vec3 hitNormal; /* 0x38 */
-    f32 compression;        /* 0x44 */
-    f32 length;             /* 0x48 */
-    Vec3 force;   /* 0x4C */
-    f32 forceMag;           /* 0x58 */
-} fn_1_2ABD4_Wheel;
-
-
-/* fn_1_2AF0C */
-typedef struct HoverMachine {
-    u8 pad_0[0x1C8];
-    f32 unk_1C8;
-    u8 pad_1CC[0x4C];
-    u32 unk_218;          /* 0x218 */
-    u8 pad_21C[0x28];
-    HoverCorner unk_244[4];     /* 0x244 */
-    u8 pad_3B4[0xD4];
-    void *unk_488[4];     /* 0x488 track-query records (0xC0 each) */
-    u8 pad_498[0x74];
-    u8 unk_50C;
-    u8 pad_50D[0x7F];
-    u32 unk_58C;                 /* 0x58C */
-} HoverMachine;
-
-
-
-
-
-
-
-/* fn_1_2B478 */
-typedef struct StcoliNode_fn_1_2B524 StcoliNode_fn_1_2B524;
-
-/* fn_1_2B478 */
-struct StcoliNode_fn_1_2B524 {
-    u32 flags;
-    u8 pad[8];
-    s32 count;
-    StcoliNode_fn_1_2B524 *items;
-    u8 rest[0x3c];
-};
-
-
-
-
-
-
-
-
-/* fn_1_2B478 */
-typedef struct {
-    u8 pad_0[8];
-    f32 ang;
-    u8 pad_c[0x7c - 0xc];
-    u32 h0, h1, h2;
-    u8 pad_88[0xa0 - 0x88];
-    Vec3 vel;
-    u8 pad_ac[0x224 - 0xac];
-    u32 h3;
-} Fn2B524_Self;
-
-/* fn_1_2B684 */
-typedef struct Fn2B684Obj {
-    u8 pad_0[0x8];
-    f32 mass;            /* 0x08 */
-    u8 pad_C[0x70];
-    u32 seed7C;          /* 0x7C */
-    u32 seed80;          /* 0x80 */
-    u32 seed84;          /* 0x84 */
-    u8 pad_88[0xC];
-    Vec3 vel;           /* 0x94 */
-    Vec3 posA0;         /* 0xA0 */
-    u8 pad_AC[0xA0];
-    u8 mtx14C[0x30];     /* 0x14C */
-    f32 f17C;            /* 0x17C */
-    u8 pad_180[0x3C];
-    Vec3 dir1BC;        /* 0x1BC */
-    u8 pad_1C8[0x318];
-    u16 timer;           /* 0x4E0 */
-    u8 pad_4E2[0xE];
-    Vec3 pos4F0;        /* 0x4F0 */
-    u8 pad_4FC[0x90];
-    u32 flags;           /* 0x58C */
-} Fn2B684Obj;
-
-/* fn_1_2BA48 */
-typedef struct {
-	u32 a;
-	u32 b;
-	u32 c;
-} U24;
-
-/* fn_1_2BA48 */
-typedef struct {
-	u32 unk_0;
-	s16 unk_4;
-	u8 pad_6[0x76];
-	U24 unk_7c;
-	U24 unk_88;
-	f32 unk_94;
-	f32 unk_98;
-	f32 unk_9c;
-	u8 pad_a0[0x3d4];
-	u8 unk_474;
-	u8 unk_475;
-	u8 pad_476[0x6a];
-	u16 unk_4e0;
-	Vec3 unk_4e4;
-	Vec3 unk_4f0;
-	u8 pad_4fc[0x11];
-	u8 unk_50d;
-	u8 pad_50e[0x7e];
-	u32 unk_58c;
-} St;
-
-/* fn_1_2BA48 */
-typedef struct Fn_1_2BBD0 {
-    unsigned char pad00[0x7c];
-    f32 field7c;
-    f32 field80;
-    f32 field84;
-    unsigned char pad88[0x42c];
-    Vec3 position;
-    u8 active;
-    u8 value4c1;
-} Fn_1_2BBD0;
-
-/* fn_1_2BA48 */
-typedef struct Fn_1_2BBD0Arg {
-    unsigned char pad00[0x04];
-    s16 value04;
-    unsigned char pad06[0x76];
-    f32 field7c;
-    f32 field80;
-    f32 field84;
-} Fn_1_2BBD0Arg;
-
-
-/* fn_1_2BD30 */
-typedef struct StcoliObj2BD30 {
-    u8 pad0[0x8];
-    f32 scale;          /* 0x08 */
-    u8 padC[0x7C - 0xC];
-    f32 posX;           /* 0x7C */
-    f32 posY;           /* 0x80 */
-    f32 posZ;           /* 0x84 */
-    u8 pad88[0x94 - 0x88];
-    f32 velX;           /* 0x94 */
-    f32 velY;           /* 0x98 */
-    f32 velZ;           /* 0x9C */
-    u8 padA0[0xEC - 0xA0];
-    Vec3 rot;           /* 0xEC */
-    u8 padF8[0x1BC - 0xF8];
-    u8 ref[0x10];       /* 0x1BC */
-} StcoliObj2BD30;
-
-/* fn_1_2BD30 */
-typedef struct StcoliOut2BD30 {
-    u8 pad0[0xC];
-    Vec3 dir;           /* 0x0C */
-    Vec3 axis;          /* 0x18 */
-    u8 pad24[0x30 - 0x24];
-    f32 speed;          /* 0x30 */
-    f32 depth;          /* 0x34 */
-} StcoliOut2BD30;
-
-
-
-extern s16 fn_1_7B054(void);
-extern u32 fn_1_9D260(void);
-extern void fn_8006E2B0(void *, Vec3 *);
-extern CellMtx *lbl_1_bss_3BE4;
-extern f32 lbl_1_data_4;
-extern f32 lbl_8006D0E8(f32);
-extern f32 lbl_8006D188(s16);
-extern void lbl_8006D1BC(s32, f32 *, f32 *);
-extern s32 lbl_8006D24C(f32, f32);
-extern s16 lbl_8006D2AC(f32);
-extern void *lbl_8006D5A4(void *, const void *, void *, f32);
-extern void lbl_8006D5F0(void *, void *, f32);
-extern void lbl_8006DD7C(void);
-extern void lbl_8006DF44(void);
-extern void lbl_8006E1D8(Vec3 *, f32, f32, f32);
+extern CourseCellState *stcoli_cell_states;
+extern f32 main_float_max;
+#ifdef __MWERKS__
+extern f32 mathutil_sin(s16);
+#else
+extern f32 mathutil_sin(s32);
+#endif
+extern void mathutil_sin_cos_split(s32, f32 *, f32 *);
+extern s32 mathutil_atan2(f32, f32);
+extern s16 mathutil_atan(f32);
 /* One collision contact (hit or candidate) of the collision work area, 0x48 bytes. */
-
-
-
-
-
-
-
-
-
-
-
 
 
 /* One probe record of the collision work area, 0x80 bytes. */
 
 
-
-
-
-
-
-
-
-
-
-
-
-
 /* One box volume of the collision work area, 0x40 bytes. */
 
 
+/* The collision state block of the work area (0x1B0 bytes in); coli_get_state returns its address. */
 
 
-
-
-/* The collision state block of the work area (0x1B0 bytes in); fn_1_14F04 returns its address. */
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-/* The collision work area that lbl_801A66CC points to. */
-
-
-
-
-
+/* The collision work area that game_scene_work points to. */
 
 
 #include "game/scene_work.h"
 #include "mathutil_data.h"
-extern u32 mathutil_mtxA_rotate_x(u32);
-extern u32 mathutil_mtxA_rotate_y(u32);
+extern void mathutil_mtxA_rotate_x(s32 angle);
+extern void mathutil_mtxA_rotate_y(s32 angle);
+#ifdef __MWERKS__
 extern void mathutil_mtxA_rotate_z(s16);
+#else
+extern void mathutil_mtxA_rotate_z(s32);
+#endif
 /* rotation by (sin, cos): entry 0xC bytes into mathutil_mtxA_rotate_z */
-extern void mathutil_mtxA_rotate_z_s_c(f32, f32);
 
-void stcoli_bind_groups(Fn1_1384C_List **arg0);
-void adjust_model_tree_ptrs(Fn1_13A28 *arg0, intptr_t arg1);
-void stcoli_load(s32 course, s32 initModels);
-void stcoli_unload(void);
-void stcoli_preload(char *arg0, int arg1);
-void *stcoli_get_unk14(void);
-void stcoli_patch_course_models(s32 index);
-ColiState *fn_1_14F04(void);
-s32 fn_1_14F18(Vec3 *pos, void *arg1, Vec3 *dir, f32 *outT, fn_1_14F18_Poly *poly, s32 count, u32 flags, f32 radius);
-s32 fn_1_15248(Vec3 *pos, Vec3 *arg1, fn_1_15248_Poly *poly, s32 n, f32 radius);
-s32 fn_1_15578(Vec3 *arg0, Vec3 *arg1, f32 *outT, Vec3 *outNrm, u32 flags, s32 *arg5, s32 arg6, intptr_t arg7, s32 arg8, Racer *racer);
-s32 fn_1_163BC(Vec3 *arg0, Vec3 *arg1, s32 mask, s32 arg3);
-s32 fn_1_16BA0(Vec3 *pos, f32 *ratio, intptr_t idx, s32 *sub, s32 strict);
-f32 fn_1_16E68(Vec3 *pos, intptr_t idx, s32 sub);
-u32 fn_1_17098(void *arg0, uintptr_t arg1, u32 v1, uintptr_t arg3, u32 arg4, ColiContext *ctx, void *arg6);
-void fn_1_17920(s32 index, f32 t, void *arg1);
-s32 fn_1_17A9C(Vec3 *pos);
-int fn_1_17B5C(int a, int b, int count, f32 threshold);
-int fn_1_17C6C(int current, int next, int limit);
-void fn_1_17D5C(Node *node, u32 *acc);
-int fn_1_17FCC(int a, int b, int c);
-int fn_1_180F4(int first, int second, int count, int ascending);
-void fn_1_181CC(int a, int b, int c);
-void fn_1_181F0(int a, int b, int c);
-void fn_1_18214(Entity *arg0, f32 *arg1, CurveCache *arg2, f32 t);
-void fn_1_18784(u32 arg0, Motion *a, Vec3 *b, void *c, f32 d);
-void fn_1_18B40(void * arg0, void * arg1, u32 arg2, struct fn_1_18B40_Obj *arg3, struct fn_1_18B40_Vec *arg4, int arg5, void * arg6, void * arg7, f32 arg8, s32 arg9);
-void fn_1_18F28(StcoliNode *node, StcoliVec *vec, void *arg3, f32 value);
-void fn_1_18FFC(Vec3 *arg0, Vec3 *arg1, u32 arg2, void *arg3, Vec3 *arg4, void *arg5, void *arg6, s32 arg7, f32 arg8);
-void fn_1_1902C(StcoliNode *root, StcoliVec *vec, void *arg3, f32 value);
-int fn_1_192E8(Vec3 *arg0, Vec3 *arg1, Vec3 *arg2, Vec3 *arg3, struct fn_1_192E8_Arg4 *arg4, f32 *arg5, struct fn_1_192E8_Context *arg6, int arg7, u32 *arg9_input, int arg10_input, f32 arg8);
-void fn_1_19AE0(Vec3 *arg0, Vec3 *arg1, u32 arg2, Seg *seg, Vec3 *scale, Ctx *ctx, void *arg6, s32 id, f32 arg8);
-void fn_1_1ACC0(Vec3 *arg0, Vec3 *arg1, fn_1_1ACC0_Seg *arg2, f32 *arg3, f32 arg4);
-void fn_1_1B010(u32 arg0, void *pos, u32 mode, StcoliEntity *entity, f32 *out, u32 arg5, void *work, f32 value);
-void fn_1_1B2A4(Vec3 *arg0, Vec3 *arg1, u32 arg2, Seg_1B2A4 *seg, Vec3 *scale, Ctx *ctx, void *arg6, s32 id, f32 arg8);
-void fn_1_1C0D0(Vec3 *a, Vec3 *b, u32 flags, fn_1_1C0D0_Wall *wall, f32 *scale, fn_1_1C0D0_Ctx *ctx, void *arg6, int id, f32 arg8);
-void fn_1_1D0CC(Vec3 *arg0, Vec3 *arg1, u32 arg2, Segment *arg3, Vec3 *arg4, CollCtx *arg5, void *arg6, s32 arg7, f32 arg8);
-void fn_1_1DCD8(Vec3 *arg0, Vec3 *arg1, u32 arg2, Segment_1DCD8 *arg3, Vec3 *arg4, CollCtx *arg5, void *arg6, s32 arg7, f32 arg8);
-void fn_1_1EBD4(Vec3 *arg0, Vec3 *arg1, u32 arg2, Segment *seg, Vec3 *scale, Ctx *ctx, void *arg6, int id, f32 arg8);
-u32 fn_1_1FB80(void *pos, u32 mask);
-u32 fn_1_1FC98(void *pos, u32 mask);
-f32 fn_1_1FDB0(struct fn_1_1FDB0_Arg0 *arg0, struct fn_1_1FDB0_Arg1 *arg1, struct fn_1_1FDB0_Arg2 *arg2, struct fn_1_1FDB0_Arg3 *arg3);
-f32 fn_1_1FFA0(Vec3 *p1, Vec3 *p2, Vec3 *p3, Vec3 *p4, Vec3 *outA, Vec3 *outB);
-f32 fn_1_20258(Fn_1_20258 *self, f32 *out_ratio);
-void fn_1_203E4(fn_1_203E4_Obj *obj, s32 noOut, Vec3 *out, f32 pos, f32 scale, f32 dir);
-void fn_1_207DC(struct fn_1_207DC_obj *obj, f32 x, void *out);
-int fn_1_20994(void *arg, f32 *out);
-s32 fn_1_20A5C(Vec3 *pos, f32 *out_t);
-s32 fn_1_210A8(Vec3 *pos, f32 *out_t, s32 index, s32 mode, Vec3 *out_pos);
-s32 fn_1_214C4(f32 *out, s32 start, f32 x);
-s32 fn_1_21644(void *arg0, f32 *arg1, s32 index);
-void fn_1_216C0(void *arg0, void *arg1, void *arg2);
-s32 fn_1_216F0(Vec3 *pos, s32 idx, s32 sub);
-void fn_1_2192C(void *self, void *arg, f32 t);
-void fn_1_21950(uintptr_t arg0, f32 arg1, f32 arg2);
-void fn_1_21BE4(Fn_1_21BE4 *self, void *arg, f32 t);
-void fn_1_21C5C(void *self, void *arg, f32 t);
-void fn_1_21CA0(Fn_1_21BE4 *self, void *arg);
-void fn_1_21CFC(void *entity, Vec3 *scale, f32 t);
-void fn_1_21F18(StcoliDrawEntity *entity, f32 *scale, f32 time);
-void fn_1_2221C(fn_1_2221C_Obj *obj, Vec3 *scale, f32 t);
-s32 fn_1_224F8(Vec3 *start, Vec3 *end, u32 *mask);
-void fn_1_2277C(StcoliObj *obj, MachineParameterRecord *desc);
-void fn_1_229EC(MachineParameterRecord *ctrl, f32 *out_pos, f32 *out_mag);
-void fn_1_22B10(MachineParameterRecord *p, f32 speed);
-void fn_1_22E8C(Fn_1_22E8COutput *self, MachineParameterRecord *source);
-void fn_1_22F90(u8 *arg0, int arg1);
-void fn_1_23500(Fn_1_23500 *self, f32 value);
-void fn_1_235C8(Sig_fn_1_235C8_Fn_1_235C8 *self);
-void fn_1_23610(void *self);
-void fn_1_23640(Sig_fn_1_23640_Fn_1_23640 *self, int value);
-void fn_1_236CC(Body *b);
-s32 fn_1_239C4(struct fn_1_239C4_Arg0 *arg0, struct fn_1_239C4_Arg0 *arg1);
-int fn_1_248C0(Fn_1_248C0 *self, int arg);
-void fn_1_24A4C(fn_1_24A4C_Car *car);
-int fn_1_24F10(Fn_1_24F10 *self, f32 value);
-void fn_1_25004(Fn_1_25004_Obj *self);
-void fn_1_250F8(Fn_1_250F8 *self);
-s32 fn_1_251F8(Vec3 *a, Vec3 *b, Vec3 *c, Vec3 *d, f32 *out, s32 *flag, f32 p, f32 q);
-f32 fn_1_253A4(ColObj *p);
-void fn_1_25480(Fn_1_25480_Obj *p);
-void fn_1_25870(Fn_1_25870 *self);
-s32 fn_1_25A14(fn_1_25A14_Machine *m);
-void fn_1_266A8(CollisionObject *obj);
-f32 fn_1_26F34(uintptr_t arg0, f32 arg1, f32 arg2, f32 arg3);
-f32 fn_1_278B8(uintptr_t arg0, void *arg1, f32 arg2);
-void fn_1_27DE4(CollisionObject_278B8 *obj);
-s32 fn_1_27E34(Object *arg0);
-void fn_1_28184(Racer28184 *r);
-void fn_1_28660(Fn_1_28660 *self);
-void fn_1_287E8(Fn_1_287E8 *self);
-void fn_1_289B4(Body *p, u32 *out, void *arg2);
-void fn_1_28F08(ScaleInfo *scale, Vec3 *src, f32 bias);
-void fn_1_29044(Object29044 *self, Vec3 *vec, void *arg2);
-void fn_1_290E8(Racer290E8 *p);
-void fn_1_294D0(fn_1_294D0_Body *p);
-void fn_1_29800(struct S *p);
-void fn_1_29968(Sig_fn_1_29968_Owner *self);
-void fn_1_29A0C(Machine *m);
-void fn_1_2A214(StColiObj *obj);
-void fn_1_2A2A4(Fn1_2A2A4Object *self);
-void fn_1_2A318(Fn_1_2A318 *self);
-void fn_1_2A3E4(Sig_fn_1_2A3E4_Fn_1_2A3E4 *self);
-f32 fn_1_2A41C(Fn_1_2A41C *self, int arg);
-s32 fn_1_2A500(void *self, Vec3 *out, Vec3 *pos, void *a, void *b, f32 *outF);
-void fn_1_2A638(void *arg0, Fn_1_2A638 *self);
-void fn_1_2A678(Fn_1_2A678_Source *self, Fn_1_2A678_Dest *dest);
-int fn_1_2A694(O *self, void *arg1, Vec3 *swap, u32 mask, Vec3 *out0, Vec3 *out1);
-int fn_1_2A8D0(Sig_fn_1_2A694_O_2A8D0 * arg0, u8 * arg1, u32 * arg2, u32 arg3, Vec3 * arg4, u32 * arg5, u32 * arg6, u32 arg7);
-void fn_1_2ABD4(fn_1_2ABD4_Body *body, fn_1_2ABD4_Wheel *wheel);
-s32 fn_1_2AF0C(HoverMachine *racer, Vec3 *normal);
-f32 fn_1_2B478(void *arg0);
-void fn_1_2B524(Fn2B524_Self *self);
-void fn_1_2B684(Fn2B684Obj *obj);
-void fn_1_2BA48(St *p);
-void fn_1_2BBD0(Fn_1_2BBD0 *self, Fn_1_2BBD0Arg *other, f32 threshold);
-f32 fn_1_2BD30(StcoliObj2BD30 *obj, StcoliOut2BD30 *out, Vec3 *src);
-s32 fn_1_2BF8C(uintptr_t arg0, f32 arg1);
-uintptr_t fn_1_2C688(u32 arg0, u32 arg1, u32 arg2);
+s32 coli_sweep_sphere_poly(Vec3 *pos, void *start, Vec3 *dir, f32 *outT, CoursePoly *poly, s32 count, u32 flags, f32 radius);
+s32 coli_path_touches_poly(Vec3 *pos, Vec3 *start, CoursePoly *poly, s32 n, f32 radius);
+s32 coli_sweep_course(Vec3 *end, Vec3 *start, f32 *outT, Vec3 *outNrm, u32 flags, s32 *sects, s32 branch_record_count, TrackQuery *ctx, CurveCache *curve_cache, CarBody *racer);
+s32 coli_touch_surfaces(Vec3 *end_pos, Vec3 *start_pos, s32 mask, s32 sect);
+s32 coli_walk_to_sect(Vec3 *pos, f32 *ratio, s32 idx, s32 *branch, s32 strict);
+f32 coli_get_sect_ratio(Vec3 *pos, s32 idx, s32 branch);
+u32 coli_sweep_road(Vec3 *end, Vec3 *start, u32 flags, s32 *sects, u32 branch_record_count, TrackQuery *ctx, CurveCache *curve_cache);
+void coli_calc_road_frames(f32 t, s32 index, void *curve_cache);
+s32 coli_find_nearest_branch(Vec3 *pos);
+int coli_is_sect_range_joined_within(int a, int b, int count, f32 threshold);
+int coli_is_sect_range_joined(int current, int next, int limit);
+void coli_collect_node_flags(CourseTrackNode *node, u32 *acc);
+int coli_is_sect_range_without_cylinder_change(int a, int b, int c);
+int coli_is_branch_count_monotonic(int first, int second, int count, int no_rise);
+int coli_is_sect_range_without_split(int a, int b, int c);
+int coli_is_sect_range_without_merge(int a, int b, int c);
+void coli_apply_node_curves(CourseTrackNode *node, f32 *node_scale, CurveCache *curve_cache, f32 t);
+void coli_enter_node(u32 flags, CourseTrackNode *a, Vec3 *b, void *c, f32 d);
+void coli_test_child_nodes(void * end, void * start, u32 flags, CourseTrackNode *node, struct ColiNodeScale *node_scale, int branch, void * ctx, void * curve_cache, f32 time, s32 sect);
+void coli_calc_child_frames(CourseTrackNode *node, Vec3 *vec, void *curve_cache, f32 value);
+void coli_test_no_road(Vec3 *end, Vec3 *start, u32 flags, void *node, Vec3 *node_scale, void *ctx, void *curve_cache, s32 sect, f32 time);
+void coli_calc_node_frames(CourseTrackNode *root, Vec3 *vec, void *curve_cache, f32 value);
+int coli_test_road_wall(Vec3 *end, Vec3 *start, Vec3 *end_local, Vec3 *start_local, CourseTrackNode *wall, f32 *scale_x, TrackQuery *ctx, int sect, u32 *arg9_input, int arg10_input, f32 side);
+void coli_test_flat_road(Vec3 *end, Vec3 *start, u32 search_flags, CourseTrackNode *seg, Vec3 *scale, TrackQuery *ctx, void *curve_cache, s32 id, f32 time);
+void coli_test_roadside_slope(Vec3 *end, Vec3 *start, CourseTrackNode *node, f32 *scale_x, f32 local_x);
+void coli_test_surface_strip(Vec3 *end, void *pos, u32 flags, CourseTrackNode *entity, f32 *out, TrackQuery *ctx, void *work, s32 index, f32 value);
+void coli_test_modulated_road(Vec3 *end, Vec3 *start, u32 search_flags, CourseTrackNode *seg, Vec3 *scale, TrackQuery *ctx, void *curve_cache, s32 id, f32 time);
+void coli_test_modulated_road_tilted_walls(Vec3 *a, Vec3 *b, u32 flags, CourseTrackNode *wall, f32 *scale, TrackQuery *ctx, void *curve_cache, int id, f32 time);
+void coli_test_cylinder_road(Vec3 *end, Vec3 *start, u32 flags, CourseTrackNode *node, Vec3 *node_scale, TrackQuery *ctx, void *curve_cache, s32 sect, f32 time);
+void coli_test_open_cylinder_road(Vec3 *end, Vec3 *start, u32 flags, CourseTrackNode *node, Vec3 *node_scale, TrackQuery *ctx, void *curve_cache, s32 sect, f32 time);
+void coli_test_capsule_road(Vec3 *end, Vec3 *start, u32 flags, CourseTrackNode *seg, Vec3 *scale, TrackQuery *ctx, void *curve_cache, int id, f32 time);
+u32 coli_get_trigger_area_flags(void *pos, u32 mask);
+u32 coli_get_draw_area_flags(void *pos, u32 mask);
+f32 coli_calc_point_lineseg_distance(Vec3f *point, struct LinesegStart *start, Vec3f *end, struct LinesegClosest *closest);
+f32 coli_calc_lineseg_lineseg_distance_sq(Vec3 *p1, Vec3 *p2, Vec3 *p3, Vec3 *p4, Vec3 *outA, Vec3 *outB);
+int coli_find_sect_near_start(void *pos, f32 *out);
+s32 coli_find_nearest_sect(Vec3 *pos, f32 *out_ratio);
+s32 coli_find_sect_on_branch(Vec3 *pos, f32 *out_ratio, s32 index, s32 branch, Vec3 *out_pos);
+s32 coli_find_sect_at_distance(f32 *out, f32 x, s32 start);
+s32 coli_follow_sect_or_keep(void *point, f32 *ratio, s32 index);
+s32 coli_follow_sect(Vec3 *pos, f32 *ratio, intptr_t index);
+s32 coli_check_in_sect(Vec3 *pos, s32 idx, s32 branch);
+void coli_draw_no_road(void *self, void *frame, f32 t);
+void coli_draw_road_line(uintptr_t road_scale, f32 left, f32 right);
+void coli_draw_flat_road(CourseTrackNode *self, void *frame, f32 t);
+void coli_draw_surface_strip(void *self, void *frame, f32 t);
+void coli_draw_modulated_road(CourseTrackNode *self, void *frame);
+void coli_draw_cylinder_road(void *entity, Vec3 *scale, f32 t);
+void coli_draw_open_cylinder_road(CourseTrackNode *entity, f32 *scale, f32 time);
+void coli_draw_capsule_road(CourseTrackNode *obj, Vec3 *scale, f32 t);
+s32 coli_pass_time_extension_gate(Vec3 *start, Vec3 *end, u32 *mask);
 
 /* ---- coli.c file-scope data */
-typedef void (*ColiTestFn)(void *, void *, u32, void *, void *, void *, void *, s32, f32);
+#include "game/main_rel/coli_test.h"
 typedef void (*ColiDrawFn)(void *, void *, f32);
 
-ColiTestFn lbl_1_data_5548[33] = {
-    (ColiTestFn)fn_1_18FFC, (ColiTestFn)fn_1_18FFC, (ColiTestFn)fn_1_18FFC, (ColiTestFn)fn_1_18FFC,
-    (ColiTestFn)fn_1_18FFC, (ColiTestFn)fn_1_18FFC, (ColiTestFn)fn_1_19AE0, (ColiTestFn)fn_1_1D0CC,
-    (ColiTestFn)fn_1_1DCD8, (ColiTestFn)fn_1_1EBD4, (ColiTestFn)fn_1_1B2A4, (ColiTestFn)fn_1_1B010,
-    (ColiTestFn)fn_1_1B010, (ColiTestFn)fn_1_1B010, (ColiTestFn)fn_1_1B010, (ColiTestFn)fn_1_18FFC,
-    (ColiTestFn)fn_1_18FFC, (ColiTestFn)fn_1_18FFC, (ColiTestFn)fn_1_18FFC, (ColiTestFn)fn_1_18FFC,
-    (ColiTestFn)fn_1_18FFC, (ColiTestFn)fn_1_18FFC, (ColiTestFn)fn_1_18FFC, (ColiTestFn)fn_1_18FFC,
-    (ColiTestFn)fn_1_18FFC, (ColiTestFn)fn_1_18FFC, (ColiTestFn)fn_1_18FFC, (ColiTestFn)fn_1_18FFC,
-    (ColiTestFn)fn_1_18FFC, (ColiTestFn)fn_1_18FFC, (ColiTestFn)fn_1_18FFC, (ColiTestFn)fn_1_18FFC,
-    (ColiTestFn)fn_1_18FFC,
+ColiTestFn coli_test_funcs[33] = {
+    (ColiTestFn)coli_test_no_road, (ColiTestFn)coli_test_no_road, (ColiTestFn)coli_test_no_road, (ColiTestFn)coli_test_no_road,
+    (ColiTestFn)coli_test_no_road, (ColiTestFn)coli_test_no_road, (ColiTestFn)coli_test_flat_road, (ColiTestFn)coli_test_cylinder_road,
+    (ColiTestFn)coli_test_open_cylinder_road, (ColiTestFn)coli_test_capsule_road, (ColiTestFn)coli_test_modulated_road, (ColiTestFn)coli_test_surface_strip,
+    (ColiTestFn)coli_test_surface_strip, (ColiTestFn)coli_test_surface_strip, (ColiTestFn)coli_test_surface_strip, (ColiTestFn)coli_test_no_road,
+    (ColiTestFn)coli_test_no_road, (ColiTestFn)coli_test_no_road, (ColiTestFn)coli_test_no_road, (ColiTestFn)coli_test_no_road,
+    (ColiTestFn)coli_test_no_road, (ColiTestFn)coli_test_no_road, (ColiTestFn)coli_test_no_road, (ColiTestFn)coli_test_no_road,
+    (ColiTestFn)coli_test_no_road, (ColiTestFn)coli_test_no_road, (ColiTestFn)coli_test_no_road, (ColiTestFn)coli_test_no_road,
+    (ColiTestFn)coli_test_no_road, (ColiTestFn)coli_test_no_road, (ColiTestFn)coli_test_no_road, (ColiTestFn)coli_test_no_road,
+    (ColiTestFn)coli_test_no_road,
 };
 
 /* Unknown retail object: draw handler table, no retail function reads it. */
-ColiDrawFn lbl_1_data_55CC[33] = {
-    (ColiDrawFn)fn_1_2192C, (ColiDrawFn)fn_1_2192C, (ColiDrawFn)fn_1_2192C, (ColiDrawFn)fn_1_2192C,
-    (ColiDrawFn)fn_1_2192C, (ColiDrawFn)fn_1_2192C, (ColiDrawFn)fn_1_21BE4, (ColiDrawFn)fn_1_21CFC,
-    (ColiDrawFn)fn_1_21F18, (ColiDrawFn)fn_1_2221C, (ColiDrawFn)fn_1_21CA0, (ColiDrawFn)fn_1_21C5C,
-    (ColiDrawFn)fn_1_21C5C, (ColiDrawFn)fn_1_21C5C, (ColiDrawFn)fn_1_21C5C, (ColiDrawFn)fn_1_2192C,
-    (ColiDrawFn)fn_1_2192C, (ColiDrawFn)fn_1_2192C, (ColiDrawFn)fn_1_2192C, (ColiDrawFn)fn_1_2192C,
-    (ColiDrawFn)fn_1_2192C, (ColiDrawFn)fn_1_2192C, (ColiDrawFn)fn_1_2192C, (ColiDrawFn)fn_1_2192C,
-    (ColiDrawFn)fn_1_2192C, (ColiDrawFn)fn_1_2192C, (ColiDrawFn)fn_1_2192C, (ColiDrawFn)fn_1_2192C,
-    (ColiDrawFn)fn_1_2192C, (ColiDrawFn)fn_1_2192C, (ColiDrawFn)fn_1_2192C, (ColiDrawFn)fn_1_2192C,
-    (ColiDrawFn)fn_1_2192C,
+ColiDrawFn coli_draw_funcs[33] = {
+    (ColiDrawFn)coli_draw_no_road, (ColiDrawFn)coli_draw_no_road, (ColiDrawFn)coli_draw_no_road, (ColiDrawFn)coli_draw_no_road,
+    (ColiDrawFn)coli_draw_no_road, (ColiDrawFn)coli_draw_no_road, (ColiDrawFn)coli_draw_flat_road, (ColiDrawFn)coli_draw_cylinder_road,
+    (ColiDrawFn)coli_draw_open_cylinder_road, (ColiDrawFn)coli_draw_capsule_road, (ColiDrawFn)coli_draw_modulated_road, (ColiDrawFn)coli_draw_surface_strip,
+    (ColiDrawFn)coli_draw_surface_strip, (ColiDrawFn)coli_draw_surface_strip, (ColiDrawFn)coli_draw_surface_strip, (ColiDrawFn)coli_draw_no_road,
+    (ColiDrawFn)coli_draw_no_road, (ColiDrawFn)coli_draw_no_road, (ColiDrawFn)coli_draw_no_road, (ColiDrawFn)coli_draw_no_road,
+    (ColiDrawFn)coli_draw_no_road, (ColiDrawFn)coli_draw_no_road, (ColiDrawFn)coli_draw_no_road, (ColiDrawFn)coli_draw_no_road,
+    (ColiDrawFn)coli_draw_no_road, (ColiDrawFn)coli_draw_no_road, (ColiDrawFn)coli_draw_no_road, (ColiDrawFn)coli_draw_no_road,
+    (ColiDrawFn)coli_draw_no_road, (ColiDrawFn)coli_draw_no_road, (ColiDrawFn)coli_draw_no_road, (ColiDrawFn)coli_draw_no_road,
+    (ColiDrawFn)coli_draw_no_road,
 };
 
 static inline f32 coli_dot(register f32 ax, register f32 ay, register f32 az, register f32 bx, register f32 by, register f32 bz)
@@ -2518,35 +219,35 @@ static inline f32 coli_vec_sq_len(const Vec3 *v)
 
 static inline f32 coli_vec_len(const Vec3 *v)
 {
-    return lbl_8006D0B4(coli_vec_sq_len(v));
+    return mathutil_sqrt(coli_vec_sq_len(v));
 }
 
 static inline f32 coli_vec_distance(Vec3 *a, Vec3 *b)
 {
-    return lbl_8006D0B4(mathutil_vec_distance_sq(a, b));
+    return mathutil_sqrt(mathutil_vec_distance_sq(a, b));
 }
 
-/* fzgx:begin fn_1_14F04 */
-ColiState *fn_1_14F04(void) {
-    return &lbl_801A66CC->coli;
+/* fzgx:begin coli_get_state */
+ColiState *coli_get_state(void) {
+    return &game_scene_work->coli;
 }
-/* fzgx:end fn_1_14F04 */
+/* fzgx:end coli_get_state */
 
-/* fzgx:begin fn_1_14F18 */
+/* fzgx:begin coli_sweep_sphere_poly */
 /* Grid cell of the point (x, z), -1 outside the grid. */
-static s32 cell_index(Cell *cell, f32 x, f32 z) {
+static s32 cell_index(CourseCell *cell, f32 x, f32 z) {
     s32 ix;
     s32 iz;
     s32 idx;
 
-    ix = fpscr_floorf((x - cell->x0) / cell->sx);
-    iz = fpscr_floorf((z - cell->z0) / cell->sz);
-    if (ix < 0 || ix >= cell->nx) {
+    ix = fpscr_floorf((x - cell->grid_x) / cell->grid_width);
+    iz = fpscr_floorf((z - cell->grid_z) / cell->grid_depth);
+    if (ix < 0 || ix >= cell->columns) {
         idx = -1;
-    } else if (iz < 0 || iz >= cell->nz) {
+    } else if (iz < 0 || iz >= cell->rows) {
         idx = -1;
     } else {
-        idx = ix + iz * cell->nx;
+        idx = ix + iz * cell->columns;
     }
     return idx;
 }
@@ -2558,12 +259,12 @@ static inline s32 FZGX_NONFINITE(f32 f) {
 }
 
 
-s32 fn_1_14F18(Vec3 *pos, void *arg1, Vec3 *dir, f32 *outT,
-               fn_1_14F18_Poly *poly, s32 count, u32 flags, f32 radius) {
+s32 coli_sweep_sphere_poly(Vec3 *pos, void *start, Vec3 *dir, f32 *outT,
+               CoursePoly *poly, s32 count, u32 flags, f32 radius) {
     Vec3 *edges[5];
     Vec3 hit;
-    Vec3 out0;
-    Vec3 out1;
+    Vec3 closest_on_path;
+    Vec3 closest_on_edge;
     Vec3 **e;
     s32 i;
     Vec3 *v;
@@ -2577,13 +278,13 @@ s32 fn_1_14F18(Vec3 *pos, void *arg1, Vec3 *dir, f32 *outT,
     s32 j;
     Vec3 *verts;
 
-    denom = coli_vec_dot(&poly->n, dir);
+    denom = coli_vec_dot(&poly->normal, dir);
     if (denom > 0.0f && !(flags & 0x400000)) {
         return 0;
     }
-    n = &poly->n;
+    n = &poly->normal;
     dist = coli_vec_dot(n, pos);
-    dist += poly->d;
+    dist += poly->distance;
     tIn = dist / denom;
     if (1.0f < tIn || FZGX_NONFINITE(tIn)) {
         return 0;
@@ -2597,22 +298,22 @@ s32 fn_1_14F18(Vec3 *pos, void *arg1, Vec3 *dir, f32 *outT,
     }
     psvec_scale_add(pos, dir, -tIn, &hit);
 
-    v = poly->verts;
+    v = poly->vertices;
     initE = &edges[1];
     for (j = count; j > 1; j--) {
         *initE++ = v++;
     }
 
-    verts = poly->verts;
+    verts = poly->vertices;
     e = edges;
     e[count] = verts;
     n = verts + count;
     v = verts;
     for (i = 0; i < count;) {
-        psvec_sub_vec3(&hit, v, &lbl_801A66CC->scratchVec);
-        d = &lbl_801A66CC->scratchVec;
+        psvec_sub_vec3(&hit, v, &game_scene_work->scratchVec);
+        d = &game_scene_work->scratchVec;
         if (mathutil_vec_dot_prod(d, n) < 0.0f) {
-            if (fn_1_1FFA0((void *)pos, (void *)arg1, (void *)v, (void *)e[1], (void *)&out0, (void *)&out1) > radius * radius) {
+            if (coli_calc_lineseg_lineseg_distance_sq(pos, start, v, e[1], &closest_on_path, &closest_on_edge) > radius * radius) {
                 return 0;
             }
         }
@@ -2629,18 +330,18 @@ s32 fn_1_14F18(Vec3 *pos, void *arg1, Vec3 *dir, f32 *outT,
     *outT = 1.0f - tOut;
     return 1;
 }
-/* fzgx:end fn_1_14F18 */
+/* fzgx:end coli_sweep_sphere_poly */
 
-/* fzgx:begin fn_1_15248 */
-s32 fn_1_15248(Vec3 *pos, Vec3 *arg1, fn_1_15248_Poly *poly, s32 n, f32 radius)
+/* fzgx:begin coli_path_touches_poly */
+s32 coli_path_touches_poly(Vec3 *pos, Vec3 *start, CoursePoly *poly, s32 n, f32 radius)
 {
     Vec3 local[4];
     Vec3 edge;
     Vec3 side;
     Vec3 origin;
     Vec3 point;
-    Vec3 out0;
-    Vec3 out1;
+    Vec3 closest_on_path;
+    Vec3 closest_on_edge;
     s32 count;
     Vec3 *nrm;
     s32 j;
@@ -2659,13 +360,13 @@ s32 fn_1_15248(Vec3 *pos, Vec3 *arg1, fn_1_15248_Poly *poly, s32 n, f32 radius)
         return 0;
     }
 
-    psvec_sub_vec3(&poly->verts[1], &poly->verts[0], &edge);
+    psvec_sub_vec3(&poly->vertices[1], &poly->vertices[0], &edge);
     mathutil_vec_cross_prod(&edge, &poly->normal, &side);
     mathutil_vec_cross_prod(&poly->normal, &side, &edge);
-    lbl_8006D668(&edge);
-    lbl_8006D668(&side);
+    mathutil_vec_normalize_len(&edge);
+    mathutil_vec_normalize_len(&side);
 
-    mtx = lbl_801A6D00->mtxA[0];
+    mtx = av_system_mathutil_data->mtxA[0];
     mtx[0] = edge.x;
     mtx[1] = poly->normal.x;
     mtx[2] = side.x;
@@ -2678,14 +379,14 @@ s32 fn_1_15248(Vec3 *pos, Vec3 *arg1, fn_1_15248_Poly *poly, s32 n, f32 radius)
     mtx[9] = poly->normal.z;
     mtx[10] = side.z;
     mtx[11] = pos->z;
-    lbl_8006DF44();
+    mathutil_mtxA_rigid_invert();
 
     lo = -5.0f;
     hi = 10.0f;
-    verts = poly->verts;
+    verts = poly->vertices;
     found = 0;
     for (i = 0; i < n; i++, verts++) {
-        lbl_8006E1B0((void *)verts, (void *)&local[i]);
+        mathutil_mtxA_tf_point(verts, &local[i]);
         y = -local[i].y;
         if (lo <= y && y <= hi) {
             found = 1;
@@ -2695,15 +396,15 @@ s32 fn_1_15248(Vec3 *pos, Vec3 *arg1, fn_1_15248_Poly *poly, s32 n, f32 radius)
         return 0;
     }
 
-    verts = poly->verts;
+    verts = poly->vertices;
     nrm = &verts[n];
     zero = 0.0f;
     count = 0;
     for (i = 0; i < n; i++, verts++, nrm++) {
         Vec3 *delta;
         f32 d;
-        psvec_sub_vec3(pos, verts, &lbl_801A66CC->scratchVec);
-        delta = &lbl_801A66CC->scratchVec;
+        psvec_sub_vec3(pos, verts, &game_scene_work->scratchVec);
+        delta = &game_scene_work->scratchVec;
         d = mathutil_vec_dot_prod(delta, nrm);
         if (d < zero) {
             break;
@@ -2718,7 +419,7 @@ s32 fn_1_15248(Vec3 *pos, Vec3 *arg1, fn_1_15248_Poly *poly, s32 n, f32 radius)
     origin.x = zero;
     origin.y = zero;
     origin.z = zero;
-    lbl_8006E1B0((void *)arg1, (void *)&point);
+    mathutil_mtxA_tf_point(start, &point);
     zero = 0.0f;
     rr = radius * radius;
     point.y = zero;
@@ -2726,50 +427,49 @@ s32 fn_1_15248(Vec3 *pos, Vec3 *arg1, fn_1_15248_Poly *poly, s32 n, f32 radius)
     for (j = 0; j < n; j++) {
         next = (j == n - 1) ? 0 : j + 1;
         local[next].y = zero;
-        if (fn_1_1FFA0((void *)&origin, (void *)&point, (void *)&local[j], (void *)&local[next], (void *)&out0, (void *)&out1) < rr) {
+        if (coli_calc_lineseg_lineseg_distance_sq(&origin, &point, &local[j], &local[next], &closest_on_path, &closest_on_edge) < rr) {
             return 1;
         }
     }
     return 0;
 }
 
-#undef GAME_MAIN_REL_CAR_TEST_TYPES_H
-/* fzgx:end fn_1_15248 */
+/* fzgx:end coli_path_touches_poly */
 
-/* fzgx:begin fn_1_15578 */
-/* Move a segment's start, direction and end into an animated cell's space. Any of them may be NULL: retail keeps
- * the branch over the direction call and the end block where a caller passes none. */
-static inline void coli_world_to_cell(s32 cell, Vec3 *start, Vec3 *dir, Vec3 *end) {
+/* fzgx:begin coli_sweep_course */
+/* Move a segment's end, direction and start into a moving collision object's space. Any of them may be NULL: retail keeps
+ * the branch over the direction call and the start block where a caller passes none. */
+static inline void coli_world_to_object(s32 cell, Vec3 *end, Vec3 *dir, Vec3 *start) {
     if (cell > 0) {
-        CellMtx *cm = &lbl_1_bss_3BE4[cell];
-        lbl_8006DBAC(cm->mtx0);
-        if (start) {
-            fn_8006E250(start, start);
+        CourseCellState *cm = &stcoli_cell_states[cell];
+        mathutil_mtxA_from_mtx(cm->matrix);
+        if (end) {
+            mathutil_mtxA_rigid_inv_tf_point(end, end);
         }
         if (dir) {
-            fn_8006E2B0(dir, dir);
+            mathutil_mtxA_rigid_inv_tf_vec(dir, dir);
         }
-        if (end) {
-            lbl_8006DBAC(cm->mtx1);
-            fn_8006E250(end, end);
+        if (start) {
+            mathutil_mtxA_from_mtx(cm->previous_matrix);
+            mathutil_mtxA_rigid_inv_tf_point(start, start);
         }
     }
 }
 
-/* The inverse of coli_world_to_cell. */
-static inline void coli_cell_to_world(s32 cell, Vec3 *start, Vec3 *dir, Vec3 *end) {
+/* The inverse of coli_world_to_object. */
+static inline void coli_object_to_world(s32 cell, Vec3 *end, Vec3 *dir, Vec3 *start) {
     if (cell > 0) {
-        CellMtx *cm = &lbl_1_bss_3BE4[cell];
-        lbl_8006DBAC(cm->mtx0);
-        if (start) {
-            lbl_8006E1B0(start, start);
+        CourseCellState *cm = &stcoli_cell_states[cell];
+        mathutil_mtxA_from_mtx(cm->matrix);
+        if (end) {
+            mathutil_mtxA_tf_point(end, end);
         }
         if (dir) {
-            lbl_8006E1C0(dir, dir);
+            mathutil_mtxA_tf_vec(dir, dir);
         }
-        if (end) {
-            lbl_8006DBAC(cm->mtx1);
-            lbl_8006E1B0(end, end);
+        if (start) {
+            mathutil_mtxA_from_mtx(cm->previous_matrix);
+            mathutil_mtxA_tf_point(start, start);
         }
     }
 }
@@ -2783,7 +483,7 @@ static inline s32 is_nonfinite(f32 f) {
     return (*(u32 *)&f & 0x7F800000) == 0x7F800000;
 }
 
-static inline s32 ray_poly(Vec3 *pos, Vec3 *dir, fn_1_14F18_Poly *poly, s32 count, f32 *outT) {
+static inline s32 ray_poly(Vec3 *pos, Vec3 *dir, CoursePoly *poly, s32 count, f32 *outT) {
     Vec3 hit;
     f32 dist;
     f32 denom;
@@ -2795,9 +495,9 @@ static inline s32 ray_poly(Vec3 *pos, Vec3 *dir, fn_1_14F18_Poly *poly, s32 coun
     Vec3 *n;
     s32 i;
 
-    nx = poly->n.x;
-    ny = poly->n.y;
-    nz = poly->n.z;
+    nx = poly->normal.x;
+    ny = poly->normal.y;
+    nz = poly->normal.z;
     dx = dir->x;
     dy = dir->y;
     dz = dir->z;
@@ -2809,16 +509,16 @@ static inline s32 ray_poly(Vec3 *pos, Vec3 *dir, fn_1_14F18_Poly *poly, s32 coun
     py = pos->y;
     pz = pos->z;
     dist = coli_dot(nx, ny, nz, px, py, pz);
-    t = (poly->d + dist) / denom;
+    t = (poly->distance + dist) / denom;
     if (t < 0.0f || 1.0f < t || is_nonfinite(t)) {
         return 0;
     }
     psvec_scale_add(pos, dir, -t, &hit);
-    v = poly->verts;
+    v = poly->vertices;
     n = v + count;
     for (i = 0; i < count; i++, v++, n++) {
-        psvec_sub_vec3(&hit, v, &lbl_801A66CC->scratchVec);
-        if (mathutil_vec_dot_prod(&lbl_801A66CC->scratchVec, n) < 0.0f) {
+        psvec_sub_vec3(&hit, v, &game_scene_work->scratchVec);
+        if (mathutil_vec_dot_prod(&game_scene_work->scratchVec, n) < 0.0f) {
             return 0;
         }
     }
@@ -2827,21 +527,21 @@ static inline s32 ray_poly(Vec3 *pos, Vec3 *dir, fn_1_14F18_Poly *poly, s32 coun
     return 1;
 }
 
-s32 fn_1_15578(Vec3 *arg0, Vec3 *arg1, f32 *outT, Vec3 *outNrm, u32 flags, s32 *arg5, s32 arg6, intptr_t arg7, s32 arg8, Racer *racer) {
+s32 coli_sweep_course(Vec3 *end, Vec3 *start, f32 *outT, Vec3 *outNrm, u32 flags, s32 *sects, s32 branch_record_count, TrackQuery *ctx, CurveCache *curve_cache, CarBody *racer) {
     Vec3 a;
     Vec3 b;
-    Vec3 p0;
+    Vec3 end_copy;
     Vec3 save;
     Vec3 d;
     Vec3 save2;
-    Vec3 d2;
+    Vec3 ab_delta;
     f32 t;
-    f32 t2;
-    f32 t3;
+    f32 quad_t;
+    f32 triangle_t;
     u32 vis;
     ColiContact *w;
     s32 idx;
-    Cell *cell;
+    CourseCell *cell;
     s32 i;
     s32 k;
     s32 best;
@@ -2851,68 +551,69 @@ s32 fn_1_15578(Vec3 *arg0, Vec3 *arg1, f32 *outT, Vec3 *outNrm, u32 flags, s32 *
     s32 type;
     s16 ***lists;
     s16 *p;
-    void *poly;
+    CoursePoly *poly;
     s32 slot;
-    Obj *obj;
-    Xform2 *xf;
-    Model *model;
+    CourseObject *obj;
+    CourseObjectMotion *xf;
+    CourseMesh *model;
     s32 scaled;
     s32 j;
-    u8 *pp;
+    CourseTriangle *triangle;
+    CourseQuad *quad;
     f32 m;
     f32 radius;
-    f32 len;
+    f32 scale;
     ColiContact *h;
 
-    w = &lbl_801A66CC->coli.hits[4];
+    w = &game_scene_work->coli.hits[4];
     hitPos = &w->point;
     hitNrm = &w->normal;
     best = -1;
-    vis = fn_1_9D260();
-    lbl_801A66CC->coli.unk_1C8 = 0;
-    lbl_801A66CC->coli.total = 0;
-    lbl_801A66CC->coli.num_volumes = 0;
-    lbl_801A66CC->coli.flags = 0;
-    lbl_801A66CC->coli.probes[0].mask = 0;
-    lbl_801A66CC->coli.num_contacts = 0;
-    hit_reset(&lbl_801A66CC->coli.hits[0]);
-    hit_reset(&lbl_801A66CC->coli.hits[1]);
-    hit_reset(&lbl_801A66CC->coli.hits[2]);
-    hit_reset(&lbl_801A66CC->coli.hits[3]);
-    hit_reset(&lbl_801A66CC->coli.hits[4]);
+    vis = background_get_view_count_mask();
+    game_scene_work->coli.node_flags = 0;
+    game_scene_work->coli.branch_record_count = 0;
+    game_scene_work->coli.num_volumes = 0;
+    game_scene_work->coli.surface_flags = 0;
+    game_scene_work->coli.probes[0].m_search = 0;
+    game_scene_work->coli.num_contacts = 0;
+    hit_reset(&game_scene_work->coli.hits[0]);
+    hit_reset(&game_scene_work->coli.hits[1]);
+    hit_reset(&game_scene_work->coli.hits[2]);
+    hit_reset(&game_scene_work->coli.hits[3]);
+    hit_reset(&game_scene_work->coli.hits[4]);
     if (racer) {
-        lbl_801A66CC->coli.radius = racer->radius;
-        lbl_801A66CC->coli.unk_1B4 = racer->unk588;
+        game_scene_work->coli.radius = racer->bound_radius;
+        game_scene_work->coli.half_width = racer->half_width;
     } else {
-        lbl_801A66CC->coli.radius = 2.0f;
-        lbl_801A66CC->coli.unk_1B4 = 0.0f;
-        lbl_801A66CC->coli.ctx = 0;
+        game_scene_work->coli.radius = 2.0f;
+        game_scene_work->coli.half_width = 0.0f;
+        game_scene_work->coli.ctx = 0;
     }
     w->t = 10.0f;
-    p0 = *arg0;
-    cell = ((ColiCourse *)lbl_1_bss_3BE0)->cells;
+    end_copy = *end;
+    cell = stcoli_data->cells;
     if (flags & 5) {
-        fn_1_17098((void *)arg0, (uintptr_t)arg1, flags, (uintptr_t)arg5, arg6, (void *)arg7, (void *)arg8);
+        coli_sweep_road(end, start, flags, sects, branch_record_count, ctx, curve_cache);
     }
-    if ((flags & 0x4000000) && fn_1_7B054() == 15) {
+    if ((flags & 0x4000000) && stage_get_course_id() == 15) {
         flags &= ~4;
     }
     if (flags & 0x705) {
-        for (i = 0; i < ((ColiCourse *)lbl_1_bss_3BE0)->ncells; i++, cell++) {
-            a = p0;
-            b = *arg1;
+        for (i = 0; i < stcoli_data->cell_count; i++, cell++) {
+            a = end_copy;
+            b = *start;
             if (i != 0) {
-                coli_world_to_cell(i, &a, NULL, &b);
+                coli_world_to_object(i, &a, NULL, &b);
             }
             idx = cell_index(cell, b.x, b.z);
             if (idx >= 0) {
                 for (k = 0; k < 2; k++) {
                     if (k == 0) {
-                        lists = cell->lists70;
+                        lists = cell->quad_grids;
                         type = 4;
                     } else {
                         type = 3;
-                        lists = cell->lists58;
+                        lists = cell->triangle_grids;
                     }
                     if (lists && best < 0) {
                         save = a;
@@ -2933,12 +634,12 @@ s32 fn_1_15578(Vec3 *arg0, Vec3 *arg1, f32 *outT, Vec3 *outNrm, u32 flags, s32 *
                                 if (p) {
                                     for (; *p >= 0; p++) {
                                         if (type == 4) {
-                                            poly = (u8 *)cell->polys70 + *p * 0x70;
+                                            poly = (CoursePoly *)&cell->quads[*p];
                                         } else {
-                                            poly = (u8 *)cell->polys58 + *p * 0x58;
+                                            poly = (CoursePoly *)&cell->triangles[*p];
                                         }
                                         if ((1 << bit) & 0x700) {
-                                            if (!fn_1_14F18((void *)&a, (void *)&b, (void *)&d, (void *)&t, (void *)poly, type, flags, lbl_801A66CC->coli.radius)) {
+                                            if (!coli_sweep_sphere_poly(&a, &b, &d, &t, poly, type, flags, game_scene_work->coli.radius)) {
                                                 continue;
                                             }
                                         } else if (!ray_poly(&a, &d, poly, type, &t)) {
@@ -2948,9 +649,9 @@ s32 fn_1_15578(Vec3 *arg0, Vec3 *arg1, f32 *outT, Vec3 *outNrm, u32 flags, s32 *
                                             if (t <= w->t) {
                                             *hitPos = a;
                                             if (type == 4) {
-                                                *hitNrm = ((fn_1_14F18_Poly *)poly)->n;
+                                                *hitNrm = poly->normal;
                                             } else {
-                                                *hitNrm = ((fn_1_14F18_Poly *)poly)->n;
+                                                *hitNrm = poly->normal;
                                             }
                                             w->t = t;
                                             best = i;
@@ -2970,11 +671,11 @@ s32 fn_1_15578(Vec3 *arg0, Vec3 *arg1, f32 *outT, Vec3 *outNrm, u32 flags, s32 *
             }
         }
     }
-    if ((flags & 0x3800) && (fn_1_7B054() != 10 || (*arg5 > 0x7E && *arg5 < 0x8F))) {
-        i = ((ColiCourse *)lbl_1_bss_3BE0)->firstobj;
-        obj = ((ColiCourse *)lbl_1_bss_3BE0)->objs + i;
-        for (; i < ((ColiCourse *)lbl_1_bss_3BE0)->nobj; i++, obj++) {
-            model = obj->ref->model;
+    if ((flags & 0x3800) && (stage_get_course_id() != 10 || (*sects > 0x7E && *sects < 0x8F))) {
+        i = stcoli_data->first_solid_object;
+        obj = stcoli_data->objects + i;
+        for (; i < stcoli_data->object_count; i++, obj++) {
+            model = obj->models->mesh;
             if (!model) {
                 break;
             }
@@ -2984,94 +685,94 @@ s32 fn_1_15578(Vec3 *arg0, Vec3 *arg1, f32 *outT, Vec3 *outNrm, u32 flags, s32 *
             if (!(model->flags & flags & 0x3800)) {
                 continue;
             }
-            xf = obj->xf;
+            xf = obj->motion;
             scaled = 1.0f != obj->scale.x || 1.0f != obj->scale.y || 1.0f != obj->scale.z;
-            if (obj->mtx) {
-                lbl_8006DBAC(obj->mtx);
+            if (obj->matrix) {
+                mathutil_mtxA_from_mtx(obj->matrix);
             } else {
-                lbl_8006D7DC(&obj->pos);
-                if (obj->rz != 0) {
-                    mathutil_mtxA_rotate_z(obj->rz);
+                mathutil_mtxA_from_translate(&obj->pos);
+                if (obj->rot_z != 0) {
+                    mathutil_mtxA_rotate_z(obj->rot_z);
                 }
-                if (obj->ry != 0) {
-                    mathutil_mtxA_rotate_y(obj->ry);
+                if (obj->rot_y != 0) {
+                    mathutil_mtxA_rotate_y(obj->rot_y);
                 }
-                if (obj->rx != 0) {
-                    mathutil_mtxA_rotate_x(obj->rx);
+                if (obj->rot_x != 0) {
+                    mathutil_mtxA_rotate_x(obj->rot_x);
                 }
                 if (scaled) {
-                    lbl_8006E13C(&obj->scale);
+                    mathutil_mtxA_scale(&obj->scale);
                 }
             }
-            lbl_8006E1B0(&model->center, &a);
+            mathutil_mtxA_tf_point(&model->center, &a);
             if (scaled) {
-                m = obj->scale.x > obj->scale.y ? obj->scale.x : obj->scale.y;
-                m = obj->scale.z > m ? obj->scale.z : m;
-                if (mathutil_vec_distance_sq(&a, &p0) > (model->radius * m) * (model->radius * m)) {
+                m = MAX(obj->scale.x, obj->scale.y);
+                m = MAX(obj->scale.z, m);
+                if (mathutil_vec_distance_sq(&a, &end_copy) > (model->radius * m) * (model->radius * m)) {
                     continue;
                 }
-                m = obj->scale.x < obj->scale.y ? obj->scale.x : obj->scale.y;
-                m = obj->scale.z < m ? obj->scale.z : m;
-                radius = lbl_801A66CC->coli.radius / m;
-                lbl_8006DAEC();
-                lbl_8006DD7C();
-                lbl_8006E1B0(&p0, &a);
-                lbl_8006DB30();
+                m = MIN(obj->scale.x, obj->scale.y);
+                m = MIN(obj->scale.z, m);
+                radius = game_scene_work->coli.radius / m;
+                mathutil_mtxA_push();
+                mathutil_mtxA_invert();
+                mathutil_mtxA_tf_point(&end_copy, &a);
+                mathutil_mtxA_pop();
             } else {
-                Vec3 *pp0 = &p0;
+                Vec3 *pp0 = &end_copy;
                 Vec3 *pa = &a;
-                if (mathutil_vec_distance_sq(&a, &p0) > model->radius * model->radius) {
+                if (mathutil_vec_distance_sq(&a, &end_copy) > model->radius * model->radius) {
                     continue;
                 }
-                radius = lbl_801A66CC->coli.radius;
-                fn_8006E250(pp0, pa);
+                radius = game_scene_work->coli.radius;
+                mathutil_mtxA_rigid_inv_tf_point(pp0, pa);
             }
-            lbl_8006DAEC();
+            mathutil_mtxA_push();
             scaled = 1.0f != xf->scale.x || 1.0f != xf->scale.y || 1.0f != xf->scale.z;
-            if (obj->mtx) {
-                lbl_8006DBAC(obj->mtx);
+            if (obj->matrix) {
+                mathutil_mtxA_from_mtx(obj->matrix);
             } else {
-                lbl_8006D7DC(&xf->pos);
-                if (xf->rz != 0) {
-                    mathutil_mtxA_rotate_z(xf->rz);
+                mathutil_mtxA_from_translate(&xf->pos);
+                if (xf->rot_z != 0) {
+                    mathutil_mtxA_rotate_z(xf->rot_z);
                 }
-                if (xf->ry != 0) {
-                    mathutil_mtxA_rotate_y(xf->ry);
+                if (xf->rot_y != 0) {
+                    mathutil_mtxA_rotate_y(xf->rot_y);
                 }
-                if (xf->rx != 0) {
-                    mathutil_mtxA_rotate_x(xf->rx);
+                if (xf->rot_x != 0) {
+                    mathutil_mtxA_rotate_x(xf->rot_x);
                 }
                 if (scaled) {
-                    lbl_8006E13C(&xf->scale);
+                    mathutil_mtxA_scale(&xf->scale);
                 }
             }
             if (scaled) {
-                lbl_8006DD7C();
-                lbl_8006E1B0(arg1, &b);
+                mathutil_mtxA_invert();
+                mathutil_mtxA_tf_point(start, &b);
             } else {
-                fn_8006E250(arg1, &b);
+                mathutil_mtxA_rigid_inv_tf_point(start, &b);
             }
-            lbl_8006DB30();
-            psvec_sub_vec3(&a, &b, &d2);
+            mathutil_mtxA_pop();
+            psvec_sub_vec3(&a, &b, &ab_delta);
             save2 = a;
-            pp = model->polys70;
-            for (j = 0; j < model->n70; j++, pp += 0x70) {
-                if (fn_1_14F18((void *)&a, (void *)&b, (void *)&d2, (void *)&t2, (void *)pp, 4, flags, radius) && t2 <= w->t) {
-                    lbl_8006E1B0(&a, hitPos);
-                    lbl_8006E1C0(pp + 4, hitNrm);
+            quad = model->quads;
+            for (j = 0; j < model->quad_count; j++, quad++) {
+                if (coli_sweep_sphere_poly(&a, &b, &ab_delta, &quad_t, (CoursePoly *)quad, 4, flags, radius) && quad_t <= w->t) {
+                    mathutil_mtxA_tf_point(&a, hitPos);
+                    mathutil_mtxA_tf_vec(&quad->normal, hitNrm);
                     best = 0;
-                    w->t = t2;
+                    w->t = quad_t;
                     w->flags = model->flags & 0x3800;
                     a = save2;
                 }
             }
-            pp = model->polys58;
-            for (j = 0; j < model->n58; j++, pp += 0x58) {
-                if (fn_1_14F18((void *)&a, (void *)&b, (void *)&d2, (void *)&t3, (void *)pp, 3, flags, radius) && t3 <= w->t) {
-                    lbl_8006E1B0(&a, hitPos);
-                    lbl_8006E1C0(pp + 4, hitNrm);
+            triangle = model->triangles;
+            for (j = 0; j < model->triangle_count; j++, triangle++) {
+                if (coli_sweep_sphere_poly(&a, &b, &ab_delta, &triangle_t, (CoursePoly *)triangle, 3, flags, radius) && triangle_t <= w->t) {
+                    mathutil_mtxA_tf_point(&a, hitPos);
+                    mathutil_mtxA_tf_vec(&triangle->normal, hitNrm);
                     best = 0;
-                    w->t = t3;
+                    w->t = triangle_t;
                     w->flags = model->flags & 0x3800;
                     a = save2;
                 }
@@ -3079,83 +780,84 @@ s32 fn_1_15578(Vec3 *arg0, Vec3 *arg1, f32 *outT, Vec3 *outNrm, u32 flags, s32 *
         }
     }
     if (best > 0) {
-        coli_cell_to_world(best, hitPos, hitNrm, NULL);
+        coli_object_to_world(best, hitPos, hitNrm, NULL);
     }
     if (w->flags) {
-        psvec_sub_vec3(&p0, hitPos, &lbl_801A66CC->scratchVec);
-        len = lbl_8006D6FC(&lbl_801A66CC->scratchVec, hitNrm);
-        if (!is_nonfinite(len)) {
-            psvec_scale(&lbl_801A66CC->scratchVec, len, &lbl_801A66CC->scratchVec);
+        psvec_sub_vec3(&end_copy, hitPos, &game_scene_work->scratchVec);
+        scale = mathutil_vec_cos_between_unchecked(&game_scene_work->scratchVec, hitNrm);
+        if (!is_nonfinite(scale)) {
+            psvec_scale(&game_scene_work->scratchVec, scale, &game_scene_work->scratchVec);
         }
         if (w->flags & 0x3804) {
-            len = coli_vec_len(&lbl_801A66CC->scratchVec) + 0.5f;
+            scale = coli_vec_len(&game_scene_work->scratchVec) + 0.5f;
         } else {
-            len = coli_vec_len(&lbl_801A66CC->scratchVec);
+            scale = coli_vec_len(&game_scene_work->scratchVec);
         }
-        psvec_scale(hitNrm, len, &lbl_801A66CC->coli.hits[4].correction);
+        psvec_scale(hitNrm, scale, &game_scene_work->coli.hits[4].correction);
     }
-    if (lbl_801A66CC->coli.hits[3].flags || lbl_801A66CC->coli.hits[4].flags || lbl_801A66CC->coli.hits[0].flags) {
-        SceneWork *w2 = lbl_801A66CC;
-        if (!w2->coli.hits[3].flags) {
-            h = &w2->coli.hits[4];
-        } else if (!w2->coli.hits[4].flags) {
-            h = &w2->coli.hits[3];
-        } else if (w2->coli.hits[3].t < w2->coli.hits[4].t) {
-            h = &w2->coli.hits[3];
-            w2->coli.hits[4].flags = 0;
+    if (game_scene_work->coli.hits[3].flags || game_scene_work->coli.hits[4].flags || game_scene_work->coli.hits[0].flags) {
+        SceneWork *scene = game_scene_work;
+        if (!scene->coli.hits[3].flags) {
+            h = &scene->coli.hits[4];
+        } else if (!scene->coli.hits[4].flags) {
+            h = &scene->coli.hits[3];
+        } else if (scene->coli.hits[3].t < scene->coli.hits[4].t) {
+            h = &scene->coli.hits[3];
+            scene->coli.hits[4].flags = 0;
         } else {
-            h = &w2->coli.hits[4];
+            h = &scene->coli.hits[4];
         }
-        *arg0 = h->point;
+        *end = h->point;
         *outNrm = h->normal;
         *outT = h->t;
         return 1;
     }
     return 0;
 }
-/* fzgx:end fn_1_15578 */
+/* fzgx:end coli_sweep_course */
 
-/* fzgx:begin fn_1_163BC */
+/* fzgx:begin coli_touch_surfaces */
 
-s32 fn_1_163BC(Vec3 *arg0, Vec3 *arg1, s32 mask, s32 arg3) {
+s32 coli_touch_surfaces(Vec3 *end_pos, Vec3 *start_pos, s32 mask, s32 sect) {
     Vec3 a;
     Vec3 b;
     Vec3 pos;
     Vec3 save;
     Vec3 save2;
-    Vec3 sp18;
+    Vec3 delta;
     s32 idx;
     s32 i;
-    Cell *cell;
+    CourseCell *cell;
     s32 result;
     s32 k;
     s32 bit;
     s32 type;
     s16 ***lists;
     s16 *p;
-    void *poly;
+    CoursePoly *poly;
     u32 vis;
-    Obj *obj;
-    Model *model;
-    Xform2 *xf;
+    CourseObject *obj;
+    CourseMesh *model;
+    CourseObjectMotion *xf;
     s32 scaled;
     f32 m;
     Vec3 *dst;
     Vec3 *src;
     s32 j;
-    u8 *pp;
+    CourseTriangle *triangle;
+    CourseQuad *quad;
     s32 start;
 
     result = 0;
     /* Retail keeps this bounds check although its result is unused. */
-    if (((ColiCourse *)lbl_1_bss_3BE0)->count != 0 && arg3 >= 0 && arg3 < ((ColiCourse *)lbl_1_bss_3BE0)->count) {
-        start = arg3;
+    if (stcoli_data->segment_count != 0 && sect >= 0 && sect < stcoli_data->segment_count) {
+        start = sect;
     }
-    pos = *arg0;
+    pos = *end_pos;
     /* REVIEW NOTE: inferred (owner accepted 2026-12-14): an initial value of the scale that is never read; m is set
      * again in the object loop before each use.
      * Inferred from: retail's entry block was scheduled with the load of a float constant in it that register
-     * colouring deleted afterwards. The load took a place in the first schedule, so the lbl_1_bss_3BE0 reload lands
+     * colouring deleted afterwards. The load took a place in the first schedule, so the stcoli_data reload lands
      * after the pos stores (retail stores pos.x from r4 before reusing r4 for the reload; without the load ours
      * takes r5, 10 rows). No pragma is needed for the unread value to be compiled: cell_index inlines the floor
      * kernel, and MWCC does no source-level optimization at all in a function that contains an mtfsf or mtfsb
@@ -3167,22 +869,22 @@ s32 fn_1_163BC(Vec3 *arg0, Vec3 *arg1, s32 mask, s32 arg3) {
      * 1.0f is written here. See docs/MWCC_IDIOMS.md, "No source-level optimization in a function that contains
      * mtfsf". */
     m = 1.0f;
-    cell = ((ColiCourse *)lbl_1_bss_3BE0)->cells;
-    for (i = 0; i < ((ColiCourse *)lbl_1_bss_3BE0)->ncells; i++, cell++) {
+    cell = stcoli_data->cells;
+    for (i = 0; i < stcoli_data->cell_count; i++, cell++) {
         a = pos;
-        b = *arg1;
+        b = *start_pos;
         if (i != 0) {
-            coli_world_to_cell(i, &a, NULL, &b);
+            coli_world_to_object(i, &a, NULL, &b);
         }
         idx = cell_index(cell, b.x, b.z);
         if (idx >= 0) {
             for (k = 0; k < 2; k++) {
                 if (k == 0) {
-                    lists = cell->lists70;
+                    lists = cell->quad_grids;
                     type = 4;
                 } else {
                     type = 3;
-                    lists = cell->lists58;
+                    lists = cell->triangle_grids;
                 }
                 if (lists) {
                     save = a;
@@ -3192,11 +894,11 @@ s32 fn_1_163BC(Vec3 *arg0, Vec3 *arg1, s32 mask, s32 arg3) {
                             if (p) {
                                 for (; *p >= 0; p++) {
                                     if (type == 4) {
-                                        poly = (u8 *)cell->polys70 + *p * 0x70;
+                                        poly = (CoursePoly *)&cell->quads[*p];
                                     } else {
-                                        poly = (u8 *)cell->polys58 + *p * 0x58;
+                                        poly = (CoursePoly *)&cell->triangles[*p];
                                     }
-                                    if (fn_1_15248((void *)&a, (void *)&b, (void *)poly, type, 2.5f)) {
+                                    if (coli_path_touches_poly(&a, &b, poly, type, 2.5f)) {
                                         result |= 1 << bit;
                                         a = save;
                                     }
@@ -3209,11 +911,11 @@ s32 fn_1_163BC(Vec3 *arg0, Vec3 *arg1, s32 mask, s32 arg3) {
         }
     }
     if (mask & 0x4080) {
-        vis = fn_1_9D260();
-        i = ((ColiCourse *)lbl_1_bss_3BE0)->firstobj2;
-        obj = ((ColiCourse *)lbl_1_bss_3BE0)->objs + i;
-        for (; i < ((ColiCourse *)lbl_1_bss_3BE0)->nobj; i++, obj++) {
-            model = obj->ref->model;
+        vis = background_get_view_count_mask();
+        i = stcoli_data->first_trigger_object;
+        obj = stcoli_data->objects + i;
+        for (; i < stcoli_data->object_count; i++, obj++) {
+            model = obj->models->mesh;
             if (!model) {
                 break;
             }
@@ -3223,7 +925,7 @@ s32 fn_1_163BC(Vec3 *arg0, Vec3 *arg1, s32 mask, s32 arg3) {
             if (!(obj->flags & vis)) {
                 continue;
             }
-            if (!(obj->mask & lbl_1_data_2A7E0.unk_A0)) {
+            if (!(obj->anim_flags & current_background.difficulty_mask)) {
                 continue;
             }
             if (obj->flags & 0x40000000) {
@@ -3233,93 +935,93 @@ s32 fn_1_163BC(Vec3 *arg0, Vec3 *arg1, s32 mask, s32 arg3) {
             } else if (!(mask & 0x4000)) {
                 continue;
             }
-            xf = obj->xf;
+            xf = obj->motion;
             scaled = 1.0f != obj->scale.x || 1.0f != obj->scale.y || 1.0f != obj->scale.z;
-            if (obj->mtx) {
-                lbl_8006DBAC(obj->mtx);
+            if (obj->matrix) {
+                mathutil_mtxA_from_mtx(obj->matrix);
             } else {
-                lbl_8006D7DC(&obj->pos);
-                if (obj->rz != 0) {
-                    mathutil_mtxA_rotate_z(obj->rz);
+                mathutil_mtxA_from_translate(&obj->pos);
+                if (obj->rot_z != 0) {
+                    mathutil_mtxA_rotate_z(obj->rot_z);
                 }
-                if (obj->ry != 0) {
-                    mathutil_mtxA_rotate_y(obj->ry);
+                if (obj->rot_y != 0) {
+                    mathutil_mtxA_rotate_y(obj->rot_y);
                 }
-                if (obj->rx != 0) {
-                    mathutil_mtxA_rotate_x(obj->rx);
+                if (obj->rot_x != 0) {
+                    mathutil_mtxA_rotate_x(obj->rot_x);
                 }
                 if (scaled) {
-                    lbl_8006E13C(&obj->scale);
+                    mathutil_mtxA_scale(&obj->scale);
                 }
             }
-            lbl_8006E1B0(&model->center, &a);
+            mathutil_mtxA_tf_point(&model->center, &a);
             if (scaled) {
-                m = obj->scale.x > obj->scale.y ? obj->scale.x : obj->scale.y;
-                m = obj->scale.z > m ? obj->scale.z : m;
+                m = MAX(obj->scale.x, obj->scale.y);
+                m = MAX(obj->scale.z, m);
                 if (mathutil_vec_distance_sq(&a, &pos) > (model->radius * m) * (model->radius * m)) {
                     continue;
                 }
-                lbl_8006DAEC();
-                lbl_8006DD7C();
-                lbl_8006E1B0(&pos, &a);
-                lbl_8006DB30();
+                mathutil_mtxA_push();
+                mathutil_mtxA_invert();
+                mathutil_mtxA_tf_point(&pos, &a);
+                mathutil_mtxA_pop();
             } else {
                 src = &pos;
                 dst = &a;
                 if (mathutil_vec_distance_sq(dst, src) > (model->radius) * model->radius) {
                     continue;
                 }
-                fn_8006E250(src, dst);
+                mathutil_mtxA_rigid_inv_tf_point(src, dst);
             }
-            lbl_8006DAEC();
+            mathutil_mtxA_push();
             scaled = 1.0f != xf->scale.x || 1.0f != xf->scale.y || 1.0f != xf->scale.z;
-            if (obj->mtx) {
-                lbl_8006DBAC(obj->mtx);
+            if (obj->matrix) {
+                mathutil_mtxA_from_mtx(obj->matrix);
             } else {
-                lbl_8006D7DC(&xf->pos);
-                if (xf->rz != 0) {
-                    mathutil_mtxA_rotate_z(xf->rz);
+                mathutil_mtxA_from_translate(&xf->pos);
+                if (xf->rot_z != 0) {
+                    mathutil_mtxA_rotate_z(xf->rot_z);
                 }
-                if (xf->ry != 0) {
-                    mathutil_mtxA_rotate_y(xf->ry);
+                if (xf->rot_y != 0) {
+                    mathutil_mtxA_rotate_y(xf->rot_y);
                 }
-                if (xf->rx != 0) {
-                    mathutil_mtxA_rotate_x(xf->rx);
+                if (xf->rot_x != 0) {
+                    mathutil_mtxA_rotate_x(xf->rot_x);
                 }
                 if (scaled) {
-                    lbl_8006E13C(&xf->scale);
+                    mathutil_mtxA_scale(&xf->scale);
                 }
             }
             if (scaled) {
-                lbl_8006DD7C();
-                lbl_8006E1B0(arg1, &b);
+                mathutil_mtxA_invert();
+                mathutil_mtxA_tf_point(start_pos, &b);
             } else {
-                fn_8006E250(arg1, &b);
+                mathutil_mtxA_rigid_inv_tf_point(start_pos, &b);
             }
-            lbl_8006DB30();
+            mathutil_mtxA_pop();
             save2 = a;
-            psvec_sub_vec3(&a, &b, &sp18);
-            pp = model->polys70;
-            for (j = 0; j < model->n70; j++, pp += 0x70) {
-                if (fn_1_15248((void *)&a, (void *)&b, (void *)pp, 4, 2.5f)) {
+            psvec_sub_vec3(&a, &b, &delta);
+            quad = model->quads;
+            for (j = 0; j < model->quad_count; j++, quad++) {
+                if (coli_path_touches_poly(&a, &b, (CoursePoly *)quad, 4, 2.5f)) {
                     if (obj->flags & 0x40000000) {
                         result |= 0x80;
                     } else {
                         result |= 0x4000;
-                        *arg0 = obj->pos;
+                        *end_pos = obj->pos;
                         obj->flags |= 0x20000000;
                     }
                     a = save2;
                 }
             }
-            pp = model->polys58;
-            for (j = 0; j < model->n58; j++, pp += 0x58) {
-                if (fn_1_15248((void *)&a, (void *)&b, (void *)pp, 3, 2.5f)) {
+            triangle = model->triangles;
+            for (j = 0; j < model->triangle_count; j++, triangle++) {
+                if (coli_path_touches_poly(&a, &b, (CoursePoly *)triangle, 3, 2.5f)) {
                     if (obj->flags & 0x40000000) {
                         result |= 0x80;
                     } else {
                         result |= 0x4000;
-                        *arg0 = obj->pos;
+                        *end_pos = obj->pos;
                         obj->flags |= 0x20000000;
                     }
                     a = save2;
@@ -3329,13 +1031,12 @@ s32 fn_1_163BC(Vec3 *arg0, Vec3 *arg1, s32 mask, s32 arg3) {
     }
     return result;
 }
-/* fzgx:end fn_1_163BC */
+/* fzgx:end coli_touch_surfaces */
 
-/* fzgx:begin fn_1_16BA0 */
-#define GAME_VEC3_H
+/* fzgx:begin coli_walk_to_sect */
 
 
-s32 fn_1_16BA0(Vec3 *pos, f32 *ratio, intptr_t idx, s32 *sub, s32 strict) {
+s32 coli_walk_to_sect(Vec3 *pos, f32 *ratio, s32 idx, s32 *branch, s32 strict) {
     f32 thr;
     f32 neg;
     f32 a;
@@ -3352,33 +1053,33 @@ s32 fn_1_16BA0(Vec3 *pos, f32 *ratio, intptr_t idx, s32 *sub, s32 strict) {
     register f32 sb;
     register f32 sa;
     s32 result;
-    s32 flag;
+    s32 is_open;
     s32 i;
     s32 count;
     s32 cur;
     s32 n;
     s32 first;
-    fn_1_16BA0_Seg *segs;
-    fn_1_16BA0_Plane *p;
+    CourseSegment *segs;
+    CourseCheckpoint *p;
     s32 j;
     s32 k;
     s32 back;
     s32 fwd;
 
-    if (fn_1_7B054() == 25) {
+    if (stage_get_course_id() == 25) {
         thr = 1.7f;
     } else {
         thr = 0.001f;
     }
     *ratio = 0.0f;
-    count = lbl_1_bss_3BE0->unk_8;
-    segs = (fn_1_16BA0_Seg *)lbl_1_bss_3BE0->unk_C;
+    count = stcoli_data->segment_count;
+    segs = stcoli_data->segments;
     if (idx < 0 || count <= idx) {
         idx = 0;
     }
     result = -1;
-    cur = *sub;
-    flag = lbl_1_bss_3BE0->unk_7D;
+    cur = *branch;
+    is_open = stcoli_data->is_open;
     if (cur == 0) {
         cur = 1;
     }
@@ -3387,41 +1088,41 @@ s32 fn_1_16BA0(Vec3 *pos, f32 *ratio, intptr_t idx, s32 *sub, s32 strict) {
         n = count;
     }
     neg = -thr;
-    first = segs[idx].count;
+    first = segs[idx].checkpoint_count;
     for (i = 0; i < n; i++) {
         j = (idx + count) % count;
-        if (strict != 0 && first != segs[j].count) {
+        if (strict != 0 && first != segs[j].checkpoint_count) {
             break;
         }
-        if (cur != 0 && segs[j].count <= cur) {
-            k = segs[j].count - 1;
+        if (cur != 0 && segs[j].checkpoint_count <= cur) {
+            k = segs[j].checkpoint_count - 1;
         } else {
             k = cur;
         }
-        p = &segs[j].planes[k];
+        p = &segs[j].checkpoints[k];
         x = pos->x;
         y = pos->y;
         z = pos->z;
-        ax = p->ax;
-        ay = p->ay;
-        az = p->az;
-        bx = p->bx;
-        by = p->by;
-        bz = p->bz;
+        ax = p->start_normal.x;
+        ay = p->start_normal.y;
+        az = p->start_normal.z;
+        bx = p->end_normal.x;
+        by = p->end_normal.y;
+        bz = p->end_normal.z;
         MATHUTIL_DOT_3(sa, x, y, z, ax, ay, az);
         MATHUTIL_DOT_3(sb, x, y, z, bx, by, bz);
-        a = p->a0 + sa;
-        b = p->b0 + sb;
+        a = p->start_distance + sa;
+        b = p->end_distance + sb;
         if (j == 0) {
             fwd = neg <= b;
             back = z < 0.0f;
-            if (flag != 0) {
+            if (is_open != 0) {
                 back = 1;
             }
         } else if (j == count - 1) {
             fwd = z >= 0.0f;
             back = neg <= a;
-            if (flag != 0 && fn_1_7B054() != 41) {
+            if (is_open != 0 && stage_get_course_id() != 41) {
                 fwd = 1;
             }
         } else {
@@ -3429,17 +1130,17 @@ s32 fn_1_16BA0(Vec3 *pos, f32 *ratio, intptr_t idx, s32 *sub, s32 strict) {
             back = neg <= a;
         }
         if (fwd == 0) {
-            if (strict != 0 && p->canFwd == 0) {
+            if (strict != 0 && p->joins_next == 0) {
                 break;
             }
             idx++;
         } else if (back == 0) {
-            if (strict != 0 && p->canBack == 0) {
+            if (strict != 0 && p->joins_previous == 0) {
                 break;
             }
             idx--;
         } else {
-            *sub = k;
+            *branch = k;
             result = j;
             *ratio = a / (a + b);
             break;
@@ -3448,18 +1149,17 @@ s32 fn_1_16BA0(Vec3 *pos, f32 *ratio, intptr_t idx, s32 *sub, s32 strict) {
     return result;
 }
 
-#undef GAME_VEC3_H
-/* fzgx:end fn_1_16BA0 */
+/* fzgx:end coli_walk_to_sect */
 
-/* fzgx:begin fn_1_16E68 */
-/* Where the point lies between the segment's two boundary planes, 0 to 1. The first and last segments test the
+/* fzgx:begin coli_get_sect_ratio */
+/* Where the point lies between the sect's two boundary planes, 0 to 1. The first and last sects test the
  * sign of z in place of one plane; each case loads its own components (_s first, _e last, _m middle). */
 
-f32 fn_1_16E68(Vec3 *pos, intptr_t idx, s32 sub) {
+f32 coli_get_sect_ratio(Vec3 *pos, s32 idx, s32 branch) {
     f32 thresh;
     s32 count;
-    StcoliPlanePair *p;
-    StcoliSegment *seg;
+    CourseCheckpoint *p;
+    CourseSegment *seg;
     register f32 n2z_s;
     register f32 n2y_s;
     register f32 z_s;
@@ -3497,17 +1197,17 @@ f32 fn_1_16E68(Vec3 *pos, intptr_t idx, s32 sub) {
     f32 a;
     f32 b;
 
-    if (fn_1_7B054() == 25) {
+    if (stage_get_course_id() == 25) {
         thresh = 1.7f;
     } else {
         thresh = 0.001f;
     }
-    count = lbl_1_bss_3BE0->unk_8;
+    count = stcoli_data->segment_count;
     if (idx < 0 || count <= idx) {
         idx = 0;
     }
-    seg = (StcoliSegment *)lbl_1_bss_3BE0->unk_C;
-    p = seg[idx].planes + sub;
+    seg = stcoli_data->segments;
+    p = seg[idx].checkpoints + branch;
 
     if (idx == 0) {
         if (!(pos->z < 0.0f)) {
@@ -3516,19 +1216,19 @@ f32 fn_1_16E68(Vec3 *pos, intptr_t idx, s32 sub) {
         x_s = pos->x;
         y_s = pos->y;
         z_s = pos->z;
-        n2x_s = p->n2x;
-        n2y_s = p->n2y;
-        n2z_s = p->n2z;
+        n2x_s = p->end_normal.x;
+        n2y_s = p->end_normal.y;
+        n2z_s = p->end_normal.z;
         MATHUTIL_DOT_3(dot2_s, x_s, y_s, z_s, n2x_s, n2y_s, n2z_s);
-        b = p->d2 + dot2_s;
+        b = p->end_distance + dot2_s;
         if (!(-thresh <= b)) {
             return 1.0f;
         }
-        n1x_s = p->n1x;
-        n1y_s = p->n1y;
-        n1z_s = p->n1z;
+        n1x_s = p->start_normal.x;
+        n1y_s = p->start_normal.y;
+        n1z_s = p->start_normal.z;
         MATHUTIL_DOT_3(dot1_s, x_s, y_s, z_s, n1x_s, n1y_s, n1z_s);
-        a = p->d1 + dot1_s;
+        a = p->start_distance + dot1_s;
     } else if (idx == count - 1) {
         if (!(pos->z >= 0.0f)) {
             return 1.0f;
@@ -3536,37 +1236,37 @@ f32 fn_1_16E68(Vec3 *pos, intptr_t idx, s32 sub) {
         x_e = pos->x;
         y_e = pos->y;
         z_e = pos->z;
-        n1x_e = p->n1x;
-        n1y_e = p->n1y;
-        n1z_e = p->n1z;
+        n1x_e = p->start_normal.x;
+        n1y_e = p->start_normal.y;
+        n1z_e = p->start_normal.z;
         MATHUTIL_DOT_3(dot1_e, x_e, y_e, z_e, n1x_e, n1y_e, n1z_e);
-        a = p->d1 + dot1_e;
+        a = p->start_distance + dot1_e;
         if (!(-thresh <= a)) {
             return 0.0f;
         }
-        n2x_e = p->n2x;
-        n2y_e = p->n2y;
-        n2z_e = p->n2z;
+        n2x_e = p->end_normal.x;
+        n2y_e = p->end_normal.y;
+        n2z_e = p->end_normal.z;
         MATHUTIL_DOT_3(dot2_e, x_e, y_e, z_e, n2x_e, n2y_e, n2z_e);
-        b = p->d2 + dot2_e;
+        b = p->end_distance + dot2_e;
     } else {
         x_m = pos->x;
         y_m = pos->y;
         z_m = pos->z;
         negThresh = -thresh;
-        n2x_m = p->n2x;
-        n2y_m = p->n2y;
-        n2z_m = p->n2z;
+        n2x_m = p->end_normal.x;
+        n2y_m = p->end_normal.y;
+        n2z_m = p->end_normal.z;
         MATHUTIL_DOT_3(dot2_m, x_m, y_m, z_m, n2x_m, n2y_m, n2z_m);
-        b = p->d2 + dot2_m;
+        b = p->end_distance + dot2_m;
         if (!(negThresh <= b)) {
             return 1.0f;
         }
-        n1x_m = p->n1x;
-        n1y_m = p->n1y;
-        n1z_m = p->n1z;
+        n1x_m = p->start_normal.x;
+        n1y_m = p->start_normal.y;
+        n1z_m = p->start_normal.z;
         MATHUTIL_DOT_3(dot1_m, x_m, y_m, z_m, n1x_m, n1y_m, n1z_m);
-        a = p->d1 + dot1_m;
+        a = p->start_distance + dot1_m;
         if (!(negThresh <= a)) {
             return 0.0f;
         }
@@ -3574,22 +1274,21 @@ f32 fn_1_16E68(Vec3 *pos, intptr_t idx, s32 sub) {
     return a / (a + b);
 }
 
-/* fzgx:end fn_1_16E68 */
+/* fzgx:end coli_get_sect_ratio */
 
-/* fzgx:begin fn_1_17098 */
+/* fzgx:begin coli_sweep_road */
 
-/* FILE-SCOPE */ typedef void (*ColiDispatch)(void *, u32, u32, struct Sig_fn_1_18B40_fn_1_18B40_Obj *, f32, struct Sig_fn_1_18B40_fn_1_18B40_Vec *, ColiContext *, void *, s32);
-
+/* FILE-SCOPE */
 /* MWCC intrinsic __rlwnm: no C form emits retail's rlwnm (measured; owner 2026-12-04). A macro like
- * coli_b.c's BIT: a constant bit folds in the front end, as fn_1_17098's coli_bit(v1, 0) needs; as an
+ * coli_b.c's BIT: a constant bit folds in the front end, as coli_sweep_road's coli_bit(v1, 0) needs; as an
  * inline function the folded amount is created after inlining and takes r0 (7 words). */
 #define coli_bit(flags, bit) PPC_RLWNM((flags), ((bit) + 1) & 31, 31, 31)
 
-static inline void coli_dispatch(void *arg0, uintptr_t arg1, u32 flags, struct Sig_fn_1_18B40_fn_1_18B40_Obj *obj, struct Sig_fn_1_18B40_fn_1_18B40_Vec *vector, ColiContext *ctx, void *arg6, s32 index, f32 t) {
-    ((f32 *)vector)[0] = 1.0f;
-    ((f32 *)vector)[1] = 1.0f;
-    ((f32 *)vector)[2] = 1.0f;
-    lbl_1_data_5548[PPC_CNTLZW(obj->flags & 0x3FE0000)](arg0, (void *)arg1, flags, obj, vector, ctx, arg6, index, t);
+static inline void coli_dispatch(void *end, void *start, u32 flags, CourseTrackNode *obj, Vec3 *vector, TrackQuery *ctx, void *curve_cache, s32 index, f32 t) {
+    vector->x = 1.0f;
+    vector->y = 1.0f;
+    vector->z = 1.0f;
+    coli_test_funcs[PPC_CNTLZW(obj->flags & 0x3FE0000)](end, start, flags, obj, vector, ctx, curve_cache, index, t);
 }
 
 static inline s32 coli_selective(u32 flags) {
@@ -3600,162 +1299,161 @@ static inline s32 coli_selective(u32 flags) {
     return enabled;
 }
 
-static inline void coli_skip(ColiContext *ctx) {
-    f32 time = 1.0f;
-    ctx->result->values[ctx->result->count] = 0;
-    ctx->result->times[ctx->result->count] = time;
-    ctx->result->masks[ctx->result->count] = 0;
-    ctx->result->ids[ctx->result->count] = -1;
-    if (ctx->result->count < 3) ctx->result->count++;
+static inline void coli_skip(TrackQuery *ctx) {
+    f32 width = 1.0f;
+    ctx->cur->segments[ctx->cur->count] = 0;
+    ctx->cur->widths[ctx->cur->count] = width;
+    ctx->cur->masks[ctx->cur->count] = 0;
+    ctx->cur->ids[ctx->cur->count] = -1;
+    if (ctx->cur->count < 3) ctx->cur->count++;
 }
 
-u32 fn_1_17098(void *arg0, uintptr_t arg1, u32 v1, uintptr_t arg3, u32 arg4, ColiContext *ctx, void *arg6) {
-    s32 v0;
+u32 coli_sweep_road(Vec3 *end, Vec3 *start, u32 flags, s32 *sects, u32 branch_record_count, TrackQuery *ctx, CurveCache *curve_cache) {
+    s32 use_branch_bits;
     s32 i;
     s32 last;
     s32 first;
     s32 missed = 0;
     s32 index;
     void *point;
-    struct Sig_fn_1_18B40_fn_1_18B40_Obj *obj;
-    s32 *list = (s32 *)arg3;
-    u32 maskA, maskB, maskC;
-    f32 time;
+    CourseTrackNode *obj;
+    s32 *list = sects;
+    f32 ratio;
     f32 t;
     s32 item;
-    f32 tmpTime;
+    f32 tmpRatio;
     s32 tmpItem;
     f32 vector[3];
-    struct Sig_fn_1_18B40_fn_1_18B40_Vec mid;
-    s32 currentItem;
-    ColiEntry *entry;
-    ColiRange *range;
+    Vec3 mid;
+    s32 branch;
+    CourseSegment *entry;
+    CourseCheckpoint *range;
     ColiContact *best;
     ColiContact *rec;
     s32 result;
     if (ctx != 0) {
-        ctx->result->count = 0;
-        ctx->result->flags = 0;
-        ctx->result->any = 0;
+        ctx->cur->count = 0;
+        ctx->cur->flags = 0;
+        ctx->cur->any = 0;
     }
-    if (arg6 != 0) *(u32 *)arg6 = 0;
-    v0 = coli_selective(v1);
-    if (v0 != 0) {
-        u32 bit = coli_bit(v1, 0) != 0;
-        v1 |= 0x80000000U >> bit;
+    if (curve_cache != 0) curve_cache->count = 0;
+    use_branch_bits = coli_selective(flags);
+    if (use_branch_bits != 0) {
+        u32 bit = coli_bit(flags, 0) != 0;
+        flags |= 0x80000000U >> bit;
     }
-    if ((s32)arg4 > 1) {
-        last = arg4 - 1;
+    if ((s32)branch_record_count > 1) {
+        last = branch_record_count - 1;
         first = 1;
-        lbl_801A66CC->coli.count = last;
+        game_scene_work->coli.branch_count = last;
     } else {
         first = 0;
         last = 0;
-        lbl_801A66CC->coli.count = 1;
+        game_scene_work->coli.branch_count = 1;
     }
     for (i = first; i <= last; i++) {
         item = i;
         index = list[i];
-        if (v0 && !coli_bit(v1, i)) index = -1;
+        if (use_branch_bits && !coli_bit(flags, i)) index = -1;
         if (index < 0) {
             if (ctx) coli_skip(ctx);
             missed++;
             continue;
         }
-        if (v1 & 0x80000) {
-            lbl_8006D5A4(arg0, (const void *)arg1, &mid, 0.5f);
+        if (flags & 0x80000) {
+            mathutil_vec_lerp(end, start, &mid, 0.5f);
             point = &mid;
-        } else if (v1 & 0x40000) {
-            point = (void *)arg1;
+        } else if (flags & 0x40000) {
+            point = start;
         } else {
-            point = arg0;
+            point = end;
         }
-        if (v1 & 0x20000) {
+        if (flags & 0x20000) {
             tmpItem = item;
-            result = ((int)fn_1_16BA0((void *)point, (void *)&tmpTime, (intptr_t)((void *)index), (void *)&tmpItem, 1));
+            result = ((int)coli_walk_to_sect(point, &tmpRatio, index, &tmpItem, 1));
             if (result < 0) {
-                time = fn_1_16E68((void *)point, (intptr_t)((void *)index), item);
+                ratio = coli_get_sect_ratio(point, index, item);
             } else {
                 index = result;
-                time = tmpTime;
+                ratio = tmpRatio;
                 item = tmpItem;
             }
         } else {
-            index = ((int)fn_1_16BA0((void *)point, (void *)&time, (intptr_t)((void *)index), (void *)&item, 0));
+            index = ((int)coli_walk_to_sect(point, &ratio, index, &item, 0));
         }
         if (index < 0) {
             if (ctx) coli_skip(ctx);
             missed++;
             continue;
         }
-        currentItem = item;
-        entry = &((ColiEntry *)lbl_1_bss_3BE0->unk_C)[index];
-        range = entry->ranges;
-        obj = entry->obj;
-        t = range->a + (time * (range->b - range->a));
-        if (currentItem != 0 && obj->unk_4C != 0 && obj->unk_4C != currentItem) continue;
+        branch = item;
+        entry = &stcoli_data->segments[index];
+        range = entry->checkpoints;
+        obj = entry->track;
+        t = range->curve_start + (ratio * (range->curve_end - range->curve_start));
+        if (branch != 0 && obj->branch != 0 && obj->branch != branch) continue;
         if (obj->flags & 2) continue;
-        lbl_801A66CC->coli.index = currentItem;
-        lbl_801A66CC->coli.segment = index;
-        lbl_801A66CC->coli.time = time;
+        game_scene_work->coli.branch = branch;
+        game_scene_work->coli.sect = index;
+        game_scene_work->coli.ratio = ratio;
         result = 0;
-        if (range[item].enabledA && range[item].enabledB) result = 1;
-        lbl_801A66CC->coli.enabled = result;
-        if (ctx && lbl_801A66CC->coli.count == *ctx->other) {
-            if (fn_1_7B054() == 0x18) {
+        if (range[item].joins_previous && range[item].joins_next) result = 1;
+        game_scene_work->coli.match_any_branch = result;
+        if (ctx && game_scene_work->coli.branch_count == ctx->prev->count) {
+            if (stage_get_course_id() == 0x18) {
                 if ((index >= 2 && index <= 0x1c) ||
                     (index >= 0x1f && index <= 0x33) ||
                     (index >= 0x3a && index <= 0xa3) ||
                     (index >= 0xa7 && index <= 0xb7)) {
-                    lbl_801A66CC->coli.enabled = 0;
+                    game_scene_work->coli.match_any_branch = 0;
                 }
-            } else if (fn_1_7B054() != 8) {
-                lbl_801A66CC->coli.enabled = 0;
+            } else if (stage_get_course_id() != 8) {
+                game_scene_work->coli.match_any_branch = 0;
             }
         }
-        lbl_8006D758();
+        mathutil_mtxA_from_identity();
         {
-            struct Sig_fn_1_18B40_fn_1_18B40_Vec * output;
-            output = (struct Sig_fn_1_18B40_fn_1_18B40_Vec *)vector;
-            coli_dispatch(arg0, arg1, v1, obj, output, ctx, arg6, index, t);
+            Vec3 * output;
+            output = (Vec3 *)vector;
+            coli_dispatch(end, start, flags, obj, output, ctx, curve_cache, index, t);
         }
-        fn_1_18B40(arg0, (void *)arg1, v1, (void *)obj, (void *)((struct Sig_fn_1_18B40_fn_1_18B40_Vec *)vector), item, ctx, arg6, t, index);
-        lbl_801A66CC->coli.total++;
+        coli_test_child_nodes(end, start, flags, obj, (void *)(vector), item, ctx, curve_cache, t, index);
+        game_scene_work->coli.branch_record_count++;
     }
-    lbl_801A66CC->coli.total += missed;
+    game_scene_work->coli.branch_record_count += missed;
     if (ctx) {
-        if (ctx->result->any) {
-            for (i = 0; i < ctx->result->count; i++) {
-                if (ctx->result->masks[i] & 0x2200000) ctx->result->masks[i] |= 0x20000000;
+        if (ctx->cur->any) {
+            for (i = 0; i < ctx->cur->count; i++) {
+                if (ctx->cur->masks[i] & 0x2200000) ctx->cur->masks[i] |= 0x20000000;
             }
         }
-        for (i = 0; i < ctx->result->count; i++) {
-            if (ctx->result->masks[i] & 0xF0000000) ctx->result->flags |= ctx->result->masks[i];
+        for (i = 0; i < ctx->cur->count; i++) {
+            if (ctx->cur->masks[i] & 0xF0000000) ctx->cur->flags |= ctx->cur->masks[i];
         }
-        if (v0 && (ctx->result->flags & 0xF0000000) != 0xF0000000) {
-            return fn_1_17098(arg0, arg1, v1 & 0x7FFFFFF, arg3, arg4, ctx, arg6);
+        if (use_branch_bits && (ctx->cur->flags & 0xF0000000) != 0xF0000000) {
+            return coli_sweep_road(end, start, flags & 0x7FFFFFF, sects, branch_record_count, ctx, curve_cache);
         }
     }
     best = 0;
-    rec = lbl_801A66CC->coli.contacts;
-    for (i = 0; i < lbl_801A66CC->coli.num_contacts; i++, rec++) {
+    rec = game_scene_work->coli.contacts;
+    for (i = 0; i < game_scene_work->coli.num_contacts; i++, rec++) {
         if (rec->flags && (!best || rec->t < best->t)) best = rec;
     }
     if (best) {
-        lbl_801A66CC->coli.hits[2] = *best;
+        game_scene_work->coli.hits[2] = *best;
         if (ctx) {
-            rec = lbl_801A66CC->coli.contacts;
-            for (i = 0; i < lbl_801A66CC->coli.num_contacts; i++, rec++) {
+            rec = game_scene_work->coli.contacts;
+            for (i = 0; i < game_scene_work->coli.num_contacts; i++, rec++) {
                 if (rec->flags && rec != best) {
-                    ctx->result->masks[lbl_801A66CC->coli.contact_ids[i]] &= 0xFFFFFFF;
+                    ctx->cur->masks[game_scene_work->coli.contact_ids[i]] &= 0xFFFFFFF;
                 }
             }
         }
     }
     result = 0;
-    if ((v1 & 5) == 5) {
-        if (lbl_801A66CC->coli.hits[1].flags || lbl_801A66CC->coli.hits[2].flags) {
-            rec = &lbl_801A66CC->coli.hits[1];
+    if ((flags & 5) == 5) {
+        if (game_scene_work->coli.hits[1].flags || game_scene_work->coli.hits[2].flags) {
+            rec = &game_scene_work->coli.hits[1];
             i = 0;
             if (!rec->flags) {
                 i = 1;
@@ -3769,83 +1467,81 @@ u32 fn_1_17098(void *arg0, uintptr_t arg1, u32 v1, uintptr_t arg3, u32 arg4, Col
             for (; i < 2; i++, rec++) {
                 if (rec->flags && rec->t < best->t) best = rec;
             }
-            lbl_801A66CC->coli.hits[3] = *best;
+            game_scene_work->coli.hits[3] = *best;
             result = 1;
         }
-    } else if ((v1 & 1) && lbl_801A66CC->coli.hits[1].flags) {
-        lbl_801A66CC->coli.hits[3] = lbl_801A66CC->coli.hits[1];
+    } else if ((flags & 1) && game_scene_work->coli.hits[1].flags) {
+        game_scene_work->coli.hits[3] = game_scene_work->coli.hits[1];
         result = 1;
-    } else if ((v1 & 4) && lbl_801A66CC->coli.hits[2].flags) {
-        lbl_801A66CC->coli.hits[3] = lbl_801A66CC->coli.hits[2];
+    } else if ((flags & 4) && game_scene_work->coli.hits[2].flags) {
+        game_scene_work->coli.hits[3] = game_scene_work->coli.hits[2];
         result = 1;
     }
     return result;
 }
-#undef GAME_MAIN_REL_STCOLI_TYPES_H
-#undef GAME_VEC3_H
-/* fzgx:end fn_1_17098 */
+/* fzgx:end coli_sweep_road */
 
-/* fzgx:begin fn_1_17920 */
-/* one 12-byte entry of the table at lbl_1_bss_3BE0->unk_C */
+/* fzgx:begin coli_calc_road_frames */
+/* one 12-byte entry of the table at stcoli_data->segments */
 
 /* one of the five 0x48-byte result slots */
 
-/* local view of the collision work area at [lbl_801A66CC]; the track query's area starts at +0x1B0 */
+/* local view of the collision work area at [game_scene_work]; the track query's area starts at +0x1B0 */
 
-void fn_1_17920(s32 index, f32 t, void *arg1) {
-    fn_1_17920_Slot *table;
-    fn_1_17920_Record *rec;
+void coli_calc_road_frames(f32 ratio, s32 index, void *curve_cache) {
+    CourseSegment *table;
+    CourseCheckpoint *rec;
     void *node;
     f32 pos;
     f32 *p;
     Vec3 scale;
     s32 i;
 
-    table = (fn_1_17920_Slot *)lbl_1_bss_3BE0->unk_C;
-    rec = table[index].unk_4;
-    node = table[index].unk_8;
-    pos = rec->unk_0 + (t * (rec->unk_4 - rec->unk_0));
-    lbl_801A66CC->coli.unk_1C8 = 0;
-    lbl_801A66CC->coli.total = 0;
-    lbl_801A66CC->coli.num_volumes = 0;
-    lbl_801A66CC->coli.flags = 0;
-    lbl_801A66CC->coli.probes[0].mask = 0;
-    lbl_801A66CC->coli.num_contacts = 0;
+    table = stcoli_data->segments;
+    rec = table[index].checkpoints;
+    node = table[index].track;
+    pos = rec->curve_start + (ratio * (rec->curve_end - rec->curve_start));
+    game_scene_work->coli.node_flags = 0;
+    game_scene_work->coli.branch_record_count = 0;
+    game_scene_work->coli.num_volumes = 0;
+    game_scene_work->coli.surface_flags = 0;
+    game_scene_work->coli.probes[0].m_search = 0;
+    game_scene_work->coli.num_contacts = 0;
     for (i = 0; i < 5; i++) {
-        ColiContact *r = &lbl_801A66CC->coli.hits[i];
+        ColiContact *r = &game_scene_work->coli.hits[i];
         r->flags = 0;
         r->t = -1.0f;
     }
-    lbl_801A66CC->coli.radius = 2.0f;
-    lbl_801A66CC->coli.unk_1B4 = 0.0f;
-    lbl_8006D758();
+    game_scene_work->coli.radius = 2.0f;
+    game_scene_work->coli.half_width = 0.0f;
+    mathutil_mtxA_from_identity();
     /* filled through a pointer: retail computes &scale before the call's other arguments */
     p = &scale.x;
     for (i = 0; i < 3; i++) {
         p[i] = 1.0f;
     }
-    lbl_801A66CC->coli.index = 1;
-    fn_1_1902C((void *)node, (void *)&scale, (void *)arg1, pos);
-    lbl_801A66CC->coli.total++;
-    lbl_801A66CC->coli.count = lbl_801A66CC->coli.total > 1 ? lbl_801A66CC->coli.total - 1 : lbl_801A66CC->coli.total;
+    game_scene_work->coli.branch = 1;
+    coli_calc_node_frames(node, (void *)&scale, curve_cache, pos);
+    game_scene_work->coli.branch_record_count++;
+    game_scene_work->coli.branch_count = game_scene_work->coli.branch_record_count > 1 ? game_scene_work->coli.branch_record_count - 1 : game_scene_work->coli.branch_record_count;
 }
-/* fzgx:end fn_1_17920 */
+/* fzgx:end coli_calc_road_frames */
 
-/* fzgx:begin fn_1_17A9C */
-s32 fn_1_17A9C(Vec3 *pos)
+/* fzgx:begin coli_find_nearest_branch */
+s32 coli_find_nearest_branch(Vec3 *pos)
 {
-    ColiState *obj = &lbl_801A66CC->coli;
+    ColiState *obj = &game_scene_work->coli;
     s32 best;
     f32 bd, d;
     s32 i;
 
-    if (obj->total <= 1) {
+    if (obj->branch_record_count <= 1) {
         best = 0;
     } else {
-        bd = mathutil_vec_distance_sq(pos, &obj->probes[1].v0);
+        bd = mathutil_vec_distance_sq(pos, &obj->probes[1].pos);
         best = 1;
-        for (i = 2; i < obj->total; i++) {
-            d = mathutil_vec_distance_sq(pos, &obj->probes[i].v0);
+        for (i = 2; i < obj->branch_record_count; i++) {
+            d = mathutil_vec_distance_sq(pos, &obj->probes[i].pos);
             if (bd > d) {
                 best = i;
                 bd = d;
@@ -3854,45 +1550,45 @@ s32 fn_1_17A9C(Vec3 *pos)
     }
     return best;
 }
-/* fzgx:end fn_1_17A9C */
+/* fzgx:end coli_find_nearest_branch */
 
-/* fzgx:begin fn_1_17B5C */
-int fn_1_17B5C(int a, int b, int count, f32 threshold) {
+/* fzgx:begin coli_is_sect_range_joined_within */
+int coli_is_sect_range_joined_within(int a, int b, int count, f32 threshold) {
     int end;
     int span;
     int j;
     int found;
     int result;
-    Fn17B5C_Slot *left;
-    Fn17B5C_Slot *right;
+    CourseSegment *first;
+    CourseSegment *last;
     f32 delta;
 
     if (a == b) {
         return 1;
     }
     if (a > b) {
-        int temp = a;
+        int swap_index = a;
         a = b;
-        b = temp;
+        b = swap_index;
     }
 
     span = b - a;
     {
         int diff = count - span;
         if (diff < span) {
-            int temp = a;
+            int swap_index = a;
             a = b;
-            b = temp;
+            b = swap_index;
             span = diff;
         }
     }
 
-    left = &((Fn17B5C_Slot *)lbl_1_bss_3BE0->unk_C)[a];
-    right = &((Fn17B5C_Slot *)lbl_1_bss_3BE0->unk_C)[b];
+    first = &stcoli_data->segments[a];
+    last = &stcoli_data->segments[b];
     if (threshold > 0.0f) {
-        delta = right->unk_4->unk_40 - left->unk_4->unk_44;
+        delta = last->checkpoints->track_start - first->checkpoints->track_end;
         if (delta < 0.0f) {
-            delta += *(f32 *)lbl_1_bss_3BE0->unk_90;
+            delta += *stcoli_data->length;
         }
         if (delta > threshold) {
             return 0;
@@ -3906,7 +1602,7 @@ int fn_1_17B5C(int a, int b, int count, f32 threshold) {
         if (b > end) {
             b = 0;
         }
-        if (!((Fn17B5C_Slot *)lbl_1_bss_3BE0->unk_C)[a].unk_4->unk_4D) {
+        if (!stcoli_data->segments[a].checkpoints->joins_next) {
             break;
         }
         a = b;
@@ -3920,16 +1616,16 @@ int fn_1_17B5C(int a, int b, int count, f32 threshold) {
     }
     return result;
 }
-/* fzgx:end fn_1_17B5C */
+/* fzgx:end coli_is_sect_range_joined_within */
 
-/* fzgx:begin fn_1_17C6C */
+/* fzgx:begin coli_is_sect_range_joined */
 #if VERSION == VERSION_JPN
-/* GFZJ01 has no 0x8b special case here: this slot is a thin wrapper over fn_1_17B5C. */
-int fn_1_17C6C(int current, int next, int limit) {
-    return fn_1_17B5C(current, next, limit, 0.0f);
+/* GFZJ01 has no 0x8b special case here: this slot is a thin wrapper over coli_is_sect_range_joined_within. */
+int coli_is_sect_range_joined(int current, int next, int limit) {
+    return coli_is_sect_range_joined_within(current, next, limit, 0.0f);
 }
 #else
-int fn_1_17C6C(int current, int next, int limit) {
+int coli_is_sect_range_joined(int current, int next, int limit) {
     int end;
     int count;
     int span;
@@ -3940,9 +1636,9 @@ int fn_1_17C6C(int current, int next, int limit) {
     }
 
     if (current > next) {
-        int temp = current;
+        int swap_index = current;
         current = next;
-        next = temp;
+        next = swap_index;
     }
 
     span = next - current;
@@ -3963,10 +1659,10 @@ int fn_1_17C6C(int current, int next, int limit) {
             next = 0;
         }
 
-        if (!((Root *)lbl_1_bss_3BE0)->slots[current].entry->active) {
+        if (!stcoli_data->segments[current].checkpoints->joins_next) {
             break;
         }
-        if (current == 0x8b && fn_1_7B054() == 3) {
+        if (current == 0x8b && stage_get_course_id() == 3) {
             break;
         }
         current = next;
@@ -3981,123 +1677,29 @@ int fn_1_17C6C(int current, int next, int limit) {
     return result;
 }
 #endif
-/* fzgx:end fn_1_17C6C */
+/* fzgx:end coli_is_sect_range_joined */
 
-/* fzgx:begin fn_1_17D5C */
-void fn_1_17D5C(Node *node, u32 *acc) {
-    Node *root;
-    s32 i1;
-    Node *p1;
-    Node *p2;
-    s32 i2;
-    Node *p3;
-    s32 i3;
-    Node *p4;
-    s32 i4;
-    Node *p5;
-    s32 i5;
-    Node *p6;
-    s32 i6;
-    Node *p7;
-    s32 i7;
-    Node *p8;
-    s32 i8;
-    Node *p9;
-    s32 i9;
+/* fzgx:begin coli_collect_node_flags */
+void coli_collect_node_flags(CourseTrackNode *node, u32 *flags) {
+    s32 i;
+    CourseTrackNode *child;
 
-    root = node;
-    *acc |= root->unk_0;
-    if (root->count > 0) {
-        i1 = 0;
-        p1 = root->children;
-        while (i1 < root->count) {
-            *acc |= p1->unk_0;
-            if (p1->count > 0) {
-                p2 = p1->children;
-                i2 = 0;
-                while (i2 < p1->count) {
-                    *acc |= p2->unk_0;
-                    if (p2->count > 0) {
-                        p3 = p2->children;
-                        i3 = 0;
-                        while (i3 < p2->count) {
-                            *acc |= p3->unk_0;
-                            if (p3->count > 0) {
-                                p4 = p3->children;
-                                i4 = 0;
-                                while (i4 < p3->count) {
-                                    *acc |= p4->unk_0;
-                                    if (p4->count > 0) {
-                                        p5 = p4->children;
-                                        i5 = 0;
-                                        while (i5 < p4->count) {
-                                            *acc |= p5->unk_0;
-                                            if (p5->count > 0) {
-                                                p6 = p5->children;
-                                                i6 = 0;
-                                                while (i6 < p5->count) {
-                                                    *acc |= p6->unk_0;
-                                                    if (p6->count > 0) {
-                                                        p7 = p6->children;
-                                                        i7 = 0;
-                                                        while (i7 < p6->count) {
-                                                            *acc |= p7->unk_0;
-                                                            if (p7->count > 0) {
-                                                                p8 = p7->children;
-                                                                i8 = 0;
-                                                                while (i8 < p7->count) {
-                                                                    *acc |= p8->unk_0;
-                                                                    if (p8->count > 0) {
-                                                                        p9 = p8->children;
-                                                                        i9 = 0;
-                                                                        while (i9 < p8->count) {
-                                                                            fn_1_17D5C(p9, acc);
-                                                                            i9++;
-                                                                            p9++;
-                                                                        }
-                                                                    }
-                                                                    i8++;
-                                                                    p8++;
-                                                                }
-                                                            }
-                                                            i7++;
-                                                            p7++;
-                                                        }
-                                                    }
-                                                    i6++;
-                                                    p6++;
-                                                }
-                                            }
-                                            i5++;
-                                            p5++;
-                                        }
-                                    }
-                                    i4++;
-                                    p4++;
-                                }
-                            }
-                            i3++;
-                            p3++;
-                        }
-                    }
-                    i2++;
-                    p2++;
-                }
-            }
-            i1++;
-            p1++;
+    *flags |= node->flags;
+    if (node->child_count > 0) {
+        for (child = node->children, i = 0; i < node->child_count; i++, child++) {
+            coli_collect_node_flags(child, flags);
         }
     }
 }
-/* fzgx:end fn_1_17D5C */
+/* fzgx:end coli_collect_node_flags */
 
-/* fzgx:begin fn_1_17FCC */
-int fn_1_17FCC(int a, int b, int c) {
+/* fzgx:begin coli_is_sect_range_without_cylinder_change */
+int coli_is_sect_range_without_cylinder_change(int a, int b, int c) {
     int count;
     int i;
     int end;
-    fn_1_17FCC_StcoliEntry *last;
-    fn_1_17FCC_StcoliEntry *entry;
+    CourseSegment *last;
+    CourseSegment *entry;
     u32 fa;
     u32 fb;
     int result;
@@ -4106,9 +1708,9 @@ int fn_1_17FCC(int a, int b, int c) {
         return 1;
     }
     if (a > b) {
-        int temp = a;
+        int swap_index = a;
         a = b;
-        b = temp;
+        b = swap_index;
     }
     count = b - a;
     i = c - count;
@@ -4118,18 +1720,17 @@ int fn_1_17FCC(int a, int b, int c) {
     }
     b = a + 1;
     end = c;
-    end = end - 1;
-    last = (fn_1_17FCC_StcoliEntry *)lbl_1_bss_3BE0->unk_C + a;
-    i = 0;
-    while (i < count) {
+    end -= 1;
+    last = stcoli_data->segments + a;
+    for (i = 0; i < count; i++, b++) {
         if (b > end) {
             b = 0;
         }
-        entry = (fn_1_17FCC_StcoliEntry *)lbl_1_bss_3BE0->unk_C + b;
+        entry = stcoli_data->segments + b;
         fb = 0;
         fa = 0;
-        fn_1_17D5C( (Node *)(last->unk_8), &fa);
-        fn_1_17D5C( (Node *)(entry->unk_8), &fb);
+        coli_collect_node_flags(last->track, &fa);
+        coli_collect_node_flags(entry->track, &fb);
         if ((fa & 0x01000000) != 0 && (fb & 0x00800000) != 0) {
             break;
         }
@@ -4137,8 +1738,6 @@ int fn_1_17FCC(int a, int b, int c) {
             break;
         }
         last = entry;
-        i++;
-        b++;
     }
     result = 0;
     if (count == 0 || i >= count) {
@@ -4146,17 +1745,17 @@ int fn_1_17FCC(int a, int b, int c) {
     }
     return result;
 }
-/* fzgx:end fn_1_17FCC */
+/* fzgx:end coli_is_sect_range_without_cylinder_change */
 
-/* fzgx:begin fn_1_180F4 */
-int fn_1_180F4(int first, int second, int count, int ascending) {
-    int wins;
-    int current;
+/* fzgx:begin coli_is_branch_count_monotonic */
+int coli_is_branch_count_monotonic(int first, int second, int count, int no_rise) {
+    int steps;
+    int span;
     int limit;
     int j;
-    int tmp;
-    Entry_180F4 *current_entry;
-    Entry_180F4 *candidate;
+    int swap_index;
+    CourseSegment *current_entry;
+    CourseSegment *candidate;
     int result;
 
     if (first == second) {
@@ -4164,115 +1763,115 @@ int fn_1_180F4(int first, int second, int count, int ascending) {
     }
 
     if (first > second) {
-        tmp = first;
+        swap_index = first;
         first = second;
-        second = tmp;
+        second = swap_index;
     }
 
-    current = second - first;
-    limit = count - current;
-    if (limit < current) {
+    span = second - first;
+    limit = count - span;
+    if (limit < span) {
         first = second;
-        current = limit;
+        span = limit;
     }
 
-    current_entry = &((Entry_180F4 *)lbl_1_bss_3BE0->unk_C)[first];
-    wins = 0;
+    current_entry = &stcoli_data->segments[first];
+    steps = 0;
     second = first + 1;
     limit = count;
     limit -= 1;
-    j = current;
+    j = span;
 
     while (j > 0) {
         if (second > limit) {
             second = 0;
         }
 
-        candidate = &((Entry_180F4 *)lbl_1_bss_3BE0->unk_C)[second];
-        if (ascending) {
-            if (current_entry->unk_0 < candidate->unk_0) {
+        candidate = &stcoli_data->segments[second];
+        if (no_rise) {
+            if (current_entry->checkpoint_count < candidate->checkpoint_count) {
                 break;
             }
-        } else if (current_entry->unk_0 > candidate->unk_0) {
+        } else if (current_entry->checkpoint_count > candidate->checkpoint_count) {
             break;
         }
 
         current_entry = candidate;
-        wins++;
+        steps++;
         second++;
         j--;
     }
 
     result = 0;
-    if (current == 0 || wins >= current) {
+    if (span == 0 || steps >= span) {
         result = 1;
     }
     return result;
 }
-/* fzgx:end fn_1_180F4 */
+/* fzgx:end coli_is_branch_count_monotonic */
 
-/* fzgx:begin fn_1_181CC */
-// fn_1_181CC: main_rel .text:0x000181CC size 0x24
+/* fzgx:begin coli_is_sect_range_without_split */
+// coli_is_sect_range_without_split: main_rel .text:0x000181CC size 0x24
 
 // Wrapper function that passes first three arguments through and sets fourth to 1
 
-void fn_1_181CC(int a, int b, int c) {
-    fn_1_180F4(a, b, c, 1);
+int coli_is_sect_range_without_split(int a, int b, int c) {
+    return coli_is_branch_count_monotonic(a, b, c, 1);
 }
-/* fzgx:end fn_1_181CC */
+/* fzgx:end coli_is_sect_range_without_split */
 
-/* fzgx:begin fn_1_181F0 */
-void fn_1_181F0(int a, int b, int c) {
-    fn_1_180F4(a, b, c, 0);
+/* fzgx:begin coli_is_sect_range_without_merge */
+int coli_is_sect_range_without_merge(int a, int b, int c) {
+    return coli_is_branch_count_monotonic(a, b, c, 0);
 }
-/* fzgx:end fn_1_181F0 */
+/* fzgx:end coli_is_sect_range_without_merge */
 
-/* fzgx:begin fn_1_18214 */
-void fn_1_18214(Entity *arg0, f32 *arg1, CurveCache *arg2, f32 t) {
-    Cfg *v0 = arg0->cfg;
+/* fzgx:begin coli_apply_node_curves */
+void coli_apply_node_curves(CourseTrackNode *node, f32 *node_scale, CurveCache *curve_cache, f32 t) {
+    CourseTrackCurves *curves = node->curves;
     s32 *slot;
     f32 a;
     f32 b;
     f32 c;
     f32 r;
 
-    if (arg2 != 0) {
-        slot = arg2->cursors[arg2->count];
-        if (arg2->segments[arg2->count] != arg0) {
-            fn_80008BEC(arg2->cursors[arg2->count], 0, sizeof(arg2->cursors[0]));
+    if (curve_cache != 0) {
+        slot = curve_cache->cursors[curve_cache->count];
+        if (curve_cache->nodes[curve_cache->count] != node) {
+            mem_util_set(curve_cache->cursors[curve_cache->count], 0, sizeof(curve_cache->cursors[0]));
         }
-        if (v0->f3c != NULL) {
-            a = bg_curve_eval_cursor(v0->f18, v0->f3c, slot, t);
+        if (curves->keys[TRACK_POS_X] != NULL) {
+            a = bg_curve_eval_cursor(curves->counts[TRACK_POS_X], curves->keys[TRACK_POS_X], slot, t);
         } else {
-            a = arg0->sxv;
+            a = node->pos.x;
         }
-        if (v0->f40 != NULL) {
-            b = bg_curve_eval_cursor(v0->f1c, v0->f40, slot + 1, t);
+        if (curves->keys[TRACK_POS_Y] != NULL) {
+            b = bg_curve_eval_cursor(curves->counts[TRACK_POS_Y], curves->keys[TRACK_POS_Y], slot + 1, t);
         } else {
-            b = arg0->syv;
+            b = node->pos.y;
         }
-        if (v0->f44 != NULL) {
-            c = bg_curve_eval_cursor(v0->f20, v0->f44, slot + 2, t);
+        if (curves->keys[TRACK_POS_Z] != NULL) {
+            c = bg_curve_eval_cursor(curves->counts[TRACK_POS_Z], curves->keys[TRACK_POS_Z], slot + 2, t);
         } else {
-            c = arg0->szv;
+            c = node->pos.z;
         }
         if (0.0f != a || 0.0f != b || 0.0f != c) {
-            lbl_8006E0B4(arg1[0] * a, arg1[1] * b, arg1[2] * c);
+            mathutil_mtxA_translate_xyz(node_scale[0] * a, node_scale[1] * b, node_scale[2] * c);
         }
-        if (v0->f30 != NULL) {
-            a = bg_curve_eval_cursor(v0->f0c, v0->f30, slot + 3, t);
+        if (curves->keys[TRACK_ROT_X] != NULL) {
+            a = bg_curve_eval_cursor(curves->counts[TRACK_ROT_X], curves->keys[TRACK_ROT_X], slot + 3, t);
         } else {
-            a = arg0->rxv;
+            a = node->rot.x;
         }
-        if (v0->f34 != NULL) {
-            b = bg_curve_eval_cursor(v0->f10, v0->f34, slot + 4, t);
+        if (curves->keys[TRACK_ROT_Y] != NULL) {
+            b = bg_curve_eval_cursor(curves->counts[TRACK_ROT_Y], curves->keys[TRACK_ROT_Y], slot + 4, t);
         } else {
-            b = arg0->ryv;
+            b = node->rot.y;
         }
-        if (v0->f38 != NULL) {
-            c = bg_curve_eval_cursor(v0->f14, v0->f38, slot + 5, t);
+        if (curves->keys[TRACK_ROT_Z] != NULL) {
+            c = bg_curve_eval_cursor(curves->counts[TRACK_ROT_Z], curves->keys[TRACK_ROT_Z], slot + 5, t);
         } else {
-            c = arg0->rzv;
+            c = node->rot.z;
         }
         if (0.0f != c) {
             if (((s32)(182.04445f * c) & 0xFFFF) != 0) {
@@ -4289,57 +1888,57 @@ void fn_1_18214(Entity *arg0, f32 *arg1, CurveCache *arg2, f32 t) {
                 mathutil_mtxA_rotate_x((s16)(u16)(s32)(182.04445f * a));
             }
         }
-        if (v0->f24 != NULL) {
-            r = bg_curve_eval_cursor(v0->f00, v0->f24, slot + 6, t);
+        if (curves->keys[TRACK_SCALE_X] != NULL) {
+            r = bg_curve_eval_cursor(curves->counts[TRACK_SCALE_X], curves->keys[TRACK_SCALE_X], slot + 6, t);
         } else {
-            r = arg0->fx;
+            r = node->scale.x;
         }
-        arg1[0] = arg1[0] * r;
-        if (v0->f28 != NULL) {
-            r = bg_curve_eval_cursor(v0->f04, v0->f28, slot + 7, t);
+        node_scale[0] = node_scale[0] * r;
+        if (curves->keys[TRACK_SCALE_Y] != NULL) {
+            r = bg_curve_eval_cursor(curves->counts[TRACK_SCALE_Y], curves->keys[TRACK_SCALE_Y], slot + 7, t);
         } else {
-            r = arg0->fy;
+            r = node->scale.y;
         }
-        arg1[1] = arg1[1] * r;
-        if (v0->f2c != NULL) {
-            r = bg_curve_eval_cursor(v0->f08, v0->f2c, slot + 8, t);
+        node_scale[1] = node_scale[1] * r;
+        if (curves->keys[TRACK_SCALE_Z] != NULL) {
+            r = bg_curve_eval_cursor(curves->counts[TRACK_SCALE_Z], curves->keys[TRACK_SCALE_Z], slot + 8, t);
         } else {
-            r = arg0->fz;
+            r = node->scale.z;
         }
-        arg1[2] = arg1[2] * r;
+        node_scale[2] = node_scale[2] * r;
     } else {
-        if (v0->f3c != NULL) {
-            a = bg_curve_eval(t, v0->f18, v0->f3c);
+        if (curves->keys[TRACK_POS_X] != NULL) {
+            a = bg_curve_eval(t, curves->counts[TRACK_POS_X], curves->keys[TRACK_POS_X]);
         } else {
-            a = arg0->sxv;
+            a = node->pos.x;
         }
-        if (v0->f40 != NULL) {
-            b = bg_curve_eval(t, v0->f1c, v0->f40);
+        if (curves->keys[TRACK_POS_Y] != NULL) {
+            b = bg_curve_eval(t, curves->counts[TRACK_POS_Y], curves->keys[TRACK_POS_Y]);
         } else {
-            b = arg0->syv;
+            b = node->pos.y;
         }
-        if (v0->f44 != NULL) {
-            c = bg_curve_eval(t, v0->f20, v0->f44);
+        if (curves->keys[TRACK_POS_Z] != NULL) {
+            c = bg_curve_eval(t, curves->counts[TRACK_POS_Z], curves->keys[TRACK_POS_Z]);
         } else {
-            c = arg0->szv;
+            c = node->pos.z;
         }
         if (0.0f != a || 0.0f != b || 0.0f != c) {
-            lbl_8006E0B4(arg1[0] * a, arg1[1] * b, arg1[2] * c);
+            mathutil_mtxA_translate_xyz(node_scale[0] * a, node_scale[1] * b, node_scale[2] * c);
         }
-        if (v0->f30 != NULL) {
-            b = bg_curve_eval(t, v0->f0c, v0->f30);
+        if (curves->keys[TRACK_ROT_X] != NULL) {
+            b = bg_curve_eval(t, curves->counts[TRACK_ROT_X], curves->keys[TRACK_ROT_X]);
         } else {
-            b = arg0->rxv;
+            b = node->rot.x;
         }
-        if (v0->f34 != NULL) {
-            a = bg_curve_eval(t, v0->f10, v0->f34);
+        if (curves->keys[TRACK_ROT_Y] != NULL) {
+            a = bg_curve_eval(t, curves->counts[TRACK_ROT_Y], curves->keys[TRACK_ROT_Y]);
         } else {
-            a = arg0->ryv;
+            a = node->rot.y;
         }
-        if (v0->f38 != NULL) {
-            c = bg_curve_eval(t, v0->f14, v0->f38);
+        if (curves->keys[TRACK_ROT_Z] != NULL) {
+            c = bg_curve_eval(t, curves->counts[TRACK_ROT_Z], curves->keys[TRACK_ROT_Z]);
         } else {
-            c = arg0->rzv;
+            c = node->rot.z;
         }
         if (0.0f != c) {
             if (((s32)(182.04445f * c) & 0xFFFF) != 0) {
@@ -4356,196 +1955,190 @@ void fn_1_18214(Entity *arg0, f32 *arg1, CurveCache *arg2, f32 t) {
                 mathutil_mtxA_rotate_x((s16)(u16)(s32)(182.04445f * b));
             }
         }
-        if (v0->f24 != NULL) {
-            r = bg_curve_eval(t, v0->f00, v0->f24);
+        if (curves->keys[TRACK_SCALE_X] != NULL) {
+            r = bg_curve_eval(t, curves->counts[TRACK_SCALE_X], curves->keys[TRACK_SCALE_X]);
         } else {
-            r = arg0->fx;
+            r = node->scale.x;
         }
-        arg1[0] = arg1[0] * r;
-        if (v0->f28 != NULL) {
-            r = bg_curve_eval(t, v0->f04, v0->f28);
+        node_scale[0] = node_scale[0] * r;
+        if (curves->keys[TRACK_SCALE_Y] != NULL) {
+            r = bg_curve_eval(t, curves->counts[TRACK_SCALE_Y], curves->keys[TRACK_SCALE_Y]);
         } else {
-            r = arg0->fy;
+            r = node->scale.y;
         }
-        arg1[1] = arg1[1] * r;
-        if (v0->f2c != NULL) {
-            r = bg_curve_eval(t, v0->f08, v0->f2c);
+        node_scale[1] = node_scale[1] * r;
+        if (curves->keys[TRACK_SCALE_Z] != NULL) {
+            r = bg_curve_eval(t, curves->counts[TRACK_SCALE_Z], curves->keys[TRACK_SCALE_Z]);
         } else {
-            r = arg0->fz;
+            r = node->scale.z;
         }
-        arg1[2] = arg1[2] * r;
+        node_scale[2] = node_scale[2] * r;
     }
-    if (arg2 != 0) {
-        arg2->segments[arg2->count] = arg0;
-        if ((s32)arg2->count < 9) {
-            arg2->count = arg2->count + 1;
+    if (curve_cache != 0) {
+        curve_cache->nodes[curve_cache->count] = node;
+        if ((s32)curve_cache->count < 9) {
+            curve_cache->count += 1;
         }
     }
 }
-/* fzgx:end fn_1_18214 */
+/* fzgx:end coli_apply_node_curves */
 
-/* fzgx:begin fn_1_18784 */
+/* fzgx:begin coli_enter_node */
 #include "mathutil_lc.h"
-void fn_1_18784(u32 arg0, Motion *a, Vec3 *b, void *c, f32 d)
+void coli_enter_node(u32 flags, CourseTrackNode *a, Vec3 *b, void *c, f32 d)
 {
     ColiProbe *p;
     u32 mask;
-    fn_1_18784_Cfg *cf;
-    f64 tmp___fabs;
+    CourseTrackCurves *cf;
+    f64 magnitude;
     f32 scx;
-    f32 s2;
+    f32 height_scale;
     f32 ax;
     f32 ay;
     f32 sm;
     f32 px;
 
-    p = (arg0 & 0x800000) ? &lbl_801A66CC->coli.probes[lbl_801A66CC->coli.total] : NULL;
-    mask = a->f00 & 0x07E00C01;
-    lbl_801A66CC->coli.unk_1C8 |= mask;
-    if ((a->f00 & 0x4000000) != 0) {
-        SceneWork *m = lbl_801A66CC;
-        if (m->coli.index == 1 || (m->coli.index > 1 && m->coli.total == 0)) {
-            if (m->coli.total < 3) {
-                m->coli.total = m->coli.total + 1;
+    p = (flags & 0x800000) ? &game_scene_work->coli.probes[game_scene_work->coli.branch_record_count] : NULL;
+    mask = a->flags & 0x07E00C01;
+    game_scene_work->coli.node_flags |= mask;
+    if ((a->flags & 0x4000000) != 0) {
+        SceneWork *m = game_scene_work;
+        if (m->coli.branch == 1 || (m->coli.branch > 1 && m->coli.branch_record_count == 0)) {
+            if (m->coli.branch_record_count < 3) {
+                m->coli.branch_record_count += 1;
                 if (p != 0) {
-                    p[1].mask = 0;
+                    p[1].m_search = 0;
                     p++;
                 }
             }
         }
     }
-    if ((a->f00 & 0x600000) == 0) {
-        fn_1_18214((void *)a, (void *)b, (void *)c, d);
+    if ((a->flags & 0x600000) == 0) {
+        coli_apply_node_curves((void *)a, (void *)b, c, d);
         if (p != 0) {
-            lbl_8006DB74((void *)p);
-            p->pos = *b;
+            mathutil_mtxA_to_mtx(p->mtx);
+            p->scale = *b;
             /* Locked cache: the current matrix at LC_BASE is not a data symbol. */
-            mathutil_mtxA_get_translate_vec(&mathutilData->mtxA[0][0], &p->v0);
-            p->e.x = -lbl_801A6D00->mtxA[0][2];
-            p->e.y = -lbl_801A6D00->mtxA[1][2];
-            p->e.z = -lbl_801A6D00->mtxA[2][2];
-            p->m.x = lbl_801A6D00->mtxA[0][1];
-            p->m.y = lbl_801A6D00->mtxA[1][1];
-            p->m.z = lbl_801A6D00->mtxA[2][1];
+            mathutil_mtxA_get_translate_vec(&mathutilData->mtxA[0][0], &p->pos);
+            p->forward.x = -av_system_mathutil_data->mtxA[0][2];
+            p->forward.y = -av_system_mathutil_data->mtxA[1][2];
+            p->forward.z = -av_system_mathutil_data->mtxA[2][2];
+            p->up.x = av_system_mathutil_data->mtxA[0][1];
+            p->up.y = av_system_mathutil_data->mtxA[1][1];
+            p->up.z = av_system_mathutil_data->mtxA[2][1];
         }
     }
-    if ((a->f00 & 0x400000) != 0) {
-        cf = a->cfg;
-        scx = (cf->f3c != NULL) ? bg_curve_eval(d, cf->f18, cf->f3c) : a->f2c;
+    if ((a->flags & 0x400000) != 0) {
+        cf = a->curves;
+        scx = (cf->keys[TRACK_POS_X] != NULL) ? bg_curve_eval(d, cf->counts[TRACK_POS_X], cf->keys[TRACK_POS_X]) : a->pos.x;
         scx = 2.0f * scx;
-        s2 = (cf->f28 != NULL) ? bg_curve_eval(d, cf->f04, cf->f28) : a->f18;
+        height_scale = (cf->keys[TRACK_SCALE_Y] != NULL) ? bg_curve_eval(d, cf->counts[TRACK_SCALE_Y], cf->keys[TRACK_SCALE_Y]) : a->scale.y;
 {
     f32 bx;
         bx = b->x;
-        sm = scx + s2;
-        scx = scx * bx;
-        tmp___fabs = PPC_FABS(scx);
-        ax = tmp___fabs;
-        tmp___fabs = PPC_FABS(s2 * b->y);
-        ay = tmp___fabs;
+        sm = scx + height_scale;
+        scx *= bx;
+        magnitude = PPC_FABS(scx);
+        ax = magnitude;
+        magnitude = PPC_FABS(height_scale * b->y);
+        ay = magnitude;
         px = bx * sm;
 }
-        lbl_801A66CC->coli.unk_1DC = ax;
-        lbl_801A66CC->coli.unk_1E0 = ay;
+        game_scene_work->coli.capsule_flat_width = ax;
+        game_scene_work->coli.capsule_diameter = ay;
         if (p != 0) {
-            p->ax = ax;
-            p->ay = ay;
+            p->capsule_flat_width = ax;
+            p->capsule_diameter = ay;
         }
     }
     if (p != 0) {
-        p->mask |= mask;
-        if ((a->f00 & 0x800000) != 0 && a->f0c == 1) {
-            fn_1_18784_Cfg *c2 = ((Src *)a->f10)->cfg;
-            p->d0 = b->x;
-            p->d1 = (c2->f28 != NULL) ? bg_curve_eval(d, c2->f04, c2->f28) : ((Src *)a->f10)->f18;
-        } else if ((a->f00 & 0x200000) == 0) {
-            p->d0 = (a->f00 & 0x400000) ? px : b->x;
-            p->d1 = 1.0f;
+        p->m_search |= mask;
+        if ((a->flags & 0x800000) != 0 && a->child_count == 1) {
+            CourseTrackCurves *child_curves = a->children->curves;
+            p->road_flat_width = b->x;
+            p->hcylin = (child_curves->keys[TRACK_SCALE_Y] != NULL) ? bg_curve_eval(d, child_curves->counts[TRACK_SCALE_Y], child_curves->keys[TRACK_SCALE_Y]) : a->children->scale.y;
+        } else if ((a->flags & 0x200000) == 0) {
+            p->road_flat_width = (a->flags & 0x400000) ? px : b->x;
+            p->hcylin = 1.0f;
         }
-        if ((a->f00 & 0x400000) != 0) {
-            psvec_scale_add(&p->v0.x, &p->m.x, -0.5f * p->ay, &p->o.x);
-        } else if ((a->f00 & 0x1800000) != 0) {
-            psvec_scale_add(&p->v0.x, &p->m.x, -0.5f * b->y, &p->o.x);
+        if ((a->flags & 0x400000) != 0) {
+            psvec_scale_add(&p->pos.x, &p->up.x, -0.5f * p->capsule_diameter, &p->floor_pos.x);
+        } else if ((a->flags & 0x1800000) != 0) {
+            psvec_scale_add(&p->pos.x, &p->up.x, -0.5f * b->y, &p->floor_pos.x);
         } else {
-            p->o = p->v0;
+            p->floor_pos = p->pos;
         }
     }
 }
 
-/* fzgx:end fn_1_18784 */
+/* fzgx:end coli_enter_node */
 
-/* fzgx:begin fn_1_18B40 */
-void fn_1_18B40(void * arg0, void * arg1, u32 arg2, struct fn_1_18B40_Obj *arg3, struct fn_1_18B40_Vec *arg4, int arg5, void * arg6, void * arg7, f32 arg8, s32 arg9) {
-    struct fn_1_18B40_Vec saved;
+/* fzgx:begin coli_test_child_nodes */
+void coli_test_child_nodes(void * end, void * start, u32 flags, CourseTrackNode *node, struct ColiNodeScale *node_scale, int branch, void * ctx, void * curve_cache, f32 time, s32 sect) {
+    struct ColiNodeScale saved;
     int i;
-    struct fn_1_18B40_Obj *entry;
+    CourseTrackNode *entry;
 
-    if (arg3->count > 0) {
-        lbl_8006DAEC();
-        entry = arg3->entries;
-        i = 0;
-        while (i < arg3->count) {
-            if (arg5 == 0 || entry->unk_4C == 0 || entry->unk_4C == arg5) {
+    if (node->child_count > 0) {
+        mathutil_mtxA_push();
+        entry = node->children;
+        for (i = 0; i < node->child_count; i++, entry++) {
+            if (branch == 0 || entry->branch == 0 || entry->branch == branch) {
                 if ((entry->flags & 0x2) == 0) {
-                    saved = *arg4;
-                    lbl_8006DBE4();
-                    lbl_1_data_5548[PPC_CNTLZW(entry->flags & 0x3FE0000)](arg0, arg1, arg2, entry, arg4, arg6, arg7, arg9, arg8);
-                    fn_1_18B40(arg0, arg1, arg2, entry, arg4, arg5, arg6, arg7, arg8, arg9);
-                    *arg4 = saved;
+                    saved = *node_scale;
+                    mathutil_mtxA_peek();
+                    coli_test_funcs[PPC_CNTLZW(entry->flags & 0x3FE0000)](end, start, flags, entry, node_scale, ctx, curve_cache, sect, time);
+                    coli_test_child_nodes(end, start, flags, entry, node_scale, branch, ctx, curve_cache, time, sect);
+                    *node_scale = saved;
                 }
             }
-            i++;
-            entry++;
         }
-        lbl_8006DB30();
+        mathutil_mtxA_pop();
     }
 }
-/* fzgx:end fn_1_18B40 */
+/* fzgx:end coli_test_child_nodes */
 
-/* fzgx:begin fn_1_18F28 */
-void fn_1_18F28(StcoliNode *node, StcoliVec *vec, void *arg3, f32 value) {
-    StcoliVec saved;
+/* fzgx:begin coli_calc_child_frames */
+void coli_calc_child_frames(CourseTrackNode *node, Vec3 *vec, void *curve_cache, f32 value) {
+    Vec3 saved;
     s32 i;
-    StcoliNode *child;
+    CourseTrackNode *child;
 
-    if (node->count > 0) {
-        lbl_8006DAEC();
-        child = node->items;
-        i = 0;
-        while (i < node->count) {
+    if (node->child_count > 0) {
+        mathutil_mtxA_push();
+        child = node->children;
+        for (i = 0; i < node->child_count; i++, child++) {
             if ((child->flags & 0x1e0002) == 0) {
                 saved = *vec;
-                lbl_8006DBE4();
-                fn_1_1902C(child, vec, arg3, value);
+                mathutil_mtxA_peek();
+                coli_calc_node_frames(child, vec, curve_cache, value);
                 *vec = saved;
             }
-            i++;
-            child++;
         }
-        lbl_8006DB30();
+        mathutil_mtxA_pop();
     }
 }
-/* fzgx:end fn_1_18F28 */
+/* fzgx:end coli_calc_child_frames */
 
-/* fzgx:begin fn_1_18FFC */
-void fn_1_18FFC(Vec3 *arg0, Vec3 *arg1, u32 arg2, void *arg3, Vec3 *arg4, void *arg5, void *arg6, s32 arg7, f32 arg8) {
-    fn_1_18784(arg2, arg3, arg4, arg6, arg8);
+/* fzgx:begin coli_test_no_road */
+void coli_test_no_road(Vec3 *end, Vec3 *start, u32 flags, void *node, Vec3 *node_scale, void *ctx, void *curve_cache, s32 sect, f32 time) {
+    coli_enter_node(flags, node, node_scale, curve_cache, time);
 }
-/* fzgx:end fn_1_18FFC */
+/* fzgx:end coli_test_no_road */
 
-/* fzgx:begin fn_1_1902C */
-void fn_1_1902C(StcoliNode *node, StcoliVec *vec, void *arg3, f32 value) {
-    fn_1_18784(0x800000, (void *)node, (void *)vec, NULL, value);
-    fn_1_18F28(node, vec, arg3, value);
+/* fzgx:begin coli_calc_node_frames */
+void coli_calc_node_frames(CourseTrackNode *node, Vec3 *vec, void *curve_cache, f32 value) {
+    coli_enter_node(0x800000, (void *)node, (void *)vec, NULL, value);
+    coli_calc_child_frames(node, vec, curve_cache, value);
 }
-/* fzgx:end fn_1_1902C */
+/* fzgx:end coli_calc_node_frames */
 
-/* fzgx:begin fn_1_192E8 */
+/* fzgx:begin coli_test_road_wall */
 
 #define fabsf(x) PPC_FABSF(x)
 
-static inline int fn_1_192E8_allowed(struct fn_1_192E8_Context *ctx,
-    struct fn_1_192E8_Arg4 *wall, int id, int side)
+static inline int coli_road_wall_allowed(TrackQuery *ctx,
+    CourseTrackNode *wall, int id, int side)
 {
     s32 index;
     s32 count;
@@ -4553,58 +2146,56 @@ static inline int fn_1_192E8_allowed(struct fn_1_192E8_Context *ctx,
     u32 flags;
     u32 mask;
     s32 other;
-    s32 mode;
+    s32 branch;
     if (ctx == 0) return 0;
-    index = ctx->node->index;
-    count = ctx->table->count;
-    flags = ctx->table->flags[index];
+    index = ctx->cur->count;
+    count = ctx->prev->count;
+    flags = ctx->prev->masks[index];
     if (count <= index) return 0;
     if (!coli_bit(flags, side)) return 0;
     mask = 0x03E00000;
-    if (lbl_801A66CC->coli.count == count) mask |= 0xC00;
-    needed = wall->unk_0 & mask;
-    other = ctx->table->ids[index];
+    if (game_scene_work->coli.branch_count == count) mask |= 0xC00;
+    needed = wall->flags & mask;
+    other = ctx->prev->ids[index];
     if (needed == (needed & flags)) {
-        if (ctx->table->objects[index] != wall) {
-            if (!fn_1_17B5C(other, id, lbl_1_bss_3BE0->unk_8, 200.0f)) goto failed; /* Keep the verified branch to failed. */
-        }
-        if (fn_1_7B054() == 0x10) {
-            if (id >= 0x5F && id <= 0x79 && !(other >= 0x5F && other <= 0x79)) {
-                mode = lbl_801A66CC->coli.index;
-                if ((mode == 1 && side == 0) || (mode == 2 && side == 1)) return 0;
-            }
-            return 1;
-        } else if (fn_1_7B054() == 0x1C) {
-            if (id >= 0x74 && id <= 0x90) {
-                if (other < 0x74) {
-                    mode = lbl_801A66CC->coli.index;
-                    if ((mode == 1 && side == 1) || (mode == 2 && side == 0)) return 0;
-                }
-                if (other > 0x90) {
-                    mode = lbl_801A66CC->coli.index;
-                    if ((mode == 1 && side == 0) || (mode == 2 && side == 1)) return 0;
+        if (ctx->prev->segments[index] == wall || coli_is_sect_range_joined_within(other, id, stcoli_data->segment_count, 200.0f)) {
+            if (stage_get_course_id() == 0x10) {
+                if (id >= 0x5F && id <= 0x79 && !(other >= 0x5F && other <= 0x79)) {
+                    branch = game_scene_work->coli.branch;
+                    if ((branch == 1 && side == 0) || (branch == 2 && side == 1)) return 0;
                 }
                 return 1;
-            } else if (id >= 0xA8 && id <= 0xC6) {
-                if (other < 0xA8) {
-                    mode = lbl_801A66CC->coli.index;
-                    if ((mode == 1 && side == 0) || (mode == 2 && side == 1)) return 0;
-                }
-                if (other > 0xC6) {
-                    mode = lbl_801A66CC->coli.index;
-                    if ((mode == 1 && side == 1) || (mode == 2 && side == 0)) return 0;
+            } else if (stage_get_course_id() == 0x1C) {
+                if (id >= 0x74 && id <= 0x90) {
+                    if (other < 0x74) {
+                        branch = game_scene_work->coli.branch;
+                        if ((branch == 1 && side == 1) || (branch == 2 && side == 0)) return 0;
+                    }
+                    if (other > 0x90) {
+                        branch = game_scene_work->coli.branch;
+                        if ((branch == 1 && side == 0) || (branch == 2 && side == 1)) return 0;
+                    }
+                    return 1;
+                } else if (id >= 0xA8 && id <= 0xC6) {
+                    if (other < 0xA8) {
+                        branch = game_scene_work->coli.branch;
+                        if ((branch == 1 && side == 0) || (branch == 2 && side == 1)) return 0;
+                    }
+                    if (other > 0xC6) {
+                        branch = game_scene_work->coli.branch;
+                        if ((branch == 1 && side == 1) || (branch == 2 && side == 0)) return 0;
+                    }
+                    return 1;
                 }
                 return 1;
             }
             return 1;
         }
-        return 1;
     }
-failed:
     return 0;
 }
 
-static inline void fn_1_192E8_normal(Vec3 *out, f32 scale)
+static inline void coli_road_wall_axis_x(Vec3 *out, f32 scale)
 {
     f32 x, y, z;
     x = mathutilData->mtxA[0][0];
@@ -4618,18 +2209,18 @@ static inline void fn_1_192E8_normal(Vec3 *out, f32 scale)
     out->z = z;
 }
 
-int fn_1_192E8(Vec3 *arg0, Vec3 *arg1, Vec3 *arg2, Vec3 *arg3,
-    struct fn_1_192E8_Arg4 *arg4, f32 *arg5, struct fn_1_192E8_Context *arg6,
-    int arg7, u32 *arg9_input, int arg10_input, f32 arg8)
+int coli_test_road_wall(Vec3 *end, Vec3 *start, Vec3 *end_local, Vec3 *start_local,
+    CourseTrackNode *wall, f32 *scale_x, TrackQuery *ctx,
+    int sect, u32 *arg9_input, int arg10_input, f32 side)
 {
-    f32 v0;
-    f32 v1;
+    f32 half_side;
+    f32 wall_x;
     int hit;
-    u32 v2;
-    u32 v3;
-    int arg10 = arg10_input;
-    u32 *arg9 = arg9_input;
-    int v4;
+    u32 wall_index;
+    u32 contact_flag;
+    int check_height = arg10_input;
+    u32 *side_mask = arg9_input;
+    int end_beyond;
     f32 t;
     f32 limit;
     Vec3 position;
@@ -4643,147 +2234,144 @@ int fn_1_192E8(Vec3 *arg0, Vec3 *arg1, Vec3 *arg2, Vec3 *arg3,
     s32 *index_ptr;
     f32 depth;
     f32 scale;
-    v0 = (0.5f * arg8);
-    v1 = 0.5f;
-    if (arg8 > 0.0f) {
-        v1 = -0.5f;
-        v2 = 0;
-        v3 = 1024;
-        limit = arg4->unk_40;
-        v4 = v1 >= arg2->x;
-        hit = v4 && arg3->x >= v1;
+    half_side = (0.5f * side);
+    wall_x = 0.5f;
+    if (side > 0.0f) {
+        wall_x = -0.5f;
+        wall_index = 0;
+        contact_flag = 1024;
+        limit = wall->left_height;
+        end_beyond = wall_x >= end_local->x;
+        hit = end_beyond && start_local->x >= wall_x;
     } else {
-        v2 = 1;
-        v3 = 2048;
-        limit = arg4->unk_3C;
-        v4 = v1 <= arg2->x;
-        hit = v4 && arg3->x <= v1;
+        wall_index = 1;
+        contact_flag = 2048;
+        limit = wall->right_height;
+        end_beyond = wall_x <= end_local->x;
+        hit = end_beyond && start_local->x <= wall_x;
     }
     if (hit) {
-        t = (arg3->x + v0) / (arg3->x - arg2->x);
+        t = (start_local->x + half_side) / (start_local->x - end_local->x);
         bits.f = t;
         if ((bits.u & 0x7F800000) != 0x7F800000 &&
-            (!arg10 || fabsf(arg3->y + (t * (arg2->y - arg3->y))) <= limit)) {
+            (!check_height || fabsf(start_local->y + (t * (end_local->y - start_local->y))) <= limit)) {
             hit = 1;
         } else {
             hit = 0;
         }
-        *arg9 |= 0x80000000U >> v2;
+        *side_mask |= 0x80000000U >> wall_index;
     }
-    if (!hit && v4 && fn_1_192E8_allowed(arg6, arg4, arg7, v2)) {
-        if (!arg10 || fabsf(arg2->y) <= limit || fabsf(arg3->y) <= limit) {
-            *arg9 |= 0x80000000U >> v2;
+    if (!hit && end_beyond && coli_road_wall_allowed(ctx, wall, sect, wall_index)) {
+        if (!check_height || fabsf(end_local->y) <= limit || fabsf(start_local->y) <= limit) {
+            *side_mask |= 0x80000000U >> wall_index;
             t = 0.0f;
             hit = 1;
         }
     }
     if (hit) {
-        lbl_8006E1D8(&position, *arg5 * (0.5f * -arg8),
+        mathutil_mtxA_tf_point_xyz(&position, *scale_x * (0.5f * -side),
             0.0f, 0.0f);
-        if (lbl_801A66CC->coli.num_volumes > 0) {
-            lbl_8006DAEC();
+        if (game_scene_work->coli.num_volumes > 0) {
+            mathutil_mtxA_push();
             half = 0.5f;
-            for (i = 0; i < lbl_801A66CC->coli.num_volumes; i++) {
-                lbl_8006DBAC((void *)&lbl_801A66CC->coli.volumes[i].mtx);
-                width = half * lbl_801A66CC->coli.volumes[i].scale.x;
-                height = lbl_801A66CC->coli.volumes[i].height;
-                lbl_8006E1B0((void *)((Vec3 *)&position), (void *)((Vec3 *)&lbl_801A66CC->scratchVec));
-                if (fabsf(lbl_801A66CC->scratchVec.x) <= width - 0.1f &&
-                    fabsf(lbl_801A66CC->scratchVec.y) <= height) {
-                    if (arg6 != 0) arg6->node->unk_8 = 1;
-                    *arg9 &= ~(0x80000000U >> v2);
+            for (i = 0; i < game_scene_work->coli.num_volumes; i++) {
+                mathutil_mtxA_from_mtx(game_scene_work->coli.volumes[i].mtx);
+                width = half * game_scene_work->coli.volumes[i].scale.x;
+                height = game_scene_work->coli.volumes[i].height;
+                mathutil_mtxA_tf_point((&position), (&game_scene_work->scratchVec));
+                if (fabsf(game_scene_work->scratchVec.x) <= width - 0.1f &&
+                    fabsf(game_scene_work->scratchVec.y) <= height) {
+                    if (ctx != 0) ctx->cur->any = 1;
+                    *side_mask &= ~(0x80000000U >> wall_index);
                     hit = 0;
                     break;
                 }
             }
-            lbl_8006DB30();
+            mathutil_mtxA_pop();
         }
         if (hit) {
-            fn_1_192E8_normal(&normal, arg8);
-            if (arg6 != 0) {
-                if (mathutil_vec_dot_prod(&arg6->table->normal, &normal) < 0.0f) {
-                    *arg9 &= ~(0x80000000U >> v2);
+            coli_road_wall_axis_x(&normal, side);
+            if (ctx != 0) {
+                if (mathutil_vec_dot_prod(&ctx->prev->center_push, &normal) < 0.0f) {
+                    *side_mask &= ~(0x80000000U >> wall_index);
                     hit = 0;
                 }
             }
         }
         if (hit) {
             f32 zero;
-            contact = &lbl_801A66CC->coli.contacts[lbl_801A66CC->coli.num_contacts];
+            contact = &game_scene_work->coli.contacts[game_scene_work->coli.num_contacts];
             contact->flags = 0;
             contact->t = -1.0f;
             zero = 0.0f;
-            index_ptr = &lbl_801A66CC->coli.contact_ids[lbl_801A66CC->coli.num_contacts++];
+            index_ptr = &game_scene_work->coli.contact_ids[game_scene_work->coli.num_contacts++];
             contact->position = position;
-            psvec_sub_scale_add(arg0, arg1, t, &position, &contact->point);
+            psvec_sub_scale_add(end, start, t, &position, &contact->point);
             contact->normal = normal;
-            depth = (*arg5 * (arg8 * (v0 + arg2->x))) - 0.5f;
+            depth = (*scale_x * (side * (half_side + end_local->x))) - 0.5f;
             if (depth < zero) {
-                scale = arg8 * -depth;
-                fn_1_192E8_normal(&contact->correction, scale);
+                scale = side * -depth;
+                coli_road_wall_axis_x(&contact->correction, scale);
             } else {
                 contact->correction.x = zero;
                 contact->correction.y = zero;
                 contact->correction.z = zero;
             }
             contact->t = t;
-            contact->flags = v3;
-            contact->unk_0 = lbl_801A66CC->coli.index;
-            contact->unk_4 = lbl_801A66CC->coli.segment;
-            contact->unk_8 = lbl_801A66CC->coli.time;
-            contact->link = arg6 != 0 ? &arg6->node->links[arg6->node->index] : 0;
-            *index_ptr = arg6 != 0 ? arg6->node->index : 0;
+            contact->flags = contact_flag;
+            contact->branch = game_scene_work->coli.branch;
+            contact->sect = game_scene_work->coli.sect;
+            contact->ratio = game_scene_work->coli.ratio;
+            contact->link = ctx != 0 ? &ctx->cur->masks[ctx->cur->count] : 0;
+            *index_ptr = ctx != 0 ? ctx->cur->count : 0;
         }
     }
     return hit;
 }
-#undef GAME_VEC3_H
-#undef GAME_MAIN_REL_CAR_TEST_TYPES_H
 #undef fabsf
-/* fzgx:end fn_1_192E8 */
+/* fzgx:end coli_test_road_wall */
 
-/* fzgx:begin fn_1_19AE0 */
-#define GAME_VEC3_H
+/* fzgx:begin coli_test_flat_road */
 
 #define LC ((f32 *)LC_BASE)
 
-static inline int fn_1_19AE0_finite(f32 x)
+static inline int coli_flat_road_is_finite(f32 x)
 {
     union { f32 f; u32 u; } bits;
     bits.f = x;
     return (bits.u & 0x7F800000) != 0x7F800000;
 }
 
-static inline int fn_1_19AE0_match(Ctx *ctx, Seg *seg, s32 id)
+static inline int coli_flat_road_match(TrackQuery *ctx, CourseTrackNode *seg, s32 id)
 {
     s32 index;
     s32 count;
     u32 flags;
     u32 needed;
     if (ctx == NULL) return 0;
-    index = ctx->unk_0->unk_0;
-    count = ctx->unk_4->unk_0;
-    flags = ctx->unk_4->unk_3C[index];
+    index = ctx->cur->count;
+    count = ctx->prev->count;
+    flags = ctx->prev->masks[index];
     if (count <= index || !coli_bit(flags, 2)) {
-        if (lbl_801A66CC->coli.enabled == 0) return 0;
+        if (game_scene_work->coli.match_any_branch == 0) return 0;
         for (index = 0; index < count; index++) {
-            flags = ctx->unk_4->unk_3C[index];
+            flags = ctx->prev->masks[index];
             if (coli_bit(flags, 2)) break;
         }
         if (index >= count) return 0;
     }
     if (flags & 0x02A00000) flags |= 0x02A00000;
-    needed = seg->unk_0 & 0x03E00000;
+    needed = seg->flags & 0x03E00000;
     if (needed == (needed & flags)) {
-        if (ctx->unk_4->unk_1C[index] == seg ||
-            fn_1_17B5C(ctx->unk_4->unk_4C[index], id, lbl_1_bss_3BE0->unk_8, 200.0f)) {
+        if (ctx->prev->segments[index] == seg ||
+            coli_is_sect_range_joined_within(ctx->prev->ids[index], id, stcoli_data->segment_count, 200.0f)) {
             return 1;
         }
     }
     return 0;
 }
 
-static inline int fn_1_19AE0_allowed(Ctx *ctx, Seg *seg, s32 id)
+static inline int coli_flat_road_allowed(TrackQuery *ctx, CourseTrackNode *seg, s32 id)
 {
     s32 index;
     s32 count;
@@ -4792,19 +2380,19 @@ static inline int fn_1_19AE0_allowed(Ctx *ctx, Seg *seg, s32 id)
     u32 mask;
     s32 other;
     if (ctx == NULL) return 0;
-    index = ctx->unk_0->unk_0;
-    count = ctx->unk_4->unk_0;
-    flags = ctx->unk_4->unk_3C[index];
+    index = ctx->cur->count;
+    count = ctx->prev->count;
+    flags = ctx->prev->masks[index];
     if (count <= index) return 0;
     if (!coli_bit(flags, 29)) return 0;
     mask = 0x03E00000;
-    if (lbl_801A66CC->coli.count == count) mask |= 0xC00;
-    needed = seg->unk_0 & mask;
-    other = ctx->unk_4->unk_4C[index];
+    if (game_scene_work->coli.branch_count == count) mask |= 0xC00;
+    needed = seg->flags & mask;
+    other = ctx->prev->ids[index];
     if (needed == (needed & flags)) {
-        if (ctx->unk_4->unk_1C[index] == seg || fn_1_17B5C(other, id, lbl_1_bss_3BE0->unk_8, 200.0f)) {
-            if (fn_1_7B054() == 0x10) return 1;
-            if (fn_1_7B054() == 0x1C) {
+        if (ctx->prev->segments[index] == seg || coli_is_sect_range_joined_within(other, id, stcoli_data->segment_count, 200.0f)) {
+            if (stage_get_course_id() == 0x10) return 1;
+            if (stage_get_course_id() == 0x1C) {
                 if (id >= 0x74 && id <= 0x90) return 1;
                 if (id >= 0xA8 && id <= 0xC6) return 1;
                 return 1;
@@ -4815,7 +2403,7 @@ static inline int fn_1_19AE0_allowed(Ctx *ctx, Seg *seg, s32 id)
     return 0;
 }
 
-static inline void fn_1_19AE0_axis_y(Vec3 *out, f32 scale)
+static inline void coli_flat_road_axis_y(Vec3 *out, f32 scale)
 {
     f32 x, y, z;
     x = LC[1];
@@ -4829,22 +2417,22 @@ static inline void fn_1_19AE0_axis_y(Vec3 *out, f32 scale)
     out->z = z;
 }
 
-void fn_1_19AE0(Vec3 *arg0, Vec3 *arg1, u32 arg2, Seg *seg, Vec3 *scale, Ctx *ctx, void *arg6, s32 id, f32 arg8)
+void coli_test_flat_road(Vec3 *end, Vec3 *start, u32 search_flags, CourseTrackNode *seg, Vec3 *scale, TrackQuery *ctx, void *curve_cache, s32 id, f32 time)
 {
     int has_ctx;
     u32 hit;
     u32 seen;
-    Vec3 p0;
-    Vec3 p1;
+    Vec3 local_end;
+    Vec3 local_start;
     Vec3 delta;
     Vec3 pt;
-    Vec3 s0;
-    Vec3 s1;
-    Vec3 s0b;
-    Vec3 s1b;
+    Vec3 left_saved_end;
+    Vec3 left_saved_start;
+    Vec3 right_saved_end;
+    Vec3 right_saved_start;
     Vec3 v;
     Vec3 delta2;
-    u32 rail;
+    u32 side_mask;
     ColiVolume *vol;
     ColiContact *up;
     ColiContact *down;
@@ -4855,43 +2443,43 @@ void fn_1_19AE0(Vec3 *arg0, Vec3 *arg1, u32 arg2, Seg *seg, Vec3 *scale, Ctx *ct
     f32 d;
     f32 sx;
     f32 sxb;
-    f32 t2;
+    f32 plane_t;
     f32 y;
     int sub;
     int sub2;
     s32 right;
     s32 left;
-    int above;
+    int below;
     int in;
     int ok;
     ColiContact *c;
 
-    rail = ~0x1FFFFFFFU;
+    side_mask = ~0x1FFFFFFFU;
     w = 0.5f;
     hit = 0;
     seen = 0;
-    fn_1_18784(arg2, (void *)seg, (void *)scale, (void *)arg6, arg8);
+    coli_enter_node(search_flags, (void *)seg, scale, curve_cache, time);
     has_ctx = 0;
-    if (ctx != NULL && fn_1_7B054() != 8) has_ctx = 1;
-    lbl_8006DAEC();
-    lbl_8006DF44();
-    vol = &lbl_801A66CC->coli.volumes[lbl_801A66CC->coli.num_volumes];
-    vol->height = seg->unk_40 > seg->unk_3C ? seg->unk_40 : seg->unk_3C;
+    if (ctx != NULL && stage_get_course_id() != 8) has_ctx = 1;
+    mathutil_mtxA_push();
+    mathutil_mtxA_rigid_invert();
+    vol = &game_scene_work->coli.volumes[game_scene_work->coli.num_volumes];
+    vol->height = MAX(seg->left_height, seg->right_height);
     vol->scale = *scale;
-    lbl_8006DB74(vol);
-    lbl_8006E1B0((void *)arg0, (void *)&p0);
-    if (lbl_801A66CC->coli.num_contacts > 0) {
+    mathutil_mtxA_to_mtx(vol->mtx);
+    mathutil_mtxA_tf_point(end, &local_end);
+    if (game_scene_work->coli.num_contacts > 0) {
         half = 0.5f * scale->x;
-        c = lbl_801A66CC->coli.contacts;
-        for (i = 0; i < lbl_801A66CC->coli.num_contacts; i++, c++) {
+        c = game_scene_work->coli.contacts;
+        for (i = 0; i < game_scene_work->coli.num_contacts; i++, c++) {
             if (c->flags != 0) {
-                lbl_8006E1B0((void *)&c->position, (void *)&lbl_801A66CC->scratchVec);
-                if (PPC_FABSF(lbl_801A66CC->scratchVec.x) <= half - 0.1f) {
-                    y = PPC_FABSF(lbl_801A66CC->scratchVec.y);
-                    if (y <= seg->unk_40 || y <= seg->unk_3C) {
+                mathutil_mtxA_tf_point(&c->position, &game_scene_work->scratchVec);
+                if (PPC_FABSF(game_scene_work->scratchVec.x) <= half - 0.1f) {
+                    y = PPC_FABSF(game_scene_work->scratchVec.y);
+                    if (y <= seg->left_height || y <= seg->right_height) {
                         if (ctx != NULL) {
-                            ctx->unk_0->unk_3C[lbl_801A66CC->coli.contact_ids[i]] &= 0x3FFF3FFF;
-                            if (c->flags & 0xC00) ctx->unk_0->unk_8 = 1;
+                            ctx->cur->masks[game_scene_work->coli.contact_ids[i]] &= 0x3FFF3FFF;
+                            if (c->flags & 0xC00) ctx->cur->any = 1;
                         }
                         c->flags = 0;
                     }
@@ -4899,52 +2487,52 @@ void fn_1_19AE0(Vec3 *arg0, Vec3 *arg1, u32 arg2, Seg *seg, Vec3 *scale, Ctx *ct
             }
         }
     }
-    p0.x /= scale->x;
-    lbl_8006E1B0((void *)arg1, (void *)&p1);
-    p1.x /= scale->x;
-    lbl_8006DB30();
-    left = arg2 & 4;
+    local_end.x /= scale->x;
+    mathutil_mtxA_tf_point(start, &local_start);
+    local_start.x /= scale->x;
+    mathutil_mtxA_pop();
+    left = search_flags & 4;
     right = left;
-    up = &lbl_801A66CC->coli.hits[1];
-    down = &lbl_801A66CC->coli.hits[0];
+    up = &game_scene_work->coli.hits[1];
+    down = &game_scene_work->coli.hits[0];
     if (ctx != NULL) {
-        u32 flags = ctx->unk_4->unk_18;
+        u32 flags = ctx->prev->wall_side_flags;
         if (flags & 0x8000) left = 0;
         if (flags & 0x4000) right = 0;
     }
-    if (!(seg->unk_0 & 0x400) && !(seg->unk_0 & 0x800)) {
-        w = 0.5f + lbl_801A66CC->coli.unk_1B4 / scale->x;
-        if ((-w > p1.x && -w > p0.x) || (w < p1.x && w < p0.x)) rail = 0;
-        if (lbl_801A66CC->coli.count > 1 && p0.y > 5.0f && p1.y > 5.0f) FLAG_CLEAR(rail, 29);
+    if (!(seg->flags & 0x400) && !(seg->flags & 0x800)) {
+        w = 0.5f + game_scene_work->coli.half_width / scale->x;
+        if ((-w > local_start.x && -w > local_end.x) || (w < local_start.x && w < local_end.x)) side_mask = 0;
+        if (game_scene_work->coli.branch_count > 1 && local_end.y > 5.0f && local_start.y > 5.0f) side_mask &= ~0x20000000;
     }
-    if (fn_1_7B054() == 3 && lbl_801A66CC->coli.segment >= 0x7C && lbl_801A66CC->coli.segment <= 0x8B &&
-        p0.y > 50.0f && p1.y > 50.0f) {
-        FLAG_CLEAR(rail, 29);
+    if (stage_get_course_id() == 3 && game_scene_work->coli.sect >= 0x7C && game_scene_work->coli.sect <= 0x8B &&
+        local_end.y > 50.0f && local_start.y > 50.0f) {
+        side_mask &= ~0x20000000;
     }
-    if (p0.x > 0.0f) right = 0;
-    /* retail reloads p0.x here */
-    if (!(*(f32 *)&p0 > 0.0f)) left = 0;
-    above = 0.0f >= p0.y;
-    if (above) FLAG_CLEAR(rail, 29);
-    in = fn_1_19AE0_match(ctx, seg, id);
-    if (!((-w > p1.x && -w > p0.x) || (w < p1.x && w < p0.x))) {
-        t = p1.y / (p1.y - p0.y);
-        if (p1.y >= 0.0f && above && fn_1_19AE0_finite(t)) {
+    if (local_end.x > 0.0f) right = 0;
+    /* retail reloads local_end.x here */
+    if (!(*(f32 *)&local_end > 0.0f)) left = 0;
+    below = 0.0f >= local_end.y;
+    if (below) side_mask &= ~0x20000000;
+    in = coli_flat_road_match(ctx, seg, id);
+    if (!((-w > local_start.x && -w > local_end.x) || (w < local_start.x && w < local_end.x))) {
+        t = local_start.y / (local_start.y - local_end.y);
+        if (local_start.y >= 0.0f && below && coli_flat_road_is_finite(t)) {
             seen |= 0x20000000;
             if (up->flags == 0 || t < up->t) hit = 0x20000000;
-        } else if (p1.y >= p0.y) {
-            if (t <= 1.0f && 0.0f <= t && fn_1_19AE0_finite(t)) {
+        } else if (local_start.y >= local_end.y) {
+            if (t <= 1.0f && 0.0f <= t && coli_flat_road_is_finite(t)) {
                 seen |= 0x20000000;
                 if (up->flags == 0 || t < up->t) hit = 0x20000000;
             }
         } else if (has_ctx && !in) {
-            if (t <= 1.0f && 0.0f <= t && fn_1_19AE0_finite(t)) {
+            if (t <= 1.0f && 0.0f <= t && coli_flat_road_is_finite(t)) {
                 seen |= 0x02000000;
                 if (down->flags == 0 || t < down->t) hit = 0x02000000;
             }
         }
     }
-    if (in && above && !FLAG_BIT(hit, 29)) {
+    if (in && below && !FLAG_BIT(hit, 29)) {
         seen |= 0x20000000;
         if (up->flags == 0) {
             hit = 0x20000000;
@@ -4953,9 +2541,9 @@ void fn_1_19AE0(Vec3 *arg0, Vec3 *arg1, u32 arg2, Seg *seg, Vec3 *scale, Ctx *ct
     }
     if (has_ctx && hit == 0) {
         ok = in;
-        if (!ok) ok = !(0.0f >= p1.y);
-        if (!ok || fn_1_19AE0_allowed(ctx, seg, id)) {
-            if (!above) {
+        if (!ok) ok = !(0.0f >= local_start.y);
+        if (!ok || coli_flat_road_allowed(ctx, seg, id)) {
+            if (!below) {
                 seen |= 0x02000000;
                 if (down->flags == 0) {
                     hit = 0x02000000;
@@ -4970,33 +2558,33 @@ void fn_1_19AE0(Vec3 *arg0, Vec3 *arg1, u32 arg2, Seg *seg, Vec3 *scale, Ctx *ct
         } else {
             c = up;
         }
-        psvec_sub_scale_add(&p0, &p1, t, &delta, &pt);
+        psvec_sub_scale_add(&local_end, &local_start, t, &delta, &pt);
         if (PPC_FABSF(pt.x) <= w ||
-            (!FLAG_BIT(hit, 25) && (arg2 & 0x02000000) && in &&
-             ((pt.x > 0.0f && (seg->unk_0 & 0x800) &&
-               coli_bit(ctx->unk_4->unk_3C[ctx->unk_0->unk_0], 1)) ||
-              (pt.x <= 0.0f && (seg->unk_0 & 0x400) &&
-               coli_bit(ctx->unk_4->unk_3C[ctx->unk_0->unk_0], 0))))) {
-            psvec_sub_scale_add(arg0, arg1, t, &delta, &c->point);
+            (!FLAG_BIT(hit, 25) && (search_flags & 0x02000000) && in &&
+             ((pt.x > 0.0f && (seg->flags & 0x800) &&
+               coli_bit(ctx->prev->masks[ctx->cur->count], 1)) ||
+              (pt.x <= 0.0f && (seg->flags & 0x400) &&
+               coli_bit(ctx->prev->masks[ctx->cur->count], 0))))) {
+            psvec_sub_scale_add(end, start, t, &delta, &c->point);
             if (FLAG_BIT(hit, 25)) {
-                c->normal.x = -lbl_801A6D00->mtxA[0][1];
-                c->normal.y = -lbl_801A6D00->mtxA[1][1];
-                c->normal.z = -lbl_801A6D00->mtxA[2][1];
-                d = -p0.y;
+                c->normal.x = -av_system_mathutil_data->mtxA[0][1];
+                c->normal.y = -av_system_mathutil_data->mtxA[1][1];
+                c->normal.z = -av_system_mathutil_data->mtxA[2][1];
+                d = -local_end.y;
                 if (d < 0.0f) {
-                    fn_1_19AE0_axis_y(&c->correction, d);
+                    coli_flat_road_axis_y(&c->correction, d);
                 } else {
                     c->correction.x = 0.0f;
                     c->correction.y = 0.0f;
                     c->correction.z = 0.0f;
                 }
             } else {
-                c->normal.x = lbl_801A6D00->mtxA[0][1];
-                c->normal.y = lbl_801A6D00->mtxA[1][1];
-                c->normal.z = lbl_801A6D00->mtxA[2][1];
-                d = -p0.y;
+                c->normal.x = av_system_mathutil_data->mtxA[0][1];
+                c->normal.y = av_system_mathutil_data->mtxA[1][1];
+                c->normal.z = av_system_mathutil_data->mtxA[2][1];
+                d = -local_end.y;
                 if (d > 0.0f) {
-                    fn_1_19AE0_axis_y(&c->correction, d);
+                    coli_flat_road_axis_y(&c->correction, d);
                 } else {
                     c->correction.x = 0.0f;
                     c->correction.y = 0.0f;
@@ -5005,152 +2593,150 @@ void fn_1_19AE0(Vec3 *arg0, Vec3 *arg1, u32 arg2, Seg *seg, Vec3 *scale, Ctx *ct
             }
             c->t = t;
             c->flags = 0x02000000;
-            c->unk_0 = lbl_801A66CC->coli.index;
-            c->unk_4 = lbl_801A66CC->coli.segment;
-            c->unk_8 = lbl_801A66CC->coli.time;
-            c->link = ctx != NULL ? &ctx->unk_0->unk_3C[ctx->unk_0->unk_0] : NULL;
+            c->branch = game_scene_work->coli.branch;
+            c->sect = game_scene_work->coli.sect;
+            c->ratio = game_scene_work->coli.ratio;
+            c->link = ctx != NULL ? &ctx->cur->masks[ctx->cur->count] : NULL;
         } else {
             hit = 0;
             seen = 0;
         }
         if (FLAG_BIT(hit, 25)) {
             hit = 0;
-            rail = 0;
+            side_mask = 0;
         }
     }
-    if (seg->unk_0 & 0x400) {
-        sub = seg->unk_0 & 0x1000;
+    if (seg->flags & 0x400) {
+        sub = seg->flags & 0x1000;
         if (sub) {
-            s0 = p0;
-            s1 = p1;
+            left_saved_end = local_end;
+            left_saved_start = local_start;
             sx = scale->x;
-            lbl_8006DAEC();
-            lbl_8006DBAC(seg->unk_8);
-            lbl_8006DAEC();
-            lbl_8006DF44();
-            scale->x = seg->unk_8->unk_30;
-            lbl_8006E1B0((void *)arg0, (void *)&p0);
-            p0.x /= scale->x;
-            lbl_8006E1B0((void *)arg1, (void *)&p1);
-            p1.x /= scale->x;
-            lbl_8006DB30();
+            mathutil_mtxA_push();
+            mathutil_mtxA_from_mtx(seg->wall_frame->mtx);
+            mathutil_mtxA_push();
+            mathutil_mtxA_rigid_invert();
+            scale->x = seg->wall_frame->width;
+            mathutil_mtxA_tf_point(end, &local_end);
+            local_end.x /= scale->x;
+            mathutil_mtxA_tf_point(start, &local_start);
+            local_start.x /= scale->x;
+            mathutil_mtxA_pop();
         }
-        if (-w >= p0.x) rail &= 0x7FFFFFFF;
+        if (-w >= local_end.x) side_mask &= 0x7FFFFFFF;
         if (right) {
-            if (fn_1_192E8((void *)arg0, (void *)arg1, (void *)&p0, (void *)&p1, (void *)seg, (void *)&scale->x, (void *)ctx, id, (void *)&rail, !FLAG_BIT(hit, 29), 1.0f)) {
+            if (coli_test_road_wall(end, start, &local_end, &local_start, (void *)seg, &scale->x, ctx, id, &side_mask, !FLAG_BIT(hit, 29), 1.0f)) {
                 hit |= 0x80000000;
             }
         }
         if (sub) {
-            lbl_8006DB30();
-            p0 = s0;
-            p1 = s1;
+            mathutil_mtxA_pop();
+            local_end = left_saved_end;
+            local_start = left_saved_start;
             scale->x = sx;
         }
     }
-    if (seg->unk_0 & 0x800) {
-        sub2 = seg->unk_0 & 0x2000;
+    if (seg->flags & 0x800) {
+        sub2 = seg->flags & 0x2000;
         if (sub2) {
-            s0b = p0;
-            s1b = p1;
+            right_saved_end = local_end;
+            right_saved_start = local_start;
             sxb = scale->x;
-            lbl_8006DAEC();
-            lbl_8006DBAC(seg->unk_8);
-            lbl_8006DAEC();
-            lbl_8006DF44();
-            scale->x = seg->unk_8->unk_30;
-            lbl_8006E1B0((void *)arg0, (void *)&p0);
-            p0.x /= scale->x;
-            lbl_8006E1B0((void *)arg1, (void *)&p1);
-            p1.x /= scale->x;
-            lbl_8006DB30();
+            mathutil_mtxA_push();
+            mathutil_mtxA_from_mtx(seg->wall_frame->mtx);
+            mathutil_mtxA_push();
+            mathutil_mtxA_rigid_invert();
+            scale->x = seg->wall_frame->width;
+            mathutil_mtxA_tf_point(end, &local_end);
+            local_end.x /= scale->x;
+            mathutil_mtxA_tf_point(start, &local_start);
+            local_start.x /= scale->x;
+            mathutil_mtxA_pop();
         }
-        if (w <= p0.x) FLAG_CLEAR(rail, 30);
+        if (w <= local_end.x) side_mask &= ~0x40000000;
         if (left) {
-            if (fn_1_192E8((void *)arg0, (void *)arg1, (void *)&p0, (void *)&p1, (void *)seg, (void *)&scale->x, (void *)ctx, id, (void *)&rail, !FLAG_BIT(hit, 29), -1.0f)) {
+            if (coli_test_road_wall(end, start, &local_end, &local_start, (void *)seg, &scale->x, ctx, id, &side_mask, !FLAG_BIT(hit, 29), -1.0f)) {
                 hit |= 0x40000000;
             }
         }
         if (sub2) {
-            lbl_8006DB30();
-            p0 = s0b;
-            p1 = s1b;
+            mathutil_mtxA_pop();
+            local_end = right_saved_end;
+            local_start = right_saved_start;
             scale->x = sxb;
         }
     }
-    if ((arg2 & 0x01000000) && fn_1_7B054() == 0x26 && hit == 0) {
-        if (!FLAG_BIT(rail, 29) && p0.x > 0.0f) fn_1_1ACC0((void *)arg0, (void *)arg1, (void *)seg, (void *)scale, p0.x);
-        if (!FLAG_BIT(rail, 31) && p0.x <= 0.0f) fn_1_1ACC0((void *)arg0, (void *)arg1, (void *)seg, (void *)scale, p0.x);
+    if ((search_flags & 0x01000000) && stage_get_course_id() == 0x26 && hit == 0) {
+        if (!FLAG_BIT(side_mask, 29) && local_end.x > 0.0f) coli_test_roadside_slope(end, start, (void *)seg, (void *)scale, local_end.x);
+        if (!FLAG_BIT(side_mask, 31) && local_end.x <= 0.0f) coli_test_roadside_slope(end, start, (void *)seg, (void *)scale, local_end.x);
     }
-    if (((rail | hit) & ~0x1FFFFFFFU) == ~0x1FFFFFFFU && (arg2 & 0x01000004) == 0x01000004 &&
-        lbl_801A66CC->coli.segment == 0x6B && fn_1_7B054() == 1) {
-        v = ((PlaneOwner *)lbl_1_bss_3BE0->unk_C)->unk_508->unk_18;
+    if (((side_mask | hit) & ~0x1FFFFFFFU) == ~0x1FFFFFFFU && (search_flags & 0x01000004) == 0x01000004 &&
+        game_scene_work->coli.sect == 0x6B && stage_get_course_id() == 1) {
+        v = stcoli_data->segments[107].checkpoints->start;
         v.x -= 0.5f;
-        if (arg0->x >= v.x) {
-            t2 = (arg1->x - v.x) / (arg1->x - arg0->x);
-            if (!fn_1_19AE0_finite(t2)) t2 = 0.0f;
-            if (PPC_FABSF(arg1->y + (t2 * (arg0->y - arg1->y)) - v.y) <= seg->unk_40) {
-                c = &lbl_801A66CC->coli.contacts[lbl_801A66CC->coli.num_contacts];
+        if (end->x >= v.x) {
+            plane_t = (start->x - v.x) / (start->x - end->x);
+            if (!coli_flat_road_is_finite(plane_t)) plane_t = 0.0f;
+            if (PPC_FABSF(start->y + (plane_t * (end->y - start->y)) - v.y) <= seg->left_height) {
+                c = &game_scene_work->coli.contacts[game_scene_work->coli.num_contacts];
                 c->flags = 0;
                 c->t = -1.0f;
-                lbl_801A66CC->coli.num_contacts++;
+                game_scene_work->coli.num_contacts++;
                 c->position = v;
-                psvec_sub_scale_add(arg0, arg1, t2, &delta2, &c->point);
+                psvec_sub_scale_add(end, start, plane_t, &delta2, &c->point);
                 vec_set_xyz(&c->normal, -1.0f, 0.0f, 0.0f);
-                d = arg0->x - v.x;
+                d = end->x - v.x;
                 if (d > 0.0f) {
                     vec_set_xyz(&c->correction, -d - 0.5f, 0.0f, 0.0f);
                 } else {
                     vec_set_xyz(&c->correction, 0.0f, 0.0f, 0.0f);
                 }
-                c->t = t2;
+                c->t = plane_t;
                 c->flags = 0x400;
-                c->unk_0 = lbl_801A66CC->coli.index;
-                c->unk_4 = lbl_801A66CC->coli.segment;
-                c->unk_8 = lbl_801A66CC->coli.time;
-                c->link = ctx != NULL ? &ctx->unk_0->unk_3C[ctx->unk_0->unk_0] : NULL;
+                c->branch = game_scene_work->coli.branch;
+                c->sect = game_scene_work->coli.sect;
+                c->ratio = game_scene_work->coli.ratio;
+                c->link = ctx != NULL ? &ctx->cur->masks[ctx->cur->count] : NULL;
             }
         }
     }
-    if (lbl_801A66CC->coli.num_volumes < 3) lbl_801A66CC->coli.num_volumes++;
+    if (game_scene_work->coli.num_volumes < 3) game_scene_work->coli.num_volumes++;
     if (ctx != NULL) {
         u32 hit2 = hit & ~0x02000000;
         u32 seen2 = seen & ~0x02000000;
-        ctx->unk_0->unk_1C[ctx->unk_0->unk_0] = seg;
-        ctx->unk_0->unk_2C[ctx->unk_0->unk_0] = scale->x;
-        ctx->unk_0->unk_3C[ctx->unk_0->unk_0] = seg->unk_0 | (FLAG_BIT(hit, 25) ? 4 : 0);
-        if (rail != 0 || hit2 != 0 || seen2 != 0) {
-            ctx->unk_0->unk_3C[ctx->unk_0->unk_0] |= seen2 | (rail | hit2) | 0x10000000;
+        ctx->cur->segments[ctx->cur->count] = seg;
+        ctx->cur->widths[ctx->cur->count] = scale->x;
+        ctx->cur->masks[ctx->cur->count] = seg->flags | (FLAG_BIT(hit, 25) ? 4 : 0);
+        if (side_mask != 0 || hit2 != 0 || seen2 != 0) {
+            ctx->cur->masks[ctx->cur->count] |= seen2 | (side_mask | hit2) | 0x10000000;
         }
         if (FLAG_BIT(hit2, 31)) {
-            ctx->unk_0->unk_3C[ctx->unk_0->unk_0] &= ~0xC000;
-            ctx->unk_0->unk_3C[ctx->unk_0->unk_0] |= 0x8000;
+            ctx->cur->masks[ctx->cur->count] &= ~0xC000;
+            ctx->cur->masks[ctx->cur->count] |= 0x8000;
         } else if (FLAG_BIT(hit2, 30)) {
-            ctx->unk_0->unk_3C[ctx->unk_0->unk_0] &= ~0xC000;
-            ctx->unk_0->unk_3C[ctx->unk_0->unk_0] |= 0x4000;
+            ctx->cur->masks[ctx->cur->count] &= ~0xC000;
+            ctx->cur->masks[ctx->cur->count] |= 0x4000;
         }
-        ctx->unk_0->unk_4C[ctx->unk_0->unk_0] = id;
-        if (ctx->unk_0->unk_0 < 3) ctx->unk_0->unk_0++;
+        ctx->cur->ids[ctx->cur->count] = id;
+        if (ctx->cur->count < 3) ctx->cur->count++;
     }
 }
 
-#undef GAME_VEC3_H
 #undef LC
-/* fzgx:end fn_1_19AE0 */
+/* fzgx:end coli_test_flat_road */
 
-/* fzgx:begin fn_1_1ACC0 */
-#define GAME_VEC3_H
+/* fzgx:begin coli_test_roadside_slope */
 
 #define LC ((f32 *)LC_BASE)
 
-static inline int fn_1_1ACC0_finite(f32 x)
+static inline int coli_roadside_slope_is_finite(f32 x)
 {
     union { f32 f; u32 u; } bits;
     bits.f = x;
     return (bits.u & 0x7F800000) != 0x7F800000;
 }
 
-static inline void fn_1_1ACC0_axis_y(Vec3 *out, f32 scale)
+static inline void coli_roadside_slope_axis_y(Vec3 *out, f32 scale)
 {
     f32 x, y, z;
     x = LC[1];
@@ -5165,11 +2751,11 @@ static inline void fn_1_1ACC0_axis_y(Vec3 *out, f32 scale)
 }
 
 
-void fn_1_1ACC0(Vec3 *arg0, Vec3 *arg1, fn_1_1ACC0_Seg *arg2, f32 *arg3, f32 arg4)
+void coli_test_roadside_slope(Vec3 *end, Vec3 *start, CourseTrackNode *node, f32 *scale_x, f32 local_x)
 {
-    ColiContact *c = &lbl_801A66CC->coli.hits[4];
-    s32 up = arg4 > 0.0f;
-    f32 height = arg0->y - lbl_801A6D00->mtxA[1][3];
+    ColiContact *c = &game_scene_work->coli.hits[4];
+    s32 is_right = local_x > 0.0f;
+    f32 height = end->y - av_system_mathutil_data->mtxA[1][3];
     Vec3 a;
     Vec3 b;
     Vec3 d;
@@ -5178,54 +2764,54 @@ void fn_1_1ACC0(Vec3 *arg0, Vec3 *arg1, fn_1_1ACC0_Seg *arg2, f32 *arg3, f32 arg
     f32 y;
     u32 flags;
 
-    lbl_8006DAEC();
-    if (up) {
-        mathutil_mtxA_translate_x(0.5f * *arg3);
+    mathutil_mtxA_push();
+    if (is_right) {
+        mathutil_mtxA_translate_x(0.5f * *scale_x);
         mathutil_mtxA_rotate_z(-0x31C7);
     } else {
-        lbl_8006E0B4(-0.5f * *arg3, arg2->unk_40, 0.0f);
+        mathutil_mtxA_translate_xyz(-0.5f * *scale_x, node->left_height, 0.0f);
         mathutil_mtxA_rotate_z(-0xCCC);
     }
-    lbl_8006DAEC();
-    lbl_8006DF44();
-    lbl_8006E1B0((void *)arg0, (void *)&a);
-    lbl_8006E1B0((void *)arg1, (void *)&b);
-    lbl_8006DB30();
+    mathutil_mtxA_push();
+    mathutil_mtxA_rigid_invert();
+    mathutil_mtxA_tf_point(end, &a);
+    mathutil_mtxA_tf_point(start, &b);
+    mathutil_mtxA_pop();
     if (height < -5.0f) {
-        c->point = *arg1;
-        c->normal.x = lbl_801A6D00->mtxA[0][1];
-        c->normal.y = lbl_801A6D00->mtxA[1][1];
-        c->normal.z = lbl_801A6D00->mtxA[2][1];
+        c->point = *start;
+        c->normal.x = av_system_mathutil_data->mtxA[0][1];
+        c->normal.y = av_system_mathutil_data->mtxA[1][1];
+        c->normal.z = av_system_mathutil_data->mtxA[2][1];
         vec_set_xyz(&c->correction, 0.0f, 0.0f, 0.0f);
         c->t = 0.0f;
         c->flags |= 0x100;
-        c->unk_0 = lbl_801A66CC->coli.index;
-        c->unk_4 = lbl_801A66CC->coli.segment;
-        c->unk_8 = lbl_801A66CC->coli.time;
+        c->branch = game_scene_work->coli.branch;
+        c->sect = game_scene_work->coli.sect;
+        c->ratio = game_scene_work->coli.ratio;
         c->link = NULL;
     }
     if (0.0f >= a.y) {
         t = b.y / (b.y - a.y);
-        if (!fn_1_1ACC0_finite(t)) {
+        if (!coli_roadside_slope_is_finite(t)) {
             t = 0.0f;
         }
         psvec_sub_vec3(&a, &b, &d);
         psvec_scale_add(&b, &d, t, &out);
-        psvec_sub_vec3(arg0, arg1, &d);
-        psvec_scale_add(arg1, &d, t, &c->point);
-        c->normal.x = lbl_801A6D00->mtxA[0][1];
-        c->normal.y = lbl_801A6D00->mtxA[1][1];
-        c->normal.z = lbl_801A6D00->mtxA[2][1];
+        psvec_sub_vec3(end, start, &d);
+        psvec_scale_add(start, &d, t, &c->point);
+        c->normal.x = av_system_mathutil_data->mtxA[0][1];
+        c->normal.y = av_system_mathutil_data->mtxA[1][1];
+        c->normal.z = av_system_mathutil_data->mtxA[2][1];
         y = -a.y;
         if (y > 0.0f) {
-            fn_1_1ACC0_axis_y(&c->correction, y);
+            coli_roadside_slope_axis_y(&c->correction, y);
         } else {
             c->correction.x = 0.0f;
             c->correction.y = 0.0f;
             c->correction.z = 0.0f;
         }
         c->t = t;
-        if (up) {
+        if (is_right) {
             if (height < -50.0f) {
                 flags = 0x200;
             } else {
@@ -5235,53 +2821,62 @@ void fn_1_1ACC0(Vec3 *arg0, Vec3 *arg1, fn_1_1ACC0_Seg *arg2, f32 *arg3, f32 arg
             flags = 0x400;
         }
         c->flags = flags;
-        c->unk_0 = lbl_801A66CC->coli.index;
-        c->unk_4 = lbl_801A66CC->coli.segment;
-        c->unk_8 = lbl_801A66CC->coli.time;
+        c->branch = game_scene_work->coli.branch;
+        c->sect = game_scene_work->coli.sect;
+        c->ratio = game_scene_work->coli.ratio;
         c->link = NULL;
     }
-    lbl_8006DB30();
+    mathutil_mtxA_pop();
 }
 
 
-#undef GAME_VEC3_H
 #undef LC
-/* fzgx:end fn_1_1ACC0 */
+/* fzgx:end coli_test_roadside_slope */
 
-/* fzgx:begin fn_1_1B010 */
-typedef struct Fn1_1B010Shape {
-    u8 unk_0[0x4];
-    f32 unk_4;
-    u8 unk_8[0xC];
-} Fn1_1B010Shape;
+/* fzgx:begin coli_test_surface_strip */
+typedef struct SurfaceCurveKey {
+    u8 type[0x4];
+    f32 time;
+    u8 value_and_tangents[0xC];
+} SurfaceCurveKey;
 
-void fn_1_1B010(u32 arg0, void *pos, u32 mode, StcoliEntity *entity, f32 *out, u32 arg5, void *work, f32 value) {
-u32 shapes[9] = {0x24, 0x28, 0x2C, 0x30, 0x34, 0x38, 0x3C, 0x40, 0x44};
-u32 counts[9] = {0x00, 0x04, 0x08, 0x0C, 0x10, 0x14, 0x18, 0x1C, 0x20};
+#define CURVE_OFFSET(field) ((u32)(uintptr_t)&((CourseTrackCurves *)0)->field)
+
+void coli_test_surface_strip(Vec3 *end, void *pos, u32 flags, CourseTrackNode *entity, f32 *out, TrackQuery *ctx, void *work, s32 index, f32 value) {
+u32 shapes[9] = {
+    CURVE_OFFSET(keys[TRACK_SCALE_X]), CURVE_OFFSET(keys[TRACK_SCALE_Y]), CURVE_OFFSET(keys[TRACK_SCALE_Z]),
+    CURVE_OFFSET(keys[TRACK_ROT_X]), CURVE_OFFSET(keys[TRACK_ROT_Y]), CURVE_OFFSET(keys[TRACK_ROT_Z]),
+    CURVE_OFFSET(keys[TRACK_POS_X]), CURVE_OFFSET(keys[TRACK_POS_Y]), CURVE_OFFSET(keys[TRACK_POS_Z]),
+};
+u32 counts[9] = {
+    CURVE_OFFSET(counts[TRACK_SCALE_X]), CURVE_OFFSET(counts[TRACK_SCALE_Y]), CURVE_OFFSET(counts[TRACK_SCALE_Z]),
+    CURVE_OFFSET(counts[TRACK_ROT_X]), CURVE_OFFSET(counts[TRACK_ROT_Y]), CURVE_OFFSET(counts[TRACK_ROT_Z]),
+    CURVE_OFFSET(counts[TRACK_POS_X]), CURVE_OFFSET(counts[TRACK_POS_Y]), CURVE_OFFSET(counts[TRACK_POS_Z]),
+};
 Vec3 local;
-u8 *cfg;
+CourseTrackCurves *cfg;
 s32 i;
-Fn1_1B010Shape *shape;
+SurfaceCurveKey *shape;
 f32 minV;
 f32 maxV;
 f32 t;
 f32 width;
 u32 n;
 s32 empty;
-if ((mode & 0x200000) != 0) {
+if ((flags & 0x200000) != 0) {
 empty = 1;
-minV = lbl_1_data_4;
+minV = main_float_max;
 maxV = 0.0f;
-cfg = entity->cfg;
+cfg = entity->curves;
 for (i = 0; i < 9; i++) {
-shape = *(Fn1_1B010Shape **)(cfg + shapes[i]);
+shape = *(SurfaceCurveKey **)((u8 *)cfg + shapes[i]);
 if (shape != ((void *)0) ) {
-t = shape->unk_4;
-n = *(u32 *)(cfg + counts[i]);
+t = shape->time;
+n = *(u32 *)((u8 *)cfg + counts[i]);
 if (minV > t) {
 minV = t;
 }
-t = *(f32 *)((u8 *)shape + n * 20 - 16);
+t = shape[n - 1].time;
 if (maxV < t) {
 maxV = t;
 }
@@ -5289,67 +2884,65 @@ empty = 0;
 }
 }
 if (empty || (minV < value && value < maxV)) {
-fn_1_18214((void *)entity, (void *)out, (void *)work, value);
+coli_apply_node_curves((void *)entity, (void *)out, (void *)work, value);
 t = *out;
 if (t < 0.0f) {
 t = -t;
 }
 width = 2.5f + (0.5f * t);
-fn_8006E250(pos, (void *)&local);
+mathutil_mtxA_rigid_inv_tf_point(pos, &local);
 if (-5.0f < local.y && local.y < 10.0f) {
 if (-width < local.x && local.x < width) {
-lbl_801A66CC->coli.flags |= entity->flags & 0x1E0000;
+game_scene_work->coli.surface_flags |= entity->flags & 0x1E0000;
 }
 }
 }
 }
 }
-/* fzgx:end fn_1_1B010 */
+#undef CURVE_OFFSET
+/* fzgx:end coli_test_surface_strip */
 
-/* fzgx:begin fn_1_1B2A4 */
-#define GAME_VEC3_H
+/* fzgx:begin coli_test_modulated_road */
 
 #define LC ((f32 *)LC_BASE)
 
-/* fzgx-allow: S2 pool primer sink */
-
-static inline int fn_1_1B2A4_finite(f32 x)
+static inline int coli_modulated_road_is_finite(f32 x)
 {
     union { f32 f; u32 u; } bits;
     bits.f = x;
     return (bits.u & 0x7F800000) != 0x7F800000;
 }
 
-static inline int fn_1_1B2A4_match(Ctx *ctx, Seg_1B2A4 *seg, s32 id)
+static inline int coli_modulated_road_match(TrackQuery *ctx, CourseTrackNode *seg, s32 id)
 {
     s32 index;
     s32 count;
     u32 flags;
     u32 needed;
     if (ctx == NULL) return 0;
-    index = ctx->unk_0->unk_0;
-    count = ctx->unk_4->unk_0;
-    flags = ctx->unk_4->unk_3C[index];
+    index = ctx->cur->count;
+    count = ctx->prev->count;
+    flags = ctx->prev->masks[index];
     if (count <= index || !coli_bit(flags, 2)) {
-        if (lbl_801A66CC->coli.enabled == 0) return 0;
+        if (game_scene_work->coli.match_any_branch == 0) return 0;
         for (index = 0; index < count; index++) {
-            flags = ctx->unk_4->unk_3C[index];
+            flags = ctx->prev->masks[index];
             if (coli_bit(flags, 2)) break;
         }
         if (index >= count) return 0;
     }
     if (flags & 0x02A00000) flags |= 0x02A00000;
-    needed = seg->unk_0 & 0x03E00000;
+    needed = seg->flags & 0x03E00000;
     if (needed == (needed & flags)) {
-        if (ctx->unk_4->unk_1C[index] == seg ||
-            fn_1_17B5C(ctx->unk_4->unk_4C[index], id, lbl_1_bss_3BE0->unk_8, 200.0f)) {
+        if (ctx->prev->segments[index] == seg ||
+            coli_is_sect_range_joined_within(ctx->prev->ids[index], id, stcoli_data->segment_count, 200.0f)) {
             return 1;
         }
     }
     return 0;
 }
 
-static inline int fn_1_1B2A4_allowed(Ctx *ctx, Seg_1B2A4 *seg, s32 id)
+static inline int coli_modulated_road_allowed(TrackQuery *ctx, CourseTrackNode *seg, s32 id)
 {
     s32 index;
     s32 count;
@@ -5358,19 +2951,19 @@ static inline int fn_1_1B2A4_allowed(Ctx *ctx, Seg_1B2A4 *seg, s32 id)
     u32 mask;
     s32 other;
     if (ctx == NULL) return 0;
-    index = ctx->unk_0->unk_0;
-    count = ctx->unk_4->unk_0;
-    flags = ctx->unk_4->unk_3C[index];
+    index = ctx->cur->count;
+    count = ctx->prev->count;
+    flags = ctx->prev->masks[index];
     if (count <= index) return 0;
     if (!coli_bit(flags, 29)) return 0;
     mask = 0x03E00000;
-    if (lbl_801A66CC->coli.count == count) mask |= 0xC00;
-    needed = seg->unk_0 & mask;
-    other = ctx->unk_4->unk_4C[index];
+    if (game_scene_work->coli.branch_count == count) mask |= 0xC00;
+    needed = seg->flags & mask;
+    other = ctx->prev->ids[index];
     if (needed == (needed & flags)) {
-        if (ctx->unk_4->unk_1C[index] == seg || fn_1_17B5C(other, id, lbl_1_bss_3BE0->unk_8, 200.0f)) {
-            if (fn_1_7B054() == 0x10) return 1;
-            if (fn_1_7B054() == 0x1C) {
+        if (ctx->prev->segments[index] == seg || coli_is_sect_range_joined_within(other, id, stcoli_data->segment_count, 200.0f)) {
+            if (stage_get_course_id() == 0x10) return 1;
+            if (stage_get_course_id() == 0x1C) {
                 if (id >= 0x74 && id <= 0x90) return 1;
                 if (id >= 0xA8 && id <= 0xC6) return 1;
                 return 1;
@@ -5381,7 +2974,7 @@ static inline int fn_1_1B2A4_allowed(Ctx *ctx, Seg_1B2A4 *seg, s32 id)
     return 0;
 }
 
-static inline void fn_1_1B2A4_axis_y(Vec3 *out, f32 scale)
+static inline void coli_modulated_road_axis_y(Vec3 *out, f32 scale)
 {
     f32 x, y, z;
     x = LC[1];
@@ -5396,15 +2989,15 @@ static inline void fn_1_1B2A4_axis_y(Vec3 *out, f32 scale)
 }
 
 
-void fn_1_1B2A4(Vec3 *arg0, Vec3 *arg1, u32 arg2, Seg_1B2A4 *seg, Vec3 *scale, Ctx *ctx, void *arg6, s32 id, f32 arg8)
+void coli_test_modulated_road(Vec3 *end, Vec3 *start, u32 search_flags, CourseTrackNode *seg, Vec3 *scale, TrackQuery *ctx, void *curve_cache, s32 id, f32 time)
 {
     u32 hit;
     u32 seen;
-    Vec3 p0;
-    Vec3 p1;
+    Vec3 local_end;
+    Vec3 local_start;
     Vec3 delta;
     Vec3 pt;
-    u32 rail;
+    u32 side_mask;
     ColiVolume *vol;
     ColiContact *up;
     ColiContact *down;
@@ -5419,46 +3012,46 @@ void fn_1_1B2A4(Vec3 *arg0, Vec3 *arg1, u32 arg2, Seg_1B2A4 *seg, Vec3 *scale, C
     f32 d;
     f32 zero;
     f32 lift;
-    f32 y0;
-    f32 y1;
+    f32 saved_end_y;
+    f32 saved_start_y;
     f32 y;
-    s32 right;
     s32 left;
-    int above;
+    s32 right;
+    int below;
     int in;
     int has_ctx;
     int ok;
 
-    if (fn_1_7B054() == 36 || fn_1_7B054() == 37) {
-        fn_1_1C0D0((void *)arg0, (void *)arg1, arg2, (void *)seg, (void *)scale, (void *)ctx, (void *)arg6, id, arg8);
+    if (stage_get_course_id() == 36 || stage_get_course_id() == 37) {
+        coli_test_modulated_road_tilted_walls(end, start, search_flags, seg, (void *)scale, ctx, curve_cache, id, time);
         return;
     }
-    rail = ~0x1FFFFFFFU;
+    side_mask = ~0x1FFFFFFFU;
     hit = 0;
     seen = 0;
-    fn_1_18784(arg2, (void *)seg, (void *)scale, (void *)arg6, arg8);
+    coli_enter_node(search_flags, (void *)seg, scale, curve_cache, time);
     has_ctx = ctx != NULL;
-    lbl_8006DAEC();
-    lbl_8006DF44();
-    vol = &lbl_801A66CC->coli.volumes[lbl_801A66CC->coli.num_volumes];
-    vol->height = seg->unk_40 > seg->unk_3C ? seg->unk_40 : seg->unk_3C;
+    mathutil_mtxA_push();
+    mathutil_mtxA_rigid_invert();
+    vol = &game_scene_work->coli.volumes[game_scene_work->coli.num_volumes];
+    vol->height = MAX(seg->left_height, seg->right_height);
     vol->scale = *scale;
-    lbl_8006DB74(vol);
-    lbl_8006E1B0((void *)arg0, (void *)&p0);
-    if (lbl_801A66CC->coli.num_contacts > 0) {
+    mathutil_mtxA_to_mtx(vol->mtx);
+    mathutil_mtxA_tf_point(end, &local_end);
+    if (game_scene_work->coli.num_contacts > 0) {
         ColiContact *c;
 
         half = 0.5f * scale->x;
-        c = lbl_801A66CC->coli.contacts;
-        for (i = 0; i < lbl_801A66CC->coli.num_contacts; i++, c++) {
+        c = game_scene_work->coli.contacts;
+        for (i = 0; i < game_scene_work->coli.num_contacts; i++, c++) {
             if (c->flags != 0) {
-                lbl_8006E1B0((void *)&c->position, (void *)&lbl_801A66CC->scratchVec);
-                if (PPC_FABSF(lbl_801A66CC->scratchVec.x) <= half - 0.1f) {
-                    y = PPC_FABSF(lbl_801A66CC->scratchVec.y);
-                    if (y <= seg->unk_40 || y <= seg->unk_3C) {
+                mathutil_mtxA_tf_point(&c->position, &game_scene_work->scratchVec);
+                if (PPC_FABSF(game_scene_work->scratchVec.x) <= half - 0.1f) {
+                    y = PPC_FABSF(game_scene_work->scratchVec.y);
+                    if (y <= seg->left_height || y <= seg->right_height) {
                         if (ctx != NULL) {
-                            ctx->unk_0->unk_3C[lbl_801A66CC->coli.contact_ids[i]] &= 0x3FFF3FFF;
-                            if (c->flags & 0xC00) ctx->unk_0->unk_8 = 1;
+                            ctx->cur->masks[game_scene_work->coli.contact_ids[i]] &= 0x3FFF3FFF;
+                            if (c->flags & 0xC00) ctx->cur->any = 1;
                         }
                         c->flags = 0;
                     }
@@ -5466,62 +3059,62 @@ void fn_1_1B2A4(Vec3 *arg0, Vec3 *arg1, u32 arg2, Seg_1B2A4 *seg, Vec3 *scale, C
             }
         }
     }
-    p0.x /= scale->x;
-    lbl_8006E1B0((void *)arg1, (void *)&p1);
-    p1.x /= scale->x;
-    lbl_8006DB30();
+    local_end.x /= scale->x;
+    mathutil_mtxA_tf_point(start, &local_start);
+    local_start.x /= scale->x;
+    mathutil_mtxA_pop();
     {
-        SegChild *child = seg->unk_4;
-        BackgroundCurveKey *keys = child->unk_40;
+        CourseTrackCurves *child = seg->curves;
+        BackgroundCurveKey *keys = child->keys[7];
         if (keys != NULL) {
             first = keys[0].time;
-            span = keys[child->unk_1C - 1].time - first;
-            if (arg2 & 0x80000) {
-                place = 0.5f * (p1.x + p0.x);
-            } else if (arg2 & 0x40000) {
-                place = p1.x;
+            span = keys[child->counts[7] - 1].time - first;
+            if (search_flags & 0x80000) {
+                place = 0.5f * (local_start.x + local_end.x);
+            } else if (search_flags & 0x40000) {
+                place = local_start.x;
             } else {
-                place = p0.x;
+                place = local_end.x;
             }
-            h = bg_curve_eval(first + ((0.5f + place) * span), child->unk_1C, keys);
+            h = bg_curve_eval(first + ((0.5f + place) * span), child->counts[7], keys);
         } else {
-            h = seg->unk_30;
+            h = seg->pos.y;
         }
     }
     h *= scale->y;
-    left = arg2 & 4;
-    right = left;
-    up = &lbl_801A66CC->coli.hits[1];
-    down = &lbl_801A66CC->coli.hits[0];
+    right = search_flags & 4;
+    left = right;
+    up = &game_scene_work->coli.hits[1];
+    down = &game_scene_work->coli.hits[0];
     if (ctx != NULL) {
-        u32 flags = ctx->unk_4->unk_18;
-        if (flags & 0x8000) left = 0;
-        if (flags & 0x4000) right = 0;
+        u32 flags = ctx->prev->wall_side_flags;
+        if (flags & 0x8000) right = 0;
+        if (flags & 0x4000) left = 0;
     }
-    if (p0.x > 0.0f) right = 0;
-    /* retail reloads p0.x here */
-    if (!(*(f32 *)&p0 > 0.0f)) left = 0;
-    above = h >= p0.y;
-    if (above) FLAG_CLEAR(rail, 29);
-    in = fn_1_1B2A4_match(ctx, seg, id);
-    if (!((-0.5f > p1.x && -0.5f > p0.x) || (0.5f < p1.x && 0.5f < p0.x))) {
-        t = (p1.y - h) / (p1.y - p0.y);
-        if (p1.y >= h && above && fn_1_1B2A4_finite(t)) {
+    if (local_end.x > 0.0f) left = 0;
+    /* retail reloads local_end.x here */
+    if (!(*(f32 *)&local_end > 0.0f)) right = 0;
+    below = h >= local_end.y;
+    if (below) side_mask &= ~0x20000000;
+    in = coli_modulated_road_match(ctx, seg, id);
+    if (!((-0.5f > local_start.x && -0.5f > local_end.x) || (0.5f < local_start.x && 0.5f < local_end.x))) {
+        t = (local_start.y - h) / (local_start.y - local_end.y);
+        if (local_start.y >= h && below && coli_modulated_road_is_finite(t)) {
             seen |= 0x20000000;
             if (up->flags == 0 || t < up->t) hit = 0x20000000;
-        } else if (p1.y >= p0.y) {
-            if (t <= 1.0f && 0.0f <= t && fn_1_1B2A4_finite(t)) {
+        } else if (local_start.y >= local_end.y) {
+            if (t <= 1.0f && 0.0f <= t && coli_modulated_road_is_finite(t)) {
                 seen |= 0x20000000;
                 if (up->flags == 0 || t < up->t) hit = 0x20000000;
             }
         } else if (has_ctx && !in) {
-            if (t <= 1.0f && 0.0f <= t && fn_1_1B2A4_finite(t)) {
+            if (t <= 1.0f && 0.0f <= t && coli_modulated_road_is_finite(t)) {
                 seen |= 0x02000000;
                 if (down->flags == 0 || t < down->t) hit = 0x02000000;
             }
         }
     }
-    if (in && above && !FLAG_BIT(hit, 29)) {
+    if (in && below && !FLAG_BIT(hit, 29)) {
         seen |= 0x20000000;
         if (up->flags == 0) {
             hit = 0x20000000;
@@ -5530,9 +3123,9 @@ void fn_1_1B2A4(Vec3 *arg0, Vec3 *arg1, u32 arg2, Seg_1B2A4 *seg, Vec3 *scale, C
     }
     if (has_ctx && hit == 0) {
         ok = in;
-        if (!ok) ok = !(h >= p1.y);
-        if (!ok || fn_1_1B2A4_allowed(ctx, seg, id)) {
-            if (!above) {
+        if (!ok) ok = !(h >= local_start.y);
+        if (!ok || coli_modulated_road_allowed(ctx, seg, id)) {
+            if (!below) {
                 seen |= 0x02000000;
                 if (down->flags == 0) {
                     hit = 0x02000000;
@@ -5549,22 +3142,22 @@ void fn_1_1B2A4(Vec3 *arg0, Vec3 *arg1, u32 arg2, Seg_1B2A4 *seg, Vec3 *scale, C
         } else {
             c = up;
         }
-        psvec_sub_scale_add(&p0, &p1, t, &delta, &pt);
+        psvec_sub_scale_add(&local_end, &local_start, t, &delta, &pt);
         if (PPC_FABS(pt.x) <= 0.5 ||
-            (!FLAG_BIT(hit, 25) && (arg2 & 0x02000000) && in &&
-             ((pt.x > 0.0f && (seg->unk_0 & 0x800) &&
-               coli_bit(ctx->unk_4->unk_3C[ctx->unk_0->unk_0], 1)) ||
-              (pt.x <= 0.0f && (seg->unk_0 & 0x400) &&
-               coli_bit(ctx->unk_4->unk_3C[ctx->unk_0->unk_0], 0))))) {
-            psvec_sub_scale_add(arg0, arg1, t, &delta, &c->point);
+            (!FLAG_BIT(hit, 25) && (search_flags & 0x02000000) && in &&
+             ((pt.x > 0.0f && (seg->flags & 0x800) &&
+               coli_bit(ctx->prev->masks[ctx->cur->count], 1)) ||
+              (pt.x <= 0.0f && (seg->flags & 0x400) &&
+               coli_bit(ctx->prev->masks[ctx->cur->count], 0))))) {
+            psvec_sub_scale_add(end, start, t, &delta, &c->point);
             if (FLAG_BIT(hit, 25)) {
                 zero = 0.0f;
-                c->normal.x = -lbl_801A6D00->mtxA[0][1];
-                c->normal.y = -lbl_801A6D00->mtxA[1][1];
-                c->normal.z = -lbl_801A6D00->mtxA[2][1];
-                d = -(p0.y - h);
+                c->normal.x = -av_system_mathutil_data->mtxA[0][1];
+                c->normal.y = -av_system_mathutil_data->mtxA[1][1];
+                c->normal.z = -av_system_mathutil_data->mtxA[2][1];
+                d = -(local_end.y - h);
                 if (d < zero) {
-                    fn_1_1B2A4_axis_y(&c->correction, d);
+                    coli_modulated_road_axis_y(&c->correction, d);
                 } else {
                     c->correction.x = zero;
                     c->correction.y = zero;
@@ -5572,12 +3165,12 @@ void fn_1_1B2A4(Vec3 *arg0, Vec3 *arg1, u32 arg2, Seg_1B2A4 *seg, Vec3 *scale, C
                 }
             } else {
                 zero = 0.0f;
-                c->normal.x = lbl_801A6D00->mtxA[0][1];
-                c->normal.y = lbl_801A6D00->mtxA[1][1];
-                c->normal.z = lbl_801A6D00->mtxA[2][1];
-                d = -(p0.y - h);
+                c->normal.x = av_system_mathutil_data->mtxA[0][1];
+                c->normal.y = av_system_mathutil_data->mtxA[1][1];
+                c->normal.z = av_system_mathutil_data->mtxA[2][1];
+                d = -(local_end.y - h);
                 if (d > zero) {
-                    fn_1_1B2A4_axis_y(&c->correction, d);
+                    coli_modulated_road_axis_y(&c->correction, d);
                 } else {
                     c->correction.x = zero;
                     c->correction.y = zero;
@@ -5586,115 +3179,113 @@ void fn_1_1B2A4(Vec3 *arg0, Vec3 *arg1, u32 arg2, Seg_1B2A4 *seg, Vec3 *scale, C
             }
             c->t = t;
             c->flags = 0x200000;
-            c->unk_0 = lbl_801A66CC->coli.index;
-            c->unk_4 = lbl_801A66CC->coli.segment;
-            c->unk_8 = lbl_801A66CC->coli.time;
-            c->link = ctx != NULL ? &ctx->unk_0->unk_3C[ctx->unk_0->unk_0] : NULL;
+            c->branch = game_scene_work->coli.branch;
+            c->sect = game_scene_work->coli.sect;
+            c->ratio = game_scene_work->coli.ratio;
+            c->link = ctx != NULL ? &ctx->cur->masks[ctx->cur->count] : NULL;
         } else {
             hit = 0;
             seen = 0;
         }
         if (FLAG_BIT(hit, 25)) {
             hit = 0;
-            rail = 0;
+            side_mask = 0;
         }
     }
-    if (seg->unk_0 & 0x400) {
-        SegChild *child = seg->unk_4;
-        lbl_8006DAEC();
-        y0 = p0.y;
-        y1 = p1.y;
-        lift = child->unk_40 != NULL ? child->unk_40->value : seg->unk_30;
+    if (seg->flags & 0x400) {
+        CourseTrackCurves *child = seg->curves;
+        mathutil_mtxA_push();
+        saved_end_y = local_end.y;
+        saved_start_y = local_start.y;
+        lift = child->keys[7] != NULL ? child->keys[7]->value : seg->pos.y;
         lift *= scale->y;
         mathutil_mtxA_translate_y(lift);
-        p0.y -= lift;
-        p1.y -= lift;
-        if (-0.5f >= p0.x) rail &= 0x7FFFFFFF;
-        if (right) {
-            if (fn_1_192E8((void *)arg0, (void *)arg1, (void *)&p0, (void *)&p1, (void *)seg, (void *)&scale->x, (void *)ctx, id, (void *)&rail, !FLAG_BIT(hit, 29), 1.0f)) {
+        local_end.y -= lift;
+        local_start.y -= lift;
+        if (-0.5f >= local_end.x) side_mask &= 0x7FFFFFFF;
+        if (left) {
+            if (coli_test_road_wall(end, start, &local_end, &local_start, seg, &scale->x, ctx, id, &side_mask, !FLAG_BIT(hit, 29), 1.0f)) {
                 hit |= 0x80000000;
             }
         }
-        lbl_8006DB30();
-        p0.y = y0;
-        p1.y = y1;
+        mathutil_mtxA_pop();
+        local_end.y = saved_end_y;
+        local_start.y = saved_start_y;
     }
-    if (seg->unk_0 & 0x800) {
-        SegChild *child = seg->unk_4;
-        lift2 = child->unk_40 != NULL ? child->unk_40[child->unk_1C - 1].value : seg->unk_30;
+    if (seg->flags & 0x800) {
+        CourseTrackCurves *child = seg->curves;
+        lift2 = child->keys[7] != NULL ? child->keys[7][child->counts[7] - 1].value : seg->pos.y;
         lift2 *= scale->y;
         mathutil_mtxA_translate_y(lift2);
-        p0.y -= lift2;
-        p1.y -= lift2;
-        if (0.5f <= p0.x) FLAG_CLEAR(rail, 30);
-        if (left) {
-            if (fn_1_192E8((void *)arg0, (void *)arg1, (void *)&p0, (void *)&p1, (void *)seg, (void *)&scale->x, (void *)ctx, id, (void *)&rail, !FLAG_BIT(hit, 29), -1.0f)) {
+        local_end.y -= lift2;
+        local_start.y -= lift2;
+        if (0.5f <= local_end.x) side_mask &= ~0x40000000;
+        if (right) {
+            if (coli_test_road_wall(end, start, &local_end, &local_start, seg, &scale->x, ctx, id, &side_mask, !FLAG_BIT(hit, 29), -1.0f)) {
                 hit |= 0x40000000;
             }
         }
     }
-    if (lbl_801A66CC->coli.num_volumes < 3) lbl_801A66CC->coli.num_volumes++;
+    if (game_scene_work->coli.num_volumes < 3) game_scene_work->coli.num_volumes++;
     if (ctx != NULL) {
         u32 hit2 = hit & ~0x02000000;
         u32 seen2 = seen & ~0x02000000;
-        ctx->unk_0->unk_1C[ctx->unk_0->unk_0] = seg;
-        ctx->unk_0->unk_2C[ctx->unk_0->unk_0] = scale->x;
-        ctx->unk_0->unk_3C[ctx->unk_0->unk_0] = seg->unk_0 | (FLAG_BIT(hit, 25) ? 4 : 0);
-        if (rail != 0 || hit2 != 0 || seen2 != 0) {
-            ctx->unk_0->unk_3C[ctx->unk_0->unk_0] |= seen2 | (rail | hit2) | 0x10000000;
+        ctx->cur->segments[ctx->cur->count] = seg;
+        ctx->cur->widths[ctx->cur->count] = scale->x;
+        ctx->cur->masks[ctx->cur->count] = seg->flags | (FLAG_BIT(hit, 25) ? 4 : 0);
+        if (side_mask != 0 || hit2 != 0 || seen2 != 0) {
+            ctx->cur->masks[ctx->cur->count] |= seen2 | (side_mask | hit2) | 0x10000000;
         }
         if (FLAG_BIT(hit2, 31)) {
-            ctx->unk_0->unk_3C[ctx->unk_0->unk_0] &= ~0xC000;
-            ctx->unk_0->unk_3C[ctx->unk_0->unk_0] |= 0x8000;
+            ctx->cur->masks[ctx->cur->count] &= ~0xC000;
+            ctx->cur->masks[ctx->cur->count] |= 0x8000;
         } else if (FLAG_BIT(hit2, 30)) {
-            ctx->unk_0->unk_3C[ctx->unk_0->unk_0] &= ~0xC000;
-            ctx->unk_0->unk_3C[ctx->unk_0->unk_0] |= 0x4000;
+            ctx->cur->masks[ctx->cur->count] &= ~0xC000;
+            ctx->cur->masks[ctx->cur->count] |= 0x4000;
         }
-        ctx->unk_0->unk_4C[ctx->unk_0->unk_0] = id;
-        if (ctx->unk_0->unk_0 < 3) ctx->unk_0->unk_0++;
+        ctx->cur->ids[ctx->cur->count] = id;
+        if (ctx->cur->count < 3) ctx->cur->count++;
     }
 }
 
-#undef GAME_VEC3_H
 #undef LC
-/* fzgx:end fn_1_1B2A4 */
+/* fzgx:end coli_test_modulated_road */
 
-/* fzgx:begin fn_1_1C0D0 */
+/* fzgx:begin coli_test_modulated_road_tilted_walls */
 /* the current matrix (mtxA) lives in the locked cache */
 
-#define MTXA ((f32(*)[4])LC_BASE)
 
 /* retail evaluates the float argument first; the definition passes it through unnamed */
 
-static inline int fn_1_1C0D0_finite(f32 x)
+static inline int coli_tilted_walls_is_finite(f32 x)
 {
     return (*(u32 *)&x & 0x7F800000) != 0x7F800000;
 }
 
 /* both points in the current frame, x divided by scale[0] */
 
-static inline void fn_1_1C0D0_project(Vec3 *a, Vec3 *b, Vec3 *pa,
+static inline void coli_tilted_walls_to_local(Vec3 *a, Vec3 *b, Vec3 *pa,
     Vec3 *pb, f32 *scale)
 {
-    lbl_8006DAEC();
-    lbl_8006DF44();
-    lbl_8006E1B0((void *)a, (void *)pa);
+    mathutil_mtxA_push();
+    mathutil_mtxA_rigid_invert();
+    mathutil_mtxA_tf_point(a, pa);
     pa->x = pa->x / scale[0];
-    lbl_8006E1B0((void *)b, (void *)pb);
+    mathutil_mtxA_tf_point(b, pb);
     pb->x = pb->x / scale[0];
-    lbl_8006DB30();
+    mathutil_mtxA_pop();
 }
 
-static inline s16 fn_1_1C0D0_angle(fn_1_1C0D0_Cfg *cfg, f32 at, f32 *scale, f32 span)
+static inline s16 coli_tilted_walls_slope_angle(CourseTrackCurves *cfg, f32 at, f32 *scale, f32 span)
 {
-    if (cfg->unk_40 != NULL) {
-        f32 k = bg_curve_eval_one(at, cfg->unk_1C, cfg->unk_40);
-        return lbl_8006D2AC(k * (scale[1] * span / scale[0]));
+    if (cfg->keys[TRACK_POS_Y] != NULL) {
+        f32 k = bg_curve_eval_slope(at, cfg->counts[TRACK_POS_Y], cfg->keys[TRACK_POS_Y]);
+        return mathutil_atan(k * (scale[1] * span / scale[0]));
     }
     return 0;
 }
 
-static inline int fn_1_1C0D0_pick(fn_1_1C0D0_Ctx *ctx, fn_1_1C0D0_Wall *wall, int id)
+static inline int coli_tilted_walls_match(TrackQuery *ctx, CourseTrackNode *wall, int id)
 {
     s32 index;
     s32 count;
@@ -5704,15 +3295,15 @@ static inline int fn_1_1C0D0_pick(fn_1_1C0D0_Ctx *ctx, fn_1_1C0D0_Wall *wall, in
     if (ctx == NULL) {
         return 0;
     }
-    index = ctx->unk_0->unk_0;
-    count = ctx->unk_4->unk_0;
-    flags = ctx->unk_4->unk_3C[index];
+    index = ctx->cur->count;
+    count = ctx->prev->count;
+    flags = ctx->prev->masks[index];
     if (count <= index || !coli_bit(flags, 2)) {
-        if (lbl_801A66CC->coli.enabled == 0) {
+        if (game_scene_work->coli.match_any_branch == 0) {
             return 0;
         }
         for (index = 0; index < count; index++) {
-            flags = ctx->unk_4->unk_3C[index];
+            flags = ctx->prev->masks[index];
             if (coli_bit(flags, 2)) {
                 break;
             }
@@ -5724,17 +3315,17 @@ static inline int fn_1_1C0D0_pick(fn_1_1C0D0_Ctx *ctx, fn_1_1C0D0_Wall *wall, in
     if (flags & 0x02A00000) {
         flags |= 0x02A00000;
     }
-    needed = wall->unk_0 & 0x03E00000;
+    needed = wall->flags & 0x03E00000;
     if (needed == (needed & flags)) {
-        if (ctx->unk_4->unk_1C[index] == wall ||
-            fn_1_17B5C(ctx->unk_4->unk_4C[index], id, lbl_1_bss_3BE0->unk_8, 200.0f)) {
+        if (ctx->prev->segments[index] == wall ||
+            coli_is_sect_range_joined_within(ctx->prev->ids[index], id, stcoli_data->segment_count, 200.0f)) {
             return 1;
         }
     }
     return 0;
 }
 
-static inline int fn_1_1C0D0_allowed(fn_1_1C0D0_Ctx *ctx, fn_1_1C0D0_Wall *wall, int id)
+static inline int coli_tilted_walls_allowed(TrackQuery *ctx, CourseTrackNode *wall, int id)
 {
     s32 index;
     s32 count;
@@ -5746,9 +3337,9 @@ static inline int fn_1_1C0D0_allowed(fn_1_1C0D0_Ctx *ctx, fn_1_1C0D0_Wall *wall,
     if (ctx == NULL) {
         return 0;
     }
-    index = ctx->unk_0->unk_0;
-    count = ctx->unk_4->unk_0;
-    flags = ctx->unk_4->unk_3C[index];
+    index = ctx->cur->count;
+    count = ctx->prev->count;
+    flags = ctx->prev->masks[index];
     if (count <= index) {
         return 0;
     }
@@ -5756,17 +3347,17 @@ static inline int fn_1_1C0D0_allowed(fn_1_1C0D0_Ctx *ctx, fn_1_1C0D0_Wall *wall,
         return 0;
     }
     mask = 0x03E00000;
-    if (lbl_801A66CC->coli.count == count) {
+    if (game_scene_work->coli.branch_count == count) {
         mask |= 0xC00;
     }
-    needed = wall->unk_0 & mask;
-    other = ctx->unk_4->unk_4C[index];
+    needed = wall->flags & mask;
+    other = ctx->prev->ids[index];
     if (needed == (needed & flags) &&
-        (ctx->unk_4->unk_1C[index] == wall || fn_1_17B5C(other, id, lbl_1_bss_3BE0->unk_8, 200.0f))) {
-        if (fn_1_7B054() == 0x10) {
+        (ctx->prev->segments[index] == wall || coli_is_sect_range_joined_within(other, id, stcoli_data->segment_count, 200.0f))) {
+        if (stage_get_course_id() == 0x10) {
             return 1;
         }
-        if (fn_1_7B054() == 0x1C) {
+        if (stage_get_course_id() == 0x1C) {
             if (id >= 0x74 && id <= 0x90) {
                 return 1;
             }
@@ -5780,12 +3371,12 @@ static inline int fn_1_1C0D0_allowed(fn_1_1C0D0_Ctx *ctx, fn_1_1C0D0_Wall *wall,
     return 0;
 }
 
-static inline void fn_1_1C0D0_lift(Vec3 *out, f32 depth)
+static inline void coli_tilted_walls_axis_y(Vec3 *out, f32 depth)
 {
     f32 x, y, z;
-    x = MTXA[0][1];
-    y = MTXA[1][1];
-    z = MTXA[2][1];
+    x = LC_MTXA[0][1];
+    y = LC_MTXA[1][1];
+    z = LC_MTXA[2][1];
     x *= depth;
     y *= depth;
     z *= depth;
@@ -5794,26 +3385,26 @@ static inline void fn_1_1C0D0_lift(Vec3 *out, f32 depth)
     out->z = z;
 }
 
-static inline f32 fn_1_1C0D0_first(fn_1_1C0D0_Wall *wall)
+static inline f32 coli_tilted_walls_first_pos_y(CourseTrackNode *wall)
 {
-    if (wall->unk_4->unk_40 != NULL) {
-        return wall->unk_4->unk_40[0].value;
+    if (wall->curves->keys[TRACK_POS_Y] != NULL) {
+        return wall->curves->keys[TRACK_POS_Y][0].value;
     }
-    return wall->unk_30;
+    return wall->pos.y;
 }
 
-static inline f32 fn_1_1C0D0_last(fn_1_1C0D0_Wall *wall)
+static inline f32 coli_tilted_walls_last_pos_y(CourseTrackNode *wall)
 {
-    fn_1_1C0D0_Cfg *cfg = wall->unk_4;
+    CourseTrackCurves *cfg = wall->curves;
 
-    if (cfg->unk_40 != NULL) {
-        return cfg->unk_40[cfg->unk_1C - 1].value;
+    if (cfg->keys[TRACK_POS_Y] != NULL) {
+        return cfg->keys[TRACK_POS_Y][cfg->counts[TRACK_POS_Y] - 1].value;
     }
-    return wall->unk_30;
+    return wall->pos.y;
 }
 
-void fn_1_1C0D0(Vec3 *a, Vec3 *b, u32 flags, fn_1_1C0D0_Wall *wall, f32 *scale,
-    fn_1_1C0D0_Ctx *ctx, void *arg6, int id, f32 arg8)
+void coli_test_modulated_road_tilted_walls(Vec3 *a, Vec3 *b, u32 flags, CourseTrackNode *wall, f32 *scale,
+    TrackQuery *ctx, void *curve_cache, int id, f32 time)
 {
     int ok;
     s32 use_own;
@@ -5825,7 +3416,7 @@ void fn_1_1C0D0(Vec3 *a, Vec3 *b, u32 flags, fn_1_1C0D0_Wall *wall, f32 *scale,
     s32 right;
     s32 below;
     SceneWork *mgr;
-    fn_1_1C0D0_Cfg *cfg;
+    CourseTrackCurves *cfg;
     BackgroundCurveKey *keys;
     ColiContact *contact;
     Vec3 pa;
@@ -5851,31 +3442,31 @@ void fn_1_1C0D0(Vec3 *a, Vec3 *b, u32 flags, fn_1_1C0D0_Wall *wall, f32 *scale,
     u32 seen_rest;
 
     use_own = 0;
-    if (lbl_801A66CC->coli.ctx != NULL && (flags & 0x01800000) == 0) {
+    if (game_scene_work->coli.ctx != NULL && (flags & 0x01800000) == 0) {
         use_own = 1;
     }
     mask = ~0x1FFFFFFFU;
     hit = 0;
     seen = 0;
-    fn_1_18784(flags, (void *)wall, (void *)scale, (void *)arg6, arg8);
+    coli_enter_node(flags, (void *)wall, (void *)scale, curve_cache, time);
     has_ctx = ctx != NULL;
-    if (wall->unk_4->unk_40 != NULL) {
-        keys = wall->unk_4->unk_40;
+    if (wall->curves->keys[TRACK_POS_Y] != NULL) {
+        keys = wall->curves->keys[TRACK_POS_Y];
         start = keys[0].time;
-        end = keys[wall->unk_4->unk_1C - 1].time;
+        end = keys[wall->curves->counts[TRACK_POS_Y] - 1].time;
         span = end - start;
     }
     done_right = 0;
-    mgr = lbl_801A66CC;
+    mgr = game_scene_work;
     done_left = 0;
     angle_left = 0;
     contact1 = &mgr->coli.hits[1];
     angle_right = 0;
     contact0 = &mgr->coli.hits[0];
-    fn_1_1C0D0_project(a, b, &pa, &pb, scale);
+    coli_tilted_walls_to_local(a, b, &pa, &pb, scale);
 
-    left = (flags & 4) && (wall->unk_0 & 0x400);
-    right = (flags & 4) && (wall->unk_0 & 0x800);
+    left = (flags & 4) && (wall->flags & 0x400);
+    right = (flags & 4) && (wall->flags & 0x800);
     side = pa.x > 0.0f;
     if (side) {
         left = 0;
@@ -5884,8 +3475,8 @@ void fn_1_1C0D0(Vec3 *a, Vec3 *b, u32 flags, fn_1_1C0D0_Wall *wall, f32 *scale,
         right = 0;
     }
 
-    cfg = wall->unk_4;
-    keys = cfg->unk_40;
+    cfg = wall->curves;
+    keys = cfg->keys[TRACK_POS_Y];
     if (keys != NULL) {
         if (flags & 0x80000) {
             at = 0.5f * (pb.x + pa.x);
@@ -5896,36 +3487,36 @@ void fn_1_1C0D0(Vec3 *a, Vec3 *b, u32 flags, fn_1_1C0D0_Wall *wall, f32 *scale,
         }
         at = start + ((0.5f + at) * span);
         if (end < at) {
-            h = keys[cfg->unk_1C - 1].value + (keys[cfg->unk_1C - 1].tanIn * (at - end));
+            h = keys[cfg->counts[TRACK_POS_Y] - 1].value + (keys[cfg->counts[TRACK_POS_Y] - 1].tanIn * (at - end));
         } else {
-            h = bg_curve_eval(at, cfg->unk_1C, keys);
+            h = bg_curve_eval(at, cfg->counts[TRACK_POS_Y], keys);
         }
     } else {
-        h = wall->unk_30;
+        h = wall->pos.y;
     }
     h *= scale[1];
     below = h >= pa.y;
     if (below) {
-        FLAG_CLEAR(mask, 29);
+        mask &= ~0x20000000;
     }
 
-    ok = fn_1_1C0D0_pick(use_own ? lbl_801A66CC->coli.ctx : ctx, wall, id);
+    ok = coli_tilted_walls_match(use_own ? game_scene_work->coli.ctx : ctx, wall, id);
 
     if (!((-0.5f > pb.x && -0.5f > pa.x) || (0.5f < pb.x && 0.5f < pa.x))) {
         t = (pb.y - h) / (pb.y - pa.y);
-        if (pb.y >= h && below && fn_1_1C0D0_finite(t)) {
+        if (pb.y >= h && below && coli_tilted_walls_is_finite(t)) {
             seen |= 0x20000000;
             if (contact1->flags == 0 || t < contact1->t) {
                 hit = 0x20000000;
             }
         } else if (pb.y >= pa.y) {
-            if (t <= 1.0f && 0.0f <= t && fn_1_1C0D0_finite(t)) {
+            if (t <= 1.0f && 0.0f <= t && coli_tilted_walls_is_finite(t)) {
                 seen |= 0x20000000;
                 if (contact1->flags == 0 || t < contact1->t) {
                     hit = 0x20000000;
                 }
             }
-        } else if (has_ctx && !ok && t <= 1.0f && 0.0f <= t && fn_1_1C0D0_finite(t)) {
+        } else if (has_ctx && !ok && t <= 1.0f && 0.0f <= t && coli_tilted_walls_is_finite(t)) {
             seen |= 0x02000000;
             if (contact0->flags == 0 || t < contact0->t) {
                 hit = 0x02000000;
@@ -5945,7 +3536,7 @@ void fn_1_1C0D0(Vec3 *a, Vec3 *b, u32 flags, fn_1_1C0D0_Wall *wall, f32 *scale,
         if (!blocked) {
             blocked = !(h >= pb.y);
         }
-        if (!blocked || fn_1_1C0D0_allowed(ctx, wall, id)) {
+        if (!blocked || coli_tilted_walls_allowed(ctx, wall, id)) {
             if (!below) {
                 seen |= 0x02000000;
                 if (contact0->flags == 0) {
@@ -5967,47 +3558,47 @@ void fn_1_1C0D0(Vec3 *a, Vec3 *b, u32 flags, fn_1_1C0D0_Wall *wall, f32 *scale,
         if (inside ||
             (ok &&
              ((!use_own && !FLAG_BIT(hit, 25) && (flags & 0x02000000) &&
-               ((p.x > 0.0f && right && coli_bit(ctx->unk_4->unk_3C[ctx->unk_0->unk_0], 1)) ||
-                (p.x <= 0.0f && left && coli_bit(ctx->unk_4->unk_3C[ctx->unk_0->unk_0], 0)))) ||
+               ((p.x > 0.0f && right && coli_bit(ctx->prev->masks[ctx->cur->count], 1)) ||
+                (p.x <= 0.0f && left && coli_bit(ctx->prev->masks[ctx->cur->count], 0)))) ||
               (use_own &&
-               ((p.x > 0.0f && right && coli_bit(lbl_801A66CC->coli.ctx->unk_0->unk_3C[0], 1)) ||
-                (p.x <= 0.0f && left && coli_bit(lbl_801A66CC->coli.ctx->unk_0->unk_3C[0], 0))))))) {
+               ((p.x > 0.0f && right && coli_bit(game_scene_work->coli.ctx->cur->masks[0], 1)) ||
+                (p.x <= 0.0f && left && coli_bit(game_scene_work->coli.ctx->cur->masks[0], 0))))))) {
             psvec_sub_scale_add(a, b, t, &d, &contact->point);
             if (!inside) {
-                lbl_8006DAEC();
+                mathutil_mtxA_push();
                 if (p.x > 0.0f) {
                     done_right = 1;
-                    angle_right = fn_1_1C0D0_angle(wall->unk_4, lbl_1_data_4, scale, span);
+                    angle_right = coli_tilted_walls_slope_angle(wall->curves, main_float_max, scale, span);
                     if (angle_right != 0) {
                         mathutil_mtxA_rotate_z(angle_right);
                     }
                 } else {
                     done_left = 1;
-                    angle_left = fn_1_1C0D0_angle(wall->unk_4, 0.0f, scale, span);
+                    angle_left = coli_tilted_walls_slope_angle(wall->curves, 0.0f, scale, span);
                     if (angle_left != 0) {
                         mathutil_mtxA_rotate_z(angle_left);
                     }
                 }
             }
             if (FLAG_BIT(hit, 25)) {
-                contact->normal.x = -lbl_801A6D00->mtxA[0][1];
-                contact->normal.y = -lbl_801A6D00->mtxA[1][1];
-                contact->normal.z = -lbl_801A6D00->mtxA[2][1];
+                contact->normal.x = -av_system_mathutil_data->mtxA[0][1];
+                contact->normal.y = -av_system_mathutil_data->mtxA[1][1];
+                contact->normal.z = -av_system_mathutil_data->mtxA[2][1];
                 depth = -(pa.y - h);
                 if (depth < 0.0f) {
-                    fn_1_1C0D0_lift(&contact->correction, depth);
+                    coli_tilted_walls_axis_y(&contact->correction, depth);
                 } else {
                     contact->correction.x = 0.0f;
                     contact->correction.y = 0.0f;
                     contact->correction.z = 0.0f;
                 }
             } else {
-                contact->normal.x = lbl_801A6D00->mtxA[0][1];
-                contact->normal.y = lbl_801A6D00->mtxA[1][1];
-                contact->normal.z = lbl_801A6D00->mtxA[2][1];
+                contact->normal.x = av_system_mathutil_data->mtxA[0][1];
+                contact->normal.y = av_system_mathutil_data->mtxA[1][1];
+                contact->normal.z = av_system_mathutil_data->mtxA[2][1];
                 depth = -(pa.y - h);
                 if (depth > 0.0f) {
-                    fn_1_1C0D0_lift(&contact->correction, depth);
+                    coli_tilted_walls_axis_y(&contact->correction, depth);
                 } else {
                     contact->correction.x = 0.0f;
                     contact->correction.y = 0.0f;
@@ -6015,14 +3606,14 @@ void fn_1_1C0D0(Vec3 *a, Vec3 *b, u32 flags, fn_1_1C0D0_Wall *wall, f32 *scale,
                 }
             }
             if (!inside) {
-                lbl_8006DB30();
+                mathutil_mtxA_pop();
             }
             contact->t = t;
             contact->flags = 0x200000;
-            contact->unk_0 = lbl_801A66CC->coli.index;
-            contact->unk_4 = lbl_801A66CC->coli.segment;
-            contact->unk_8 = lbl_801A66CC->coli.time;
-            contact->link = ctx != NULL ? &ctx->unk_0->unk_3C[ctx->unk_0->unk_0] : NULL;
+            contact->branch = game_scene_work->coli.branch;
+            contact->sect = game_scene_work->coli.sect;
+            contact->ratio = game_scene_work->coli.ratio;
+            contact->link = ctx != NULL ? &ctx->cur->masks[ctx->cur->count] : NULL;
             if (use_own) {
                 right = 0;
                 left = 0;
@@ -6042,11 +3633,11 @@ void fn_1_1C0D0(Vec3 *a, Vec3 *b, u32 flags, fn_1_1C0D0_Wall *wall, f32 *scale,
         f32 dx0;
         f32 dx1;
 
-        t = fn_1_1C0D0_first(wall);
+        t = coli_tilted_walls_first_pos_y(wall);
         if (!done_left) {
-            angle_left = fn_1_1C0D0_angle(wall->unk_4, 0.0f, scale, span);
+            angle_left = coli_tilted_walls_slope_angle(wall->curves, 0.0f, scale, span);
         }
-        lbl_8006DAEC();
+        mathutil_mtxA_push();
         dy = t * scale[1];
         mathutil_mtxA_translate_y(dy);
         dx0 = -0.5f * scale[0];
@@ -6056,14 +3647,14 @@ void fn_1_1C0D0(Vec3 *a, Vec3 *b, u32 flags, fn_1_1C0D0_Wall *wall, f32 *scale,
         }
         dx1 = 0.5f * scale[0];
         mathutil_mtxA_translate_x(dx1);
-        fn_1_1C0D0_project(a, b, &pa, &pb, scale);
+        coli_tilted_walls_to_local(a, b, &pa, &pb, scale);
         if (-0.5f >= pa.x) {
-            FLAG_CLEAR(mask, 31);
+            mask &= ~0x80000000;
         }
-        if (fn_1_192E8((void *)a, (void *)b, (void *)&pa, (void *)&pb, (void *)wall, (void *)scale, (void *)ctx, id, (void *)&mask, !FLAG_BIT(hit, 29), 1.0f)) {
+        if (coli_test_road_wall(a, b, &pa, &pb, wall, scale, ctx, id, &mask, !FLAG_BIT(hit, 29), 1.0f)) {
             hit |= 0x80000000;
         }
-        lbl_8006DB30();
+        mathutil_mtxA_pop();
     }
 
     if (right) {
@@ -6071,11 +3662,11 @@ void fn_1_1C0D0(Vec3 *a, Vec3 *b, u32 flags, fn_1_1C0D0_Wall *wall, f32 *scale,
         f32 dx0;
         f32 dx1;
 
-        t = fn_1_1C0D0_last(wall);
+        t = coli_tilted_walls_last_pos_y(wall);
         if (!done_right) {
-            angle_right = fn_1_1C0D0_angle(wall->unk_4, lbl_1_data_4, scale, span);
+            angle_right = coli_tilted_walls_slope_angle(wall->curves, main_float_max, scale, span);
         }
-        lbl_8006DAEC();
+        mathutil_mtxA_push();
         dy = t * scale[1];
         mathutil_mtxA_translate_y(dy);
         dx0 = 0.5f * scale[0];
@@ -6085,36 +3676,35 @@ void fn_1_1C0D0(Vec3 *a, Vec3 *b, u32 flags, fn_1_1C0D0_Wall *wall, f32 *scale,
         }
         dx1 = -0.5f * scale[0];
         mathutil_mtxA_translate_x(dx1);
-        fn_1_1C0D0_project(a, b, &pa, &pb, scale);
+        coli_tilted_walls_to_local(a, b, &pa, &pb, scale);
         if (0.5f <= pa.x) {
-            FLAG_CLEAR(mask, 30);
+            mask &= ~0x40000000;
         }
-        if (fn_1_192E8((void *)a, (void *)b, (void *)&pa, (void *)&pb, (void *)wall, (void *)scale, (void *)ctx, id, (void *)&mask, !FLAG_BIT(hit, 29), -1.0f)) {
+        if (coli_test_road_wall(a, b, &pa, &pb, wall, scale, ctx, id, &mask, !FLAG_BIT(hit, 29), -1.0f)) {
             hit |= 0x40000000;
         }
-        lbl_8006DB30();
+        mathutil_mtxA_pop();
     }
 
     if (ctx != NULL) {
         hit_rest = hit & ~0x02000000;
         seen_rest = seen & ~0x02000000;
-        ctx->unk_0->unk_1C[ctx->unk_0->unk_0] = wall;
-        ctx->unk_0->unk_2C[ctx->unk_0->unk_0] = scale[0];
-        ctx->unk_0->unk_3C[ctx->unk_0->unk_0] = wall->unk_0 | (FLAG_BIT(hit, 25) ? 4 : 0);
+        ctx->cur->segments[ctx->cur->count] = wall;
+        ctx->cur->widths[ctx->cur->count] = scale[0];
+        ctx->cur->masks[ctx->cur->count] = wall->flags | (FLAG_BIT(hit, 25) ? 4 : 0);
         if (mask != 0 || hit_rest != 0 || seen_rest != 0) {
-            ctx->unk_0->unk_3C[ctx->unk_0->unk_0] |= seen_rest | (mask | hit_rest) | 0x10000000;
+            ctx->cur->masks[ctx->cur->count] |= seen_rest | (mask | hit_rest) | 0x10000000;
         }
-        ctx->unk_0->unk_4C[ctx->unk_0->unk_0] = id;
-        if (ctx->unk_0->unk_0 < 3) {
-            ctx->unk_0->unk_0++;
+        ctx->cur->ids[ctx->cur->count] = id;
+        if (ctx->cur->count < 3) {
+            ctx->cur->count++;
         }
     }
 }
 
-#undef MTXA
-/* fzgx:end fn_1_1C0D0 */
+/* fzgx:end coli_test_modulated_road_tilted_walls */
 
-/* fzgx:begin fn_1_1D0CC */
+/* fzgx:begin coli_test_cylinder_road */
 static inline f32 dot2(Vec3 *a, Vec3 *b)
 {
     return (a->x * b->x) + (a->y * b->y);
@@ -6125,7 +3715,7 @@ static inline int finite(f32 x)
     return ((*(u32 *)&x & 0x7F800000) - 0x7F800000) != 0;
 }
 
-static inline int allowed(CollCtx *ctx, Segment *seg, s32 id, int side)
+static inline int allowed(TrackQuery *ctx, CourseTrackNode *seg, s32 id, int side)
 {
     s32 index;
     s32 count;
@@ -6133,44 +3723,44 @@ static inline int allowed(CollCtx *ctx, Segment *seg, s32 id, int side)
     u32 flags;
     u32 mask;
     s32 other;
-    s32 mode;
+    s32 branch;
     if (ctx == 0) return 0;
-    index = ctx->unk_0->unk_0;
-    count = ctx->unk_4->unk_0;
-    flags = ctx->unk_4->unk_3C[index];
+    index = ctx->cur->count;
+    count = ctx->prev->count;
+    flags = ctx->prev->masks[index];
     if (count <= index) return 0;
     if (!coli_bit(flags, side)) return 0;
     mask = 0x03E00000;
-    if (lbl_801A66CC->coli.count == count) mask |= 0xC00;
-    needed = seg->unk_0 & mask;
-    other = ctx->unk_4->unk_4C[index];
+    if (game_scene_work->coli.branch_count == count) mask |= 0xC00;
+    needed = seg->flags & mask;
+    other = ctx->prev->ids[index];
     if (needed == (needed & flags) &&
-        (ctx->unk_4->unk_1C[index] == seg || fn_1_17B5C(other, id, lbl_1_bss_3BE0->unk_8, 200.0f))) {
-        if (fn_1_7B054() == 0x10) {
+        (ctx->prev->segments[index] == seg || coli_is_sect_range_joined_within(other, id, stcoli_data->segment_count, 200.0f))) {
+        if (stage_get_course_id() == 0x10) {
             if (id >= 0x5F && id <= 0x79 && !(other >= 0x5F && other <= 0x79)) {
-                mode = lbl_801A66CC->coli.index;
-                if ((mode == 1 && side == 0) || (mode == 2 && side == 1)) return 0;
+                branch = game_scene_work->coli.branch;
+                if ((branch == 1 && side == 0) || (branch == 2 && side == 1)) return 0;
             }
             return 1;
-        } else if (fn_1_7B054() == 0x1C) {
+        } else if (stage_get_course_id() == 0x1C) {
             if (id >= 0x74 && id <= 0x90) {
                 if (other < 0x74) {
-                    mode = lbl_801A66CC->coli.index;
-                    if ((mode == 1 && side == 1) || (mode == 2 && side == 0)) return 0;
+                    branch = game_scene_work->coli.branch;
+                    if ((branch == 1 && side == 1) || (branch == 2 && side == 0)) return 0;
                 }
                 if (other > 0x90) {
-                    mode = lbl_801A66CC->coli.index;
-                    if ((mode == 1 && side == 0) || (mode == 2 && side == 1)) return 0;
+                    branch = game_scene_work->coli.branch;
+                    if ((branch == 1 && side == 0) || (branch == 2 && side == 1)) return 0;
                 }
                 return 1;
             } else if (id >= 0xA8 && id <= 0xC6) {
                 if (other < 0xA8) {
-                    mode = lbl_801A66CC->coli.index;
-                    if ((mode == 1 && side == 0) || (mode == 2 && side == 1)) return 0;
+                    branch = game_scene_work->coli.branch;
+                    if ((branch == 1 && side == 0) || (branch == 2 && side == 1)) return 0;
                 }
                 if (other > 0xC6) {
-                    mode = lbl_801A66CC->coli.index;
-                    if ((mode == 1 && side == 1) || (mode == 2 && side == 0)) return 0;
+                    branch = game_scene_work->coli.branch;
+                    if ((branch == 1 && side == 1) || (branch == 2 && side == 0)) return 0;
                 }
                 return 1;
             }
@@ -6181,24 +3771,24 @@ static inline int allowed(CollCtx *ctx, Segment *seg, s32 id, int side)
     return 0;
 }
 
-void fn_1_1D0CC(Vec3 *arg0, Vec3 *arg1, u32 arg2, Segment *arg3, Vec3 *arg4, CollCtx *arg5, void *arg6,
-    s32 arg7, f32 arg8)
+void coli_test_cylinder_road(Vec3 *end, Vec3 *start, u32 flags, CourseTrackNode *node, Vec3 *node_scale, TrackQuery *ctx, void *curve_cache,
+    s32 sect, f32 time)
 {
-    Vec3 v0;
+    Vec3 end_local;
     s32 test2;
-    Vec3 v1;
-    Vec3 v0_world;
+    Vec3 start_local;
+    Vec3 end_unscaled;
     Vec3 d;
     Vec3 p;
     u32 found;
-    Vec3 tmp;
+    Vec3 push_dir;
     u32 crossed;
-    s32 use_world;
+    s32 radial;
     s32 bit0;
     ColiContact *second;
     s32 circle;
     ColiContact *contact;
-    s32 inside;
+    s32 behind;
     s32 ok[2];
     s32 out;
     s16 angle;
@@ -6219,57 +3809,53 @@ void fn_1_1D0CC(Vec3 *arg0, Vec3 *arg1, u32 arg2, Segment *arg3, Vec3 *arg4, Col
     mask = 0x20000000;
     found = 0;
     crossed = 0;
-    fn_1_18784(arg2, (void *)arg3, (void *)arg4, (void *)arg6, arg8);
-    bit0 = arg3->unk_0 & 1;
+    coli_enter_node(flags, (void *)node, node_scale, curve_cache, time);
+    bit0 = node->flags & 1;
     test2 = 0;
-    if (arg5 != 0 && bit0 == 0) test2 = 1;
-    bit21 = arg2 & 0x200000;
+    if (ctx != 0 && bit0 == 0) test2 = 1;
+    bit21 = flags & 0x200000;
     circle = 0;
-    if (bit21 != 0 && PPC_FABS(arg4->y / arg4->x - 1.0f) < 0.01f) circle = 1;
-    use_world = circle;
-    lbl_8006DAEC();
-    lbl_8006DF44();
-    lbl_8006E1B0(arg1, &v1);
+    if (bit21 != 0 && PPC_FABS(node_scale->y / node_scale->x - 1.0f) < 0.01f) circle = 1;
+    radial = circle;
+    mathutil_mtxA_push();
+    mathutil_mtxA_rigid_invert();
+    mathutil_mtxA_tf_point(start, &start_local);
     if (circle) {
         if (bit0) {
-            v0.x = 0.0f;
-            v0.y = 0.0f;
-            v0.z = 0.0f;
+            end_local.x = 0.0f;
+            end_local.y = 0.0f;
+            end_local.z = 0.0f;
         } else {
-            len2 = (v1.x * v1.x) + (v1.y * v1.y);
+            len2 = (start_local.x * start_local.x) + (start_local.y * start_local.y);
             if (len2 < 1.0f) {
-                use_world = 0;
+                radial = 0;
             } else {
-                f32 r = lbl_8006D0E8(len2);
-                v0.x = v1.x + (2000.0f * (v1.x * r));
-                v0.y = v1.y + (2000.0f * (v1.y * r));
-                v0.z = 0.0f;
+                f32 r = mathutil_rsqrt(len2);
+                end_local.x = start_local.x + (2000.0f * (start_local.x * r));
+                end_local.y = start_local.y + (2000.0f * (start_local.y * r));
+                end_local.z = 0.0f;
             }
         }
     }
-    v1.x /= arg4->x;
-    v1.y /= arg4->y;
-    if (!use_world) lbl_8006E1B0(arg0, &v0);
-    v0_world = v0;
-    v0.x /= arg4->x;
-    v0.y /= arg4->y;
-    lbl_8006DB30();
-    second = &lbl_801A66CC->coli.hits[1];
-    contact = &lbl_801A66CC->coli.hits[0];
+    start_local.x /= node_scale->x;
+    start_local.y /= node_scale->y;
+    if (!radial) mathutil_mtxA_tf_point(end, &end_local);
+    end_unscaled = end_local;
+    end_local.x /= node_scale->x;
+    end_local.y /= node_scale->y;
+    mathutil_mtxA_pop();
+    second = &game_scene_work->coli.hits[1];
+    contact = &game_scene_work->coli.hits[0];
     sign = bit0 ? 1.0f : -1.0f;
-    psvec_sub_vec3(&v0, &v1, &d);
-    inside = !(sign * ((v0.x * v0.x) + (v0.y * v0.y) - 0.25f) >= 0.0f);
-    /* REVIEW NOTE: FLAG_CLEAR is inferred here and at this file's other clears. With `&= ~0x20000000` the
-     * compiler takes the constant from a register (654 words differ in this function). F-Zero AX (disc GFZJ8P
-     * Rev C, main.dol, address 800263bc) clears the same bits with one rlwinm each, but `&= ~MASK` gives that code
-     * there too, so it does not decide between them. */
-    if (inside) FLAG_CLEAR(mask, 29);
-    ok[0] = allowed(arg5, arg3, arg7, 2);
+    psvec_sub_vec3(&end_local, &start_local, &d);
+    behind = !(sign * ((end_local.x * end_local.x) + (end_local.y * end_local.y) - 0.25f) >= 0.0f);
+    if (behind) FLAG_CLEAR(mask, 29);
+    ok[0] = allowed(ctx, node, sect, 2);
     a = dot2(&d, &d);
-    b = dot2(&d, &v1);
-    c = dot2(&v1, &v1) - 0.25f;
+    b = dot2(&d, &start_local);
+    c = dot2(&start_local, &start_local) - 0.25f;
     if ((b * b) - (a * c) >= 0.0f) {
-        root = lbl_8006D0B4((b * b) - (a * c));
+        root = mathutil_sqrt((b * b) - (a * c));
         if (finite(root)) {
             root = sign * root;
             t = -(b + root) / a;
@@ -6286,7 +3872,7 @@ void fn_1_1D0CC(Vec3 *arg0, Vec3 *arg1, u32 arg2, Segment *arg3, Vec3 *arg4, Col
             }
         }
     }
-    if (ok[0] && inside && !FLAG_BIT(found, 29) && (arg2 & 0x02000000)) {
+    if (ok[0] && behind && !FLAG_BIT(found, 29) && (flags & 0x02000000)) {
         crossed |= 0x20000000;
         if (second->flags == 0) {
             found = 0x20000000;
@@ -6294,17 +3880,17 @@ void fn_1_1D0CC(Vec3 *arg0, Vec3 *arg1, u32 arg2, Segment *arg3, Vec3 *arg4, Col
         }
     }
     out = ok[0];
-    if (!out) out = sign * ((v1.x * v1.x) + (v1.y * v1.y) - 0.25f) >= 0.0f;
-    if (test2 && found == 0 && (!out || (ok[1] = allowed(arg5, arg3, arg7, 29))) && !inside && (arg2 & 0x02000000)) {
+    if (!out) out = sign * ((start_local.x * start_local.x) + (start_local.y * start_local.y) - 0.25f) >= 0.0f;
+    if (test2 && found == 0 && (!out || (ok[1] = allowed(ctx, node, sect, 29))) && !behind && (flags & 0x02000000)) {
         crossed |= 0x02000000;
         if (contact->flags == 0) {
             found = 0x02000000;
             t = 0.0f;
         }
     }
-    if (FLAG_BIT(found, 29) && !bit0 && (arg2 & 0x04000000) && !out) FLAG_CLEAR(found, 29);
+    if (FLAG_BIT(found, 29) && !bit0 && (flags & 0x04000000) && !out) found &= ~0x20000000;
     if (found != 0) {
-        psvec_scale_add(&v1, &d, t, &p);
+        psvec_scale_add(&start_local, &d, t, &p);
         if (FLAG_BIT(found, 25)) {
             sign = -sign;
             bit0 = !bit0;
@@ -6313,92 +3899,92 @@ void fn_1_1D0CC(Vec3 *arg0, Vec3 *arg1, u32 arg2, Segment *arg3, Vec3 *arg4, Col
         } else {
             contact = second;
         }
-        if (use_world) {
-            lbl_8006E1B0(&v0_world, &lbl_801A66CC->scratchVec);
-            psvec_sub_scale_add(&lbl_801A66CC->scratchVec, arg1, t, &tmp, &contact->point);
+        if (radial) {
+            mathutil_mtxA_tf_point(&end_unscaled, &game_scene_work->scratchVec);
+            psvec_sub_scale_add(&game_scene_work->scratchVec, start, t, &push_dir, &contact->point);
         } else {
-            psvec_sub_scale_add(arg0, arg1, t, &tmp, &contact->point);
+            psvec_sub_scale_add(end, start, t, &push_dir, &contact->point);
         }
-        contact->normal.x = tmp.x = sign * p.x;
-        contact->normal.y = tmp.y = sign * p.y;
-        contact->normal.z = tmp.z = 0.0f;
-        lbl_8006E1C0(&contact->normal, &contact->normal);
-        lbl_8006D668(&contact->normal);
-        depth = sign * (0.5f - lbl_8006D0B4((v0.x * v0.x) + (v0.y * v0.y)));
+        contact->normal.x = push_dir.x = sign * p.x;
+        contact->normal.y = push_dir.y = sign * p.y;
+        contact->normal.z = push_dir.z = 0.0f;
+        mathutil_mtxA_tf_vec(&contact->normal, &contact->normal);
+        mathutil_vec_normalize_len(&contact->normal);
+        depth = sign * (0.5f - mathutil_sqrt((end_local.x * end_local.x) + (end_local.y * end_local.y)));
         if (depth > 0.0f) {
-            lbl_8006D5F0(&tmp, &tmp, depth);
-            tmp.x *= arg4->x;
-            tmp.y *= arg4->y;
-            lbl_8006E1C0(&tmp, &contact->correction);
+            mathutil_vec_set_len(depth, &push_dir, &push_dir);
+            push_dir.x *= node_scale->x;
+            push_dir.y *= node_scale->y;
+            mathutil_mtxA_tf_vec(&push_dir, &contact->correction);
         } else {
             contact->correction.x = 0.0f;
             contact->correction.y = 0.0f;
             contact->correction.z = 0.0f;
         }
-        if (use_world) {
-            dist = coli_vec_distance(arg1, &contact->point);
-            t = dist / coli_vec_distance(arg1, arg0);
+        if (radial) {
+            dist = coli_vec_distance(start, &contact->point);
+            t = dist / coli_vec_distance(start, end);
             if (!finite(t)) t = 0.0f;
         }
         contact->t = t;
         contact->flags = bit0 ? 0x01000001 : 0x01000000;
-        contact->unk_0 = lbl_801A66CC->coli.index;
-        contact->unk_4 = lbl_801A66CC->coli.segment;
-        contact->unk_8 = lbl_801A66CC->coli.time;
-        contact->link = arg5 != 0 ? &arg5->unk_0->unk_3C[arg5->unk_0->unk_0] : 0;
+        contact->branch = game_scene_work->coli.branch;
+        contact->sect = game_scene_work->coli.sect;
+        contact->ratio = game_scene_work->coli.ratio;
+        contact->link = ctx != 0 ? &ctx->cur->masks[ctx->cur->count] : 0;
     }
     if (found != 0 && bit21 != 0) {
-        course = fn_1_7B054();
+        course = stage_get_course_id();
         if (course == 0x21) {
-            if ((lbl_801A66CC->coli.segment >= 20 && lbl_801A66CC->coli.segment <= 21) || (lbl_801A66CC->coli.segment == 19 && 0.8f <= lbl_801A66CC->coli.time) || (lbl_801A66CC->coli.segment == 22 && 0.32f >= lbl_801A66CC->coli.time)) {
-                angle = lbl_8006D24C(v1.y, v1.x);
-                if (angle >= 0x1800 && angle <= 0x6800) lbl_801A66CC->coli.flags = 0x100000;
+            if ((game_scene_work->coli.sect >= 20 && game_scene_work->coli.sect <= 21) || (game_scene_work->coli.sect == 19 && 0.8f <= game_scene_work->coli.ratio) || (game_scene_work->coli.sect == 22 && 0.32f >= game_scene_work->coli.ratio)) {
+                angle = mathutil_atan2(start_local.y, start_local.x);
+                if (angle >= 0x1800 && angle <= 0x6800) game_scene_work->coli.surface_flags = 0x100000;
             } else {
-                m = lbl_801A66CC;
-                if (lbl_801A66CC->coli.index == 2 && ((lbl_801A66CC->coli.segment >= 38 && m->coli.segment <= 39) || (lbl_801A66CC->coli.segment == 40 && 0.877f >= lbl_801A66CC->coli.time))) {
-                angle = lbl_8006D24C(v1.y, v1.x);
-                if (angle >= 0x1800 && angle <= 0x6800) lbl_801A66CC->coli.flags = 0x100000;
+                m = game_scene_work;
+                if (game_scene_work->coli.branch == 2 && ((game_scene_work->coli.sect >= 38 && m->coli.sect <= 39) || (game_scene_work->coli.sect == 40 && 0.877f >= game_scene_work->coli.ratio))) {
+                angle = mathutil_atan2(start_local.y, start_local.x);
+                if (angle >= 0x1800 && angle <= 0x6800) game_scene_work->coli.surface_flags = 0x100000;
                 }
             }
         } else if (course == 0x23) {
-            if (lbl_801A66CC->coli.segment >= 91 && lbl_801A66CC->coli.segment <= 102) {
-                u16 uangle = lbl_8006D24C(v1.y, v1.x);
-                if (uangle >= 0x6000 && uangle <= 0xA000) lbl_801A66CC->coli.flags = 0x100000;
+            if (game_scene_work->coli.sect >= 91 && game_scene_work->coli.sect <= 102) {
+                u16 uangle = mathutil_atan2(start_local.y, start_local.x);
+                if (uangle >= 0x6000 && uangle <= 0xA000) game_scene_work->coli.surface_flags = 0x100000;
             }
         }
     }
-    if (arg5 != 0) {
+    if (ctx != 0) {
         u32 rest = crossed & ~0x02000000;
-        arg5->unk_0->unk_1C[arg5->unk_0->unk_0] = arg3;
-        arg5->unk_0->unk_2C[arg5->unk_0->unk_0] = arg4->x;
-        arg5->unk_0->unk_3C[arg5->unk_0->unk_0] = arg3->unk_0 | (FLAG_BIT(crossed, 25) ? 4 : 0);
+        ctx->cur->segments[ctx->cur->count] = node;
+        ctx->cur->widths[ctx->cur->count] = node_scale->x;
+        ctx->cur->masks[ctx->cur->count] = node->flags | (FLAG_BIT(crossed, 25) ? 4 : 0);
         if (mask != 0 || found != 0 || rest != 0) {
-            arg5->unk_0->unk_3C[arg5->unk_0->unk_0] |= 0xF0000000;
+            ctx->cur->masks[ctx->cur->count] |= 0xF0000000;
         }
-        arg5->unk_0->unk_4C[arg5->unk_0->unk_0] = arg7;
-        if (arg5->unk_0->unk_0 < 3) arg5->unk_0->unk_0++;
+        ctx->cur->ids[ctx->cur->count] = sect;
+        if (ctx->cur->count < 3) ctx->cur->count++;
     }
 }
-/* fzgx:end fn_1_1D0CC */
+/* fzgx:end coli_test_cylinder_road */
 
-/* fzgx:begin fn_1_1DCD8 */
-static inline f32 fn_1_1DCD8_dot2(Vec3 *a, Vec3 *b)
+/* fzgx:begin coli_test_open_cylinder_road */
+static inline f32 coli_open_cylinder_dot_xy(Vec3 *a, Vec3 *b)
 {
     return (a->x * b->x) + (a->y * b->y);
 }
 
-static inline int fn_1_1DCD8_finite(f32 x)
+static inline int coli_open_cylinder_is_finite(f32 x)
 {
     return ((*(u32 *)&x & 0x7F800000) - 0x7F800000) != 0;
 }
 
-static inline f32 fn_1_1DCD8_seg_fraction(Segment_1DCD8 *seg, f32 t)
+static inline f32 coli_open_cylinder_scale_y(CourseTrackNode *seg, f32 t)
 {
-    SegSrc *src = seg->unk_10;
-    return src->unk_4->unk_28 != NULL ? bg_curve_eval(t, src->unk_4->unk_4, src->unk_4->unk_28) : src->unk_18;
+    CourseTrackNode *src = seg->children;
+    return src->curves->keys[TRACK_SCALE_Y] != NULL ? bg_curve_eval(t, src->curves->counts[TRACK_SCALE_Y], src->curves->keys[TRACK_SCALE_Y]) : src->scale.y;
 }
 
-static inline int fn_1_1DCD8_allowed(CollCtx *ctx, Segment_1DCD8 *seg, s32 id, int side)
+static inline int coli_open_cylinder_allowed(TrackQuery *ctx, CourseTrackNode *seg, s32 id, int side)
 {
     s32 index;
     s32 count;
@@ -6406,44 +3992,44 @@ static inline int fn_1_1DCD8_allowed(CollCtx *ctx, Segment_1DCD8 *seg, s32 id, i
     u32 flags;
     u32 mask;
     s32 other;
-    s32 mode;
+    s32 branch;
     if (ctx == 0) return 0;
-    index = ctx->unk_0->unk_0;
-    count = ctx->unk_4->unk_0;
-    flags = ctx->unk_4->unk_3C[index];
+    index = ctx->cur->count;
+    count = ctx->prev->count;
+    flags = ctx->prev->masks[index];
     if (count <= index) return 0;
     if (!coli_bit(flags, side)) return 0;
     mask = 0x03E00000;
-    if (lbl_801A66CC->coli.count == count) mask |= 0xC00;
-    needed = seg->unk_0 & mask;
-    other = ctx->unk_4->unk_4C[index];
+    if (game_scene_work->coli.branch_count == count) mask |= 0xC00;
+    needed = seg->flags & mask;
+    other = ctx->prev->ids[index];
     if (needed == (needed & flags) &&
-        (ctx->unk_4->unk_1C[index] == seg || fn_1_17B5C(other, id, lbl_1_bss_3BE0->unk_8, 200.0f))) {
-        if (fn_1_7B054() == 0x10) {
+        (ctx->prev->segments[index] == seg || coli_is_sect_range_joined_within(other, id, stcoli_data->segment_count, 200.0f))) {
+        if (stage_get_course_id() == 0x10) {
             if (id >= 0x5F && id <= 0x79 && !(other >= 0x5F && other <= 0x79)) {
-                mode = lbl_801A66CC->coli.index;
-                if ((mode == 1 && side == 0) || (mode == 2 && side == 1)) return 0;
+                branch = game_scene_work->coli.branch;
+                if ((branch == 1 && side == 0) || (branch == 2 && side == 1)) return 0;
             }
             return 1;
-        } else if (fn_1_7B054() == 0x1C) {
+        } else if (stage_get_course_id() == 0x1C) {
             if (id >= 0x74 && id <= 0x90) {
                 if (other < 0x74) {
-                    mode = lbl_801A66CC->coli.index;
-                    if ((mode == 1 && side == 1) || (mode == 2 && side == 0)) return 0;
+                    branch = game_scene_work->coli.branch;
+                    if ((branch == 1 && side == 1) || (branch == 2 && side == 0)) return 0;
                 }
                 if (other > 0x90) {
-                    mode = lbl_801A66CC->coli.index;
-                    if ((mode == 1 && side == 0) || (mode == 2 && side == 1)) return 0;
+                    branch = game_scene_work->coli.branch;
+                    if ((branch == 1 && side == 0) || (branch == 2 && side == 1)) return 0;
                 }
                 return 1;
             } else if (id >= 0xA8 && id <= 0xC6) {
                 if (other < 0xA8) {
-                    mode = lbl_801A66CC->coli.index;
-                    if ((mode == 1 && side == 0) || (mode == 2 && side == 1)) return 0;
+                    branch = game_scene_work->coli.branch;
+                    if ((branch == 1 && side == 0) || (branch == 2 && side == 1)) return 0;
                 }
                 if (other > 0xC6) {
-                    mode = lbl_801A66CC->coli.index;
-                    if ((mode == 1 && side == 1) || (mode == 2 && side == 0)) return 0;
+                    branch = game_scene_work->coli.branch;
+                    if ((branch == 1 && side == 1) || (branch == 2 && side == 0)) return 0;
                 }
                 return 1;
             }
@@ -6454,31 +4040,31 @@ static inline int fn_1_1DCD8_allowed(CollCtx *ctx, Segment_1DCD8 *seg, s32 id, i
     return 0;
 }
 
-void fn_1_1DCD8(Vec3 *arg0, Vec3 *arg1, u32 arg2, Segment_1DCD8 *arg3, Vec3 *arg4, CollCtx *arg5, void *arg6,
-    s32 arg7, f32 arg8)
+void coli_test_open_cylinder_road(Vec3 *end, Vec3 *start, u32 flags, CourseTrackNode *node, Vec3 *node_scale, TrackQuery *ctx, void *curve_cache,
+    s32 sect, f32 time)
 {
-    Vec3 v0;
-    Vec3 v1;
-    Vec3 v0_world;
-    Vec3 v1_world;
+    Vec3 end_local;
+    Vec3 start_local;
+    Vec3 end_unscaled;
+    Vec3 start_unscaled;
     Vec3 d;
     Vec3 p;
     Vec3 q;
-    Vec3 tmp;
+    Vec3 push_dir;
     f32 sn;
     f32 cs;
-    s32 open;
+    s32 test_back;
     ColiContact *target;
     s32 hit;
     s32 hit_inner;
-    s32 use_world;
+    s32 radial;
     s32 edge;
-    s32 closed;
+    s32 outside;
     s32 flat;
     ColiContact *second;
     s32 circle;
     ColiContact *contact;
-    s32 inside;
+    s32 behind;
     s32 ok[2];
     f32 ratio;
     f32 sign;
@@ -6500,86 +4086,86 @@ void fn_1_1DCD8(Vec3 *arg0, Vec3 *arg1, u32 arg2, Segment_1DCD8 *arg3, Vec3 *arg
     edge = 1;
     hit = 0;
     hit_inner = 0;
-    if (arg3->unk_C == 1) {
-        half = fn_1_1DCD8_seg_fraction(arg3, arg8);
+    if (node->child_count == 1) {
+        half = coli_open_cylinder_scale_y(node, time);
         if (half < 0.0f) {
             half = 0.0f;
         } else if (half > 1.0f) {
             half = 1.0f;
         }
-        lbl_8006D1BC((32768.0f * half), &sn, &cs);
+        mathutil_sin_cos_split((32768.0f * half), &sn, &cs);
         half = 0.5f * cs;
     }
-    fn_1_18784(arg2, (void *)arg3, (void *)arg4, (void *)arg6, arg8);
-    closed = arg3->unk_0 & 1;
-    open = 0;
-    if (arg5 != 0 && closed == 0) open = 1;
-    ratio = arg4->y / arg4->x;
+    coli_enter_node(flags, (void *)node, node_scale, curve_cache, time);
+    outside = node->flags & 1;
+    test_back = 0;
+    if (ctx != 0 && outside == 0) test_back = 1;
+    ratio = node_scale->y / node_scale->x;
     flat = ratio < 0.1f;
     circle = 0;
-    if ((arg2 & 0x200000) && PPC_FABS(ratio - 1.0f) < 0.01f) circle = 1;
-    use_world = circle;
-    lbl_8006DAEC();
-    lbl_8006DF44();
-    lbl_8006E1B0(arg1, &v1);
+    if ((flags & 0x200000) && PPC_FABS(ratio - 1.0f) < 0.01f) circle = 1;
+    radial = circle;
+    mathutil_mtxA_push();
+    mathutil_mtxA_rigid_invert();
+    mathutil_mtxA_tf_point(start, &start_local);
     if (circle) {
-        if (closed) {
-            v0.x = 0.0f;
-            v0.y = 0.0f;
-            v0.z = 0.0f;
+        if (outside) {
+            end_local.x = 0.0f;
+            end_local.y = 0.0f;
+            end_local.z = 0.0f;
         } else {
-            len2 = (v1.x * v1.x) + (v1.y * v1.y);
+            len2 = (start_local.x * start_local.x) + (start_local.y * start_local.y);
             if (len2 < 1.0f) {
-                use_world = 0;
+                radial = 0;
             } else {
-                f32 r = lbl_8006D0E8(len2);
-                v0.x = v1.x + (2000.0f * (v1.x * r));
-                v0.y = v1.y + (2000.0f * (v1.y * r));
-                v0.z = 0.0f;
+                f32 r = mathutil_rsqrt(len2);
+                end_local.x = start_local.x + (2000.0f * (start_local.x * r));
+                end_local.y = start_local.y + (2000.0f * (start_local.y * r));
+                end_local.z = 0.0f;
             }
         }
     }
-    v1_world = v1;
-    v1.x /= arg4->x;
-    v1.y /= arg4->y;
-    if (!use_world) lbl_8006E1B0(arg0, &v0);
-    v0_world = v0;
-    v0.x /= arg4->x;
-    v0.y /= arg4->y;
-    lbl_8006DB30();
-    second = &lbl_801A66CC->coli.hits[1];
-    contact = &lbl_801A66CC->coli.hits[0];
-    sign = closed ? 1.0f : -1.0f;
-    psvec_sub_vec3(&v0, &v1, &d);
-    inside = !(sign * (fn_1_1DCD8_dot2(&v0, &v0) - 0.25f) >= 0.0f);
-    if (inside) edge = 0;
-    ok[0] = fn_1_1DCD8_allowed(arg5, arg3, arg7, 2);
+    start_unscaled = start_local;
+    start_local.x /= node_scale->x;
+    start_local.y /= node_scale->y;
+    if (!radial) mathutil_mtxA_tf_point(end, &end_local);
+    end_unscaled = end_local;
+    end_local.x /= node_scale->x;
+    end_local.y /= node_scale->y;
+    mathutil_mtxA_pop();
+    second = &game_scene_work->coli.hits[1];
+    contact = &game_scene_work->coli.hits[0];
+    sign = outside ? 1.0f : -1.0f;
+    psvec_sub_vec3(&end_local, &start_local, &d);
+    behind = !(sign * (coli_open_cylinder_dot_xy(&end_local, &end_local) - 0.25f) >= 0.0f);
+    if (behind) edge = 0;
+    ok[0] = coli_open_cylinder_allowed(ctx, node, sect, 2);
     if (flat) {
-        radius = 0.5f + (10.0f * (lbl_801A66CC->coli.unk_1B4 / arg4->x)) * (0.1f - arg4->y / arg4->x);
-        if (arg2 & 0x80000) {
-            lbl_8006D5A4(&v0_world, &v1_world, &q, 0.5f);
-        } else if (arg2 & 0x40000) {
-            q = v1_world;
+        radius = 0.5f + (10.0f * (game_scene_work->coli.half_width / node_scale->x)) * (0.1f - node_scale->y / node_scale->x);
+        if (flags & 0x80000) {
+            mathutil_vec_lerp(&end_unscaled, &start_unscaled, &q, 0.5f);
+        } else if (flags & 0x40000) {
+            q = start_unscaled;
         } else {
-            q = v0_world;
+            q = end_unscaled;
         }
-        y = PPC_FABS(q.x) / (0.5f * arg4->x);
+        y = PPC_FABS(q.x) / (0.5f * node_scale->x);
         if (y > 1.0f) y = 1.0f;
-        y = sign * (0.5f * arg4->y) * lbl_8006D0B4(1.0f - (y * y));
-        if (y >= v0_world.y) edge = 0;
-        if (PPC_FABS(q.x) <= radius * arg4->x) {
-            t = (v1_world.y - y) / (v1_world.y - v0_world.y);
-            if (v1_world.y >= v0_world.y) {
-                if (0.0f <= t && t <= 1.0f && fn_1_1DCD8_finite(t)) {
+        y = sign * (0.5f * node_scale->y) * mathutil_sqrt(1.0f - (y * y));
+        if (y >= end_unscaled.y) edge = 0;
+        if (PPC_FABS(q.x) <= radius * node_scale->x) {
+            t = (start_unscaled.y - y) / (start_unscaled.y - end_unscaled.y);
+            if (start_unscaled.y >= end_unscaled.y) {
+                if (0.0f <= t && t <= 1.0f && coli_open_cylinder_is_finite(t)) {
                     hit = 1;
-                } else if (v0_world.y <= y && y <= v1_world.y) {
+                } else if (end_unscaled.y <= y && y <= start_unscaled.y) {
                     t = 0.0f;
                     hit = 1;
                 }
-            } else if (open && !ok[0]) {
-                if (0.0f <= t && t <= 1.0f && fn_1_1DCD8_finite(t)) {
+            } else if (test_back && !ok[0]) {
+                if (0.0f <= t && t <= 1.0f && coli_open_cylinder_is_finite(t)) {
                     hit_inner = 1;
-                } else if (v0_world.y >= y && y >= v1_world.y) {
+                } else if (end_unscaled.y >= y && y >= start_unscaled.y) {
                     t = 0.0f;
                     hit_inner = 1;
                 }
@@ -6587,42 +4173,42 @@ void fn_1_1DCD8(Vec3 *arg0, Vec3 *arg1, u32 arg2, Segment_1DCD8 *arg3, Vec3 *arg
         }
     } else {
         a = (d.x * d.x) + (d.y * d.y);
-        b = (d.x * v1.x) + (d.y * v1.y);
-        c = fn_1_1DCD8_dot2(&v1, &v1) - 0.25f;
+        b = (d.x * start_local.x) + (d.y * start_local.y);
+        c = coli_open_cylinder_dot_xy(&start_local, &start_local) - 0.25f;
         if ((b * b) - (a * c) >= 0.0f) {
-            root = lbl_8006D0B4((b * b) - (a * c));
-            if (fn_1_1DCD8_finite(root)) {
+            root = mathutil_sqrt((b * b) - (a * c));
+            if (coli_open_cylinder_is_finite(root)) {
                 root = sign * root;
                 t = -(b + root) / a;
-                if (0.0f <= t && t <= 1.0f && (second->flags == 0 || t < second->t) && fn_1_1DCD8_finite(t)) hit = 1;
-                if (open && !hit && !ok[0]) {
+                if (0.0f <= t && t <= 1.0f && (second->flags == 0 || t < second->t) && coli_open_cylinder_is_finite(t)) hit = 1;
+                if (test_back && !hit && !ok[0]) {
                     t = -(b - root) / a;
-                    if (0.0f <= t && t <= 1.0f && (contact->flags == 0 || t < contact->t) && fn_1_1DCD8_finite(t)) {
+                    if (0.0f <= t && t <= 1.0f && (contact->flags == 0 || t < contact->t) && coli_open_cylinder_is_finite(t)) {
                         hit_inner = 1;
                     }
                 }
             }
         }
-        if (ok[0] && inside && second->flags == 0 && !hit && (arg2 & 0x02000000)) {
+        if (ok[0] && behind && second->flags == 0 && !hit && (flags & 0x02000000)) {
             t = 0.0f;
             hit = 1;
             hit_inner = 0;
         }
-        if (!ok[0]) ok[0] = sign * (fn_1_1DCD8_dot2(&v1, &v1) - 0.25f) >= 0.0f;
-        if (open && !hit && (!ok[0] || (ok[1] = fn_1_1DCD8_allowed(arg5, arg3, arg7, 29))) && !inside && contact->flags == 0 &&
-            !hit_inner && (arg2 & 0x02000000)) {
+        if (!ok[0]) ok[0] = sign * (coli_open_cylinder_dot_xy(&start_local, &start_local) - 0.25f) >= 0.0f;
+        if (test_back && !hit && (!ok[0] || (ok[1] = coli_open_cylinder_allowed(ctx, node, sect, 29))) && !behind && contact->flags == 0 &&
+            !hit_inner && (flags & 0x02000000)) {
             hit_inner = 1;
             t = 0.0f;
         }
     }
     if (hit_inner) hit = 1;
-    psvec_scale_add(&v1, &d, t, &p);
+    psvec_scale_add(&start_local, &d, t, &p);
     if (!flat && hit) {
-        if (closed) {
+        if (outside) {
             if (p.y < half) {
                 hit = 0;
                 hit_inner = 0;
-            } else if ((arg2 & 0x04000000) && v1.y < half) {
+            } else if ((flags & 0x04000000) && start_local.y < half) {
                 hit = 0;
                 hit_inner = 0;
             }
@@ -6631,8 +4217,8 @@ void fn_1_1DCD8(Vec3 *arg0, Vec3 *arg1, u32 arg2, Segment_1DCD8 *arg3, Vec3 *arg
             if (p.y > limit) {
                 hit = 0;
                 hit_inner = 0;
-            } else if (arg2 & 0x04000000) {
-                if (v1.y > limit) {
+            } else if (flags & 0x04000000) {
+                if (start_local.y > limit) {
                     hit = 0;
                     hit_inner = 0;
                 } else if (!ok[0]) {
@@ -6642,103 +4228,100 @@ void fn_1_1DCD8(Vec3 *arg0, Vec3 *arg1, u32 arg2, Segment_1DCD8 *arg3, Vec3 *arg
             }
         }
     }
-    if (flat && -radius <= v0.x && v0.x <= radius && !closed && v0.y > -half) edge = 1;
+    if (flat && -radius <= end_local.x && end_local.x <= radius && !outside && end_local.y > -half) edge = 1;
     if (hit) {
         if (hit_inner) {
             sign = -sign;
             target = contact;
-            closed = !closed;
+            outside = !outside;
             hit = 0;
             edge = 0;
         } else {
             target = second;
         }
-        if (use_world) {
-            lbl_8006E1B0(&v0_world, &lbl_801A66CC->scratchVec);
-            psvec_sub_scale_add(&lbl_801A66CC->scratchVec, arg1, t, &tmp, &target->point);
+        if (radial) {
+            mathutil_mtxA_tf_point(&end_unscaled, &game_scene_work->scratchVec);
+            psvec_sub_scale_add(&game_scene_work->scratchVec, start, t, &push_dir, &target->point);
         } else {
-            psvec_sub_scale_add(arg0, arg1, t, &tmp, &target->point);
+            psvec_sub_scale_add(end, start, t, &push_dir, &target->point);
         }
         if (flat) {
             nx = 0.0f;
-            ny = closed ? 1.0f : -1.0f;
+            ny = outside ? 1.0f : -1.0f;
         } else {
-            nx = p.x / arg4->x;
-            ny = p.y / arg4->y;
-            if (!fn_1_1DCD8_finite(ny)) {
+            nx = p.x / node_scale->x;
+            ny = p.y / node_scale->y;
+            if (!coli_open_cylinder_is_finite(ny)) {
                 nx = 0.0f;
-                ny = closed ? 1.0f : -1.0f;
+                ny = outside ? 1.0f : -1.0f;
             }
         }
-        target->normal.x = tmp.x = sign * nx;
-        target->normal.y = tmp.y = sign * ny;
-        target->normal.z = tmp.z = 0.0f;
-        lbl_8006E1C0(&target->normal, &target->normal);
-        lbl_8006D668(&target->normal);
+        target->normal.x = push_dir.x = sign * nx;
+        target->normal.y = push_dir.y = sign * ny;
+        target->normal.z = push_dir.z = 0.0f;
+        mathutil_mtxA_tf_vec(&target->normal, &target->normal);
+        mathutil_vec_normalize_len(&target->normal);
         if (flat) {
-            depth = y - v0_world.y;
+            depth = y - end_unscaled.y;
         } else {
-            depth = sign * (radius - lbl_8006D0B4(fn_1_1DCD8_dot2(&v0, &v0)));
+            depth = sign * (radius - mathutil_sqrt(coli_open_cylinder_dot_xy(&end_local, &end_local)));
         }
         if (depth > 0.0f) {
-            lbl_8006D5F0(&tmp, &tmp, depth);
+            mathutil_vec_set_len(depth, &push_dir, &push_dir);
             if (flat) {
-                tmp.x *= arg4->x;
+                push_dir.x *= node_scale->x;
             } else {
-                tmp.x *= arg4->x;
-                tmp.y *= arg4->y;
+                push_dir.x *= node_scale->x;
+                push_dir.y *= node_scale->y;
             }
-            lbl_8006E1C0(&tmp, &target->correction);
+            mathutil_mtxA_tf_vec(&push_dir, &target->correction);
         } else {
             target->correction.x = 0.0f;
             target->correction.y = 0.0f;
             target->correction.z = 0.0f;
         }
-        if (use_world) {
-            dist = coli_vec_distance(arg1, &target->point);
-            t = dist / coli_vec_distance(arg1, arg0);
-            if (!fn_1_1DCD8_finite(t)) t = 0.0f;
+        if (radial) {
+            dist = coli_vec_distance(start, &target->point);
+            t = dist / coli_vec_distance(start, end);
+            if (!coli_open_cylinder_is_finite(t)) t = 0.0f;
         }
         target->t = t;
-        target->flags = closed ? 0x00800001 : 0x00800000;
-        target->unk_0 = lbl_801A66CC->coli.index;
-        target->unk_4 = lbl_801A66CC->coli.segment;
-        target->unk_8 = lbl_801A66CC->coli.time;
-        target->link = arg5 != 0 ? &arg5->unk_0->unk_3C[arg5->unk_0->unk_0] : 0;
+        target->flags = outside ? 0x00800001 : 0x00800000;
+        target->branch = game_scene_work->coli.branch;
+        target->sect = game_scene_work->coli.sect;
+        target->ratio = game_scene_work->coli.ratio;
+        target->link = ctx != 0 ? &ctx->cur->masks[ctx->cur->count] : 0;
     }
-    if (arg5 != 0) {
-        arg5->unk_0->unk_1C[arg5->unk_0->unk_0] = arg3;
-        arg5->unk_0->unk_2C[arg5->unk_0->unk_0] = arg4->x;
+    if (ctx != 0) {
+        ctx->cur->segments[ctx->cur->count] = node;
+        ctx->cur->widths[ctx->cur->count] = node_scale->x;
         if (edge || hit) {
-            arg5->unk_0->unk_3C[arg5->unk_0->unk_0] = arg3->unk_0 | 0xF0000000;
+            ctx->cur->masks[ctx->cur->count] = node->flags | 0xF0000000;
         } else {
-            arg5->unk_0->unk_3C[arg5->unk_0->unk_0] = arg3->unk_0;
+            ctx->cur->masks[ctx->cur->count] = node->flags;
         }
-        if (hit_inner) arg5->unk_0->unk_3C[arg5->unk_0->unk_0] |= 4;
-        arg5->unk_0->unk_4C[arg5->unk_0->unk_0] = arg7;
-        if (arg5->unk_0->unk_0 < 3) arg5->unk_0->unk_0++;
+        if (hit_inner) ctx->cur->masks[ctx->cur->count] |= 4;
+        ctx->cur->ids[ctx->cur->count] = sect;
+        if (ctx->cur->count < 3) ctx->cur->count++;
     }
 }
-/* fzgx:end fn_1_1DCD8 */
+/* fzgx:end coli_test_open_cylinder_road */
 
-/* fzgx:begin fn_1_1EBD4 */
+/* fzgx:begin coli_test_capsule_road */
 /* degrees to the s16 angle unit (the float converts at the call) */
 #define COLI_DEG_TO_S16(deg) ((deg) * 65536.0f / 360.0f)
 
-#define GAME_VEC3_H
 
 #define LC ((f32 *)LC_BASE)
 
-/* fzgx-allow: S2 pool primer sink */
-
-static inline int fn_1_1EBD4_finite(f32 x)
+static inline int coli_capsule_road_is_finite(f32 x)
 {
     union { f32 f; u32 u; } bits;
     bits.f = x;
     return (bits.u & 0x7F800000) != 0x7F800000;
 }
 
-static inline void fn_1_1EBD4_axis_y(Vec3 *out, f32 scale)
+static inline void coli_capsule_road_axis_y(Vec3 *out, f32 scale)
 {
     f32 x, y, z;
     x = LC[1];
@@ -6752,7 +4335,7 @@ static inline void fn_1_1EBD4_axis_y(Vec3 *out, f32 scale)
     out->z = z;
 }
 
-static inline int fn_1_1EBD4_allowed(Ctx *ctx, Segment *seg, int id, int side)
+static inline int coli_capsule_road_allowed(TrackQuery *ctx, CourseTrackNode *seg, int id, int side)
 {
     s32 index;
     s32 count;
@@ -6760,44 +4343,44 @@ static inline int fn_1_1EBD4_allowed(Ctx *ctx, Segment *seg, int id, int side)
     u32 flags;
     u32 mask;
     s32 other;
-    s32 mode;
+    s32 branch;
     if (ctx == NULL) return 0;
-    index = ctx->unk_0->unk_0;
-    count = ctx->unk_4->unk_0;
-    flags = ctx->unk_4->unk_3C[index];
+    index = ctx->cur->count;
+    count = ctx->prev->count;
+    flags = ctx->prev->masks[index];
     if (count <= index) return 0;
     if (!coli_bit(flags, side)) return 0;
     mask = 0x03E00000;
-    if (lbl_801A66CC->coli.count == count) mask |= 0xC00;
-    other = ctx->unk_4->unk_4C[index];
-    needed = seg->unk_0 & mask;
+    if (game_scene_work->coli.branch_count == count) mask |= 0xC00;
+    other = ctx->prev->ids[index];
+    needed = seg->flags & mask;
     if (needed == (needed & flags)) {
-        if (ctx->unk_4->unk_1C[index] == seg || fn_1_17B5C(other, id, lbl_1_bss_3BE0->unk_8, 200.0f)) {
-            if (fn_1_7B054() == 0x10) {
+        if (ctx->prev->segments[index] == seg || coli_is_sect_range_joined_within(other, id, stcoli_data->segment_count, 200.0f)) {
+            if (stage_get_course_id() == 0x10) {
                 if (id >= 0x5F && id <= 0x79 && !(other >= 0x5F && other <= 0x79)) {
-                    mode = lbl_801A66CC->coli.index;
-                    if ((mode == 1 && side == 0) || (mode == 2 && side == 1)) return 0;
+                    branch = game_scene_work->coli.branch;
+                    if ((branch == 1 && side == 0) || (branch == 2 && side == 1)) return 0;
                 }
                 return 1;
-            } else if (fn_1_7B054() == 0x1C) {
+            } else if (stage_get_course_id() == 0x1C) {
                 if (id >= 0x74 && id <= 0x90) {
                     if (other < 0x74) {
-                        mode = lbl_801A66CC->coli.index;
-                        if ((mode == 1 && side == 1) || (mode == 2 && side == 0)) return 0;
+                        branch = game_scene_work->coli.branch;
+                        if ((branch == 1 && side == 1) || (branch == 2 && side == 0)) return 0;
                     }
                     if (other > 0x90) {
-                        mode = lbl_801A66CC->coli.index;
-                        if ((mode == 1 && side == 0) || (mode == 2 && side == 1)) return 0;
+                        branch = game_scene_work->coli.branch;
+                        if ((branch == 1 && side == 0) || (branch == 2 && side == 1)) return 0;
                     }
                     return 1;
                 } else if (id >= 0xA8 && id <= 0xC6) {
                     if (other < 0xA8) {
-                        mode = lbl_801A66CC->coli.index;
-                        if ((mode == 1 && side == 0) || (mode == 2 && side == 1)) return 0;
+                        branch = game_scene_work->coli.branch;
+                        if ((branch == 1 && side == 0) || (branch == 2 && side == 1)) return 0;
                     }
                     if (other > 0xC6) {
-                        mode = lbl_801A66CC->coli.index;
-                        if ((mode == 1 && side == 1) || (mode == 2 && side == 0)) return 0;
+                        branch = game_scene_work->coli.branch;
+                        if ((branch == 1 && side == 1) || (branch == 2 && side == 0)) return 0;
                     }
                     return 1;
                 }
@@ -6809,19 +4392,19 @@ static inline int fn_1_1EBD4_allowed(Ctx *ctx, Segment *seg, int id, int side)
     return 0;
 }
 
-static inline void fn_1_1EBD4_slip(SceneWork *g)
+static inline void coli_set_capsule_surface_flags(SceneWork *g)
 {
-    s32 n = g->coli.segment;
+    s32 n = g->coli.sect;
     if ((n >= 0x1E && n <= 0x45) ||
-        (n == 0x5C && 0.5f <= g->coli.time) ||
-        (n >= 0x5D && g->coli.segment <= 0x60) ||
-        (n == 0x61 && 0.5f >= g->coli.time) ||
-        (n >= 0x78 && g->coli.segment <= 0x8B)) {
-        g->coli.flags = 0x80000;
+        (n == 0x5C && 0.5f <= g->coli.ratio) ||
+        (n >= 0x5D && g->coli.sect <= 0x60) ||
+        (n == 0x61 && 0.5f >= g->coli.ratio) ||
+        (n >= 0x78 && g->coli.sect <= 0x8B)) {
+        g->coli.surface_flags = 0x80000;
     }
 }
 
-void fn_1_1EBD4(Vec3 *arg0, Vec3 *arg1, u32 arg2, Segment *seg, Vec3 *scale, Ctx *ctx, void *arg6, int id, f32 arg8)
+void coli_test_capsule_road(Vec3 *end, Vec3 *start, u32 flags, CourseTrackNode *seg, Vec3 *scale, TrackQuery *ctx, void *curve_cache, int id, f32 time)
 {
     Vec3 a;
     Vec3 b;
@@ -6837,11 +4420,11 @@ void fn_1_1EBD4(Vec3 *arg0, Vec3 *arg1, u32 arg2, Segment *seg, Vec3 *scale, Ctx
     u32 edge;
     u32 hits;
     u32 kind;
-    s32 inside;
+    s32 behind;
     f32 down;
     ColiContact *c;
-    f32 width;
-    f32 radius;
+    f32 diameter;
+    f32 flat_width;
     s32 allowed;
     f32 sgn;
     f32 quarter;
@@ -6852,7 +4435,7 @@ void fn_1_1EBD4(Vec3 *arg0, Vec3 *arg1, u32 arg2, Segment *seg, Vec3 *scale, Ctx
     f32 db;
     f32 disc;
     f32 s;
-    f32 t2;
+    f32 cross_t;
     s32 inside2;
     s32 found2;
     f32 da;
@@ -6860,10 +4443,9 @@ void fn_1_1EBD4(Vec3 *arg0, Vec3 *arg1, u32 arg2, Segment *seg, Vec3 *scale, Ctx
     f32 off;
     Vec3 p;
     s32 found;
-    s32 n;
     s32 any;
 
-    if (seg->unk_0 & 1) {
+    if (seg->flags & 1) {
         kind = 0x400001;
         sgn = 1.0f;
     } else {
@@ -6873,46 +4455,46 @@ void fn_1_1EBD4(Vec3 *arg0, Vec3 *arg1, u32 arg2, Segment *seg, Vec3 *scale, Ctx
     outer = 0xF0000000;
     edge = 0xF0000000;
     hits = 0;
-    fn_1_18784(arg2, (void *)seg, (void *)scale, (void *)arg6, arg8);
+    coli_enter_node(flags, (void *)seg, scale, curve_cache, time);
     quarter = 0.25f;
-    near = arg2 & 0x02000000;
+    near = flags & 0x02000000;
     zero = 0.0f;
-    radius = lbl_801A66CC->coli.unk_1DC;
-    width = lbl_801A66CC->coli.unk_1E0;
+    flat_width = game_scene_work->coli.capsule_flat_width;
+    diameter = game_scene_work->coli.capsule_diameter;
     for (side = 0; side <= 1; side++) {
-        c = &lbl_801A66CC->coli.hits[1];
+        c = &game_scene_work->coli.hits[1];
         found = 0;
-        lbl_8006DAEC();
-        off = radius * (side == 0 ? 0.5f : -0.5f);
+        mathutil_mtxA_push();
+        off = flat_width * (side == 0 ? 0.5f : -0.5f);
         mathutil_mtxA_translate_x(off);
-        fn_8006E250((void *)arg0, (void *)&a);
-        a.x /= width;
-        a.y /= width;
-        fn_8006E250((void *)arg1, (void *)&b);
-        b.x /= width;
-        b.y /= width;
+        mathutil_mtxA_rigid_inv_tf_point(end, &a);
+        a.x /= diameter;
+        a.y /= diameter;
+        mathutil_mtxA_rigid_inv_tf_point(start, &b);
+        b.x /= diameter;
+        b.y /= diameter;
         psvec_sub_vec3(&a, &b, &d);
         ra = (a.x * a.x) + (a.y * a.y) - quarter;
         rb = (b.x * b.x) + (b.y * b.y) - quarter;
-        inside = sgn * ra <= zero;
-        if (inside) outer &= ~(0x80000000 >> side);
+        behind = sgn * ra <= zero;
+        if (behind) outer &= ~(0x80000000 >> side);
         if (ra > zero && rb > zero) edge &= ~(0x80000000 >> side);
-        allowed = fn_1_1EBD4_allowed(ctx, seg, id, side);
+        allowed = coli_capsule_road_allowed(ctx, seg, id, side);
         da = (d.x * d.x) + (d.y * d.y);
         db = (d.x * b.x) + (d.y * b.y);
         disc = (db * db) - (da * rb);
         if (disc >= zero) {
-            s = lbl_8006D0B4(disc);
-            if (fn_1_1EBD4_finite(s)) {
+            s = mathutil_sqrt(disc);
+            if (coli_capsule_road_is_finite(s)) {
                 t = -(db + (sgn * s)) / da;
                 if (zero <= t && t <= 1.0f) {
                     if (c->flags == 0 || t < c->t) {
-                        if (fn_1_1EBD4_finite(t)) found = 1;
+                        if (coli_capsule_road_is_finite(t)) found = 1;
                     }
                 }
             }
         }
-        if (allowed && !found && inside && c->flags == 0 && near) {
+        if (allowed && !found && behind && c->flags == 0 && near) {
             found = 1;
             t = zero;
         }
@@ -6926,19 +4508,19 @@ void fn_1_1EBD4(Vec3 *arg0, Vec3 *arg1, u32 arg2, Segment *seg, Vec3 *scale, Ctx
         }
         if (found) {
             psvec_scale_add(&b, &d, t, &q);
-            psvec_sub_vec3(arg0, arg1, &e);
-            psvec_scale_add(arg1, &e, t, &c->point);
+            psvec_sub_vec3(end, start, &e);
+            psvec_scale_add(start, &e, t, &c->point);
             c->normal.x = e.x = sgn * q.x;
             c->normal.y = e.y = sgn * q.y;
             c->normal.z = e.z = zero;
-            lbl_8006E1C0((void *)&c->normal, (void *)&c->normal);
-            lbl_8006D668((void *)&c->normal);
-            depth = sgn * (0.5f - lbl_8006D0B4((a.x * a.x) + (a.y * a.y)));
+            mathutil_mtxA_tf_vec(&c->normal, &c->normal);
+            mathutil_vec_normalize_len(&c->normal);
+            depth = sgn * (0.5f - mathutil_sqrt((a.x * a.x) + (a.y * a.y)));
             if (depth > zero) {
-                lbl_8006D5F0(&e, &e, depth);
-                e.x *= width;
-                e.y *= width;
-                lbl_8006E1C0((void *)&e, (void *)&c->correction);
+                mathutil_vec_set_len(depth, &e, &e);
+                e.x *= diameter;
+                e.y *= diameter;
+                mathutil_mtxA_tf_vec(&e, &c->correction);
             } else {
                 c->correction.x = zero;
                 c->correction.y = zero;
@@ -6946,81 +4528,81 @@ void fn_1_1EBD4(Vec3 *arg0, Vec3 *arg1, u32 arg2, Segment *seg, Vec3 *scale, Ctx
             }
             c->t = t;
             c->flags = kind;
-            c->unk_0 = lbl_801A66CC->coli.index;
-            c->unk_4 = lbl_801A66CC->coli.segment;
-            c->unk_8 = lbl_801A66CC->coli.time;
-            c->link = ctx != NULL ? &ctx->unk_0->unk_3C[ctx->unk_0->unk_0] : NULL;
+            c->branch = game_scene_work->coli.branch;
+            c->sect = game_scene_work->coli.sect;
+            c->ratio = game_scene_work->coli.ratio;
+            c->link = ctx != NULL ? &ctx->cur->masks[ctx->cur->count] : NULL;
             hits |= 0x80000000 >> side;
         }
-        lbl_8006DB30();
+        mathutil_mtxA_pop();
     }
-    up = 0.5f * width;
+    up = 0.5f * diameter;
     zero = 0.0f;
-    down = -0.5f * width;
+    down = -0.5f * diameter;
     for (side2 = 2; side2 <= 3; side2++) {
-        c = &lbl_801A66CC->coli.hits[1];
+        c = &game_scene_work->coli.hits[1];
         found2 = 0;
-        lbl_8006DAEC();
+        mathutil_mtxA_push();
         if (side2 == 3) mathutil_mtxA_rotate_z(COLI_DEG_TO_S16(180.0f));
-        if (seg->unk_0 & 1) {
+        if (seg->flags & 1) {
             mathutil_mtxA_translate_y(up);
         } else {
             mathutil_mtxA_translate_y(down);
         }
-        fn_8006E250((void *)arg0, (void *)&a);
-        a.x /= radius;
-        fn_8006E250((void *)arg1, (void *)&b);
-        b.x /= radius;
+        mathutil_mtxA_rigid_inv_tf_point(end, &a);
+        a.x /= flat_width;
+        mathutil_mtxA_rigid_inv_tf_point(start, &b);
+        b.x /= flat_width;
         inside2 = zero >= a.y;
         if (inside2) outer &= ~(0x80000000 >> side2);
         if ((zero < sgn * a.y && zero < sgn * b.y) || (-0.5f > a.x && -0.5f > b.x) || (0.5f < a.x && 0.5f < b.x)) {
             edge &= ~(0x80000000 >> side2);
         }
-        allowed = fn_1_1EBD4_allowed(ctx, seg, id, side2);
+        allowed = coli_capsule_road_allowed(ctx, seg, id, side2);
         if (inside2 && b.y >= zero) {
             if (!((-0.5f > b.x && -0.5f > a.x) || (0.5f < b.x && 0.5f < a.x))) {
-                t2 = b.y / (b.y - a.y);
-                if (c->flags == 0 || t2 < c->t) {
-                    if (fn_1_1EBD4_finite(t2)) found2 = 1;
+                cross_t = b.y / (b.y - a.y);
+                if (c->flags == 0 || cross_t < c->t) {
+                    if (coli_capsule_road_is_finite(cross_t)) found2 = 1;
                 }
             }
         }
         if (!found2 && inside2 && c->flags == 0 && allowed && near) {
             found2 = 1;
-            t2 = zero;
+            cross_t = zero;
         }
         if (found2) {
-            psvec_sub_scale_add(&a, &b, t2, &dd, &p);
-            if ((allowed && !(seg->unk_0 & 1)) || (-0.5f <= p.x && p.x <= 0.5f)) {
+            psvec_sub_scale_add(&a, &b, cross_t, &dd, &p);
+            if ((allowed && !(seg->flags & 1)) || (-0.5f <= p.x && p.x <= 0.5f)) {
                 f32 depth2;
 
-                psvec_sub_scale_add(arg0, arg1, t2, &dd, &c->point);
-                c->normal.x = lbl_801A6D00->mtxA[0][1];
-                c->normal.y = lbl_801A6D00->mtxA[1][1];
-                c->normal.z = lbl_801A6D00->mtxA[2][1];
+                psvec_sub_scale_add(end, start, cross_t, &dd, &c->point);
+                c->normal.x = av_system_mathutil_data->mtxA[0][1];
+                c->normal.y = av_system_mathutil_data->mtxA[1][1];
+                c->normal.z = av_system_mathutil_data->mtxA[2][1];
                 depth2 = -a.y;
                 if (depth2 > zero) {
-                    fn_1_1EBD4_axis_y(&c->correction, depth2);
+                    coli_capsule_road_axis_y(&c->correction, depth2);
                 } else {
                     c->correction.x = zero;
                     c->correction.y = zero;
                     c->correction.z = zero;
                 }
-                c->t = t2;
+                c->t = cross_t;
                 c->flags = kind;
-                c->unk_0 = lbl_801A66CC->coli.index;
-                c->unk_4 = lbl_801A66CC->coli.segment;
-                c->unk_8 = lbl_801A66CC->coli.time;
-                c->link = ctx != NULL ? &ctx->unk_0->unk_3C[ctx->unk_0->unk_0] : NULL;
+                c->branch = game_scene_work->coli.branch;
+                c->sect = game_scene_work->coli.sect;
+                c->ratio = game_scene_work->coli.ratio;
+                c->link = ctx != NULL ? &ctx->cur->masks[ctx->cur->count] : NULL;
                 hits |= 0x80000000 >> side2;
             }
         }
-        lbl_8006DB30();
+        mathutil_mtxA_pop();
     }
-    if (hits != 0 && (arg2 & 0x200000) && fn_1_7B054() == 0x20) {
-        fn_1_1EBD4_slip(lbl_801A66CC);
+    if (hits != 0 && (flags & 0x200000) && stage_get_course_id() == 0x20) {
+        coli_set_capsule_surface_flags(game_scene_work);
     }
-    if (!(seg->unk_0 & 1)) {
+    if (!(seg->flags & 1)) {
         any = 0;
         if (FLAG_BIT(edge, 31) || FLAG_BIT(edge, 30) || (FLAG_BIT(edge, 29) && FLAG_BIT(edge, 28))) any = 1;
         if (any || hits != 0) {
@@ -7030,26 +4612,25 @@ void fn_1_1EBD4(Vec3 *arg0, Vec3 *arg1, u32 arg2, Segment *seg, Vec3 *scale, Ctx
         }
     }
     if (ctx != NULL) {
-        ctx->unk_0->unk_1C[ctx->unk_0->unk_0] = seg;
-        ctx->unk_0->unk_2C[ctx->unk_0->unk_0] = scale->x;
+        ctx->cur->segments[ctx->cur->count] = seg;
+        ctx->cur->widths[ctx->cur->count] = scale->x;
         if ((outer | hits) != 0) {
-            ctx->unk_0->unk_3C[ctx->unk_0->unk_0] = seg->unk_0 | (outer | hits);
+            ctx->cur->masks[ctx->cur->count] = seg->flags | (outer | hits);
         } else {
-            ctx->unk_0->unk_3C[ctx->unk_0->unk_0] = seg->unk_0;
+            ctx->cur->masks[ctx->cur->count] = seg->flags;
         }
-        ctx->unk_0->unk_4C[ctx->unk_0->unk_0] = id;
-        if (ctx->unk_0->unk_0 < 3) ctx->unk_0->unk_0++;
+        ctx->cur->ids[ctx->cur->count] = id;
+        if (ctx->cur->count < 3) ctx->cur->count++;
     }
 }
 
-#undef GAME_VEC3_H
 #undef LC
-/* fzgx:end fn_1_1EBD4 */
+/* fzgx:end coli_test_capsule_road */
 
-/* fzgx:begin fn_1_1FB80 */
-/* 0x24-byte trigger volume entry */
+/* fzgx:begin coli_get_trigger_area_flags */
+/* 0x24-byte trigger area entry */
 
-static inline u32 coli_volume_hits(void *pos, u32 mask, ColiVolume_fn_1_1FB80 *vol, s32 count) {
+static inline u32 coli_calc_area_flags(void *pos, u32 mask, CourseVolume *vol, s32 count) {
     s32 i;
     u32 result;
     Vec3 local;
@@ -7057,7 +4638,7 @@ static inline u32 coli_volume_hits(void *pos, u32 mask, ColiVolume_fn_1_1FB80 *v
     result = 0;
     for (i = 0; i < count; i++, vol++) {
         if (vol->flags & mask) {
-            lbl_8006D7DC(vol);
+            mathutil_mtxA_from_translate(&vol->pos);
             if (vol->rot_z) {
                 mathutil_mtxA_rotate_z(vol->rot_z);
             }
@@ -7067,10 +4648,10 @@ static inline u32 coli_volume_hits(void *pos, u32 mask, ColiVolume_fn_1_1FB80 *v
             if (vol->rot_x) {
                 mathutil_mtxA_rotate_x(vol->rot_x);
             }
-            fn_8006E250(pos, &local);
-            if (PPC_FABS(local.x) <= 5.0f * vol->size_x
-             && PPC_FABS(local.y) <= 5.0f * vol->size_y
-             && PPC_FABS(local.z) <= 5.0f * vol->size_z) {
+            mathutil_mtxA_rigid_inv_tf_point(pos, &local);
+            if (PPC_FABS(local.x) <= 5.0f * vol->size.x
+             && PPC_FABS(local.y) <= 5.0f * vol->size.y
+             && PPC_FABS(local.z) <= 5.0f * vol->size.z) {
                 result |= vol->flags;
             }
         }
@@ -7078,65 +4659,65 @@ static inline u32 coli_volume_hits(void *pos, u32 mask, ColiVolume_fn_1_1FB80 *v
     return result;
 }
 
-u32 fn_1_1FB80(void *pos, u32 mask) {
-    return coli_volume_hits(pos, mask, (ColiVolume_fn_1_1FB80 *)lbl_1_bss_3BE0->unk_A0, lbl_1_bss_3BE0->unk_9C);
+u32 coli_get_trigger_area_flags(void *pos, u32 mask) {
+    return coli_calc_area_flags(pos, mask, stcoli_data->trigger_volumes, stcoli_data->trigger_volume_count);
 }
-/* fzgx:end fn_1_1FB80 */
+/* fzgx:end coli_get_trigger_area_flags */
 
-/* fzgx:begin fn_1_1FC98 */
-/* 0x24-byte trigger volume entry */
+/* fzgx:begin coli_get_draw_area_flags */
+/* 0x24-byte draw area entry */
 
-u32 fn_1_1FC98(void *pos, u32 mask) {
-    return coli_volume_hits(pos, mask, (ColiVolume_fn_1_1FB80 *)lbl_1_bss_3BE0->unk_98, lbl_1_bss_3BE0->unk_94);
+u32 coli_get_draw_area_flags(void *pos, u32 mask) {
+    return coli_calc_area_flags(pos, mask, stcoli_data->effect_volumes, stcoli_data->effect_volume_count);
 }
-/* fzgx:end fn_1_1FC98 */
+/* fzgx:end coli_get_draw_area_flags */
 
-/* fzgx:begin fn_1_1FDB0 */
-static inline BOOL fn_1_1FDB0_finite(f32 v) {
+/* fzgx:begin coli_calc_point_lineseg_distance */
+static inline BOOL coli_point_lineseg_is_finite(f32 v) {
  return (*(u32 *)&v & 0x7f800000) != 0x7f800000;
 }
 
-f32 fn_1_1FDB0(struct fn_1_1FDB0_Arg0 *arg0, struct fn_1_1FDB0_Arg1 *arg1, struct fn_1_1FDB0_Arg2 *arg2, struct fn_1_1FDB0_Arg3 *arg3) {
+f32 coli_calc_point_lineseg_distance(Vec3f *point, struct LinesegStart *start, Vec3f *end, struct LinesegClosest *closest) {
  f32 t;
  Vec3 d, a, b;
  f32 l, m;
- psvec_sub(arg2,arg1,&d);
- psvec_sub(arg1,arg0,&a);
+ psvec_sub(end,start,&d);
+ psvec_sub(start,point,&a);
  t = -coli_vec_dot(&d, &a) / coli_vec_sq_len(&d);
- if (!fn_1_1FDB0_finite(t)) {
-  *arg3 = *(struct fn_1_1FDB0_Arg3 *)arg1;
+ if (!coli_point_lineseg_is_finite(t)) {
+  *closest = *(struct LinesegClosest *)start;
   return coli_vec_len(&a);
  }
  if (0.0f <= t && t <= 1.0f) {
-  psvec_scale(&d,t,&lbl_801A66CC->scratchVec);
-  psvec_add(&a,&lbl_801A66CC->scratchVec,&a);
-  psvec_add(arg1,&lbl_801A66CC->scratchVec,arg3);
+  psvec_scale(&d,t,&game_scene_work->scratchVec);
+  psvec_add(&a,&game_scene_work->scratchVec,&a);
+  psvec_add(start,&game_scene_work->scratchVec,closest);
   return coli_vec_len(&a);
  }
- psvec_sub(arg2,arg0,&b);
+ psvec_sub(end,point,&b);
  l=coli_vec_sq_len(&a);
  m=coli_vec_sq_len(&b);
  if (l<m) {
-  *arg3=*(struct fn_1_1FDB0_Arg3 *)arg1;
-  return lbl_8006D0B4(l);
+  *closest=*(struct LinesegClosest *)start;
+  return mathutil_sqrt(l);
  }
- *arg3=*(struct fn_1_1FDB0_Arg3 *)arg2;
- return lbl_8006D0B4(m);
+ *closest=*(struct LinesegClosest *)end;
+ return mathutil_sqrt(m);
 }
-/* fzgx:end fn_1_1FDB0 */
+/* fzgx:end coli_calc_point_lineseg_distance */
 
-/* fzgx:begin fn_1_1FFA0 */
+/* fzgx:begin coli_calc_lineseg_lineseg_distance_sq */
 /* Treat an infinite/NaN result as zero (exponent field all ones). */
 
-static inline BOOL fn_1_1FFA0_finite(f32 v) {
+static inline BOOL coli_lineseg_lineseg_is_finite(f32 v) {
     return (*(u32 *)&v & 0x7F800000) != 0x7F800000;
 }
 
-#define FN_1_1FFA0_FINITE(v) fn_1_1FFA0_finite(v)
+#define COLI_LINESEG_LINESEG_IS_FINITE(v) coli_lineseg_lineseg_is_finite(v)
 
 /* Closest points between segments p1-p2 and p3-p4; returns their squared distance. */
 
-f32 fn_1_1FFA0(Vec3 *p1, Vec3 *p2, Vec3 *p3, Vec3 *p4,
+f32 coli_calc_lineseg_lineseg_distance_sq(Vec3 *p1, Vec3 *p2, Vec3 *p3, Vec3 *p4,
                Vec3 *outA, Vec3 *outB) {
     f32 p3x, p3y;
     f32 s;
@@ -7173,11 +4754,11 @@ f32 fn_1_1FFA0(Vec3 *p1, Vec3 *p2, Vec3 *p3, Vec3 *p4,
     a = (d1x * d1x) + (d1y * d1y) + (d1z * d1z);
 
     s = ((e * b) - (f * c)) / ((a * c) - (b * b));
-    if (!FN_1_1FFA0_FINITE(s)) {
+    if (!COLI_LINESEG_LINESEG_IS_FINITE(s)) {
         s = 0.0f;
     }
     t = (e + (s * b)) / c;
-    if (!FN_1_1FFA0_FINITE(t)) {
+    if (!COLI_LINESEG_LINESEG_IS_FINITE(t)) {
         t = 0.0f;
     }
 
@@ -7202,16 +4783,16 @@ f32 fn_1_1FFA0(Vec3 *p1, Vec3 *p2, Vec3 *p3, Vec3 *p4,
     psvec_sub_vec3(outB, outA, &diff);
     return coli_vec_sq_len(&diff);
 }
-/* fzgx:end fn_1_1FFA0 */
+/* fzgx:end coli_calc_lineseg_lineseg_distance_sq */
 
-/* fzgx:begin fn_1_20258 */
-f32 fn_1_20258(Fn_1_20258 *self, f32 *out_ratio) {
-    u32 flags = self->flags;
+/* fzgx:begin coli_get_road_width */
+f32 coli_get_road_width(ColiProbe *self, f32 *out_ratio) {
+    u32 flags = self->m_search;
     f32 ratio;
-    f32 scale;
+    f32 width;
 
     if ((flags & 0x01c00000) != 0) {
-        ratio = self->field34 / self->field30;
+        ratio = self->scale.y / self->scale.x;
         if (ratio < 0.05) {
             ratio = 0.0f;
         }
@@ -7223,23 +4804,23 @@ f32 fn_1_20258(Fn_1_20258 *self, f32 *out_ratio) {
                     "???");
     }
 
-    if ((self->flags & 0x02200000) != 0 ||
+    if ((self->m_search & 0x02200000) != 0 ||
         0.0f == ratio) {
-        scale = self->field68;
-    } else if ((self->flags & 0x01800000) != 0) {
+        width = self->road_flat_width;
+    } else if ((self->m_search & 0x01800000) != 0) {
         f32 t;
 
         t = 2.1415927f * ratio;
-        scale = (1.0f + t) * (self->field6c * self->field68);
-    } else if ((self->flags & 0x00400000) != 0) {
+        width = (1.0f + t) * (self->hcylin * self->road_flat_width);
+    } else if ((self->m_search & 0x00400000) != 0) {
         f32 t;
         f64 prod;
 
         t = 2.1415927f * ratio;
-        prod = 2.0 * self->field3c;
-        scale = prod + (1.0f + t) * (self->field68 - self->field3c);
+        prod = 2.0 * self->capsule_flat_width;
+        width = prod + (1.0f + t) * (self->road_flat_width - self->capsule_flat_width);
     } else {
-        OSReport("ERROR in coli.c (1) m_search: %08x\n", self->flags);
+        OSReport("ERROR in coli.c (1) m_search: %08x\n", self->m_search);
         OSPanic("coli.c", VERSION_SELECT(0x1661, 0x1661, 0x1622),
                     "???\n");
     }
@@ -7247,153 +4828,110 @@ f32 fn_1_20258(Fn_1_20258 *self, f32 *out_ratio) {
     if (out_ratio != 0) {
         *out_ratio = ratio;
     }
-    return scale;
+    return width;
 }
-#undef FN_1_1FFA0_FINITE
-/* fzgx:end fn_1_20258 */
+#undef COLI_LINESEG_LINESEG_IS_FINITE
+/* fzgx:end coli_get_road_width */
 
-/* fzgx:begin fn_1_203E4 */
+/* fzgx:begin coli_calc_mtxA_on_road */
 
 /* The current matrix (mtxA) lives in the locked cache. */
 
-#define MTXA ((f32(*)[4])LC_BASE)
 
 
-
-void fn_1_203E4(fn_1_203E4_Obj *obj, s32 noOut, Vec3 *out, f32 pos, f32 scale, f32 dir) {
+void coli_calc_mtxA_on_road(ColiProbe *obj, s32 point_only, Vec3 *out, f32 pos, f32 width, f32 height_ratio) {
     f32 distance;
     f32 (*mtx)[4];
     u32 flags;
     f32 half;
     f32 sign;
 
-    if (0.0 == dir) {
-        lbl_8006DC6C(obj);
-        mathutil_mtxA_set_translate(&obj->pos);
+    if (0.0 == height_ratio) {
+        mathutil_mtxA_set_3x3(obj->mtx);
+        mathutil_mtxA_set_translate(&obj->floor_pos);
     } else {
-        lbl_8006DBAC(obj);
+        mathutil_mtxA_from_mtx(obj->mtx);
     }
-    flags = obj->unk_7C;
+    flags = obj->m_search;
     if (flags & 1) {
-        dir = -dir;
+        height_ratio = -height_ratio;
     }
-    if ((flags & 0x2200000) || 0.0f == dir) {
-        distance = pos * scale;
+    if ((flags & 0x2200000) || 0.0f == height_ratio) {
+        distance = pos * width;
         mathutil_mtxA_translate_x(distance);
     } else if (flags & 0x1800000) {
-        lbl_8006E15C(1.0f, dir, 1.0f);
-        mathutil_mtxA_rotate_z(32768.0 * (2.0 * pos * obj->unk_6C));
-        mathutil_mtxA_translate_y(0.5 * -obj->unk_68);
-        if (noOut == 0 && (obj->unk_7C & 1)) {
+        mathutil_mtxA_scale_xyz(1.0f, height_ratio, 1.0f);
+        mathutil_mtxA_rotate_z(32768.0 * (2.0 * pos * obj->hcylin));
+        mathutil_mtxA_translate_y(0.5 * -obj->road_flat_width);
+        if (point_only == 0 && (obj->m_search & 1)) {
             mathutil_mtxA_rotate_z_s_c(0.0f, -1.0f);
         }
     } else if (flags & 0x400000) {
-        half = 0.5 * (obj->unk_3C / scale);
+        half = 0.5 * (obj->capsule_flat_width / width);
         sign = (pos > 0.0f) ? 1.0 : -1.0;
-        if (1.0 != dir) {
-            lbl_8006E15C(1.0f, dir, 1.0f);
+        if (1.0 != height_ratio) {
+            mathutil_mtxA_scale_xyz(1.0f, height_ratio, 1.0f);
         }
         if (PPC_FABS(pos) < half) {
-            lbl_8006E0B4(pos * scale, 0.5 * -obj->unk_40, 0.0f);
+            mathutil_mtxA_translate_xyz(pos * width, 0.5 * -obj->capsule_diameter, 0.0f);
         } else {
             f64 poolHalf = 0.5;
             if (PPC_FABS(pos) > poolHalf - half) {
-                lbl_8006E0B4(scale * ((f64)(poolHalf * sign) - pos), poolHalf * obj->unk_40, 0.0f);
-                if (noOut == 0) {
+                mathutil_mtxA_translate_xyz(width * ((f64)(poolHalf * sign) - pos), poolHalf * obj->capsule_diameter, 0.0f);
+                if (point_only == 0) {
                     mathutil_mtxA_rotate_z_s_c(0.0f, -1.0f);
                 }
             } else {
                 pos = (pos - (sign * half)) / (poolHalf - (f64)(2.0 * half));
-                mathutil_mtxA_translate_x(poolHalf * (sign * obj->unk_3C));
+                mathutil_mtxA_translate_x(poolHalf * (sign * obj->capsule_flat_width));
                 mathutil_mtxA_rotate_z(32768.0f * pos);
-                mathutil_mtxA_translate_y(0.5 * -obj->unk_40);
+                mathutil_mtxA_translate_y(0.5 * -obj->capsule_diameter);
             }
         }
-        if (noOut == 0 && (obj->unk_7C & 1)) {
+        if (point_only == 0 && (obj->m_search & 1)) {
             mathutil_mtxA_rotate_z_s_c(0.0f, -1.0f);
         }
     } else {
         OSReport("ERROR in coli.c (2) m_search: %08x\n", flags);
         OSPanic("coli.c", VERSION_SELECT(0x16A5, 0x16A5, 0x1666), "???\n");
     }
-    if (noOut) {
-        mtx = MTXA;
-        psvec_set(out, ((2)[mtx])[3], ((1)[mtx])[3], ((0)[mtx])[3]);
+    if (point_only) {
+        mtx = LC_MTXA;
+        psvec_set(out, (2[mtx])[3], (1[mtx])[3], (0[mtx])[3]);
     }
 }
 
 
-#undef GAME_VEC3_H
-#undef MTXA
-#undef fn_1_203E4_flip
-/* fzgx:end fn_1_203E4 */
+/* fzgx:end coli_calc_mtxA_on_road */
 
-/* fzgx:begin fn_1_207DC */
-static inline void set_f32(f32 *dst, f32 v) {
-    if (dst) {
-        *dst = v;
-    }
+/* fzgx:begin coli_get_road_point */
+void coli_get_road_point(ColiProbe *obj, f32 x, Vec3 *out) {
+    f32 ratio;
+    f32 scale;
+
+    scale = coli_get_road_width(obj, &ratio);
+    coli_calc_mtxA_on_road(obj, 1, out, x, scale, ratio);
 }
+/* fzgx:end coli_get_road_point */
 
-void fn_1_207DC(struct fn_1_207DC_obj *obj, f32 x, void *out) {
-    u32 flags = obj->unk_7C;
-    u32 flags2;
-    f32 t;
-    f32 val;
-    f32 prod;
-    f64 d2;
-    f32 arg6;
-
-    if (flags & 0x1C00000) {
-        t = obj->unk_34 / obj->unk_30;
-        if (t < 0.05) {
-            t = 0.0f;
-        }
-    } else if (flags & 0x2200000) {
-        t = 1.0f;
-    } else {
-        OSReport("ERROR in coli.c (0) m_search: %08x\n", flags);
-        OSPanic("coli.c", VERSION_SELECT(0x1650, 0x1650, 0x1611), "???");
-    }
-
-    flags2 = obj->unk_7C;
-    if ((flags2 & 0x2200000) || 0.0f == t) {
-        val = obj->unk_68;
-    } else if (flags2 & 0x1800000) {
-        prod = 2.1415927f * t;
-        val = (1.0f + prod) * (obj->unk_6C * obj->unk_68);
-    } else if (flags2 & 0x400000) {
-        prod = 2.1415927f * t;
-        d2 = 2.0 * obj->unk_3C;
-        val = d2 + (1.0f + prod) * (obj->unk_68 - obj->unk_3C);
-    } else {
-        OSReport("ERROR in coli.c (1) m_search: %08x\n", flags2);
-        OSPanic("coli.c", VERSION_SELECT(0x1661, 0x1661, 0x1622), "???\n");
-    }
-
-    set_f32(&arg6, t);
-    fn_1_203E4((void *)obj, 1, (void *)out, x, val, arg6);
-}
-/* fzgx:end fn_1_207DC */
-
-/* fzgx:begin fn_1_20994 */
-int fn_1_20994(void *arg, f32 *out) {
+/* fzgx:begin coli_find_sect_near_start */
+int coli_find_sect_near_start(void *pos, f32 *out) {
     f32 value;
     int result;
     int index;
-    Fn_1_20994_Object *object;
+    CourseFile *object;
 
     value = 0.0f;
     result = 0;
-    object = ((Fn_1_20994_Object *)lbl_1_bss_3BE0);
+    object = stcoli_data;
     if (object != 0) {
-        if (object->unk_7D != 0) {
+        if (object->is_open != 0) {
             index = 0;
         } else {
-            index = object->unk_8 - 1;
+            index = object->segment_count - 1;
         }
         do {
-            result = ((int)fn_1_210A8((void *)arg, (void *)&value, index--, 0, (void *)0));
+            result = ((int)coli_find_sect_on_branch(pos, &value, index--, 0, (void *)0));
         } while (result < 0 && index >= 0);
         if (result < 0) {
             result = 0;
@@ -7403,15 +4941,15 @@ int fn_1_20994(void *arg, f32 *out) {
     *out = value;
     return result;
 }
-/* fzgx:end fn_1_20994 */
+/* fzgx:end coli_find_sect_near_start */
 
-/* fzgx:begin fn_1_20A5C */
-s32 fn_1_20A5C(Vec3 *pos, f32 *out_t) {
+/* fzgx:begin coli_find_nearest_sect */
+s32 coli_find_nearest_sect(Vec3 *pos, f32 *out_ratio) {
     Vec3 closest;
     Vec3 f;
     Vec3 e;
     Vec3 d;
-    s32 single;
+    s32 is_open;
     s32 count;
     s32 best;
     s16 *list;
@@ -7422,18 +4960,18 @@ s32 fn_1_20A5C(Vec3 *pos, f32 *out_t) {
     s32 i;
     s32 end;
     s32 start;
-    fn_1_20A5C_Rec *rec;
-    s32 in0;
-    s32 in1;
-    fn_1_20A5C_Seg *seg;
+    CourseCheckpoint *rec;
+    s32 inside_start;
+    s32 inside_end;
+    CourseSegment *seg;
     s32 cnt;
     s32 ix;
     s32 iz;
-    s16 mode;
+    s16 course;
     f32 thr;
     f32 best_dist;
-    f32 d0;
-    f32 d1;
+    f32 start_dist;
+    f32 end_dist;
     f32 dist;
     f32 t;
     f32 ee;
@@ -7441,44 +4979,43 @@ s32 fn_1_20A5C(Vec3 *pos, f32 *out_t) {
     f32 dd;
     f32 de;
     f32 wt;
-    f32 dx, dy, dz, ex, ey, ez;
 
-    thr = (fn_1_7B054() == 25) ? 1.7f : 0.001f;
-    *out_t = 0.0f;
-    if (!lbl_1_bss_3BE0) {
+    thr = (stage_get_course_id() == 25) ? 1.7f : 0.001f;
+    *out_ratio = 0.0f;
+    if (!stcoli_data) {
         return -1;
     }
-    count = ((ColiCourse *)lbl_1_bss_3BE0)->count;
+    count = stcoli_data->segment_count;
     if (count == 0) {
         return -1;
     }
     best_dist = 0.0f;
-    single = ((ColiCourse *)lbl_1_bss_3BE0)->single;
+    is_open = stcoli_data->is_open;
     best = -1;
-    if (((ColiCourse *)lbl_1_bss_3BE0)->grid) {
-        ix = fpscr_floorf((pos->x - ((ColiCourse *)lbl_1_bss_3BE0)->x0) / ((ColiCourse *)lbl_1_bss_3BE0)->sx);
-        iz = fpscr_floorf((pos->z - ((ColiCourse *)lbl_1_bss_3BE0)->z0) / ((ColiCourse *)lbl_1_bss_3BE0)->sz);
+    if (stcoli_data->segment_grid) {
+        ix = fpscr_floorf((pos->x - stcoli_data->grid_x) / stcoli_data->grid_width);
+        iz = fpscr_floorf((pos->z - stcoli_data->grid_z) / stcoli_data->grid_depth);
         if (ix < 0) {
             ix = 0;
-        } else if (ix > ((ColiCourse *)lbl_1_bss_3BE0)->nx - 1) {
-            ix = ((ColiCourse *)lbl_1_bss_3BE0)->nx - 1;
+        } else if (ix > stcoli_data->grid_columns - 1) {
+            ix = stcoli_data->grid_columns - 1;
         }
         if (iz < 0) {
             iz = 0;
-        } else if (iz > ((ColiCourse *)lbl_1_bss_3BE0)->nz - 1) {
-            iz = ((ColiCourse *)lbl_1_bss_3BE0)->nz - 1;
+        } else if (iz > stcoli_data->grid_rows - 1) {
+            iz = stcoli_data->grid_rows - 1;
         }
-        list = ((ColiCourse *)lbl_1_bss_3BE0)->grid[ix + iz * ((ColiCourse *)lbl_1_bss_3BE0)->nx];
+        list = stcoli_data->segment_grid[ix + iz * stcoli_data->grid_columns];
         if (!list) {
             return -1;
         }
     }
-    mode = fn_1_7B054();
-    excl = mode == 29;
-    weighted = mode != 8;
+    course = stage_get_course_id();
+    excl = course == 29;
+    weighted = course != 8;
     n = 0;
     for (;;) {
-        if (((ColiCourse *)lbl_1_bss_3BE0)->grid) {
+        if (stcoli_data->segment_grid) {
             id = list[n];
             if (id < 0) {
                 break;
@@ -7494,8 +5031,8 @@ s32 fn_1_20A5C(Vec3 *pos, f32 *out_t) {
                      (id >= 0x13 && id <= 0x24) || id == 0x25 || id == 0xF1)) {
             continue;
         }
-        seg = &((ColiCourse *)lbl_1_bss_3BE0)->segs[id];
-        cnt = seg->count;
+        seg = &stcoli_data->segments[id];
+        cnt = seg->checkpoint_count;
         if (cnt > 1) {
             end = cnt - 1;
             start = 1;
@@ -7503,89 +5040,89 @@ s32 fn_1_20A5C(Vec3 *pos, f32 *out_t) {
             start = 0;
             end = 0;
         }
-        rec = seg->recs;
+        rec = seg->checkpoints;
         for (i = start; i <= end; i++, rec++) {
             register f32 n1z, n1y, n1x;
             register f32 z, y, x;
             register f32 n2z, n2y, n2x;
-            register f32 p0, p1;
+            register f32 start_dot, end_dot;
 
             x = pos->x;
             y = pos->y;
             z = pos->z;
-            n1x = rec->n0.x;
-            n1y = rec->n0.y;
-            n1z = rec->n0.z;
-            n2x = rec->n1.x;
-            n2y = rec->n1.y;
-            n2z = rec->n1.z;
-            MATHUTIL_DOT_3(p0, x, y, z, n1x, n1y, n1z);
-            MATHUTIL_DOT_3(p1, x, y, z, n2x, n2y, n2z);
-            d0 = rec->d0 + p0;
-            d1 = rec->d1 + p1;
+            n1x = rec->start_normal.x;
+            n1y = rec->start_normal.y;
+            n1z = rec->start_normal.z;
+            n2x = rec->end_normal.x;
+            n2y = rec->end_normal.y;
+            n2z = rec->end_normal.z;
+            MATHUTIL_DOT_3(start_dot, x, y, z, n1x, n1y, n1z);
+            MATHUTIL_DOT_3(end_dot, x, y, z, n2x, n2y, n2z);
+            start_dist = rec->start_distance + start_dot;
+            end_dist = rec->end_distance + end_dot;
             if (id == 0) {
-                in1 = -thr <= d1;
-                in0 = z < 0.0f;
-                if (single) {
-                    in0 = 1;
+                inside_end = -thr <= end_dist;
+                inside_start = z < 0.0f;
+                if (is_open) {
+                    inside_start = 1;
                 }
             } else if (id == count - 1) {
-                in1 = z >= 0.0f;
-                in0 = -thr <= d0;
-                if (single && fn_1_7B054() != 41) {
-                    in1 = 1;
+                inside_end = z >= 0.0f;
+                inside_start = -thr <= start_dist;
+                if (is_open && stage_get_course_id() != 41) {
+                    inside_end = 1;
                 }
             } else {
-                in1 = -thr <= d1;
-                in0 = -thr <= d0;
+                inside_end = -thr <= end_dist;
+                inside_start = -thr <= start_dist;
             }
-            if (in0 && in1) {
-                psvec_sub_vec3(&rec->b, &rec->a, &d);
-                psvec_sub_vec3(&rec->a, pos, &e);
+            if (inside_start && inside_end) {
+                psvec_sub_vec3(&rec->end, &rec->start, &d);
+                psvec_sub_vec3(&rec->start, pos, &e);
                 de = coli_vec_dot(&d, &e);
                 dd = coli_vec_sq_len(&d);
                 t = -de / dd;
                 if ((*(u32 *)&t & 0x7F800000) == 0x7F800000) {
-                    closest = rec->a;
+                    closest = rec->start;
                     dist = coli_vec_len(&e);
                 } else if (0.0f <= t && t <= 1.0f) {
                     f32 s = t;
-                    psvec_scale(&d, s, &lbl_801A66CC->scratchVec);
-                    psvec_add(&e, &lbl_801A66CC->scratchVec, &e);
-                    psvec_add(&rec->a, &lbl_801A66CC->scratchVec, &closest);
+                    psvec_scale(&d, s, &game_scene_work->scratchVec);
+                    psvec_add(&e, &game_scene_work->scratchVec, &e);
+                    psvec_add(&rec->start, &game_scene_work->scratchVec, &closest);
                     dist = coli_vec_len(&e);
                 } else {
-                    psvec_sub_vec3(&rec->b, pos, &f);
+                    psvec_sub_vec3(&rec->end, pos, &f);
                     ee = coli_vec_sq_len(&e);
                     ff = coli_vec_sq_len(&f);
                     if (ee < ff) {
-                        closest = rec->a;
-                        dist = lbl_8006D0B4(ee);
+                        closest = rec->start;
+                        dist = mathutil_sqrt(ee);
                     } else {
-                        closest = rec->b;
-                        dist = lbl_8006D0B4(ff);
+                        closest = rec->end;
+                        dist = mathutil_sqrt(ff);
                     }
                 }
                 if (weighted) {
-                    wt = 0.5f * rec->w;
+                    wt = 0.5f * rec->width;
                     dist -= wt;
                 }
                 if (best < 0 || dist < best_dist) {
                     best = id;
                     best_dist = dist;
-                    *out_t = d0 / (d0 + d1);
+                    *out_ratio = start_dist / (start_dist + end_dist);
                 }
             }
         }
     }
     return best;
 }
-/* fzgx:end fn_1_20A5C */
+/* fzgx:end coli_find_nearest_sect */
 
-/* fzgx:begin fn_1_210A8 */
-/* one 0x50-byte record of a course segment, picked by the mode argument */
+/* fzgx:begin coli_find_sect_on_branch */
+/* one 0x50-byte record of a sect, picked by the branch argument */
 
-/* the course header's segment table (header +0xC, header +0x8 entries) */
+/* the course header's sect table (header +0xC, header +0x8 entries) */
 
 static inline s32 is_odd(s32 k) {
     if (k & 1) {
@@ -7594,21 +5131,21 @@ static inline s32 is_odd(s32 k) {
     return 0;
 }
 
-/* Search the segments outward from `index`, alternating forward (side 0) and backward (side 1), or only forward
- * when the header's unk_7D is set. */
-s32 fn_1_210A8(Vec3 *pos, f32 *out_t, s32 index, s32 mode, Vec3 *out_pos) {
-    s32 single;
+/* Search the sects outward from `index`, alternating forward (side 0) and backward (side 1), or only forward
+ * on an open course. */
+s32 coli_find_sect_on_branch(Vec3 *pos, f32 *out_ratio, s32 index, s32 branch, Vec3 *out_pos) {
+    s32 is_open;
     s32 k;
     s32 count;
     u32 ref;
     s32 refid;
-    fn_1_210A8_Seg *segs;
+    CourseSegment *segs;
     s32 result;
     s32 side;
-    fn_1_210A8_Rec *rec;
+    CourseCheckpoint *rec;
     s32 cur;
-    s32 in0;
-    s32 in1;
+    s32 inside_start;
+    s32 inside_end;
     s32 step[2];
     s32 skip[2];
     s32 prev0[2];
@@ -7623,21 +5160,21 @@ s32 fn_1_210A8(Vec3 *pos, f32 *out_t, s32 index, s32 mode, Vec3 *out_pos) {
     register f32 n2z;
     register f32 n2y;
     register f32 n2x;
-    f32 d0;
-    f32 d1;
+    f32 start_dist;
+    f32 end_dist;
     register f32 dot1;
     register f32 dot0;
 
-    thr = (fn_1_7B054() == 25) ? 1.7f : 0.001f;
-    *out_t = 0.0f;
+    thr = (stage_get_course_id() == 25) ? 1.7f : 0.001f;
+    *out_ratio = 0.0f;
     if (out_pos != NULL) {
         *out_pos = *pos;
     }
-    if (lbl_1_bss_3BE0 == NULL) {
+    if (stcoli_data == NULL) {
         return -1;
     }
-    count = lbl_1_bss_3BE0->unk_8;
-    segs = (fn_1_210A8_Seg *)lbl_1_bss_3BE0->unk_C;
+    count = stcoli_data->segment_count;
+    segs = stcoli_data->segments;
     if (count == 0) {
         return -1;
     }
@@ -7650,13 +5187,13 @@ s32 fn_1_210A8(Vec3 *pos, f32 *out_t, s32 index, s32 mode, Vec3 *out_pos) {
     result = -1;
     prev1[0] = prev1[1] = 1;
     prev0[0] = prev0[1] = 1;
-    single = lbl_1_bss_3BE0->unk_7D;
-    ref = segs[index].unk_8->unk_0;
-    refid = segs[index].unk_0;
+    is_open = stcoli_data->is_open;
+    ref = segs[index].track->flags;
+    refid = segs[index].checkpoint_count;
     for (k = 0; k < count; k++) {
-        side = single ? 0 : is_odd(k);
+        side = is_open ? 0 : is_odd(k);
         cur = (index + step[side] + count) % count;
-        if (mode != 0 && (ref != segs[cur].unk_8->unk_0 || refid != segs[cur].unk_0)) {
+        if (branch != 0 && (ref != segs[cur].track->flags || refid != segs[cur].checkpoint_count)) {
             skip[side] = 1;
         }
         if (side) {
@@ -7667,60 +5204,60 @@ s32 fn_1_210A8(Vec3 *pos, f32 *out_t, s32 index, s32 mode, Vec3 *out_pos) {
         if (skip[side] != 0) {
             continue;
         }
-        rec = &segs[cur].unk_4[mode];
+        rec = &segs[cur].checkpoints[branch];
         x = pos->x;
         y = pos->y;
         z = pos->z;
-        n1x = rec->unk_C;
-        n1y = rec->unk_10;
-        n1z = rec->unk_14;
-        n2x = rec->unk_28;
-        n2y = rec->unk_2C;
-        n2z = rec->unk_30;
+        n1x = rec->start_normal.x;
+        n1y = rec->start_normal.y;
+        n1z = rec->start_normal.z;
+        n2x = rec->end_normal.x;
+        n2y = rec->end_normal.y;
+        n2z = rec->end_normal.z;
         MATHUTIL_DOT_3(dot0, x, y, z, n1x, n1y, n1z);
         MATHUTIL_DOT_3(dot1, x, y, z, n2x, n2y, n2z);
-        d0 = rec->unk_8 + dot0;
-        d1 = rec->unk_24 + dot1;
+        start_dist = rec->start_distance + dot0;
+        end_dist = rec->end_distance + dot1;
         if (cur == 0) {
-            in1 = -thr <= d1;
-            in0 = z < 0.0f;
-            if (single) {
-                in0 = 1;
+            inside_end = -thr <= end_dist;
+            inside_start = z < 0.0f;
+            if (is_open) {
+                inside_start = 1;
             }
         } else if (cur == count - 1) {
-            in1 = z >= 0.0f;
-            in0 = -thr <= d0;
-            if (single && fn_1_7B054() != 41) {
-                in1 = 1;
+            inside_end = z >= 0.0f;
+            inside_start = -thr <= start_dist;
+            if (is_open && stage_get_course_id() != 41) {
+                inside_end = 1;
             }
         } else {
-            in1 = -thr <= d1;
-            in0 = -thr <= d0;
+            inside_end = -thr <= end_dist;
+            inside_start = -thr <= start_dist;
         }
-        if (in0 && in1) {
+        if (inside_start && inside_end) {
             result = cur;
-            *out_t = d0 / (d0 + d1);
+            *out_ratio = start_dist / (start_dist + end_dist);
             if (out_pos != NULL) {
-                psvec_sub_vec3(&rec->unk_34, &rec->unk_18, &lbl_801A66CC->scratchVec);
-                psvec_scale_add(&rec->unk_18, &lbl_801A66CC->scratchVec, *out_t, out_pos);
+                psvec_sub_vec3(&rec->end, &rec->start, &game_scene_work->scratchVec);
+                psvec_scale_add(&rec->start, &game_scene_work->scratchVec, *out_ratio, out_pos);
             }
             break;
         }
-        if ((side == 0 && prev1[side] == 0 && !in0) || (side != 0 && prev0[side] == 0 && !in1)) {
+        if ((side == 0 && prev1[side] == 0 && !inside_start) || (side != 0 && prev0[side] == 0 && !inside_end)) {
             result = -1;
             break;
         }
-        prev0[side] = in0;
-        prev1[side] = in1;
+        prev0[side] = inside_start;
+        prev1[side] = inside_end;
     }
     return result;
 }
 
-/* fzgx:end fn_1_210A8 */
+/* fzgx:end coli_find_sect_on_branch */
 
-/* fzgx:begin fn_1_214C4 */
-s32 fn_1_214C4(f32 *out, s32 start, f32 x) {
-    Obj_1_bss_3BE0_Target *tbl;
+/* fzgx:begin coli_find_sect_at_distance */
+s32 coli_find_sect_at_distance(f32 *out, f32 x, s32 start) {
+    CourseFile *tbl;
     s32 v;
     s32 offset;
     s32 *p;
@@ -7733,10 +5270,10 @@ s32 fn_1_214C4(f32 *out, s32 start, f32 x) {
     s32 n;
     s32 found;
     *out = 0.0f;
-    if (lbl_1_bss_3BE0 == 0) {
+    if (stcoli_data == 0) {
         return 0;
     }
-    n = lbl_1_bss_3BE0->unk_8;
+    n = stcoli_data->segment_count;
     if (n == 0) {
         return 0;
     }
@@ -7751,17 +5288,17 @@ s32 fn_1_214C4(f32 *out, s32 start, f32 x) {
         return 0;
     }
     while (x < 0.0f) {
-        period = *(f32 *)lbl_1_bss_3BE0->unk_90;
+        period = *stcoli_data->length;
         x += period;
     }
-    while (x >= *(f32 *)lbl_1_bss_3BE0->unk_90) {
-        x -= *(f32 *)lbl_1_bss_3BE0->unk_90;
+    while (x >= *stcoli_data->length) {
+        x -= *stcoli_data->length;
     }
     /* Reload the shared table pointer after normalizing the position. */
-    tbl = *(Obj_1_bss_3BE0_Target **)&lbl_1_bss_3BE0;
+    tbl = *(CourseFile **)&stcoli_data;
     p = loc;
     for (i = 0; i < n; i++) {
-        Seg_214C4 *s;
+        CourseCheckpoint *s;
         f32 lo;
         f32 hi;
         offset = (i & 1) * 4;
@@ -7774,9 +5311,9 @@ s32 fn_1_214C4(f32 *out, s32 start, f32 x) {
         } else {
             *(s32 *)((u8 *)p + offset) = v + 1;
         }
-        s = ((Ent *)tbl->unk_C)[idx].seg;
-        lo = s->lo;
-        hi = s->hi;
+        s = tbl->segments[idx].checkpoints;
+        lo = s->track_start;
+        hi = s->track_end;
         if (lo <= x && x <= hi) {
             *out = (x - lo) / (hi - lo);
             found = idx;
@@ -7785,47 +5322,47 @@ s32 fn_1_214C4(f32 *out, s32 start, f32 x) {
     }
     return found;
 }
-/* fzgx:end fn_1_214C4 */
+/* fzgx:end coli_find_sect_at_distance */
 
-/* fzgx:begin fn_1_21644 */
-s32 fn_1_21644(void *arg0, f32 *arg1, s32 index) {
+/* fzgx:begin coli_follow_sect_or_keep */
+s32 coli_follow_sect_or_keep(void *point, f32 *ratio, s32 index) {
     int local;
 
     int status;
 
     local = 0;
-    status = ((int)fn_1_16BA0((void *)arg0, (void *)arg1, index, (void *)&local, 0));
+    status = ((int)coli_walk_to_sect(point, ratio, index, (void *)&local, 0));
     if (status < 0) {
         local = 0;
-        *arg1 = fn_1_16E68((void *)arg0, index, 0);
+        *ratio = coli_get_sect_ratio(point, index, 0);
         return index;
     }
     return status;
 }
-/* fzgx:end fn_1_21644 */
+/* fzgx:end coli_follow_sect_or_keep */
 
-/* fzgx:begin fn_1_216C0 */
-void fn_1_216C0(void *arg0, void *arg1, void *arg2) {
-    int local;
+/* fzgx:begin coli_follow_sect */
+s32 coli_follow_sect(Vec3 *pos, f32 *ratio, intptr_t index) {
+    s32 local;
 
     local = 0;
-    ((int)fn_1_16BA0((void *)arg0, (void *)arg1, (intptr_t)arg2, (void *)((int *)(&local)), 0));
+    return coli_walk_to_sect(pos, ratio, (s32)index, &local, 0);
 }
-/* fzgx:end fn_1_216C0 */
+/* fzgx:end coli_follow_sect */
 
-/* fzgx:begin fn_1_216F0 */
-/* a 0x50-byte record of a course segment: two boundary planes (distance unk_8 with normal unk_C,
- * distance unk_24 with normal unk_28), as fn_1_16E68 reads them */
+/* fzgx:begin coli_check_in_sect */
+/* a 0x50-byte record of a sect: two boundary planes (distance unk_8 with normal unk_C,
+ * distance unk_24 with normal unk_28), as coli_get_sect_ratio reads them */
 
-/* a 12-byte entry of the course header's unk_C table */
+/* a 12-byte entry of the course header's sects table */
 
-s32 fn_1_216F0(Vec3 *pos, s32 idx, s32 sub) {
-    fn_1_216F0_Rec *p;
-    fn_1_216F0_Seg *seg;
+s32 coli_check_in_sect(Vec3 *pos, s32 idx, s32 branch) {
+    CourseCheckpoint *p;
+    CourseSegment *seg;
     s32 count;
     s32 ok_a;
     s32 ok_b;
-    s32 flag;
+    s32 is_open;
     f32 thresh;
     register f32 n1z;
     register f32 n1y;
@@ -7841,47 +5378,47 @@ s32 fn_1_216F0(Vec3 *pos, s32 idx, s32 sub) {
     register f32 dot_b;
     register f32 dot_a;
 
-    if (fn_1_7B054() == 25) {
+    if (stage_get_course_id() == 25) {
         thresh = 1.7f;
     } else {
         thresh = 0.001f;
     }
-    if (lbl_1_bss_3BE0 == NULL) {
+    if (stcoli_data == NULL) {
         return -1;
     }
-    count = lbl_1_bss_3BE0->unk_8;
+    count = stcoli_data->segment_count;
     if (count == 0) {
         return -1;
     }
     if (idx < 0 || count <= idx) {
         idx = 0;
     }
-    seg = (fn_1_216F0_Seg *)lbl_1_bss_3BE0->unk_C;
-    p = seg[idx].unk_4 + sub;
-    flag = lbl_1_bss_3BE0->unk_7D;
+    seg = stcoli_data->segments;
+    p = seg[idx].checkpoints + branch;
+    is_open = stcoli_data->is_open;
     x = pos->x;
     y = pos->y;
     z = pos->z;
-    n1x = p->unk_C.x;
-    n1y = p->unk_C.y;
-    n1z = p->unk_C.z;
-    n2x = p->unk_28.x;
-    n2y = p->unk_28.y;
-    n2z = p->unk_28.z;
+    n1x = p->start_normal.x;
+    n1y = p->start_normal.y;
+    n1z = p->start_normal.z;
+    n2x = p->end_normal.x;
+    n2y = p->end_normal.y;
+    n2z = p->end_normal.z;
     MATHUTIL_DOT_3(dot_a, x, y, z, n1x, n1y, n1z);
     MATHUTIL_DOT_3(dot_b, x, y, z, n2x, n2y, n2z);
-    a = p->unk_8 + dot_a;
-    b = p->unk_24 + dot_b;
+    a = p->start_distance + dot_a;
+    b = p->end_distance + dot_b;
     if (idx == 0) {
         ok_b = -thresh <= b;
         ok_a = pos->z < 0.0f;
-        if (flag) {
+        if (is_open) {
             ok_a = 1;
         }
     } else if (idx == count - 1) {
         ok_b = pos->z >= 0.0f;
         ok_a = -thresh <= a;
-        if (flag && fn_1_7B054() != 41) {
+        if (is_open && stage_get_course_id() != 41) {
             ok_b = 1;
         }
     } else {
@@ -7889,8 +5426,8 @@ s32 fn_1_216F0(Vec3 *pos, s32 idx, s32 sub) {
         ok_a = -thresh <= a;
     }
     if (!ok_a || !ok_b) {
-        if (fn_1_7B054() == 7 && idx >= 32 && idx <= 43) {
-            if (p->unk_20 - 0.3f <= pos->z && pos->z <= p->unk_3C + thresh) {
+        if (stage_get_course_id() == 7 && idx >= 32 && idx <= 43) {
+            if (p->start.z - 0.3f <= pos->z && pos->z <= p->end.z + thresh) {
                 return idx;
             }
         }
@@ -7899,25 +5436,27 @@ s32 fn_1_216F0(Vec3 *pos, s32 idx, s32 sub) {
     return idx;
 }
 
-/* fzgx:end fn_1_216F0 */
+/* fzgx:end coli_check_in_sect */
 
-/* fzgx:begin fn_1_2192C */
-void fn_1_2192C(void *self, void *arg, f32 t) {
-    fn_1_18214((void *)self, (void *)arg, (void *)0, t);
+/* fzgx:begin coli_draw_no_road */
+void coli_draw_no_road(void *self, void *frame, f32 t) {
+    coli_apply_node_curves(self, frame, (void *)0, t);
 }
-/* fzgx:end fn_1_2192C */
+/* fzgx:end coli_draw_no_road */
 
-/* fzgx:begin fn_1_21950 */
-#define GX_FIFO (*(volatile f32 *)((u8 *)0xCC010000 - 0x8000))  /* fzgx-allow: A1,A2 GX write-gather FIFO pipe */
+/* fzgx:begin coli_draw_road_line */
+#include "dolphin/gx.h"
 
+/* Written through a pointer: with GX_WRITE_F32 MWCC loads the coordinates of coli_draw_road_line in another order.
+   How the original spelled it is not known. */
 static inline void gx_pos3(f32 x, f32 y, f32 z) {
-    GX_FIFO = x;
-    GX_FIFO = y;
-    GX_FIFO = z;
+    GX_WRITE_ALIASED_F32(x);
+    GX_WRITE_ALIASED_F32(y);
+    GX_WRITE_ALIASED_F32(z);
 }
 
-void fn_1_21950(uintptr_t arg0, f32 left, f32 right) {
-    f32 *width = (f32 *)arg0;
+void coli_draw_road_line(uintptr_t road_scale, f32 left, f32 right) {
+    f32 *width = (f32 *)road_scale;
     int hasLeft;
     int hasRight;
     Vec3 f;
@@ -7931,36 +5470,36 @@ void fn_1_21950(uintptr_t arg0, f32 left, f32 right) {
     hasRight = 0.0f != right;
     vec_set_xyz(&a, -0.5f, 0.0f, 0.0f);
     a.x *= *width;
-    lbl_8006E1B0(&a, &a);
+    mathutil_mtxA_tf_point(&a, &a);
     vec_set_xyz(&b, 0.5f, 0.0f, 0.0f);
     b.x *= *width;
-    lbl_8006E1B0(&b, &b);
+    mathutil_mtxA_tf_point(&b, &b);
     if (hasLeft) {
         vec_set_xyz(&c, -0.5f, 0.0f, 0.0f);
         c.x *= *width;
-        lbl_8006E1B0(&c, &c);
+        mathutil_mtxA_tf_point(&c, &c);
         vec_set_xyz(&d, -0.5f, left, 0.0f);
         d.x *= *width;
-        lbl_8006E1B0(&d, &d);
+        mathutil_mtxA_tf_point(&d, &d);
     }
     if (hasRight) {
         vec_set_xyz(&e, 0.5f, 0.0f, 0.0f);
         e.x *= *width;
-        lbl_8006E1B0(&e, &e);
+        mathutil_mtxA_tf_point(&e, &e);
         vec_set_xyz(&f, 0.5f, right, 0.0f);
         f.x *= *width;
-        lbl_8006E1B0(&f, &f);
+        mathutil_mtxA_tf_point(&f, &f);
     }
-    lbl_8006DAEC();
-    lbl_8006DCA4();
-    fn_80072558();
+    mathutil_mtxA_push();
+    mathutil_mtxA_from_mtxB();
+    gxutil_load_pos_nrm_mtxA();
     GXBegin(0xb0, 0, 2);
-    GX_FIFO = a.x;
-    GX_FIFO = a.y;
-    GX_FIFO = a.z;
-    GX_FIFO = b.x;
-    GX_FIFO = b.y;
-    GX_FIFO = b.z;
+    GX_WRITE_F32(a.x);
+    GX_WRITE_F32(a.y);
+    GX_WRITE_F32(a.z);
+    GX_WRITE_F32(b.x);
+    GX_WRITE_F32(b.y);
+    GX_WRITE_F32(b.z);
     if (hasLeft) {
         GXBegin(0xb0, 0, 2);
         gx_pos3(c.x, c.y, c.z);
@@ -7971,82 +5510,81 @@ void fn_1_21950(uintptr_t arg0, f32 left, f32 right) {
         gx_pos3(e.x, e.y, e.z);
         gx_pos3(f.x, f.y, f.z);
     }
-    lbl_8006DB30();
+    mathutil_mtxA_pop();
 }
-#undef GX_FIFO
-/* fzgx:end fn_1_21950 */
+/* fzgx:end coli_draw_road_line */
 
-/* fzgx:begin fn_1_21BE4 */
-void fn_1_21BE4(Fn_1_21BE4 *self, void *arg, f32 t) {
-    f32 value2;
-    f32 value1;
+/* fzgx:begin coli_draw_flat_road */
+void coli_draw_flat_road(CourseTrackNode *self, void *frame, f32 t) {
+    f32 right_height;
+    f32 left_height;
 
-    fn_1_18214((void *)self, (void *)arg, (void *)0, t);
+    coli_apply_node_curves(self, frame, (void *)0, t);
     if ((self->flags & 0x800) != 0) {
-        value2 = self->field3c;
+        right_height = self->right_height;
     } else {
-        value2 = 0.0f;
+        right_height = 0.0f;
     }
     if ((self->flags & 0x400) != 0) {
-        value1 = self->field40;
+        left_height = self->left_height;
     } else {
-        value1 = 0.0f;
+        left_height = 0.0f;
     }
-    fn_1_21950( (uintptr_t)(arg), value1, value2);
+    coli_draw_road_line( (uintptr_t)(frame), left_height, right_height);
 }
-/* fzgx:end fn_1_21BE4 */
+/* fzgx:end coli_draw_flat_road */
 
-/* fzgx:begin fn_1_21C5C */
-void fn_1_21C5C(void *self, void *arg, f32 t) {
-    fn_1_18214((void *)self, (void *)arg, (void *)0, t);
-    fn_1_21950( (uintptr_t)(arg), 1.0f, 1.0f);
+/* fzgx:begin coli_draw_surface_strip */
+void coli_draw_surface_strip(void *self, void *frame, f32 t) {
+    coli_apply_node_curves(self, frame, (void *)0, t);
+    coli_draw_road_line( (uintptr_t)(frame), 1.0f, 1.0f);
 }
-/* fzgx:end fn_1_21C5C */
+/* fzgx:end coli_draw_surface_strip */
 
-/* fzgx:begin fn_1_21CA0 */
-void fn_1_21CA0(Fn_1_21BE4 *self, void *arg) {
-    f32 value2;
-    f32 value1;
+/* fzgx:begin coli_draw_modulated_road */
+void coli_draw_modulated_road(CourseTrackNode *self, void *frame) {
+    f32 right_height;
+    f32 left_height;
 
     if ((self->flags & 0x800) != 0) {
-        value2 = self->field3c;
+        right_height = self->right_height;
     } else {
-        value2 = 0.0f;
+        right_height = 0.0f;
     }
     if ((self->flags & 0x400) != 0) {
-        value1 = self->field40;
+        left_height = self->left_height;
     } else {
-        value1 = 0.0f;
+        left_height = 0.0f;
     }
-    fn_1_21950( (uintptr_t)(arg), value1, value2);
+    coli_draw_road_line( (uintptr_t)(frame), left_height, right_height);
 }
-/* fzgx:end fn_1_21CA0 */
+/* fzgx:end coli_draw_modulated_road */
 
-/* fzgx:begin fn_1_21CFC */
+/* fzgx:begin coli_draw_cylinder_road */
 /* 0.0f */
 
 /* 0.5f */
 
 #include "dolphin/GXVert.h"
 
-void fn_1_21CFC(void *entity, Vec3 *scale, f32 t) {
+void coli_draw_cylinder_road(void *entity, Vec3 *scale, f32 t) {
     Vec3 points[16];
     Vec3 *point;
     s32 i;
     s32 angle;
 
-    fn_1_18214((void *)entity, (void *)scale, (void *)NULL, t);
+    coli_apply_node_curves(entity, (void *)scale, NULL, t);
     point = points;
     for (i = 0, angle = 0; i < 16; i++, angle += 0x1000) {
-        vec_set_xyz(point, 0.5f * lbl_8006D188(angle), 0.5f * lbl_8006D188(angle + 0x4000), 0.0f);
+        vec_set_xyz(point, 0.5f * mathutil_sin(angle), 0.5f * mathutil_sin(angle + 0x4000), 0.0f);
         point->x *= scale->x;
         point->y *= scale->y;
-        lbl_8006E1B0( (Vec3 *)(point), (Vec3 *)(point));
+        mathutil_mtxA_tf_point( point, point);
         point++;
     }
-    lbl_8006DAEC();
-    lbl_8006DCA4();
-    fn_80072558();
+    mathutil_mtxA_push();
+    mathutil_mtxA_from_mtxB();
+    gxutil_load_pos_nrm_mtxA();
     point = points;
     GXBegin(0xB0, 0, 17);
     for (i = 0; i < 16; i++) {
@@ -8054,36 +5592,36 @@ void fn_1_21CFC(void *entity, Vec3 *scale, f32 t) {
         point++;
     }
     GXPosition3f32(points[0].x, points[0].y, points[0].z);
-    lbl_8006DB30();
+    mathutil_mtxA_pop();
 }
-/* fzgx:end fn_1_21CFC */
+/* fzgx:end coli_draw_cylinder_road */
 
-/* fzgx:begin fn_1_21F18 */
+/* fzgx:begin coli_draw_open_cylinder_road */
 
 #include "dolphin/GXVert.h"
 
-void fn_1_21F18(StcoliDrawEntity *entity, f32 *scale, f32 time) {
+void coli_draw_open_cylinder_road(CourseTrackNode *entity, f32 *scale, f32 time) {
     Vec3 v;
     Vec3 pts[16];
     Vec3 *p;
     s32 i;
     s32 angle;
     f32 t;
-    StcoliCurveOwner *owner;
-    StcoliCurveSrc *src;
+    CourseTrackNode *child;
+    CourseTrackCurves *src;
 
-    fn_1_18214((void *)entity, (void *)scale, (void *)NULL, time);
+    coli_apply_node_curves((void *)entity, scale, NULL, time);
     p = pts;
     for (i = 0, angle = 0; i < 16; i++, angle += 0x1000) {
-        vec_set_xyz(p, 0.5f * lbl_8006D188(angle), 0.5f * lbl_8006D188(angle + 0x4000), 0.0f);
+        vec_set_xyz(p, 0.5f * mathutil_sin(angle), 0.5f * mathutil_sin(angle + 0x4000), 0.0f);
         p->x *= scale[0];
         p->y *= scale[1];
-        lbl_8006E1B0((void *)p, (void *)p);
+        mathutil_mtxA_tf_point(p, p);
         p++;
     }
-    lbl_8006DAEC();
-    lbl_8006DCA4();
-    fn_80072558();
+    mathutil_mtxA_push();
+    mathutil_mtxA_from_mtxB();
+    gxutil_load_pos_nrm_mtxA();
     p = pts;
     GXBegin(0xb0, 0, 17);
     for (i = 0; i < 16; i++) {
@@ -8091,90 +5629,89 @@ void fn_1_21F18(StcoliDrawEntity *entity, f32 *scale, f32 time) {
         p++;
     }
     GXPosition3f32(pts[0].x, pts[0].y, pts[0].z);
-    lbl_8006DB30();
+    mathutil_mtxA_pop();
 
-    if (entity->mode == 1) {
-        owner = entity->owner;
-        src = owner->src;
-        if (src->curve != NULL) {
-            t = bg_curve_eval(time, src->key, src->curve);
+    if (entity->child_count == 1) {
+        child = entity->children;
+        src = child->curves;
+        if (src->keys[1] != NULL) {
+            t = bg_curve_eval(time, src->counts[1], src->keys[1]);
         } else {
-            t = owner->value;
+            t = child->scale.y;
         }
         t = -0.5f + t;
         vec_set_xyz(&v, 0.5f, t, 0.0f);
         v.x *= scale[0];
         v.y *= scale[1];
         p = pts;
-        lbl_8006E1B0((void *)&v, p);
+        mathutil_mtxA_tf_point(&v, p);
         p++;
         v.x = -v.x;
-        lbl_8006E1B0((void *)&v, p);
-        lbl_8006DAEC();
-        lbl_8006DCA4();
-        fn_80072558();
+        mathutil_mtxA_tf_point(&v, p);
+        mathutil_mtxA_push();
+        mathutil_mtxA_from_mtxB();
+        gxutil_load_pos_nrm_mtxA();
         GXBegin(0xb0, 0, 2);
         GXPosition3f32(pts[0].x, pts[0].y, pts[0].z);
         GXPosition3f32(pts[1].x, pts[1].y, pts[1].z);
-        lbl_8006DB30();
+        mathutil_mtxA_pop();
     }
 }
 
-#undef GAME_MAIN_REL_CAR_TEST_TYPES_H
-/* fzgx:end fn_1_21F18 */
+/* fzgx:end coli_draw_open_cylinder_road */
 
-/* fzgx:begin fn_1_2221C */
+/* fzgx:begin coli_draw_capsule_road */
 
 #include "dolphin/GXVert.h"
 
-void fn_1_2221C(fn_1_2221C_Obj *obj, Vec3 *scale, f32 t) {
+void coli_draw_capsule_road(CourseTrackNode *obj, Vec3 *scale, f32 t) {
     Vec3 *q;
     Vec3 *b;
     Vec3 *p;
     f32 width;
-    f32 radius;
+    f32 diameter;
     f32 value;
     s32 i;
     s32 j;
-    fn_1_2221C_Anim *anim;
+    CourseTrackCurves *anim;
     s32 angle;
     Vec3 buf[18];
 
-    anim = obj->anim;
-    if (anim->unk_3C != NULL) {
-        value = bg_curve_eval(t, anim->unk_18, anim->unk_3C);
+    anim = obj->curves;
+    if (anim->keys[6] != NULL) {
+        value = bg_curve_eval(t, anim->counts[6], anim->keys[6]);
     } else {
-        value = obj->unk_2C;
+        value = obj->pos.x;
     }
     width = PPC_FABS(value * (2.0f * scale->x));
-    if (anim->unk_28 != NULL) {
-        value = bg_curve_eval(t, anim->unk_4, anim->unk_28);
+    if (anim->keys[1] != NULL) {
+        value = bg_curve_eval(t, anim->counts[1], anim->keys[1]);
     } else {
-        value = obj->unk_18;
+        value = obj->scale.y;
     }
-    radius = PPC_FABS(value * scale->y);
+    diameter = PPC_FABS(value * scale->y);
 
     b = buf;
     for (i = 0; i < 2; i++) {
-        lbl_8006DAEC();
+        mathutil_mtxA_push();
         mathutil_mtxA_translate_x(width * ((i == 0) ? 0.5f : -0.5f));
         angle = (i == 0) ? 0 : 0x8000;
         q = b;
         for (j = 0; j <= 8; j++) {
-            vec_set_xyz(q, 0.5f * lbl_8006D188(angle), 0.5f * lbl_8006D188(angle + 0x4000), 0.0f);
-            q->x *= radius;
-            q->y *= radius;
-            lbl_8006E1B0((void *)q, (void *)q);
+            vec_set_xyz(q, 0.5f * mathutil_sin(angle), 0.5f * mathutil_sin(angle + 0x4000), 0.0f);
+            q->x *= diameter;
+            q->y *= diameter;
+            mathutil_mtxA_tf_point(q, q);
             angle += 0x1000;
             q++;
             b++;
         }
-        lbl_8006DB30();
+        mathutil_mtxA_pop();
     }
 
-    lbl_8006DAEC();
-    lbl_8006DCA4();
-    fn_80072558();
+    mathutil_mtxA_push();
+    mathutil_mtxA_from_mtxB();
+    gxutil_load_pos_nrm_mtxA();
     p = buf;
     GXBegin(0xB0, 0, 19);
     for (i = 0; i < 18; i++) {
@@ -8182,23 +5719,20 @@ void fn_1_2221C(fn_1_2221C_Obj *obj, Vec3 *scale, f32 t) {
         p++;
     }
     GXPosition3f32(buf[0].x, buf[0].y, buf[0].z);
-    lbl_8006DB30();
+    mathutil_mtxA_pop();
 }
-#undef GAME_MAIN_REL_CAR_TEST_TYPES_H
-/* fzgx:end fn_1_2221C */
+/* fzgx:end coli_draw_capsule_road */
 
-/* fzgx:begin fn_1_224F8 */
-#define GAME_MAIN_REL_STCOLI_TYPES_H
+/* fzgx:begin coli_pass_time_extension_gate */
 
-#define GAME_VEC3_H
 
-s32 fn_1_224F8(Vec3 *start, Vec3 *end, u32 *mask) {
+s32 coli_pass_time_extension_gate(Vec3 *end, Vec3 *start, u32 *mask) {
     s32 result;
     s32 i;
     s32 first;
-    StcoliGate *gate;
-    Vec3 p0;
-    Vec3 p1;
+    CourseGate *gate;
+    Vec3 local_end;
+    Vec3 local_start;
     Vec3 delta;
     Vec3 hit;
     f32 sx;
@@ -8207,19 +5741,19 @@ s32 fn_1_224F8(Vec3 *start, Vec3 *end, u32 *mask) {
     s32 below1;
 
     result = -1;
-    if (fn_1_7B054() == -1) {
+    if (stage_get_course_id() == -1) {
         return -1;
     }
-    if (lbl_1_bss_3BE0 == NULL) {
+    if (stcoli_data == NULL) {
         return -1;
     }
     first = PPC_CNTLZW(*mask);
-    lbl_8006DAEC();
-    for (i = first, gate = &((StcoliGate *)lbl_1_bss_3BE0->unk_B0)[first]; i < (s32)lbl_1_bss_3BE0->unk_AC; i++, gate++) {
+    mathutil_mtxA_push();
+    for (i = first, gate = &stcoli_data->gates[first]; i < stcoli_data->gate_count; i++, gate++) {
         if (!coli_bit(*mask, i)) {
             continue;
         }
-        lbl_8006D7DC(gate);
+        mathutil_mtxA_from_translate(&gate->pos);
         if (gate->rot_z) {
             mathutil_mtxA_rotate_z(gate->rot_z);
         }
@@ -8229,22 +5763,22 @@ s32 fn_1_224F8(Vec3 *start, Vec3 *end, u32 *mask) {
         if (gate->rot_x) {
             mathutil_mtxA_rotate_x(gate->rot_x);
         }
-        lbl_8006DF44();
-        lbl_8006E1B0(start, &p0);
-        lbl_8006E1B0(end, &p1);
-        below1 = p1.z < 0.0f;
-        if (!(p0.z < 0.0f) || below1) {
+        mathutil_mtxA_rigid_invert();
+        mathutil_mtxA_tf_point(end, &local_end);
+        mathutil_mtxA_tf_point(start, &local_start);
+        below1 = local_start.z < 0.0f;
+        if (!(local_end.z < 0.0f) || below1) {
             continue;
         }
         sx = 0.5f * (10.0f * gate->width);
         sy = 0.5f * (10.0f * gate->height);
-        p0.x /= sx;
-        p0.y /= sy;
-        p1.x /= sx;
-        p1.y /= sy;
-        psvec_sub_vec3(&p0, &p1, &delta);
-        t = -(p0.z / delta.z);
-        psvec_scale_add(&p0, &delta, t, &hit);
+        local_end.x /= sx;
+        local_end.y /= sy;
+        local_start.x /= sx;
+        local_start.y /= sy;
+        psvec_sub_vec3(&local_end, &local_start, &delta);
+        t = -(local_end.z / delta.z);
+        psvec_scale_add(&local_end, &delta, t, &hit);
         if (gate->round) {
             f32 xx = hit.x * hit.x;
             f32 yy = hit.y * hit.y;
@@ -8257,37 +5791,32 @@ s32 fn_1_224F8(Vec3 *start, Vec3 *end, u32 *mask) {
             break;
         }
     }
-    lbl_8006DB30();
+    mathutil_mtxA_pop();
     if (result >= 0) {
         *mask &= 0xFFFFFFFFu >> (result + 1);
     }
     return result;
 }
-#undef GAME_MAIN_REL_STCOLI_TYPES_H
-#undef GAME_VEC3_H
 
 /* Unknown retail object: three colour tables and an offset vector after the last literal of coli.c
  * (.rodata 7C4..83F). No retail code reads them; the debug drawing that used them is not linked. */
-typedef struct ColiColor {
-    u8 r, g, b, a;
-} ColiColor;
 
-static const ColiColor coli_debug_colors_a[11] = {
+static const GXColor coli_debug_colors_a[11] = {
     {0xC0, 0xC0, 0xC0, 0xFF}, {0x40, 0x40, 0xFF, 0xFF}, {0x40, 0xFF, 0x40, 0xFF}, {0xFF, 0x40, 0x40, 0xFF},
     {0x40, 0xFF, 0xFF, 0xFF}, {0xFF, 0xFF, 0x40, 0xFF}, {0xFF, 0x40, 0xFF, 0xFF}, {0x40, 0x40, 0x40, 0xFF},
     {0xFF, 0xFF, 0xFF, 0xFF}, {0xFF, 0xC0, 0xC0, 0xFF}, {0xC0, 0xFF, 0xC0, 0xFF},
 };
-static const ColiColor coli_debug_colors_b[11] = {
+static const GXColor coli_debug_colors_b[11] = {
     {0xFF, 0xFF, 0xFF, 0xFF}, {0x60, 0x60, 0xFF, 0xFF}, {0x60, 0xFF, 0x60, 0xFF}, {0xFF, 0x60, 0x60, 0xFF},
     {0x60, 0xFF, 0xFF, 0xFF}, {0xFF, 0xFF, 0x60, 0xFF}, {0xFF, 0x60, 0xFF, 0xFF}, {0x60, 0x60, 0x60, 0xFF},
     {0xFF, 0xFF, 0xFF, 0xFF}, {0xFF, 0xC0, 0xC0, 0xFF}, {0xC0, 0xFF, 0xC0, 0xFF},
 };
 static const Vec3 coli_debug_offset = {0.0f, 0.0f, -10.0f};
-static const ColiColor coli_debug_colors_c[6] = {
+static const GXColor coli_debug_colors_c[6] = {
     {0x80, 0x80, 0x80, 0xFF}, {0x80, 0x80, 0x80, 0xFF}, {0x40, 0x80, 0x40, 0xFF},
     {0x60, 0x80, 0x60, 0xFF}, {0xFF, 0xFF, 0xFF, 0xFF}, {0xFF, 0xFF, 0x00, 0xFF},
 };
 
 /* Unknown retail object: .data 56D0, the words -1 and 0, no retail reader */
-s32 coli_unknown_56D0[2] = {-1, 0};
-/* fzgx:end fn_1_224F8 */
+s32 coli_unread_minus_one_pair[2] = {-1, 0};
+/* fzgx:end coli_pass_time_extension_gate */

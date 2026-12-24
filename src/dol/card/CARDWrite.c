@@ -1,13 +1,12 @@
+#include "dolphin/os/OSCache.h"
+#include "dolphin/dsp.h"
+#include "dolphin/os/OSTime.h"
+#include "dolphin/card/CARDPriv.h"
 #include <dolphin/card/CARDPriv.h>
 #include "sdk_addresses.h"
 
-OSTime OSGetTime(void);
-CARDDir *fn_8002C4BC(CARDControl *card);
-u16 *__CARDGetFatBlock(CARDControl *card);
-void DCStoreRange(void *addr, u32 nBytes);
-void __CARDDefaultApiCallback(s32 chan, s32 result);
 extern u32 __OSBusClock AT_ADDRESS(FZGX_ADDR___OSBusClock);
-extern CARDControl lbl_80177960[2];
+extern CARDControl __CARDBlock[2];
 
 void EraseCallback_CARDWrite(s32 chan, s32 result);
 
@@ -18,7 +17,7 @@ void WriteCallback_CARDWrite(s32 chan, s32 result) {
     CARDDir *dir;
     CARDDir *ent;
     CARDFileInfo *fileInfo;
-    card = &lbl_80177960[chan];
+    card = &__CARDBlock[chan];
     if (result < 0) {
         goto error; // fzgx-allow: S1 SDK error cleanup path
     }
@@ -29,7 +28,7 @@ void WriteCallback_CARDWrite(s32 chan, s32 result) {
     }
     fileInfo->length -= card->sectorSize;
     if (fileInfo->length <= 0) {
-        dir = fn_8002C4BC(card);
+        dir = __CARDGetDirBlock(card);
         ent = &dir[fileInfo->fileNo];
         ent->time = (u32)((OSGetTime()) / ((u32)__OSBusClock / 4));
         callback = card->apiCallback;
@@ -39,7 +38,7 @@ void WriteCallback_CARDWrite(s32 chan, s32 result) {
         fat = __CARDGetFatBlock(card);
         fileInfo->offset += card->sectorSize;
         fileInfo->iBlock = fat[fileInfo->iBlock];
-        if (!(5 <= (fileInfo->iBlock) && (fileInfo->iBlock) < (card)->cBlock)) {
+        if (!(5 <= (fileInfo->iBlock) && (fileInfo->iBlock) < card->cBlock)) {
             result = -6;
             goto error; // fzgx-allow: S1 SDK error cleanup path
         }
@@ -62,7 +61,7 @@ void EraseCallback_CARDWrite(s32 chan, s32 result) {
     CARDCallback callback;
     CARDFileInfo *fileInfo;
 
-    card = &lbl_80177960[chan];
+    card = &__CARDBlock[chan];
     if (result < 0) {
         goto error; // fzgx-allow: S1 SDK error cleanup path
     }
@@ -94,7 +93,7 @@ s32 CARDWriteAsync(CARDFileInfo *fileInfo, const void *buf, s32 length, s32 offs
         (((u32)(length)) & ((card->sectorSize) - 1)) != 0) {
         return __CARDPutControlBlock(card, -128);
     }
-    dir = fn_8002C4BC(card);
+    dir = __CARDGetDirBlock(card);
     ent = &dir[fileInfo->fileNo];
 #if VERSION == VERSION_PAL
     result = __CARDIsWritable(card, ent);
@@ -104,9 +103,9 @@ s32 CARDWriteAsync(CARDFileInfo *fileInfo, const void *buf, s32 length, s32 offs
     if (result < 0) {
         return __CARDPutControlBlock(card, result);
     }
-    DCStoreRange((void *)buf, (u32)length);
+    DCStoreRange(buf, (u32)length);
     card->apiCallback = callback ? callback : __CARDDefaultApiCallback;
-    card->buffer = (void *)buf;
+    card->buffer = buf;
     result = __CARDEraseSector(fileInfo->chan, card->sectorSize * (u32)fileInfo->iBlock,
                                EraseCallback_CARDWrite);
     if (result < 0) {
@@ -115,8 +114,6 @@ s32 CARDWriteAsync(CARDFileInfo *fileInfo, const void *buf, s32 length, s32 offs
     return result;
 }
 
-extern s32 __CARDSync(s32 chan);
-extern void __CARDSyncCallback(s32 chan, s32 result);
 
 s32 CARDWrite(CARDFileInfo *fileInfo, const void *buf, s32 length, s32 offset) {
     s32 result = CARDWriteAsync(fileInfo, buf, length, offset, __CARDSyncCallback);

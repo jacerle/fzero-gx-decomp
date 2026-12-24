@@ -1,3 +1,6 @@
+#include "dolphin/os/OSContext.h"
+#include "dolphin/os/OSThread.h"
+#include "dolphin/base/PPCArch.h"
 #include <dolphin/os.h>
 #include <dolphin/os/OSContext.h>
 #include <dolphin/os/OSError.h>
@@ -7,9 +10,6 @@
 #include <dolphin/types.h>
 #include "dolphin/hw_regs.h"
 #include "runtime/va_list.h"
-extern void OSSaveFPUContext(OSContext *fpuContext);
-extern void __OSReschedule(void);
-extern void OSLoadContext(OSContext *context);
 
 #ifdef __MWERKS__
 typedef struct __os_error_va_list_struct {
@@ -24,30 +24,22 @@ typedef __os_error_va_list va_list;
 typedef __va_list va_list;
 #endif
 
-u32 PPCMfmsr(void);
 
-void PPCMtmsr(u32 val);
 
-u32 PPCMffpscr(void);
 
-void PPCMtfpscr(u32 val);
 
-void PPCHalt(void);
 
-u32 OSGetStackPointer();
 
 int vprintf(const char *, va_list);
 
-s32 OSDisableScheduler();
-
-s32 OSEnableScheduler();
 
 
 
 
-OSThreadQueue __OSActiveThreadQueue AT_ADDRESS(FZGX_ADDR___OSActiveThreadQueue);
 
-volatile OSContext *__OSFPUContext AT_ADDRESS(FZGX_ADDR___OSFPUContext); // fzgx-allow: S2 SDK asynchronous state
+AT_EXTERN OSThreadQueue __OSActiveThreadQueue AT_ADDRESS(FZGX_ADDR___OSActiveThreadQueue);
+
+AT_EXTERN volatile OSContext *__OSFPUContext AT_ADDRESS(FZGX_ADDR___OSFPUContext); // fzgx-allow: S2 SDK asynchronous state
 
 extern volatile __OSInterrupt __OSLastInterrupt; // fzgx-allow: S2 SDK asynchronous state
 
@@ -160,7 +152,7 @@ void __OSUnhandledException(__OSException exception, OSContext *context, u32 dsi
             msr = PPCMfmsr();
             PPCMtmsr(msr | (1 << (31 - 18)));
             if (__OSFPUContext) {
-                OSSaveFPUContext((OSContext *)__OSFPUContext);
+                OSSaveFPUContext(__OSFPUContext);
             }
             fpscr = PPCMffpscr();
             fpscr &= ~((((((1 << (31 - 11)))) | ((((1 << (31 - 10)))) | (((1 << (31 - 12))))))) | (1 << (31 - 9)) |

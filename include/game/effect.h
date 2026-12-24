@@ -1,9 +1,82 @@
 #ifndef GAME_EFFECT_H
 #define GAME_EFFECT_H
 
+#include "game/scene_work.h"
 #include "game/vec3.h"
 
-/* An effect (0xE8 bytes). Spawners clear one on the stack, fill it and pass it to fn_1_58E3C, fn_1_58F50 or fn_1_59078,
+/* EffectObject::type, named by effect_type_names. */
+enum {
+    ET_COLI_PARTICLE,
+    ET_CAR_EFFECT,
+    ET_DRIFT_PTCL,
+    ET_CARSTAB_SRIP01,
+    ET_CAR_COLIP,
+    ET_CAR_THUNDER01,
+    ET_ROCKET_START_E3SCN,
+    ET_RSTART_E3SCN_PTCL,
+    ET_RSTART_E3SCN_PTCLFRAG,
+    ET_RSTART_E3SCN_RING,
+    ET_CAR_FRONT_THUNDER,
+    ET_CAR_FRONT_THUNDER_OUT,
+    ET_CAR_BELT,
+    ET_CAR_SMOKE,
+    ET_CAR_REPAIR,
+    ET_CAR_SPARK,
+    ET_CAR_THUNDER02,
+    ET_CAR_THUNDER03,
+    ET_CAR_EMERGENCY,
+    ET_BG_THUNDER01,
+    ET_CAR_LEAF,
+    ET_CAR_HITMARK,
+    ET_CAR_HITMARK2,
+    ET_CAR_TURBO_END,
+    ET_CAR_JUMP_PTCL,
+    ET_HBOARD_PLANE,
+    ET_CAR_WATER,
+    ET_CAR_WATER_SMOKE,
+    ET_CAR_SPIN_ATK,
+    ET_CAR_BREAK_SMOKE,
+    ET_CAR_BREAK_START_PTCL,
+    ET_CAR_BREAK_PTCL,
+    ET_CAR_BREAK_BALL,
+    ET_CAR_BREAK_BALL_BOMB,
+    ET_CAR_BOMB_FIRE,
+    ET_CAR_BOMB_MISSILE,
+    ET_CAR_BOMB_MISSILE_SMOKE,
+    ET_CAR_UFO,
+    ET_CAR_BOMB_CTRL,
+    ET_CAR_DIRT,
+    ET_DMY001,
+    ET_DMY002,
+    ET_DMY003,
+    ET_DMY004,
+    ET_TMP001,
+    ET_TMP002,
+    ET_TMP003,
+    ET_TMP004,
+    ET_TMP005,
+    ET_TMP006,
+    ET_TMP007,
+    ET_TMP008,
+    ET_TMP009,
+    ET_TMP010,
+    ET_TMP011,
+    ET_TMP012,
+    ET_TMP013,
+    ET_TMP014,
+    ET_TMP015,
+    ET_TMP016,
+    ET_TMP017,
+    ET_TMP018,
+    ET_TMP019,
+    ET_TMP020,
+    ET_TMP021,
+    ET_TMP022,
+    ET_TMP023,
+    ET_TMP024,
+};
+
+/* An effect (0xE8 bytes). Spawners clear one on the stack, fill it and pass it to effect_spawn, effect_spawn_for_car or effect_spawn_for_car_pool2,
  * which copy it into one of effect.c's two arrays; the handlers of its type then update and draw it. Members without a
  * name are used differently by different handlers. */
 typedef struct EffectObject {
@@ -14,17 +87,17 @@ typedef struct EffectObject {
     u8 pad_6[2];
     u32 flags;        /* 0x08 */
     s16 type;         /* 0x0C */
-    s16 unk_E;
+    s16 cleared_halfword;
     s32 timer;        /* 0x10 */
-    s32 unk_14;
-    s16 id;           /* 0x18: the machine it belongs to */
-    u16 view_mask;    /* 0x1A: the views that draw it */
+    s32 per_type_int;
+    s16 car_index;           /* 0x18: number of the car it belongs to */
+    u16 view_count_mask;    /* 0x1A: bit n-1 = drawn when n views are on screen */
     Vec3 color;       /* 0x1C */
     f32 scale;        /* 0x28 */
     f32 scale_target; /* 0x2C */
-    f32 unk_30;
+    f32 roll_factor;
     void *model;      /* 0x34 */
-    void *unk_38;
+    void *user_data;
     Vec3 pos;         /* 0x3C */
     Vec3 vel;         /* 0x48 */
     S16Vec3 rot;      /* 0x54 */
@@ -40,16 +113,31 @@ typedef struct EffectObject {
         };
         Vec3 end;     /* of a beam that starts at pos */
     };
-    Vec3 unk_94;      /* 0x94 */
-    Vec3 unk_A0;      /* 0xA0 */
-    s16 unk_AC;
-    s16 unk_AE;
-    s16 unk_B0;
-    u16 unk_B2;
-    f32 unk_B4;
+    Vec3 per_type_vec_a;      /* 0x94 */
+    Vec3 per_type_vec_b;      /* 0xA0 */
+    s16 per_type_short_a;
+    s16 per_type_short_b;
+    s16 per_type_short_c;
+    u16 per_type_state;
+    f32 intensity;
     f32 mtx[3][4];    /* 0xB8 */
 } EffectObject;
 
-s16 fn_1_58E3C(const EffectObject *source);
+/* an ordering table entry that draws one effect object */
+typedef struct EffectDrawNode {
+    OrdTblNode node;
+    EffectObject *owner;
+} EffectDrawNode;
+
+s16 effect_spawn(const EffectObject *source);
+
+/* An entry of the init, update and exit tables: one function per effect id. */
+typedef void (*EffectHandler)(EffectObject *);
+
+/* A queued draw of one effect. */
+typedef struct EffectNode {
+    OrdTblNode node;
+    EffectObject *effect;
+} EffectNode;
 
 #endif

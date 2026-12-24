@@ -1,36 +1,32 @@
+#include "dol/av.h"
+#include "dolphin/dvd.h"
+extern int DVDOpen(const char *, DVDFileInfo *);
+extern int DVDClose(DVDFileInfo *);
 #include "types.h"
+#include "byte_order.h"
 #include "dolphin/os/OSArena.h"
 #include "dolphin/os/OSTime.h"
 #include "msl/string.h"
 #include "ppc_intrinsics.h"
 #include "version.h"
 
-/* the key string lives in .rodata, so the file builds its literals read-only */
+/* PRAGMA EVIDENCE: the key string lives in .rodata, so the file builds its literals read-only */
 #pragma readonly_strings on
 
-extern int prolog_calc_key(int, int, int, int);
-struct PrologFile { u8 pad[0x34]; u32 length; u32 callback; };
-struct PrologModule { u8 pad[0x20]; u32 size; u8 pad24[0x10]; u32 entry; u8 pad38[0x10]; u32 offset; };
-struct PrologName { u8 pad0[0x8]; u16 unk08; u8 pad0A[0xA]; u32 unk14; };
-extern int DVDOpen(const char *, struct PrologFile *);
-extern int DVDClose(struct PrologFile *);
-extern void *OSAllocFromArenaHi(u32,u32);
-extern u32 fn_80006354(struct PrologFile *,void *,u32,u32);
+extern int prolog_calc_constant(int, int, int, int);
+struct PrologModule { u8 pad[0x20]; u32 bss_size; u8 pad24[0x10]; u32 entry; u8 pad38[0x10]; u32 fix_size; };
+struct PrologName { u8 pad0[0x8]; u16 name_half; u8 pad0A[0xA]; u32 name_word; };
 extern u32 sample_lz_decode(void *,void *);
 extern struct PrologModule *OSAllocFromArenaLo(u32,u32);
 extern u32 OSLinkFixed(struct PrologModule *,void *);
-static inline u32 next_key(u64 state) {
-    return (u64)state * VERSION_SELECT(0x180A9B36BB94ULL, 0x180A9B36BB94ULL, 0x0CE0B5FB6483ULL) + VERSION_SELECT(0xCD8F3, 0xCD8F3, 0x4F107);
-}
 u32 _prolog(void) {
     const char *magic;
-    s32 v0;
-    s32 v1;
-    struct PrologFile file;
-    struct { u8 a[121]; } loc_47;
-    u32 t0;
-    int t2;
-    void *t3;
+    s32 load_offset;
+    u32 key_state;
+    DVDFileInfo file;
+    u8 name_buffer[121];
+    u32 block_size;
+    int negated_key;
     u8 *name;
     u32 key;
     u32 half;
@@ -45,15 +41,15 @@ u32 _prolog(void) {
 #else
     magic = "FUCK";
 #endif
-    t0 = prolog_calc_key((0x20000 - 13115), 9561, 324, (0x310000 + 4425));
-    v0 = t0 * (((OSGetTick()) & (t0 - 1)) + 1);
-    t2 = prolog_calc_key(VERSION_SELECT(0x2CA0000 - 7570, 0x2CA0000 - 7570, 0x920000 + 6476), VERSION_SELECT(0x10000 - 12838, 0x10000 - 12838, 0x10000 + 23899), VERSION_SELECT(24859, 24859, 6172), VERSION_SELECT(0x680000 + 17194, 0x680000 + 17194, 0x270000 - 18963));
-    v1 = -t2;
-    name = (u8 *)(((uintptr_t)&loc_47.a[3] & ~0x3));
+    block_size = prolog_calc_constant((0x20000 - 13115), 9561, 324, (0x310000 + 4425));
+    load_offset = block_size * (((OSGetTick()) & (block_size - 1)) + 1);
+    negated_key = prolog_calc_constant(VERSION_SELECT(0x2CA0000 - 7570, 0x2CA0000 - 7570, 0x920000 + 6476), VERSION_SELECT(0xCDDA, 0xCDDA, 0x10000 + 23899), VERSION_SELECT(24859, 24859, 6172), VERSION_SELECT(0x680000 + 17194, 0x680000 + 17194, 0x270000 - 18963));
+    key_state = -negated_key;
+    name = (u8 *)(((uintptr_t)&name_buffer[3] & ~0x3));
     lab_t0 = name;
-    t3 = memset(lab_t0, 98, 40);
-    PPC_STWBRX(*(u32 *)magic ^ VERSION_SELECT(11566, 11566, 9508), name, 0);
-    key = v1 - VERSION_SELECT(0x461CB145, 0x461CB145, 0x75417F34);
+    memset(lab_t0, 98, 40);
+    PPC_STWBRX(BE32(*(u32 *)magic) ^ VERSION_SELECT(11566, 11566, 9508), name, 0);
+    key = key_state - VERSION_SELECT(0x461CB145, 0x461CB145, 0x75417F34);
     name[2] += VERSION_SELECT(0x10, 0x10, 0x24);
     name[3] += VERSION_SELECT(0x27, 0x27, 0x2B);
     PPC_STWBRX(key,name,4);
@@ -61,31 +57,31 @@ u32 _prolog(void) {
     name[11] = name[6];
     name[12] = name[7];
     half = PPC_LHBRX(name,10) + 0x203;
-    ((struct PrologName *)name)->unk08 = half;
+    ((struct PrologName *)name)->name_half = half;
     name[14] = half;
     name[13] = half >> 8;
     name[10] -= 0x33;
     name[17] -= 0x34;
     name[20] += 12;
-    ((struct PrologName *)name)->unk14 ^= 0x62A782;
+    ((struct PrologName *)name)->name_word ^= 0x62A782;
     name[19] ^= 11;
     DVDOpen((char *)name,&file);
     lab_t0 = name;
     memset(lab_t0, 0, 50);
-    size = (file.length + t0 - 1) & ~(t0 - 1);
-    data = OSAllocFromArenaHi(size,t0);
-    fn_80006354(&file,data,size,0);
+    size = (file.length + block_size - 1) & ~(block_size - 1);
+    data = OSAllocFromArenaHi(size,block_size);
+    disc_read_sync(&file,data,size,0);
     DVDClose(&file);
     for(i=0;i<size/4;i++) {
-        v1 = next_key((u32)v1);
-        data[i] ^= v1;
+        key_state = key_state * VERSION_SELECT(0x180A9B36BB94LL, 0x180A9B36BB94LL, 0x0CE0B5FB6483LL) + VERSION_SELECT(0xCD8F3, 0xCD8F3, 0x4F107);
+        data[i] ^= key_state;
     }
 {
     struct PrologModule *module;
-    module = (struct PrologModule *)(v0 + (uintptr_t)OSGetArenaLo());
+    module = (struct PrologModule *)(load_offset + (uintptr_t)OSGetArenaLo());
     sample_lz_decode(data,module);
-    bss = (void *)((((((uintptr_t)module) + (31)) + module->offset)) & ~31);
-    moduleSize = (u32)bss + module->size - (u32)module;
+    bss = (void *)((((((uintptr_t)module) + 31) + module->fix_size)) & ~31);
+    moduleSize = (u32)((uintptr_t)bss + module->bss_size - (uintptr_t)module);
     OSSetArenaLo(module);
     module = OSAllocFromArenaLo(moduleSize,32);
     OSLinkFixed(module,bss);
@@ -95,23 +91,23 @@ u32 _prolog(void) {
 
 
 // Key-schedule helper used by the line__.bin loader stub: a + (c * b - d).
-int prolog_calc_key(int a, int b, int c, int d) {
+int prolog_calc_constant(int a, int b, int c, int d) {
     return a + (c * b - d);
 }
 
 
-typedef struct Fn18_444_Args {
+typedef struct SampleLzArgs {
     u8 *src;
     u8 *dst;
     void (*callback)(u32 size);
-} Fn18_444_Args;
+} SampleLzArgs;
 
-u32 *sample_lz_decode_impl(Fn18_444_Args *args);
+u32 *sample_lz_decode_impl(SampleLzArgs *args);
 
 u32 sample_lz_decode(void *src, void *dst) {
-    Fn18_444_Args args;
-    args.src = (u8 *)src;
-    args.dst = (u8 *)dst;
+    SampleLzArgs args;
+    args.src = src;
+    args.dst = dst;
     args.callback = 0;
     return *sample_lz_decode_impl(&args);
 }
@@ -121,7 +117,7 @@ u32 sample_lz_decode(void *src, void *dst) {
 #define THRESHOLD 2
 
 
-u32 *sample_lz_decode_impl(Fn18_444_Args *args) {
+u32 *sample_lz_decode_impl(SampleLzArgs *args) {
     u8 c;
     s32 k;
     u32 size;

@@ -3,9 +3,12 @@
 /* Private GX types shared by the GX library translation units (SDK layout). */
 /* Function bodies and accessors for the newer PAL library follow zeldaret/tp (CC0, dcb97bed,
    state/sdkimports/licenses/tp.txt). */
+#include "dolphin/os_address.h"
 #include <types.h>
 #include "version.h"
 #include "dolphin/gx/GXStruct.h"
+#include "dolphin/gx/GXTexObj.h"
+#include "dolphin/os/OSAssert.h"
 
 typedef u8 GXBool;
 
@@ -25,59 +28,47 @@ typedef enum _GXAnisotropy {
     GX_MAX_ANISOTROPY,
 } GXAnisotropy;
 
-typedef struct _GXTexObj {
-    u32 texture_filter;
-    u32 texture_lod;
-    u32 texture_size;
-    u32 texture_address;
-    u32 user_data;
-    u32 texture_format;
-    u32 tlut_name;
-    u16 texture_time_count;
-    u8 texture_tile_type;
-    u8 texture_flags;
-} GXTexObj;
 
-struct fn_80036058_Arg0 {
+struct GXUnusedWordCView {
     u8 pad_0[0xC];
-    u32 unk_C;
+    u32 image3;
 };
 
-typedef struct Fn80036070Data {
+typedef struct GXTexObjAllView {
     u32 flags;
     u8 pad_04[4];
     u32 dimensions;
-    u32 scaled_value;
+    u32 texture_address;
     u8 pad_10[4];
-    u32 value_14;
+    u32 format;
     u8 pad_18[7];
-    u8 enabled;
-} Fn80036070Data;
+    u8 texture_flags;
+} GXTexObjAllView;
 
-struct fn_800360D8_Arg0 {
+struct GXTexObjDataView {
     u8 pad_0[0xC];
-    u32 unk_C;
+    u32 image3;
 };
 
-struct GXGetTexObjWidth_Arg0 {
+struct GXTexObjWidthView {
     u8 pad_0[0x8];
-    u32 unk_8;
+    u32 image0;
 };
 
-struct GXGetTexObjHeight_Arg0 {
+struct GXTexObjHeightView {
     u8 pad_0[0x8];
-    u32 unk_8;
+    u32 image0;
 };
 
-struct fn_80036104_Arg0 {
+struct GXTexObjFmtView {
     u8 pad_0[0x14];
-    u32 unk_14;
+    u32 fmt;
 };
 
-typedef struct Fn8003610CData {
+typedef struct GXTexObjLODView {
     u32 flags;
     u32 packed;
-} Fn8003610CData;
+} GXTexObjLODView;
 
 typedef enum _GXTexMapID {
     GX_TEXMAP0,
@@ -233,13 +224,13 @@ typedef struct _GXTlutObj {
 typedef struct _GXTexRegion {
     u32 tmem_even;
     u32 tmem_odd;
-    u32 unk8;
+    u32 unused_word;
     u8 enable;
     u8 is_32bit;
 } GXTexRegion;
 
 typedef struct _GXTlutRegion {
-    u32 unk0;
+    u32 loadTlut1;
     GXTlutObj tlutObj;
 } GXTlutRegion;
 
@@ -338,31 +329,18 @@ typedef struct _GXData {
     u32 dirtyState;
 } GXData;
 
-#ifndef DOLPHIN_GX_H
-typedef union {
-    u8 u8;
-    u16 u16;
-    u32 u32;
-    u64 u64;
-    s8 s8;
-    s16 s16;
-    s32 s32;
-    s64 s64;
-    f32 f32;
-    f64 f64;
-} PPCWGPipe;
-#endif
+#include "dolphin/gx/PPCWGPipe.h"
 
 #include "dolphin/gx/GXRenderMode.h"
 
 typedef void (*GXBreakPtCallback)(void);
 
 struct GXInitFifoBase_Arg0 {
-    u32 unk_0;
-    u32 unk_4;
-    u32 unk_8;
+    u32 base;
+    u32 top;
+    u32 size;
     u8 pad_C[0x10];
-    u32 unk_1C;
+    u32 count;
 };
 
 typedef enum _GXVtxFmt {
@@ -435,13 +413,6 @@ typedef enum _GXCompType {
     GX_RGBA8 = 5,
     GX_COMP_NULL = 0,
 } GXCompType;
-
-typedef struct GXVtxAttrFmt {
-    u32 attr;
-    GXCompCnt cnt;
-    GXCompType type;
-    u8 frac;
-} GXVtxAttrFmt;
 
 typedef enum _GXBPRegs {
     GX_BP_REG_GENMODE = 0x0,
@@ -836,7 +807,7 @@ typedef struct _GXFifoObj {
     u8 fifo_wrap;
     u8 cpu_fifo_ready;
     u8 gp_fifo_ready;
-    u8 field_0x23[93];
+    u8 unused_tail[93];
 } GXFifoObj;
 
 typedef volatile u16 vu16;
@@ -1592,10 +1563,12 @@ extern void *__piReg;
         GX_WRITE_U32(c); \
     } while (0)
 
-#define OSPhysicalToCached(paddr) ((void *)((u32)(paddr) + 0x80000000)) /* fzgx-allow: A1 the cached main-memory window */
 #define OSUncachedToPhysical(addr) ((u32)(addr) - 0xC0000000) /* fzgx-allow: A1 uncached window base */
-#define OSPhysicalToUncached(paddr) ((void *)(0xC0000000 + (u32)(paddr))) /* fzgx-allow: A1 uncached window base */
+#ifdef __MWERKS__
 #define GXCOLOR_AS_U32(color) (*(u32 *)&(color))
+#else
+#define GXCOLOR_AS_U32(color) ((u32)(color).r << 24 | (u32)(color).g << 16 | (u32)(color).b << 8 | (u32)(color).a)
+#endif
 
 #define _GX_TF_ZTF 0x10 /* texture format flag: Z texture */
 #define GX_TEX_DISABLE 0x100 /* texture map flag: lookup disabled */
@@ -1613,11 +1586,17 @@ extern void *__piReg;
 #endif
 #define SET_REG_FIELD_MASK(reg, size, shift, val) \
     ((reg) = ((u32)(reg) & ~(((1 << (size)) - 1) << (shift))) | ((u32)(val) << (shift)))
+/* Every field write carries the SDK's range assertion (empty in this release library). */
 #if VERSION == VERSION_PAL
-#define SET_REG_FIELD(reg, size, shift, val) SET_REG_FIELD_RLWIMI(reg, size, shift, val)
+#define SET_REG_FIELD(reg, size, shift, val) \
+    do { \
+        ASSERT(((u32)(val) & ~((1 << (size)) - 1)) == 0); \
+        SET_REG_FIELD_RLWIMI(reg, size, shift, val); \
+    } while (0)
 #else
 #define SET_REG_FIELD(reg, size, shift, val) \
     do { \
+        ASSERT(((u32)(val) & ~((1 << (size)) - 1)) == 0); \
         SET_REG_FIELD_MASK(reg, size, shift, val); \
     } while (0)
 #endif

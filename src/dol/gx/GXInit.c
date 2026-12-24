@@ -1,31 +1,30 @@
+#include "dolphin/os/OSInternal.h"
+#include "dolphin/base/PPCArch.h"
+#include "dolphin/os/OSTime.h"
+#include "dolphin/os/OSReset.h"
+#include "dol/gx_tables.h"
+#include "dolphin/gx/GXFunc.h"
+#include "dolphin/vi.h"
 #include <dolphin/gx.h>
 #include <dolphin/gx/GXPriv.h>
 #include <dolphin/hw_regs.h>
 #include <dolphin/os/OSReset.h>
 #include <dolphin/os/OSTime.h>
 
-u32 PPCMfhid2(void);
-void PPCMthid2(u32 value);
-void PPCMtwpar(u32 value);
-void PPCSync(void);
-OSTime OSGetTime(void);
-void OSRegisterResetFunction(OSResetFunctionInfo *info);
-void OSRegisterVersion(const char *id);
 void GXInitFifoBase(GXFifoObj *fifo, void *base, u32 size);
 void GXSetCPUFifo(GXFifoObj *fifo);
 void GXSetGPFifo(GXFifoObj *fifo);
 GXBreakPtCallback GXSetBreakPtCallback(GXBreakPtCallback callback);
 GXDrawSyncCallback GXSetDrawSyncCallback(GXDrawSyncCallback callback);
 GXDrawDoneCallback GXSetDrawDoneCallback(GXDrawDoneCallback callback);
-void GXInitTexCacheRegion(GXTexRegion *region, u8 is_32b_mipmap, u32 tmem_even, s32 size_even, u32 tmem_odd,
-                          s32 size_odd);
-void GXInitTlutRegion(GXTlutRegion *region, u32 tmem_addr, u32 tlut_size);
-GXTexFmt GXGetTexObjFmt(const GXTexObj *to);
+void GXInitTexCacheRegion(GXTexRegion* region, u8 is_32b_mipmap, u32 tmem_even, GXTexCacheSize size_even, u32 tmem_odd, GXTexCacheSize size_odd);
+void GXInitTlutRegion(GXTlutRegion* region, u32 tmem_addr, GXTlutSize tlut_size);
+u32 GXGetTexObjFmt(void *obj);
 void GXInitTexObj(GXTexObj *obj, void *image_ptr, u16 width, u16 height, GXTexFmt format, GXTexWrapMode wrap_s,
                   GXTexWrapMode wrap_t, GXBool mipmap);
 void GXLoadTexObj(GXTexObj *obj, GXTexMapID id);
 GXBool GXGetTexObjMipMap(const GXTexObj *to);
-void GXSetMisc(u32 token, u32 val);
+void GXSetMisc(GXMiscToken token, u32 val);
 void __GXFifoInit(void);
 void __GXAbort(void);
 void __GXFlushTextureState(void);
@@ -193,7 +192,7 @@ static u16 DefaultTexData[] __attribute__((aligned(32))) = {
 #endif
 
 /* Defined ahead of GXResetFuncInfo: initialized .data is laid out in definition order. */
-static GXVtxAttrFmtList lbl_8012AC44[] = {
+static GXVtxAttrFmtList gx_default_vat_list[] = {
     {GX_VA_POS, GX_POS_XYZ, GX_F32, 0},
     {GX_VA_NRM, GX_NRM_XYZ, GX_F32, 0},
     {GX_VA_CLR0, GX_CLR_RGBA, GX_RGBA8, 0},
@@ -208,7 +207,7 @@ static GXVtxAttrFmtList lbl_8012AC44[] = {
     {GX_VA_TEX7, GX_TEX_ST, GX_F32, 0},
     {GX_VA_NULL, 0, 0, 0},
 };
-static f32 lbl_8012AD14[] = {1.0f, 0.0f, 1.0f, 0.0f, -1.0f, -2.0f, 0.0f};
+static f32 gx_default_proj_data[] = {1.0f, 0.0f, 1.0f, 0.0f, -1.0f, -2.0f, 0.0f};
 #if VERSION == VERSION_PAL
 static u32 GXTexRegionAddrTable[] = {
     0x00000, 0x10000, 0x20000, 0x30000, 0x40000, 0x50000, 0x60000, 0x70000, 0x08000, 0x18000,
@@ -223,7 +222,7 @@ static OSResetFunctionInfo GXResetFuncInfo = {(OSResetFunction)__GXShutdown, 127
 static void EnableWriteGatherPipe(void) {
     u32 hid2 = PPCMfhid2();
 
-    PPCMtwpar(OSUncachedToPhysical((void *)GX_FIFO_BASE));
+    PPCMtwpar(OSUncachedToPhysical(GX_FIFO_BASE));
     hid2 |= 0x40000000;
     PPCMthid2(hid2);
 }
@@ -406,78 +405,6 @@ GXFifoObj *GXInit(void *base, u32 size) {
     return &FifoObj;
 }
 
-typedef struct OSContext {
-    u32 gpr[32];
-    u32 cr;
-    u32 lr;
-    u32 ctr;
-    u32 xer;
-    f64 fpr[32];
-    u32 fpscr_pad;
-    u32 fpscr;
-    u32 srr0;
-    u32 srr1;
-    u16 mode;
-    u16 state;
-    u32 gqr[8];
-    f64 psf[32];
-} OSContext;
-
-typedef s32 OSPriority;
-
-struct OSThread;
-
-struct OSMutex;
-
-struct OSMutexQueue;
-
-typedef struct OSThreadQueue {
-    struct OSThread *head;
-    struct OSThread *tail;
-} OSThreadQueue;
-
-typedef struct OSThreadLink {
-    struct OSThread *next;
-    struct OSThread *prev;
-} OSThreadLink;
-
-typedef struct OSMutexQueue {
-    struct OSMutex *head;
-    struct OSMutex *tail;
-} OSMutexQueue;
-
-typedef struct OSMutexLink {
-    struct OSMutex *next;
-    struct OSMutex *prev;
-} OSMutexLink;
-
-typedef struct OSThread {
-    struct OSContext context;
-    u16 state;
-    u16 attr;
-    s32 suspend;
-    OSPriority priority;
-    OSPriority base;
-    void *val;
-    struct OSThreadQueue *queue;
-    struct OSThreadLink link;
-    struct OSThreadQueue queueJoin;
-    struct OSMutex *mutex;
-    struct OSMutexQueue queueMutex;
-    struct OSThreadLink linkActive;
-    u8 *stackBase;
-    u32 *stackEnd;
-} OSThread;
-
-typedef struct OSMutex {
-    OSThreadQueue queue;
-    OSThread *thread;
-    s32 count;
-    OSMutexLink link;
-} OSMutex;
-
-struct OSContext;
-
 void __GXInitGX();
 
 void GXSetIndTexCoordScale(GXIndTexStageID ind_state, GXIndTexScale scale_s, GXIndTexScale scale_t);
@@ -509,9 +436,6 @@ void GXSetCullMode(GXCullMode mode);
 
 void GXSetCoPlanar(GXBool enable);
 
-extern int OSCreateThread(OSThread *thread, void *(*func)(void *), void *param, void *stack,
-                          u32 stackSize, s32 priority, u16 attr);
-
 extern GXRenderModeObj GXNtsc480IntDf;
 extern void GXSetProjectionv(f32 *);
 
@@ -533,7 +457,6 @@ u32 GXSetDispCopyYScale(f32 vscale);
 
 void GXSetCopyClear(GXColor clear_clr, u32 clear_z);
 
-void GXSetCopyFilter(GXBool aa, const u8 sample_pattern[12][2], GXBool vf, const u8 vfilter[7]);
 
 void GXSetDispCopyGamma(GXGamma gamma);
 
@@ -543,7 +466,6 @@ void GXClearVtxDesc(void);
 
 void GXSetArray(GXAttr attr, const void *base_ptr, u8 stride);
 
-void GXInvalidateVtxCache(void);
 
 void GXSetTexCoordGen2(GXTexCoordID dst_coord, GXTexGenType func, GXTexGenSrc src_param, u32 mtx,
                        GXBool normalize, u32 pt_texmtx);
@@ -578,22 +500,21 @@ void GXSetFog(GXFogType type, f32 startz, f32 endz, f32 nearz, f32 farz, GXColor
 
 void GXSetFogRangeAdj(GXBool enable, u16 center, GXFogAdjTable *table);
 
-void GXSetBlendMode(GXBlendMode type, GXBlendFactor src_factor, GXBlendFactor dst_factor,
-                 GXLogicOp op);
+void GXSetBlendMode(s32 type, s32 src_factor, s32 dst_factor, s32 op);
 
-void GXSetColorUpdate(GXBool update_enable);
+void GXSetColorUpdate(u8 enable);
 
-void GXSetAlphaUpdate(GXBool update_enable);
+void GXSetAlphaUpdate(u8 enable);
 
-void GXSetZMode(GXBool compare_enable, GXCompare func, GXBool update_enable);
+void GXSetZMode(u8 compare_enable, s32 func, u8 update_enable);
 
 void GXSetZCompLoc(GXBool before_tex);
 
 void GXSetPixelFmt(GXPixelFmt pix_fmt, GXZFmt16 z_fmt);
 
-void GXSetDither(GXBool dither);
+void GXSetDither(u8 enable);
 
-void GXSetDstAlpha(GXBool enable, u8 alpha);
+void GXSetDstAlpha(u8 enable, u8 alpha);
 
 void GXSetFieldMask(GXBool odd_mask, GXBool even_mask);
 
@@ -618,21 +539,17 @@ void GXSetTevOrder(GXTevStageID stage, GXTexCoordID coord, GXTexMapID map, GXCha
 
 void GXSetNumTevStages(u8 nStages);
 
-void GXInvalidateTexAll(void);
 
 GXTexRegionCallback GXSetTexRegionCallback(GXTexRegionCallback f);
 
 GXTlutRegionCallback GXSetTlutRegionCallback(GXTlutRegionCallback f);
 
-void GXLoadPosMtxImm(f32 mtx[3][4], u32 id);
 
 void GXLoadNrmMtxImm(f32 mtx[3][4], u32 id);
 
 void GXSetCurrentMtx(u32 id);
 
-void GXLoadTexMtxImm(f32 mtx[][4], u32 id, GXTexMtxType type);
 
-void GXSetViewport(f32 left, f32 top, f32 wd, f32 ht, f32 nearz, f32 farz);
 
 void GXSetScissorBoxOffset(s32 x_off, s32 y_off);
 
@@ -640,7 +557,6 @@ void GXSetClipMode(GXClipMode mode);
 
 void (*DVDLowClearCallback())(u32);
 
-u32 VIGetTvFormat(void);
 
 GXTlutRegion *__GXDefaultTlutRegionCallback(u32 idx);
 
@@ -689,7 +605,7 @@ void __GXInitGX(void) {
     }
 
     for (i = GX_VTXFMT0; i < GX_MAX_VTXFMT; i++) {
-        GXSetVtxAttrFmtv(i, lbl_8012AC44);
+        GXSetVtxAttrFmtv(i, gx_default_vat_list);
     }
 
     GXSetLineWidth(6, GX_TO_ZERO);
@@ -720,7 +636,7 @@ void __GXInitGX(void) {
     GXLoadTexMtxImm(identity_mtx, GX_IDENTITY, GX_MTX3x4);
     GXLoadTexMtxImm(identity_mtx, GX_PTIDENTITY, GX_MTX3x4);
     GXSetViewport(0.0f, 0.0f, rmode->fbWidth, rmode->xfbHeight, 0.0f, 1.0f);
-    GXSetProjectionv(lbl_8012AD14);
+    GXSetProjectionv(gx_default_proj_data);
     GXSetCoPlanar(FALSE);
     GXSetCullMode(GX_CULL_BACK);
     GXSetClipMode(GX_CLIP_ENABLE);

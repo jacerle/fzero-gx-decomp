@@ -1,3 +1,5 @@
+#include "dolphin/card/CARDPriv.h"
+#include "dolphin/os/OSTime.h"
 #include <dolphin/card/CARDPriv.h>
 #include "sdk_addresses.h"
 
@@ -60,7 +62,6 @@ void UpdateIconOffsets(CARDDir *ent, CARDStat *stat) {
 }
 
 /* --- dol/CARDGetStatus.c --- */
-extern CARDDir *fn_8002C4BC(CARDControl *card);
 void UpdateIconOffsets(CARDDir *ent, CARDStat *stat);
 
 s32 CARDGetStatus(s32 chan, s32 fileNo, CARDStat *stat) {
@@ -75,7 +76,7 @@ s32 CARDGetStatus(s32 chan, s32 fileNo, CARDStat *stat) {
     result = __CARDGetControlBlock(chan, &card);
     if (result < 0)
         return result;
-    dir = fn_8002C4BC(card);
+    dir = __CARDGetDirBlock(card);
     ent = &dir[fileNo];
 #if VERSION == VERSION_PAL
     result = __CARDIsReadable(card, ent);
@@ -102,12 +103,10 @@ s32 CARDGetStatus(s32 chan, s32 fileNo, CARDStat *stat) {
 }
 
 /* --- dol/CARDSetStatusAsync.c --- */
-OSTime OSGetTime(void);
-CARDDir *fn_8002C4BC(CARDControl *card);
 
 void UpdateIconOffsets(CARDDir *ent, CARDStat *stat);
 
-u32 __OSBusClock AT_ADDRESS(FZGX_ADDR___OSBusClock);
+AT_EXTERN u32 __OSBusClock AT_ADDRESS(FZGX_ADDR___OSBusClock);
 
 s32 CARDSetStatusAsync(s32 chan, s32 fileNo, CARDStat *stat, CARDCallback callback) {
     CARDControl *card;
@@ -122,7 +121,7 @@ s32 CARDSetStatusAsync(s32 chan, s32 fileNo, CARDStat *stat, CARDCallback callba
     if (result < 0) {
         return result;
     }
-    dir = fn_8002C4BC(card);
+    dir = __CARDGetDirBlock(card);
     ent = &dir[fileNo];
 #if VERSION == VERSION_PAL
     result = __CARDIsWritable(card, ent);
@@ -139,7 +138,7 @@ s32 CARDSetStatusAsync(s32 chan, s32 fileNo, CARDStat *stat, CARDCallback callba
     ent->commentAddr = stat->commentAddr;
     UpdateIconOffsets(ent, stat);
     if (ent->iconAddr == 0xffffffff) {
-        ((ent)->iconSpeed = (u16)(((ent)->iconSpeed & ~(3 << (2 * (0)))) | ((1) << (2 * (0)))));
+        ((ent)->iconSpeed = (u16)(((ent)->iconSpeed & ~(3 << (2 * 0))) | ((1) << (2 * 0))));
     }
     ent->time = (u32)((OSGetTime()) / ((u32)__OSBusClock / 4));
     result = __CARDUpdateDir(chan, callback);
@@ -149,8 +148,6 @@ s32 CARDSetStatusAsync(s32 chan, s32 fileNo, CARDStat *stat, CARDCallback callba
     return result;
 }
 
-extern s32 __CARDSync(s32 chan);
-extern void __CARDSyncCallback(s32 chan, s32 result);
 
 s32 CARDSetStatus(s32 chan, s32 fileNo, CARDStat *stat) {
     s32 status = CARDSetStatusAsync(chan, fileNo, stat, __CARDSyncCallback);

@@ -21,6 +21,7 @@ import sys
 from pathlib import Path
 from typing import Any, Dict, List, Tuple
 
+from tools.fzgx.project import read_units
 from tools.project import (
     Object,
     ProgressCategory,
@@ -294,11 +295,18 @@ def DolphinLib(lib_name: str, objects: List[Object]) -> Dict[str, Any]:
     }
 
 
+# Compiler of each REL. Several game files have shapes GC/1.3.2 never emits, so all game modules use
+# GC/2.5. movie_module is CRI's Sofdec: its "MW2407 GC05Sep2002Patch3" string points to GC/2.0.
+# tools/fzgx/project.py default_compiler() mirrors this rule.
+REL_COMPILERS = {"movie_module": "GC/2.0"}
+GAME_REL_COMPILER = "GC/2.5"
+
+
 # Helper function for REL script objects
 def Rel(lib_name: str, objects: List[Object]) -> Dict[str, Any]:
     return {
         "lib": lib_name,
-        "mw_version": "GC/1.3.2",
+        "mw_version": REL_COMPILERS.get(lib_name, GAME_REL_COMPILER),
         "cflags": cflags_rel,
         "progress_category": "game",
         "objects": objects,
@@ -336,7 +344,8 @@ config.libs = [
 # config/GFZE01/units.json. Each entry: {"module": "main"|<rel name>,
 #   "source": "dol/....c"|"rel/<mod>/....c", "symbols": [...],
 #   "status": "matching"|"nonmatching", "matching_for": [<VERSION>, ...] (optional),
-#   "mw_version": null|"GC/1.3", "extra_cflags": [...],
+#   "mw_version": "GC/1.3", "extra_cflags": [...] (both optional: only where the unit differs
+#       from its library, see LIBRARIES in tools/fzgx/project.py), "library": <name> (optional),
 #   "pool_for": {<VERSION>: <replacement pool map>} (optional),
 #   "split_end_for": {<VERSION>: {<section>: <first omitted USA symbol>}} (optional),
 #   "extra_cflags_for": {<VERSION>: [...]} (optional: replaces "extra_cflags" in that version only),
@@ -344,7 +353,7 @@ config.libs = [
 #   "split_next_for": {<VERSION>: {<section>: <USA symbol right after the section>}} (optional:
 #       the section spans its first symbol both tables place up to that symbol; a "0x..." value
 #       is the region address of the section's end, for the last unit of a module)}
-#   "split_start_for": {<VERSION>: {<section>: <symbol of this version's own symbols.txt>}} (optional:
+#   "split_start_for": {<VERSION>: {<section>: <symbol of this version's own symbols.txt, or the "0x..." address>}} (optional:
 #       with split_next_for, the section starts at that symbol; the region has objects ahead of
 #       the first shared symbol that the USA build does not have, or lacks the USA's first objects; for
 #       a section the USA split lacks altogether, it is the whole extent, with an optional alignment:
@@ -372,9 +381,9 @@ def version_units() -> List[Dict[str, Any]]:
     if not CANONICAL_UNITS.exists():
         return []
     out = []
-    units = json.loads(CANONICAL_UNITS.read_text())
+    units = read_units(CANONICAL_UNITS)
     if config.version != CANONICAL_VERSION and REGIONAL_FRAGMENTS.exists():
-        fragments = json.loads(REGIONAL_FRAGMENTS.read_text())
+        fragments = read_units(REGIONAL_FRAGMENTS)
         for u in fragments:
             versions = u.get("matching_for", [])
             if (u.get("status") != "matching" or not versions or
@@ -515,10 +524,10 @@ def render_version_config(units: List[Dict[str, Any]]) -> Path:
                         sys.exit(f"{config.version}: {u['source']} {sec} cannot end at {next_at}")
                     end = rg_addr
                     if start_at is not None:
-                        if (start_at not in rg_syms or rg_syms[start_at][0] != sec
-                                or any(rg_syms[start_at][1] > x[1] for x in shared)):
+                        s_sec, s_addr, _ = (sec, int(start_at, 16), 0) if start_at.startswith("0x") else rg_syms.get(start_at, (None, 0, 0))
+                        if s_sec != sec or any(s_addr > x[1] for x in shared):
                             sys.exit(f"{config.version}: {u['source']} {sec} cannot start at {start_at}")
-                        d = rg_syms[start_at][1] - lo
+                        d = s_addr - lo
                     else:
                         d = shared[0][1] - lo
                 else:
@@ -643,7 +652,8 @@ def load_generated_units() -> None:
 
 
 load_generated_units()
-config.reconfig_deps = [CANONICAL_UNITS, Path("config") / config.version / "ldscript.tpl"]
+config.reconfig_deps = [CANONICAL_UNITS, Path("config") / config.version / "ldscript.tpl",
+                        Path("tools/fzgx/project.py")]
 # The compiler reads build/<version>/gen, not the source containers. Regenerate
 # those inputs when a tracked TU is edited, not just when its manifest changes.
 tu_sources = {Path("src") / u["tu"] for u in version_units() if u.get("tu")}

@@ -1,48 +1,15 @@
+#include "sofdec/sfd_lib.h"
+#include "sofdec/mwsfd.h"
 #include "sofdec/mwply.h"
+#include "sofdec/sfd_mpv.h"
 
 /* mwsfdset.c (CRI MWPLY): condition and information calls of the player. The library is compiled
  * with deferred inlining, so this file is in the opposite order of the retail code. The calls that
  * retail does not keep are marked; their messages are in the retail .rodata of this file. */
 
-typedef struct SfdPlyInf {
-    int decoded;
-    int skip_decode;
-    u8 unknown_08[8];
-    int skip_empty_b;
-    u8 unknown_14[8];
-    int field_1C;
-    u8 unknown_20[0x20];
-} SfdPlyInf;
-
-typedef struct SfdHdrInf {
-    u8 unknown_00[0x24];
-    int audio_channels;
-    int video_channels;
-    u8 unknown_2C[0x14];
-} SfdHdrInf;
-
-typedef struct MwsPlyInf {
-    int drop_frames;
-    int skip_decode;
-    int skip_display;
-    int skip_empty_b;
-    int field_10;
-} MwsPlyInf;
-
-extern int MWSFRNA_GetOutPan(MwsPlayer *player, int channel);              /* MWSFRNA_GetOutPan */
-extern void MWSFRNA_SetOutPan(MwsPlayer *player, int channel, int pan);    /* MWSFRNA_SetOutPan */
-extern int MWSFRNA_GetOutVol(MwsPlayer *player);                           /* MWSFRNA_GetOutVol */
-extern void MWSFRNA_SetOutVol(MwsPlayer *player, int volume);              /* MWSFRNA_SetOutVol */
-extern int mwPlyGetNumSkipDisp(MwsPlayer *player);                           /* mwPlyGetNumSkipDisp */
-extern void MWSTM_SetFlowLimit(void *stream, int minimum, int maximum);     /* MWSTM_SetFlowLimit */
-extern void MWSFLSC_SetFlowLimit(MwsPlayer *player, int limit);               /* MWSFLSC_SetFlowLimit */
-extern int SFD_GetPlyInf(SfdHandle *sfd, SfdPlyInf *inf);              /* SFD_GetPlyInf */
-extern int SFD_GetPlaybackSettings(SfdHandle *sfd, SfdHdrInf *inf);              /* SFD_GetHdrInf */
-extern int SFD_GetCond(SfdHandle *sfd, int condition, int *value);   /* SFD_GetCond */
-extern int SFD_SetCond(SfdHandle *sfd, int condition, int value);    /* SFD_SetCond */
+extern int SFD_GetCond(SfdHandle *sfd, int condition, intptr_t *value);   /* SFD_GetCond */
+extern int SFD_SetCond(SfdHandle *sfd, int condition, intptr_t value);    /* SFD_SetCond */
 extern int SFD_GetHnStat(SfdHandle *sfd);                              /* SFD_GetHnStat */
-extern int SFD_GetTime(SfdHandle *sfd, int *value, int *scale);      /* SFD_GetTime */
-extern int fn_12_2A55C(SfdHandle *sfd, int *count);                  /* SFD_GetNumDecPool */
 extern int SFD_SetVideoCh(SfdHandle *sfd, int channel);                 /* SFD_SetVideoCh */
 extern int SFD_SetAudioCh(SfdHandle *sfd, int channel);                 /* SFD_SetAudioCh */
 
@@ -86,14 +53,14 @@ int mwPlyGetNumDropFrm(MwsPlayer *player) {
 }
 
 int mwPlyGetNumSkipDec(MwsPlayer *player) {
-    SfdPlyInf inf;
+    SfdPlaybackRuntime inf;
 
     if (MWSFD_IsEnableHndl(player) == 0) {
         MWSFSVM_Error("E1122619: mwPlyGetNumSkipDec: handle is invalid.");
         return 0;
     }
     SFD_GetPlyInf(mwPlyGetSfdHn(player), &inf);
-    return inf.skip_decode - inf.skip_empty_b;
+    return inf.skipped_pictures - inf.empty_macroblock_pictures;
 }
 
 void mwPlySetBpicSkip(MwsPlayer *player, int enabled) {
@@ -118,14 +85,14 @@ void mwPlySetAudioCh(MwsPlayer *player, int channel) {
 }
 
 int mwPlyGetNumAudioCh(MwsPlayer *player) {
-    SfdHdrInf inf;
+    SfdPlaybackSettings inf;
 
     if (MWSFD_IsEnableHndl(player) == 0) {
         MWSFSVM_Error("E2080801 mwPlyGetNumAudioCh: handle is invalid.");
         return -1;
     }
-    SFD_GetPlaybackSettings(player->sfd, &inf);
-    return inf.audio_channels;
+    SFD_GetStreamInf(player->sfd, &inf);
+    return inf.audio_element_count;
 }
 
 void mwPlySetVideoCh(MwsPlayer *player, int channel) {
@@ -139,17 +106,17 @@ void mwPlySetVideoCh(MwsPlayer *player, int channel) {
 }
 
 int mwPlyGetNumVideoCh(MwsPlayer *player) {
-    SfdHdrInf inf;
+    SfdPlaybackSettings inf;
 
     if (MWSFD_IsEnableHndl(player) == 0) {
         MWSFSVM_Error("E2080802 mwPlyGetNumVideoCh: handle is invalid.");
         return -1;
     }
-    SFD_GetPlaybackSettings(player->sfd, &inf);
-    return inf.video_channels;
+    SFD_GetStreamInf(player->sfd, &inf);
+    return inf.video_element_count;
 }
 
-void MWSFD_SetCond(MwsPlayer *player, int condition, int value) {
+void MWSFD_SetCond(MwsPlayer *player, int condition, intptr_t value) {
     SFD_SetCond(player != 0 ? player->sfd : 0, condition, value);
 }
 
@@ -220,7 +187,7 @@ void mwPlySetSyncMode(MwsPlayer *player, int mode) {
 }
 
 int mwPlyGetSyncMode(MwsPlayer *player) {
-    int mode;
+    intptr_t mode;
 
     if (MWSFD_IsEnableHndl(player) == 0) {
         MWSFSVM_Error("E2010802: mwPlyGetSyncMode: handle is invalid.");
@@ -246,24 +213,24 @@ int mwPlyGetNumDecPool(MwsPlayer *player) {
         MWSFSVM_Error("E1122621: mwPlyGetNumDecPool: handle is invalid.");
         return 0;
     }
-    if (fn_12_2A55C(player->sfd, &count) != 0) {
+    if (SFD_GetNumDecPool(player->sfd, &count) != 0) {
         MWSFSVM_Error("E1121601 mwPlyGetNumDecPool");
     }
     return count;
 }
 
 int mwPlyGetNumTotalDec(MwsPlayer *player) {
-    SfdPlyInf inf;
+    SfdPlaybackRuntime inf;
 
     if (MWSFD_IsEnableHndl(player) == 0) {
         MWSFSVM_Error("E1122620: mwPlyGetNumTotalDec: handle is invalid.");
         return 0;
     }
     SFD_GetPlyInf(player->sfd, &inf);
-    return inf.decoded;
+    return inf.decoded_pictures;
 }
 
-void mwSfdGetTime(MwsPlayer *player, int *value, int *scale) {
+void mwSfdGetTime(MwsPlayer *player, s32 *value, s32 *scale) {
     if (MWSFD_IsEnableHndl(player) == 0) {
         MWSFSVM_Error("E1122603 mwSfdGetTime; handle is invalid.");
         *value = 0;
@@ -315,14 +282,14 @@ int mwSfdGetOutPan(MwsPlayer *player, int channel) {
 }
 
 int mwPlyGetNumSkipEmptyB(MwsPlayer *player) {
-    SfdPlyInf inf;
+    SfdPlaybackRuntime inf;
 
     if (MWSFD_IsEnableHndl(player) == 0) {
         MWSFSVM_Error("E1122623: mwPlyGetNumSkipEmptyB: handle is invalid.");
         return 0;
     }
     SFD_GetPlyInf(player->sfd, &inf);
-    return inf.skip_empty_b;
+    return inf.empty_macroblock_pictures;
 }
 
 void mwPlySetEmptyBpicSkip(MwsPlayer *player, int enabled) {
@@ -345,7 +312,7 @@ SJ *mwPlyGetInputSj(MwsPlayer *player) {
 }
 
 void mwPlyGetPlyInf(MwsPlayer *player, MwsPlyInf *inf) {
-    SfdPlyInf sfd_inf;
+    SfdPlaybackRuntime sfd_inf;
 
     if (MWSFD_IsEnableHndl(player) == 0) {
         MWSFSVM_Error("E202191: mwPlyGetPlyInf: handle is invalid.");
@@ -356,7 +323,7 @@ void mwPlyGetPlyInf(MwsPlayer *player, MwsPlyInf *inf) {
     inf->skip_decode = mwPlyGetNumSkipDec(player);
     inf->skip_display = mwPlyGetNumSkipDisp(player);
     inf->skip_empty_b = mwPlyGetNumSkipEmptyB(player);
-    inf->field_10 = sfd_inf.field_1C;
+    inf->buffer_pause_count = sfd_inf.buffer_pause_count;
 }
 
 /* Not in the retail code. */
@@ -385,5 +352,5 @@ void mwPlyAttachM2v(MwsPlayer *player, void *work, int size) {
         MWSFSVM_Error("E2093001 mwPlyAttachM2v: worksize is invalid.");
         return;
     }
-    SFD_SetCond(sfd, 0x31, (int)work);
+    SFD_SetCond(sfd, 0x31, (intptr_t)work);
 }

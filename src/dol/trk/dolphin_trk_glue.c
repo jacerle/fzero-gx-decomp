@@ -1,4 +1,9 @@
+#include "dol/trk.h"
+#include "dol/odenotstub.h"
+#include "dol/amcstubs.h"
+#include "dolphin/base/PPCArch.h"
 #include "dol/trk_memory.h"
+#include <dolphin/os/OSThread.h>
 #include "dolphin/os/OSCache.h"
 #include "dolphin/os/OSError.h"
 
@@ -24,49 +29,14 @@ const u8 EndofProgramInstruction[4] = {
     0x00U, 0x45U, 0x4EU, 0x44U
 };
 u8 TRK_Use_BBA;
-const u32 lbl_80095BCC[65] = {
+const u32 trk_board_display_strings[65] = {
     0x25730A00U, 0x4465766BU, 0x69742073U, 0x65742074U, 0x6F203A20U, 0x256C640AU, 0x00000000U, 0x4D657472U, 0x6F54524BU, 0x203A2053U, 0x65742074U, 0x6F204242U, 0x410A0000U, 0x4D657472U, 0x6F54524BU, 0x203A2053U, 0x65742074U, 0x6F204744U, 0x45562068U, 0x61726477U, 0x6172650AU, 0x00000000U, 0x4D657472U, 0x6F54524BU, 0x203A2053U, 0x65742074U, 0x6F20414DU, 0x43204444U, 0x48206861U, 0x72647761U, 0x72650A00U, 0x4D657472U, 0x6F54524BU, 0x203A2053U, 0x65742074U, 0x6F20554EU, 0x4B4E4F57U, 0x4E206861U, 0x72647761U, 0x72652E20U, 0x28256C64U, 0x290A0000U, 0x4D657472U, 0x6F54524BU, 0x203A2049U, 0x6E76616CU, 0x69642068U, 0x61726477U, 0x61726520U, 0x49442070U, 0x61737365U, 0x64206672U, 0x6F6D204FU, 0x530A0000U, 0x4D657472U, 0x6F54524BU, 0x203A2044U, 0x65666175U, 0x6C74696EU, 0x6720746FU, 0x20474445U, 0x56204861U, 0x72647761U, 0x72650A00U, 0x00000000U
 };
 
-extern void PPCHalt(void);
-extern u32 OSEnableScheduler(u32, u32);
-void TRKInterruptHandler(void);
 
-extern int Hu_IsStub(void);
-extern int AMC_IsStub(void);
-extern int udp_cc_initialize(void);
-extern int udp_cc_open(void);
-extern int udp_cc_close(void);
-extern int udp_cc_read(void);
-extern int udp_cc_write(void);
-extern int udp_cc_shutdown(void);
-extern int udp_cc_peek(void);
-extern int udp_cc_pre_continue(void);
-extern int udp_cc_post_stop(void);
-extern s32 gdev_cc_initialize(u32, u32);
-extern s32 gdev_cc_open(u32);
-extern int gdev_cc_close(void);
-extern u32 gdev_cc_read();
-extern u32 gdev_cc_write(void *, s32);
-extern int gdev_cc_shutdown(void);
-extern s32 gdev_cc_peek(void);
-extern s32 gdev_cc_pre_continue(void);
-extern s32 gdev_cc_post_stop(void);
-extern s32 gdev_cc_initinterrupts(void);
-extern s32 ddh_cc_initialize(u32, u32);
-extern s32 ddh_cc_open(u32);
-extern int ddh_cc_close(void);
-extern s32 ddh_cc_read(u32, s32);
-extern s32 ddh_cc_write(u8 *, s32);
-extern int ddh_cc_shutdown(void);
-extern s32 ddh_cc_peek(void);
-extern s32 ddh_cc_pre_continue(void);
-extern s32 ddh_cc_post_stop(void);
-extern s32 ddh_cc_initinterrupts(void);
 
-void TRKEXICallBack(u32 arg0, u32 arg1);
+void TRKEXICallBack(u32 chan, u32 context);
 
-// TRKUARTInterruptHandler: empty in retail (single blr).
 /* MetroTRK Os/dolphin/dolphin_trk_glue.c: TRKLoadContext is a CodeWarrior asm function in
  * the original. It reloads the saved register file with lmw, restores CR/LR/CTR/XER and the
  * SPRGs, clears MSR[EE|RI] with mtmsr and branches to TRKInterruptHandler, with no compiler
@@ -79,14 +49,14 @@ asm void TRKLoadContext(register u32 context, register u32 exception) {
     lwz r2, 0x8(r3)
     lhz r5, 0x1a2(r3)
     rlwinm. r6, r5, 0, 30, 30
-    beq L_8008D24C
+    beq load_nonvolatile_gprs
     rlwinm r5, r5, 0, 31, 29
     sth r5, 0x1a2(r3)
     lmw r5, 0x14(r3)
-    b L_8008D250
-L_8008D24C:
+    b load_special_regs
+load_nonvolatile_gprs:
     lmw r13, 0x34(r3)
-L_8008D250:
+load_special_regs:
     mr r31, r3
     mr r3, r4
     lwz r4, 0x80(r31)
@@ -115,55 +85,9 @@ L_8008D250:
 void TRKLoadContext(u32 context, u32 exception) { (void)context; (void)exception; }
 #endif
 
-void TRKUARTInterruptHandler(void) {
-}
-
-void InitializeProgramEndTrap(void) {
-    u8 *trap = (u8 *)PPCHalt;
-
-    TRK_memcpy(trap + 4, EndofProgramInstruction, 4);
-    ICInvalidateRange(trap + 4, 4);
-    DCFlushRange(trap + 4, 4);
-}
-
-void TRK_board_display(u32 arg0) {
-    OSReport((const char *)&lbl_80095BCC, arg0);
-}
-
-void UnreserveEXI2Port(void) {
-    ((DBCommVoidFn)gDBCommTable.pre_continue)();
-}
-
-void ReserveEXI2Port(void) {
-    ((DBCommVoidFn)gDBCommTable.post_stop)();
-}
-
-s32 TRKWriteUARTN(uintptr_t arg0, u32 arg1) {
-    u32 t0;
-    t0 = ((DBCommIOFn)gDBCommTable.write)(arg0, arg1);
-    return ((s32)((-t0) | t0) >> 31);
-}
-
-s32 TRKReadUARTN(u32 arg0, u32 arg1) {
-    u32 t0;
-    t0 = ((DBCommIOFn)gDBCommTable.read)(arg0, arg1);
-    return ((s32)((-t0) | t0) >> 31);
-}
-
-void TRKPollUART(void) {
-    ((DBCommVoidFn)gDBCommTable.peek)();
-}
-
-void EnableEXI2Interrupts(void) {
-    if (TRK_Use_BBA == 0 && gDBCommTable.initialize_interrupts != 0) {
-        ((DBCommVoidFn)gDBCommTable.initialize_interrupts)();
-    }
-}
-
-s32 TRKInitializeIntDrivenUART(u32 arg0, u32 arg1, u32 arg2, void **arg3) {
-    ((DBCommInitFn)gDBCommTable.initialize)((u32)arg3, (u32)TRKEXICallBack, arg2, (u32)arg3);
-    ((DBCommVoidFn)gDBCommTable.open)();
-    return 0;
+void TRKEXICallBack(u32 chan, u32 context) {
+    OSEnableScheduler();
+    TRKLoadContext(context, 1280);
 }
 
 s32 InitMetroTRKCommTable(s32 transport) {
@@ -221,7 +145,53 @@ s32 InitMetroTRKCommTable(s32 transport) {
     return result;
 }
 
-void TRKEXICallBack(u32 arg0, u32 arg1) {
-    OSEnableScheduler(arg0, arg1);
-    TRKLoadContext(arg1, 1280);
+s32 TRKInitializeIntDrivenUART(u32 baudRate, u32 unused_second_arg, u32 init_third_arg, void **inputPendingPtr) {
+    ((DBCommInitFn)gDBCommTable.initialize)((u32)inputPendingPtr, (u32)TRKEXICallBack, init_third_arg, (u32)inputPendingPtr);
+    ((DBCommVoidFn)gDBCommTable.open)();
+    return 0;
+}
+
+void EnableEXI2Interrupts(void) {
+    if (TRK_Use_BBA == 0 && gDBCommTable.initialize_interrupts != 0) {
+        ((DBCommVoidFn)gDBCommTable.initialize_interrupts)();
+    }
+}
+
+s32 TRKPollUART(void) {
+    return ((s32 (*)(void))gDBCommTable.peek)();
+}
+
+s32 TRKReadUARTN(void *data, u32 size) {
+    u32 transfer_result;
+    transfer_result = ((DBCommIOFn)gDBCommTable.read)((uintptr_t)data, size);
+    return ((s32)((-transfer_result) | transfer_result) >> 31);
+}
+
+s32 TRKWriteUARTN(const void *data, u32 size) {
+    u32 transfer_result;
+    transfer_result = ((DBCommIOFn)gDBCommTable.write)((uintptr_t)data, size);
+    return ((s32)((-transfer_result) | transfer_result) >> 31);
+}
+
+void ReserveEXI2Port(void) {
+    ((DBCommVoidFn)gDBCommTable.post_stop)();
+}
+
+void UnreserveEXI2Port(void) {
+    ((DBCommVoidFn)gDBCommTable.pre_continue)();
+}
+
+void TRK_board_display(const char *message) {
+    OSReport((const char *)&trk_board_display_strings, message);
+}
+
+void InitializeProgramEndTrap(void) {
+    u8 *trap = (u8 *)PPCHalt;
+
+    TRK_memcpy(trap + 4, EndofProgramInstruction, 4);
+    ICInvalidateRange(trap + 4, 4);
+    DCFlushRange(trap + 4, 4);
+}
+
+void TRKUARTInterruptHandler(void) {
 }

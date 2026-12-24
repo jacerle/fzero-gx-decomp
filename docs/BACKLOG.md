@@ -24,18 +24,69 @@ All 8 remaining data units are hand-owned, typed data-only TUs (zero generated `
 
 ## Open R5–R7 items
 
-**Current verified baseline (`uv run tools/scope_metrics.py`, 2026-12-21):**
-- **R1 (TU fidelity)**: DONE (`rel_tu_files_multi_unit: 0`, `dol_tus_one_unit: 274/274`, `noprologue: 0`).
+**Current verified baseline (`uv run tools/scope_metrics.py`, 2026-12-23):**
+- **R1 (TU fidelity)**: DONE (`rel_tu_files_multi_unit: 0`, `rel_tu_files_one_unit: 212/212`, `dol_tus_one_unit: 276/276`, `noprologue: 0`).
 - **R2 (Data ownership)**: DONE (8 hand-owned typed data-only TUs, `scaffolding_names: 0`).
 - **R3 (Build independence)**: DONE (`pool_remapped_units: 0`, `primer: 0`).
-- **R4 (Platform boundary)**: `hw_literals: 0`, `intrinsics: 0`; **505/505 `src/**/*.c` files (219/219 REL + 286/286 DOL) compile cleanly under host 64-bit GCC `-std=c11 -fsyntax-only`** (portable `#ifdef __MWERKS__` fallbacks in `ppc_intrinsics.h`, `runtime/va_list.h`, `types.h` `AT_ADDRESS`/`FZGX_SECTION`/`FZGX_WEAK`, Sofdec/math/OS/TRK units).
+- **R4 (Platform boundary)**: `hw_literals: 0`, `intrinsics: 0`; **506/506 `src/**/*.c` files compile cleanly under host 64-bit GCC `-std=c11 -fsyntax-only`** (portable `#ifdef __MWERKS__` fallbacks in `ppc_intrinsics.h`, `runtime/va_list.h`, `types.h` `AT_ADDRESS`/`FZGX_SECTION`/`FZGX_WEAK`, Sofdec/math/OS/TRK units).
 - **R5 (Portable game C)**:
+  - **Host link, repeatable (`tools/consolidate/hostlink.py`, 2026-12-23)**: all **506** C files, SDK included, compile and every module
+    links with 0 duplicate definitions. **58** symbols are left undefined: what a port supplies, by group in [PLATFORM_BOUNDARY.md](PLATFORM_BOUNDARY.md). **2** symbols are flagged by `-Wlto-type-mismatch` (`--types`;
+    201 before): `mbtowc` and `wcstombs`, whose C declarations are identical (`unsigned short wchar_t` vs GCC's 4-byte builtin `wchar_t`). Fixed-address variables are `AT_EXTERN T x AT_ADDRESS(a);`.
+  - **One type per symbol (2026-12-23)**. Rules from the 201 -> 127 -> 36 batches:
+    - *Small structs go by value.* `GXColor` is the only colour type. MWCC passes a 4-byte struct through a hidden copy, so
+      `tmp = c; f(&tmp)` was the compiler's code written out by hand; write `f(c)`. The slot order in the frame tells the spelling: a pulsing
+      or constant colour is a compound literal, `f((GXColor){0xFF, 0xFF, 0xFF, 255.0f * alpha})`.
+    - *An address parameter declared `u32` is a wrong definition.* Change the definition to a pointer (or `uintptr_t`), never cast at the call.
+    - *Address-taken scalar outputs* have their real type (`f32 value; u8 flag;`); `u8 x[4]` or `u32` stand-ins move the frame slots.
+    - `msl/float_limits.h` holds NAN, HUGE_VAL and the `<float.h>` limits; the host form is real floating point.
+    - *Never index a struct with pointers by byte or word offset.* `gx[0x204 / 4]` (`avdisp.c`) and `(u8 *)&progress + 0x1FC * i`
+      read the wrong field on a 64-bit host; include the real type (`GXData`, `CarProgress`).
+    - *Size objects with `sizeof`, never a number.* `alloc_from_heap(__OSCurrHeap, 0x200, ...)` for 128 pointers is half the room a 64-bit
+      host needs. `tools/consolidate/sizes64.py` lists such literals (2026-12-23: about 68 replaced). What it still prints is not an object
+      size: the `SJMEM_Create` and `avload.c` arguments, the `bitmap.c` alignments, the `ptclput.c` heap, `trk/support.c`.
+    - *Partial struct views (`tools/consolidate/views64.py`, 2026-12-23)*: machines (`Car`), emblem projections (`EmbProjection`), Sofdec
+      handles (`SfdHandle`/`MPVContext`/`MPVMCContext`/`MPVPlaneSet`), memory-card file menus (`MemcardFileMenu`), `OSThread`,
+      `FontDrawPacket`, `PhysObj`, `CourseTrackNode`, `EffectObject` and `GamePlayer` now use one shared type each. The 10 remaining
+      entries in 8 files are false positives: 8 trailing-object `(T *)(base + 1)` casts (`AhxSynth`/`AhxDecoder`, `AvTexture`/`AvModel`,
+      `SkeletonJoint`/`Skeleton`) and 2 `memcard.c` `CardWork.buffer` reuses (`McFile`, `MemcardCheckEntry`).
+    - *A definition may take parameters it ignores*: the code is the same, so declare the ones callers pass.
+    - *Collapse prototype pairs* (`#ifdef __MWERKS__` / `#else`, `proto_pairs.py`: 287 -> 76). In order: the host form alone; the definition
+      with the type its callers were compiled with (`u8` flags); the host form with the narrowing written at the call, `f((s16)x)`.
+    - *2026-12-24*: eight pairs were definitions with their parameters in the wrong order (MWCC_IDIOMS.md, "The order of mixed integer and
+      floating-point parameters"). `use_headers.py` replaced about 150 more private prototypes; it now writes a cast where the caller was compiled
+      with another integer type. `SndVoice` holds the AXART articulator structs, the model and draw callbacks have their types
+      (`AvMaterialCallback`, `AvDrawCallback`), and `objput.c` draws `AvModel`s.
+    - *The 76 left are evidence, do not search them again* (2026-12-23, every cast form at every call;
+      check PAL and Japan too, `memcard.c` needs its pair only there). Retail passes `0xC000` to
+      `mathutil_mtxA_rotate_x` whole in some files, so the prototype there took an `int`; in others an explicit cast adds a compiler
+      temporary that moves registers or schedules differently, so the prototype there took an `s16`. Both compute the same on a host.
+    - Left, 2: `mbtowc` and `wcstombs` (identical C declarations; GCC's builtin `wchar_t` is 4 bytes vs MSL's 2-byte `unsigned short`).
+      `load_queue_call` is unified as `(void *, volatile void *)`, `gx_cache_set_tex_copy_dst` in `shadowmap.c` is unified, and the remaining
+      narrowing / hidden-reference / non-variadic callers (`parts_get_car_name`, `car_get_name`, `JpegDecReadScanHeader`,
+      `gx_cache_set_tex_copy_dst` in `screen_effect.c`, `__CARDGetFontEncode`, `CARDSetDiskID`, `__open_file`, `OSReport` in `usr_put.c`)
+      carry host-matching `#else` prototypes alongside their MWCC evidence prototypes.
+  - **Tables stored as raw bytes (`tools/consolidate/padded_tables.py`, 2026-12-23): 12 -> 0.** A recovered struct with `u8 pad[N]` whose
+    initializer holds the data keeps floats and words as big-endian bytes. `type_table.py` rewrites them from the built regional bytes.
+  - **Pointers held in 32-bit integers (2026-12-23)**: `gcc -std=c11 -fsyntax-only` reports them as `int-to-pointer`/`pointer-to-int`.
+    `AXAlloc.c`, `mix.c`, the sound command queue, the machine preload table (`game/sel_car.h`) and a dozen game sites are typed. Almost all
+    that remain are SDK files a port replaces. Game side, still open: `OSResizeAllocFileLine` in `os/heap.c` (resize in place). Typed with the file's
+    own `DLExtract`/`DLInsert`/`DLAddFront` it gives the first 115 of 180 instructions; then retail keeps the leftover size in `r0` and
+    the typed form in `r10`. Declaration order, signedness and an open-coded context switch do not change it.
+  - **Byte order (`tools/consolidate/byteorder.py`, 2026-12-23)**. Three cases, three rules:
+    - *Byte streams* (MPEG, ADX, WAV, SFD, sound sequences, Shift-JIS) go through `BE16`/`BE32`/`LE_SWAPPED` of `include/byte_order.h`.
+    - *In-memory puns and constant tables* get their real type; no byte-order macro.
+    - *Typed asset structures loaded once* (models, course collision, motions, archives, bitmaps, sound banks) stay plain C: a
+      port's asset loader swaps them when it loads the file. Do not add `BE32` there.
+
+    Left: `narrow` 3, `wide` 193, `blob` 23 (word copies and colours), `union` 804, `bits` 8. Most unions are whole-word colour moves and fixed-type records, which are safe;
+    `axrna_get_voice_address` (`ax_rna.c`) now builds the 32-bit address from `currentAddressHi`/`currentAddressLo` on non-MWCC hosts. The census cannot see a plain `u32 *` reading a file.
   - `addr_to_int`: **0**
-  - `decl_census`: **1** remaining (`lbl_1_bss_8B5F4` volatile blocker in `sel.c`; `lbl_3_bss_6DE20` unified as `u8[0xFD40]`; `lbl_1_bss_6F5C4` unified as `void *[11]`; `0` integer/pointer conflicts across 1,612 objects).
-  - `offset_views`: **255** (down from 2,719; only 1 active cluster in `views_census.py --skip state/r5_deferred.md`: `src/rel/movie_module/mpv_mcy.c:MPVMC_Copy16x16Full`, 13 unaligned MC loads).
-  - **64-bit host pointer loss (`python3 tools/consolidate/host64.py --census`, 2026-12-22): 762 integer-to-pointer casts,
-    306 pointer-to-integer casts, 440 implicit 64-to-32-bit narrowings** (at the start: 1,765, 1,342 and 266). This is the
-    real size of the item: the `ptr_to_int` pattern (**53**) sees only a few spellings in REL code, and the host C11 check is
+  - `decl_census`: **0** (`0` type-spelling conflicts, `0` integer/pointer conflicts across 1,441 objects).
+  - `offset_views`: **16** (2026-12-23; down from 2,719; 0 active clusters in `views_census.py --skip state/r5_deferred.md`, 1 deferred cluster `src/rel/movie_module/mpv_mcy.c:MPVMC16_OneRef1p` with 13 unaligned MC loads).
+  - **64-bit host pointer loss (`python3 tools/consolidate/host64.py --census`, 2026-12-23): 0 errors, 97 integer-to-pointer casts,
+    127 pointer-to-integer casts, 221 implicit 64-to-32-bit narrowings** (at the start: 1,765, 1,342 and 266; census now passes `-ffreestanding` for the GameCube `void main` signature; **only 28 pointer-cast warnings remain outside Dolphin SDK/runtime/TRK** — all hardware/ARAM addresses, OS/module relocation, CRI `s32` condition/callback APIs, or measured codegen/generated-header floors: `ax_rna.c:977`, `mmu.c:77`, `DebuggerDriver.c:190`, `car.c:2936`, `load.c:485,487`, `main_rel/_prolog.c:794-818`, `bg_lig.c:175`, `game_b.c:150`, `sasnd_core.c:2085,2088`, `mpv_dec.c:18-19`, `mwsfdset.c:388`, `sfd_ply.c:674,685`, `avfile.c:96,98`, `cftfx.c:239,269`, `THPDec.c:1048,1065`, `lg.c:558,775`, `ranking.c:1177`). This is the
+    real size of the item: the `ptr_to_int` pattern (**41**) sees only a few spellings in REL code, and the host C11 check is
     syntax only. Variables, parameters, globals and results that provably receive an address are `uintptr_t`/`intptr_t`
     in every declaration, also where one file declared a pointer interface with integers. Struct fields become `void *`
     once reviewed in `state/host64_fields.txt`. The race state,
@@ -45,21 +96,68 @@ All 8 remaining data units are hand-owned, typed data-only TUs (zero generated `
     bitmap heaps, accessory entries, track queries, the curve cache and memory-card file entries followed, then the
     menus' off-screen views (`RenderView`, `game/render_view.h`), and the spot lights, sun flares and depth read-back
     requests (`game/spot_light.h`) with one work structure per course that embeds them (`game/main_rel/course_work.h`).
-    Left: 14 fields (68 before). Only one holds an address (`unk_70` of the video work in `sfd_mpv.c`, which still has
-    private copies of `SfdHandle` and its frame work); the others are numbers, flags or CPU contexts.
+    The video transport `sfd_mpv.c` now uses `SfdHandle`, which embeds the real transport work structures
+    (`SfdMpvFrameWork` in `sofdec/sfd_mpv.h`, `SfmpsWork`, `SfadxtWork`) instead of fixed-size arrays, and frame
+    addresses go through the transports as `intptr_t`. The course file `stage/COLI_COURSE%02d.lz` is one set of types
+    (`game/course_data.h`: `CourseFile`, `CourseSegment`, `CourseObject`, `CourseModelSet`, `CourseCell`) from the loader
+    `stcoli.c` to the collision, car, physics, camera and background code; about 70 private views of its tables and the
+    `u32` table addresses are gone. The memory card state machine (`memcard.c`) now has one task per slot (`CardTask`)
+    and one work area (`CardWork`), which embed the SDK's `CARDFileInfo` and `CARDStat`; 116 private views of these and
+    of the file-kind table are gone, and the file has no address casts left. `effect_car.c` uses the shared
+    `EffectObject` and `CarBody` throughout, in place of 34 private views. `tools/consolidate/merge_views.py` does this
+    conversion for any object that functions reach through a pointer. The collision code (`coli.c`,
+    `coli_b.c`), `game.c`, `phys.c`, `accessory_b.c`, `ghost.c` and the cameras use the same `CarBody`, `CarProgress`
+    and `TrackQuery`. `game.c` still has its own `GameCar` (= `Car`; its 8-byte alignment is unexplained). Left: 13 fields (68 before), all numbers, flags, stream lengths
+    or CPU contexts, not addresses of the game's objects. 2026-12-23: the task scheduler is declared once
+    (`rel/main_rel/task_manager.h`) and every task manager, light buffer, frame buffer, interview script and car texture
+    is held in a pointer. Most casts left are in the SDK (`OSLink.c`, `OS.c`, `heap.c`, `GXFifo.c`, `AXVPB.c`), which a
+    port replaces; the rest in game code are file relocation (`game_b.c`, `_prolog.c`), the debug heap bar (`bg_lig.c`)
+    and ARAM addresses.
     Also 16 address-taken or callback interfaces, and locals loaded from such fields (`host64.py --list`).
+  - **Calls that lose arguments (`python3 tools/consolidate/callargs.py`): 0** in all three regions (157 when first
+    measured, 2026-12-22). A wrapper written `void f(void) { g(); }` matches because f's register arguments are still
+    there for g; on any other platform they are gone. No other metric sees it: the code matches, and an old-style
+    declaration compiles. Run the checker after every batch and keep it at 0. `--void` lists the mirror case, a result used
+    from a function defined `void`; the ones that carried a value are fixed (the `ADXSJD_Get*` queries, `archive_load`,
+    `camera_get_current_view_flags` and others), what is left are unused or stripped results and assembly bodies. `--extra` lists
+    arguments the callee ignores. One call keeps retail's missing argument under `__MWERKS__` and passes the intended
+    value on a host: `LOAD_SLOT` in `toolkit_b.c`.
   - **Host stand-ins that do nothing: 102** (166 on 2026-12-21). The game's own assembly now has working C for a host: the
     matrix library, string compares, CPU skinning, display-list writers, THP colour conversion, chorus and the reverbs.
     It was compared with an interpreter running the assembly text (`reverb_hi_4ch.c`, PAL only, was not; it has the same body as
     `reverb_hi.c`). The 102 left are the console layer a port replaces (OS, PPCArch, caches, TRK, CodeWarrior runtime), quantization
     register setup, a delay loop, and the page-table search in `av/mmu.c`.
-  - `unk_views`: **22** (18 in `src/rel/main_rel/effect_car.c` where retail `fn_1_6E62C` emits `lwz`/`stw` before `lfs`, 3 in `src/rel/main_rel/coli_b.c` `unk_4A0..4A8` where `car.c:fn_1_867CC` switches `lwz` to `lfs`, and 1 in `src/rel/main_rel/memcard.c` `fn_1_B40C0`).
-- **R6 (Natural C, no devices)**: `devices: 46`, `lost_code: 39`, `pragma_setters: 17` (all audited on shipped MWCC compilers).
-- **R7 (Naming & interfaces)**: `fn_named: 4,262 / 7,384` (paused per owner instruction).
+  - `unk_views`: **0**, `ptr_to_int`: **0** (2026-12-23).
+- **R6 (Natural C, no devices)**: `devices: 10` (2026-12-24, later the same day; 24 before), `lost_code: 45`, `cri_behaviour: 6` (a subset of the devices), `pragma_setters: 14` (2026-12-23; `hw_literals: 1` is a false positive in `camera_b.c:581`, retail s16 angle pair `0xE0000000`).
+  2026-12-24: the 11 ADX markers of the suspected CRI compiler difference (four functions) count as devices, and
+  `sound.c` `sound_stream_fade` (`volatile` local) is newly marked; about 1,900 other forms (unions, arrays, struct
+  copies, views, inlined helpers, structs by value) never keep retail's store and reload of the same slot. The audit for unmarked devices
+  (`tools/consolidate/inert_census.py`) is not finished, so 24 is a lower bound. Removed the same day: `coli_b.c`
+  `car_phys_reset` (`zero = zero`; the original sets the corner force with the engine's `vec_set_xyz`) and three unmarked
+  spellings in `bg_common.c`, `accessory.c` and `effect_car.c`. Newly marked: `gxutil.c`, built with `-opt nolifetimes`
+  for `gxutil_set_fog_color` alone (12,000 forms without the flag, none matches).
+  Also newly marked: `profile_b.c` (a call without its argument, 68 words with it). A sweep of every unread local whose
+  removal changes an object found the SDK pads of `dvd.c`, `arc.c`, `CARDBlock.c`, `CARDDir.c`, `SISteering.c`, `db.c` and
+  `phys.c`: all came from an inlined helper, a function-level local or a private copy of a type, and are gone. When
+  retail's frame is 8 bytes too large, look for an inlined helper with a result local first. The unread locals left
+  (`dsp_task.c`, `OSThread.c`, `OSMemory.c`, `exi2.c`, `DVDCancelAsync`) are frame slots that MWCC 1.2.5 reserves only for a
+  declared local, so the originals had one there. The debug SDK named the others (2026-12-24, doldecomp/dolsdk2001 and 2004):
+  `OSAudioSystem.c` checks the DSP's message and sets `err_flag` (its marked dead compare is gone too), `OSReset.c` keeps
+  `rc` and `enabled`, and `ai.c` has a profile time.
+  The older ones, each with a measured floor or a known cause (2026-12-23). The ADX decoders (6, one per
+  function): plain C everywhere, 3 to 12 words off over all compilers and 235 options, all for one reason, where the stack
+  parameters are loaded (docs/CRI_COMPILER.md). `mpvabdec.c` is solved: the MPV
+  library is built with the top-down inliner (2026-12-24, docs/CRI_COMPILER.md).
+  `enemy_ctrl_d.c`: 29 words over 36,000 forms of the case 5-8 block (statement orders, helper shapes, constant or speed
+  in a local, clamped pedal helpers, both flag sets); the honest form needs no `-opt` override. `_prolog_c.c`: no slot type, tick helper or
+  address passed to an inline function spills the parameter (880 forms), and no optimization level or pragma does.
+  `rep_memcard.c`: 24 words over 150,000 helper, loop and pointer-or-object forms. `spline.c`: 2 words over 370,000 forms;
+  only an f64 step in the last argument closes it.
+- **R7 (Naming & interfaces)**: `fn_named: 0 / 7,384`: every function, global, member, argument and local has a readable name (2026-12-23).
 
 ### History & blocker notes
 
-- **R5 (`unk_views`: 22):** `src/rel/main_rel/memcard.c` (`fn_1_B40C0`; removing the cast shrinks it by 8 bytes due to MWCC CSE), `src/rel/main_rel/effect_car.c` (18 sites), and `src/rel/main_rel/coli_b.c` (3 sites, `unk_4A0..4A8`).
+- **R5 (`unk_views`: 15 on 2026-12-23, 22 when this was written):** `src/rel/main_rel/memcard.c` (`memcard_update_check_mode`; removing the cast shrinks it by 8 bytes due to MWCC CSE), `src/rel/main_rel/effect_car.c` (18 sites), and `src/rel/main_rel/coli_b.c` (3 sites, `unk_4A0..4A8`).
 - **R5 (`offset_views`: 255, `ptr_to_int`: 53, REL game code; first count 2,719):** `unk_views`/`addr_to_int` only
   caught two spellings. Dereferences of a cast at a constant offset (`*(u32 *)(sound + 0x38)`, `*(f32 *)((u8 *)obj + 8)`)
   are layouts not typed yet, and many hold pointers in `u32`, which a port to another pointer size cannot keep. Largest:
@@ -159,13 +257,17 @@ All 8 remaining data units are hand-owned, typed data-only TUs (zero generated `
   The CRI MPV decoder handle is one type, `MPVContext` in `sofdec/mpv_context.h` (GX's 0x2000-byte Ver.1.852
   slot, size-checked): every mpv_*.c file reads it by member, including fn_12_CCC4 (mpvlib_InitHn), the header
   decoder (mpv_hdec.c: the GOP header fn_12_B9E8 is the library's own C now) and the motion compensation blocks
-  of mpv_umc.c. sfd_mpv.c keeps the handle opaque, as the SFD layer does; its picture user buffer is capacity
-  0x8C0, buffer 0x8C4, size 0x8C8. One spelling still steers registers: fn_12_BBC0's loop over
+  of mpv_umc.c. One spelling still steers registers: fn_12_BBC0's loop over
   `macroblock_positions` reuses dead bit-window locals as a `u32` cursor (a typed cursor: 40 placements, at best 14 words off).
-  Next: sfd_mpv.c's own records (`b_fn_12_27478_*`, `fn_12_284F8_*`: frame work, picture info, frame buffers),
-  `fn_1_1091D4` and `fn_1_4270C`.
-- **R6 (`devices`: 46, `lost_code`: 39 stripped-function stand-ins that are not devices (docs/ASM_POLICY.md 3a, owner 2026-12-17), `pragma_setters`: 17 non-SDK):** all 17 non-SDK pragmas audited on shipped MWCC compilers (6 CRI ADX, 2 CRI Sofdec, 3 DOL AV/THP, 6 `main_rel`); remaining devices are CRI ADX compiler-diff workarounds, and documented scheduling/regalloc sites.
-- **R7 (naming & interfaces):** 4,262 of 7,384 functions still `fn_` named (`fn_named` in `tools/scope_metrics.py`); name a collapsed file with `tools/consolidate/name_bundle.py FILE`, apply with `fzgx rename --map MAP` then `tools/consolidate/rename_regions.py MAP`; pasted `/* begin ... */` header blocks in `src/` are now at 0.
+  Next: `accessory_init_gordon_eri_o` and `skl_set_motion`.
+  Removed last: `profile_draw_title_bar` (the helper `profile_chara_name` was ours; written out, the call has its
+  argument) and `subtitle_type_next` (a helper that reads the current character from the object by name). Left outside CRI
+  ADX: `enemy_ctrl_update_scripted_mode`, `sound_stream_fade`, `gxutil_set_fog_color`,
+  `timer_slot_elapsed_us`.
+  `enemy_ctrl_update_scripted_mode` (2026-12-24): 3,420 combinations of a ratio helper, look-ahead spelling and statement
+  order without the flag all stay at 29 words or more. A dead read or branch in the block does not help either; only the
+  dead pedal compare lowers it (21 words), and the two helpers then fix the registers.
+- **R7 (naming & interfaces — unpaused per owner 2026-12-23; lower priority than R1–R6):** 0 of 7,384 functions still `fn_` named (`fn_named` in `tools/scope_metrics.py`); name a collapsed file with `tools/consolidate/name_bundle.py FILE`, apply with `fzgx rename --map MAP` then `tools/consolidate/rename_regions.py MAP`; pasted `/* begin ... */` header blocks in `src/` are now at 0.
 
 ## Tools for this work
 

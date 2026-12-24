@@ -1,64 +1,62 @@
 /* Block copies and fills, through the locked cache when it is available. */
+#include "dol/av.h"
 #include "types.h"
 #include "dolphin/os/OSCache.h"
 #include "msl/string.h"
 
-s32 lbl_801A6DB8;
-u8 lbl_801A6DB4;
-u8 *lbl_801A6DB0;
+s32 av_copy_lc_enabled;
+u8 av_copy_lc_block_count;
+u8 *av_copy_lc_buffer;
 
 extern u32 LCQueueWait(u32);
-extern u32 LCStoreBlocks(void *dst, void *src, u32 blocks);
-extern u8 *fn_800702E4(u32 blocks);
-extern u32 fn_8007048C(void);
 
-void fn_800794F0(u8 *dst, u8 *src, s32 len);
+void av_copy_memcpy_words(u8 *dst, u8 *src, s32 len);
 
-void fn_800791A4(void) {
-    lbl_801A6DB4 = fn_8007048C();
-    lbl_801A6DB0 = fn_800702E4(lbl_801A6DB4);
-    if (lbl_801A6DB4 != 0) {
-        lbl_801A6DB8 = 1;
+void av_copy_init(void) {
+    av_copy_lc_block_count = av_system_count_free_lc_blocks();
+    av_copy_lc_buffer = av_system_alloc_lc_blocks(av_copy_lc_block_count);
+    if (av_copy_lc_block_count != 0) {
+        av_copy_lc_enabled = 1;
     }
 }
 
-void fn_800791E8(u8 *dst, u8 *src, u32 nBytes) {
+void av_copy_memcpy_lc(u8 *dst, u8 *src, u32 nBytes) {
     u32 numBlocks;
     u32 i;
-    u32 numBytes;
+    u32 numLines;
     u32 numBlockLoops;
     u32 j;
     u8 *q;
     u8 *p;
     u32 remBytes;
 
-    if (lbl_801A6DB8 == 0) {
-        fn_800794F0(dst, src, nBytes);
+    if (av_copy_lc_enabled == 0) {
+        av_copy_memcpy_words(dst, src, nBytes);
         return;
     }
     numBlocks = nBytes >> 10;
     remBytes = nBytes & 0x1F;
-    numBlockLoops = numBlocks / lbl_801A6DB4;
-    numBytes = ((nBytes - (numBlocks << 10)) - remBytes) >> 5;
-    numBlocks = numBlocks % lbl_801A6DB4;
+    numBlockLoops = numBlocks / av_copy_lc_block_count;
+    numLines = ((nBytes - (numBlocks << 10)) - remBytes) >> 5;
+    numBlocks = numBlocks % av_copy_lc_block_count;
     DCFlushRange(src, nBytes);
     DCFlushRangeNoSync(dst, nBytes);
     for (i = 0; i < numBlockLoops; i++) {
-        q = p = lbl_801A6DB0;
-        for (j = 0; j < lbl_801A6DB4; j++) {
+        q = p = av_copy_lc_buffer;
+        for (j = 0; j < av_copy_lc_block_count; j++) {
             LCQueueWait(14);
             LCLoadBlocks(p, src, 0x20);
             p += 0x400;
             src += 0x400;
         }
-        for (j = 0; j < lbl_801A6DB4; j++) {
+        for (j = 0; j < av_copy_lc_block_count; j++) {
             LCQueueWait(14);
             LCStoreBlocks(dst, q, 0x20);
             dst += 0x400;
             q += 0x400;
         }
     }
-    q = p = lbl_801A6DB0;
+    q = p = av_copy_lc_buffer;
     for (j = 0; j < numBlocks; j++) {
         LCQueueWait(14);
         LCLoadBlocks(p, src, 0x20);
@@ -71,21 +69,21 @@ void fn_800791E8(u8 *dst, u8 *src, u32 nBytes) {
         dst += 0x400;
         q += 0x400;
     }
-    if (numBytes != 0) {
+    if (numLines != 0) {
         LCQueueWait(14);
-        LCLoadBlocks(p, src, numBytes);
-        src += numBytes << 5;
+        LCLoadBlocks(p, src, numLines);
+        src += numLines << 5;
         LCQueueWait(14);
-        LCStoreBlocks(dst, q, numBytes);
-        dst += numBytes << 5;
+        LCStoreBlocks(dst, q, numLines);
+        dst += numLines << 5;
     }
     if (remBytes != 0) {
-        fn_800794F0(dst, src, remBytes);
+        av_copy_memcpy_words(dst, src, remBytes);
     }
     LCQueueWait(0);
 }
 
-uintptr_t fn_800793D4(u8 *arg0, u32 arg1, u32 arg2) {
+void *av_copy_memset_lc(void *dest, s32 fill_byte, u32 size) {
     u32 i;
     u32 blocks;
     u32 tail;
@@ -93,37 +91,37 @@ uintptr_t fn_800793D4(u8 *arg0, u32 arg1, u32 arg2) {
     s32 did;
 
     did = 0;
-    if (lbl_801A6DB8 == 0) {
-        return (uintptr_t)memset(arg0, arg1 & 0xFF, arg2);
+    if (av_copy_lc_enabled == 0) {
+        return memset(dest, fill_byte & 0xFF, size);
     }
-    tail = arg2 & 0x1F;
-    blocks = arg2 >> 10;
-    chunks = ((arg2 - (arg2 & ~0x3FF)) - tail) >> 5;
-    DCFlushRangeNoSync(arg0, arg2);
+    tail = size & 0x1F;
+    blocks = size >> 10;
+    chunks = ((size - (size & ~0x3FF)) - tail) >> 5;
+    DCFlushRangeNoSync(dest, size);
     if (blocks != 0) {
-        memset(lbl_801A6DB0, arg1 & 0xFF, 0x400);
+        memset(av_copy_lc_buffer, fill_byte & 0xFF, 0x400);
         did = 1;
         for (i = 0; i < blocks; i++) {
             LCQueueWait(0xE);
-            LCStoreBlocks(arg0, lbl_801A6DB0, 0x20);
-            arg0 += 0x400;
+            LCStoreBlocks(dest, av_copy_lc_buffer, 0x20);
+            dest = (u8 *)dest + 0x400;
         }
     }
     if (chunks != 0) {
         if (did == 0) {
-            memset(lbl_801A6DB0, arg1 & 0xFF, chunks << 5);
+            memset(av_copy_lc_buffer, fill_byte & 0xFF, chunks << 5);
         }
         LCQueueWait(0xE);
-        LCStoreBlocks(arg0, lbl_801A6DB0, chunks);
-        arg0 += chunks << 5;
+        LCStoreBlocks(dest, av_copy_lc_buffer, chunks);
+        dest = (u8 *)dest + (chunks << 5);
     }
     if (tail != 0) {
-        memset(arg0, arg1 & 0xFF, tail);
+        memset(dest, fill_byte & 0xFF, tail);
     }
-    return LCQueueWait(0);
+    return (void *)(uintptr_t)LCQueueWait(0);
 }
 
-void fn_800794F0(u8 *dst, u8 *src, s32 len) {
+void av_copy_memcpy_words(u8 *dst, u8 *src, s32 len) {
     s32 n = len >> 4;
     s32 m;
     while (n > 0) {
@@ -135,9 +133,7 @@ void fn_800794F0(u8 *dst, u8 *src, s32 len) {
         src += 16;
         n--;
     }
-    m = len & 15;
-    while (m > 0) {
+    for (m = len & 15; m > 0; m--) {
         *dst++ = *src++;
-        m--;
     }
 }

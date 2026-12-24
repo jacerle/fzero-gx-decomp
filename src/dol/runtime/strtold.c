@@ -1,36 +1,11 @@
+#include "msl/string_input.h"
+#include "msl/locale.h"
+#include "msl/stdlib.h"
+#include "dol/runtime.h"
+#include "msl/float_limits.h"
 #include "msl/ctype.h"
 #include "msl/decimal.h"
 
-struct lconv {
-    char *decimal_point;
-    char *thousands_sep;
-    char *grouping;
-    char *mon_decimal_point;
-    char *mon_thousands_sep;
-    char *mon_grouping;
-    char *positive_sign;
-    char *negative_sign;
-    char *currency_symbol;
-    char frac_digits;
-    char p_cs_precedes;
-    char n_cs_precedes;
-    char p_sep_by_space;
-    char n_sep_by_space;
-    char p_sign_posn;
-    char n_sign_posn;
-    char *int_curr_symbol;
-    char int_frac_digits;
-    char int_p_cs_precedes;
-    char int_n_cs_precedes;
-    char int_p_sep_by_space;
-    char int_n_sep_by_space;
-    char int_p_sign_posn;
-    char int_n_sign_posn;
-};
-
-#ifdef __MWERKS__
-typedef char LConvSizeCheck[sizeof(struct lconv) == 0x38 ? 1 : -1];
-#endif
 
 enum __ReadProcActions {
     __GetAChar,
@@ -70,27 +45,14 @@ enum hex_scan_states {
     hex_exp_digit_loop = 0x0100
 };
 
-extern f64 __double_min[];
-extern f64 __double_max[];
 #include "msl/errno.h"
-extern int __StringRead(void *, int, int);
 
 extern double exp(double);
-extern int __float_huge[];
-extern f64 __dec2num(const decimal *);
-extern struct lconv lbl_8015B400;
-extern unsigned long __float_nan[];
-extern unsigned long __double_huge[];
-extern unsigned long __extended_min[];
-extern unsigned long __extended_max[];
+extern struct lconv __lconv;
 
 long double __strtold(int max_width, int (*ReadProc)(void *, int, int), void *ReadProcArg,
                         int *chars_scanned, int *overflow);
 
-typedef struct __InStrCtrl {
-    char *NextChar;
-    int NullCharDetected;
-} __InStrCtrl;
 
 #include "ppc_intrinsics.h"
 static double fabs(double x) { return PPC_FABS(x); }
@@ -124,7 +86,7 @@ long double __strtold(int max_width, int (*ReadProc)(void *, int, int), void *Re
     int RadixPointFound = 0;
     short exponent = 0;
     int dot;
-    dot = *(unsigned char *)(lbl_8015B400).decimal_point;
+    dot = *(unsigned char *)(__lconv).decimal_point;
     *overflow = 0;
     c = (count++, (*ReadProc)(ReadProcArg, 0, __GetAChar));
     while (count <= max_width && c != -1 && !(scan_state & (finished | failure))) {
@@ -165,9 +127,9 @@ long double __strtold(int max_width, int (*ReadProc)(void *, int, int), void *Re
             }
             if ((i == 3) || (i == 8)) {
                 if (sig_negative) {
-                    result = -(*(f32 *)__float_huge);
+                    result = -MSL_FLOAT_HUGE;
                 } else {
-                    result = (*(f32 *)__float_huge);
+                    result = MSL_FLOAT_HUGE;
                 }
                 *chars_scanned = spaces + i + sign_detected;
                 return result;
@@ -199,9 +161,9 @@ long double __strtold(int max_width, int (*ReadProc)(void *, int, int), void *Re
                 }
                 nan_arg[j] = '\0';
                 if (sig_negative) {
-                    result = -(*(float *)__float_nan);
+                    result = -MSL_FLOAT_NAN;
                 } else {
-                    result = (*(float *)__float_nan);
+                    result = MSL_FLOAT_NAN;
                 }
                 *chars_scanned = spaces + i + j + sign_detected;
                 return result;
@@ -470,23 +432,23 @@ long double __strtold(int max_width, int (*ReadProc)(void *, int, int), void *Re
             }
         }
         exp_value += exp_adjust;
-        if (exp_value < (-32768) || exp_value > 32767) {
+        if (exp_value < -32768 || exp_value > 32767) {
             *overflow = 1;
         }
         if (*overflow) {
             if (exp_negative) {
                 return 0.0;
             } else {
-                return sig_negative ? -(*(double *)__double_huge) : (*(double *)__double_huge);
+                return sig_negative ? -MSL_DOUBLE_HUGE : MSL_DOUBLE_HUGE;
             }
         }
         d.exp = exp_value;
         result = __dec2num(&d);
-        if (result != 0.0 && result < (*(double *)__extended_min)) {
+        if (result != 0.0 && result < MSL_EXTENDED_MIN) {
             *overflow = 1;
-        } else if (result > (*(double *)__extended_max)) {
+        } else if (result > MSL_EXTENDED_MAX) {
             *overflow = 1;
-            result = (*(double *)__double_huge);
+            result = MSL_DOUBLE_HUGE;
         }
         if (sig_negative && (scan_state & (leading_sig_zeroes | int_digit_loop | frac_digit_loop |
                                            leading_exp_zeroes | exp_digit_loop | finished))) {
@@ -507,12 +469,12 @@ long double __strtold(int max_width, int (*ReadProc)(void *, int, int), void *Re
             *(short *)&result &= 0x000f;
             *(short *)(&result) |= ((exponent + 1023) << 4);
             *chars_scanned = spaces + sign_detected + NibbleIndex + 1 + exp_digits;
-            if (result != 0.0 && result < (*(double *)__extended_min)) {
+            if (result != 0.0 && result < MSL_EXTENDED_MIN) {
                 *overflow = 1;
                 result = 0.0;
-            } else if (result > (*(double *)__extended_max)) {
+            } else if (result > MSL_EXTENDED_MAX) {
                 *overflow = 1;
-                result = (*(double *)__double_huge);
+                result = MSL_DOUBLE_HUGE;
             }
             if (sig_negative) {
                 *(short *)(&result) |= 0x8000;
@@ -542,7 +504,7 @@ double strtod(const char *str, char **end) {
 
     abs_value = fabs(value);
 
-    if (overflow || (value != 0.0 && (abs_value < __double_min[0] || abs_value > __double_max[0]))) {
+    if (overflow || (value != 0.0 && (abs_value < MSL_DOUBLE_MIN || abs_value > MSL_DOUBLE_MAX))) {
         errno = ERANGE;
     }
 

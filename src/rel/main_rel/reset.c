@@ -1,68 +1,62 @@
+#include "rel/main_rel/reset_api.h"
+#include "dolphin/os/OSInternal.h"
+#include "dol/av.h"
+#include "rel/main_rel/rumble_api.h"
+#include "dolphin/os/OSReset.h"
 #include "types.h"
+#include "dol/lg.h"
 #include "dolphin/vi.h"
 #include "msl/string.h"
 #include "dolphin/os/OSError.h"
 #include "version.h"
 #include "rel/main_rel/globals.h"
 #include "rel/main_rel/reset.h"
+#include "rel/main_rel/screen.h"
+#include "rel/main_rel/memcard_api.h"
+#include "rel/main_rel/sound_api.h"
 
-extern s32 fn_1_B7E48(void);
-extern void fn_8006B224(void);
-extern void fn_8006FFCC(int arg0);
-extern void fn_8006FDEC(void);
-extern void fn_8006FEFC(void);
-extern void OSSetSaveRegion(void *arg0, void *arg1);
-extern void fn_1_C37A0(void);
-extern void RumbleStopAll(void);
-extern void sound_scene_end(void);
-extern void sound_system_shutdown(void);
-extern void OSResetSystem(int reset, u32 reset_code, int force);
-extern u8 lbl_801A66B0[4];
-extern int OSGetResetSwitchState(void);
-extern int fn_1_A6F2C(void);
-extern int fn_80006AF4(void);
-extern int fn_1_A6F6C(void);
-extern int fn_1_A6FA0(void);
+extern void (*av_frame_set_timeout_callback(void (*callback)(void)))(void);
+extern u8 game_reset_saved_data[4];
 
-Obj_1_bss_7AD48 lbl_1_bss_7AD48;
+ResetState reset_state;
 
-u8 lbl_1_bss_7AD58;
+u8 mdlload_model_count;
 
 /* fzgx:begin reset_exec */
 #define RESET_AREA ((u8 *)((u32)0x8070 << 16))
 
 // Completes an accepted reset request and transfers control to the reset system.
 void reset_exec(void) {
-    Obj_1_bss_7AD48 *state = &lbl_1_bss_7AD48;
+    ResetState *state = &reset_state;
     int result;
-    u32 callback;
+    void *callback;
 
-    if (state->unk_0 != 0 || state->unk_1 != 0) {
-        result = fn_1_B7E48();
-        if (result == 0 && state->unk_2 == 0) {
-            state->unk_2 = 1;
+    if (state->requested != 0 || state->other_reset_request != 0) {
+        result = memcard_is_writing();
+        if (result == 0 && state->started == 0) {
+            state->started = 1;
             VIWaitForRetrace();
             VISetBlack(1);
-            callback = state->unk_4;
+            callback = state->callback;
             if (callback != 0) {
                 result = ((int (*)(void))callback)();
                 if (result == 0) {
                     return;
                 }
             }
-            fn_1_C37A0();
+            memcard_recover_tmp_file();
             RumbleStopAll();
-            fn_8006B224();
+            LGExit();
             sound_scene_end();
             sound_system_shutdown();
-            fn_8006FFCC(0);
-            fn_8006FDEC();
-            fn_8006FEFC();
+            av_frame_set_timeout_callback(0);
+            av_frame_wait_draw_done();
+            av_frame_show_buffer();
             OSSetSaveRegion(RESET_AREA, RESET_AREA + 0x20);
             memset(RESET_AREA, 0, 0x20);
-            memcpy(RESET_AREA, lbl_801A66B0, 4);
-            state->unk_0 = 0;
-            OSResetSystem(0, state->unk_8, 0);
+            memcpy(RESET_AREA, game_reset_saved_data, 4);
+            state->requested = 0;
+            OSResetSystem(0, state->reset_code, 0);
             OSPanic("reset.c", VERSION_SELECT(0x76, 0x76, 0xAC), "NANDEYANEN!\077\n");
         }
     }
@@ -70,48 +64,48 @@ void reset_exec(void) {
 /* fzgx:end reset_exec */
 
 /* fzgx:begin reset_check */
-void reset_check(u16 *data) {
-    u16 *entry;
-    Obj_1_bss_7AD48 *state = &lbl_1_bss_7AD48;
+void reset_check(PADStatus *pads) {
+    PADStatus *pad;
+    ResetState *state = &reset_state;
     int i;
 
-    if (state->unk_9 == 1 && OSGetResetSwitchState() == 0) {
-        state->unk_A = 0xff;
-        state->unk_8 = 2;
+    if (state->switch_pressed == 1 && OSGetResetSwitchState() == 0) {
+        state->hold_frames = 0xff;
+        state->reset_code = 2;
     } else {
-        state->unk_8 = 1;
+        state->reset_code = 1;
     }
 
     if (OSGetResetSwitchState() != 0) {
-        state->unk_9 = 1;
+        state->switch_pressed = 1;
     }
 
-    if (state->unk_A > 30.0) {
-        state->unk_0 = 1;
+    if (state->hold_frames > 30.0) {
+        state->requested = 1;
     }
 
-    entry = data;
+    pad = pads;
     for (i = 0; i < 4; i++) {
-        if ((*entry & 0x1600) == 0x1600) {
-            state->unk_A++;
+        if ((pad->button & 0x1600) == 0x1600) {
+            state->hold_frames++;
             break;
         }
-        entry += 6;
+        pad++;
     }
 
     if (i == 4) {
-        state->unk_A = 0;
+        state->hold_frames = 0;
     }
 
 #if VERSION != VERSION_JPN
-    if (state->unk_0 != 0 &&
-        fn_1_A6F2C() != 0 &&
-        fn_80006AF4() == 0) {
-        state->unk_0 = 0;
-        state->unk_9 = 0;
-        state->unk_A = 0;
-        if (fn_1_A6F6C() == 0) {
-            fn_1_A6FA0();
+    if (state->requested != 0 &&
+        prog_is_question_open() != 0 &&
+        disc_error_is_in_poll_callback() == 0) {
+        state->requested = 0;
+        state->switch_pressed = 0;
+        state->hold_frames = 0;
+        if (prog_is_question_restarting() == 0) {
+            prog_restart_question();
         }
     }
 #endif
@@ -122,43 +116,43 @@ void reset_check(u16 *data) {
 #define RESET_AREA ((u8 *)((u32)0x8070 << 16))
 
 void reset_force(void) {
-    Obj_1_bss_7AD48 *state = &lbl_1_bss_7AD48;
+    ResetState *state = &reset_state;
     int result;
-    u32 callback;
+    void *callback;
 
-    state->unk_0 = 1;
-    result = fn_1_B7E48();
-    if (result == 0 && state->unk_2 == 0) {
-        state->unk_2 = 1;
+    state->requested = 1;
+    result = memcard_is_writing();
+    if (result == 0 && state->started == 0) {
+        state->started = 1;
         VIWaitForRetrace();
         VISetBlack(1);
-        callback = state->unk_4;
+        callback = state->callback;
         if (callback != 0) {
             result = ((int (*)(void))callback)();
             if (result == 0) {
                 return;
             }
         }
-        fn_1_C37A0();
+        memcard_recover_tmp_file();
         RumbleStopAll();
-        fn_8006B224();
+        LGExit();
         sound_scene_end();
         sound_system_shutdown();
-        fn_8006FFCC(0);
-        fn_8006FDEC();
-        fn_8006FEFC();
+        av_frame_set_timeout_callback(0);
+        av_frame_wait_draw_done();
+        av_frame_show_buffer();
         OSSetSaveRegion(RESET_AREA, RESET_AREA + 0x20);
         memset(RESET_AREA, 0, 0x20);
-        memcpy(RESET_AREA, lbl_801A66B0, 4);
-        state->unk_0 = 0;
-        OSResetSystem(0, state->unk_8, 0);
+        memcpy(RESET_AREA, game_reset_saved_data, 4);
+        state->requested = 0;
+        OSResetSystem(0, state->reset_code, 0);
         OSPanic("reset.c", VERSION_SELECT(0x76, 0x76, 0xAC), "NANDEYANEN!\077\n");
     }
 }
 /* fzgx:end reset_force */
 
 /* fzgx:begin reset_is_requested */
-u8 reset_is_requested(void) {
-    return lbl_1_bss_7AD48.unk_0;
+s32 reset_is_requested(void) {
+    return reset_state.requested;
 }
 /* fzgx:end reset_is_requested */

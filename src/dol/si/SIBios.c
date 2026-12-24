@@ -1,3 +1,8 @@
+#include "dolphin/vi.h"
+#include "dolphin/os/OSInternal.h"
+#include "dolphin/os/OSInterrupt.h"
+#include "dolphin/os/OSAlarm.h"
+#include "dolphin/si.h"
 #include "version.h"
 #include <dolphin/si/SIPriv.h>
 #include <dolphin/os.h>
@@ -11,14 +16,8 @@
 #include "sdk_addresses.h"
 #include "dolphin/hw_regs.h"
 
-u32 VIGetCurrentLine(void);
-void OSRegisterVersion(const char *id);
-__OSInterruptHandler __OSSetInterruptHandler(__OSInterrupt interrupt, __OSInterruptHandler handler);
-void OSSetAlarm(OSAlarm *alarm, OSTime tick, OSAlarmHandler handler);
-void OSCancelAlarm(OSAlarm *alarm);
-void SISetSamplingRate(u32 msec);
 
-u32 lbl_801A6818;
+u32 __PADFixBits;
 
 #if VERSION == VERSION_PAL
 const char *__SIVersion = "<< Dolphin SDK - SI\trelease build: Apr 17 2003 12:33:19 (0x2301) >>";
@@ -89,9 +88,9 @@ u32 CompleteTransfer(void) {
         }
         rLen = Si.inputBytes & 3;
         if (rLen) {
-            u32 temp = __SIRegs[32 + i];
+            u32 last_word = __SIRegs[32 + i];
             for (i = 0; i < rLen; i++) {
-                *input++ = (u8)((temp >> ((3 - i) * 8)) & 0xff);
+                *input++ = (u8)((last_word >> ((3 - i) * 8)) & 0xff);
             }
         }
         if (__SIRegs[13] & 0x20000000) {
@@ -261,7 +260,7 @@ void SIInit(void) {
         ;
     __SIRegs[13] = 0x80000000;
     __OSSetInterruptHandler(20, SIInterruptHandler);
-    __OSUnmaskInterrupts((0x80000000u >> (20)));
+    __OSUnmaskInterrupts((0x80000000u >> 20));
     SIGetType(0);
     SIGetType(1);
     SIGetType(2);
@@ -301,13 +300,13 @@ BOOL __SITransfer(s32 chan, void *output, u32 outputBytes, void *input, u32 inpu
         return 0;
     }
     sr = __SIRegs[14];
-    sr &= (0xf000000) >> (8 * chan);
+    sr &= 0xf000000 >> (8 * chan);
     __SIRegs[14] = sr;
     Si.chan = chan;
     Si.callback = callback;
     Si.inputBytes = inputBytes;
     Si.input = input;
-    rLen = (((u32)(outputBytes) + (4) - 1) & ~((4) - 1)) / 4;
+    rLen = (((u32)(outputBytes) + 4 - 1) & ~((4) - 1)) / 4;
     for (i = 0; i < rLen; i++) {
         __SIRegs[32 + i] = ((u32 *)output)[i];
     }
@@ -491,8 +490,8 @@ void GetTypeCallback(s32 chan, u32 error, OSContext *context) {
     TypeTime[chan] = __OSGetSystemTime();
     type = Type[chan];
     chanBit = 0x80000000 >> chan;
-    fix = (BOOL)(lbl_801A6818 & chanBit);
-    lbl_801A6818 &= ~chanBit;
+    fix = (BOOL)(__PADFixBits & chanBit);
+    __PADFixBits &= ~chanBit;
     if ((error & (0x0001 | 0x0002 | 0x0008 | 0x0004)) || (type & 0x18000000u) != 0x08000000u ||
         !(type & 0x80000000) || (type & 0x04000000)) {
         OSSetWirelessID(chan, 0);

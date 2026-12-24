@@ -1,4 +1,9 @@
+#include "dol/av.h"
+#include "rel/main_rel/background_api.h"
+#include "dolphin/gx/GXPriv.h"
+#include "dolphin/os_address.h"
 #include "types.h"
+#include "game/load_handle.h"
 #include "rel/main_rel/load_api.h"
 #include "rel/main_rel/som_api.h"
 #include "dol/mathutil.h"
@@ -7,368 +12,110 @@
 #include "msl/stdio.h"
 #include "dolphin/os/OSError.h"
 #include "rel/main_rel/heap.h"
+#include "dol/av_material.h"
+#include "dol/av_model.h"
+#include "dol/av_model_archive.h"
+#include "game/course_data.h"
 #include "version.h"
 #include "ppc_intrinsics.h"
 #include "psvec_set_xyz.h"
 
-typedef struct Fn1_1384C_Found Fn1_1384C_Found;
 
-struct Fn1_1384C_Found {
-    u8 pad_00[0x1A];
-    u16 unk_1A;
-    u16 unk_1C;
-    u32 unk_20;
-    u8 pad_24[0x1C];
-};
+
+
+
 
 typedef struct {
-    u32 unk_0;
-    u8 pad_4[0x1C];
-} Fn1_1384C_Bit;
+    AvModelArchive *archive;
+    u32 unused_word;
+} ColiModelSet;
 
-typedef struct {
-    Fn1_1384C_Found *unk_0;
-    u8 *unk_4;
-} Fn1_1384C_Ent;
 
-typedef struct {
-    s32 unk_0;
-    u32 unk_4;
-    Fn1_1384C_Ent *unk_8;
-} Fn1_1384C_Sub;
 
-typedef struct {
-    Fn1_1384C_Sub *unk_0;
-    u32 unk_4;
-} Fn1_1384C_List;
 
-typedef struct Fn1_13A28 Fn1_13A28;
 
-struct Fn1_13A28 {
-    u8 unk_00[4];
-    Fn1_13A28 *unk_04;
-    Fn1_13A28 *unk_08;
-    s32 unk_0c;
-    Fn1_13A28 *unk_10;
-    u8 unk_14[0x10];
-    Fn1_13A28 *unk_24;
-    Fn1_13A28 *unk_28;
-    Fn1_13A28 *unk_2c;
-    Fn1_13A28 *unk_30;
-    Fn1_13A28 *unk_34;
-    Fn1_13A28 *unk_38;
-    Fn1_13A28 *unk_3c;
-    Fn1_13A28 *unk_40;
-    Fn1_13A28 *unk_44;
-    u8 unk_48[8];
-};
 
-typedef struct ColiAnimTrack {
-    s32 count;
-    void *keys;
-} ColiAnimTrack;
 
-typedef struct ColiAnim {
-    ColiAnimTrack tracks[6];
-} ColiAnim;
 
-typedef struct ColiBank {
-    void **first;
-    void **second;
-} ColiBank;
 
-typedef struct ColiExtra {
-    u8 pad_0[0xC];
-    f32 unk_C;
-} ColiExtra;
 
-typedef struct ColiObject {
-    f32 x, y, z;
-    s16 rx, ry, rz;
-    u8 pad_12[2];
-    ColiAnim *anim;
-    f32 ox, oy, oz;
-    void *unk_24;
-    void **banks0[14];
-    u8 pad_60[0x10];
-    s32 columns;
-    s32 rows;
-    void *unk_78;
-    void **banks1[14];
-    u8 pad_B4[4];
-    void *unk_B8;
-    u8 pad_BC[4];
-    void *unk_C0;
-    u8 pad_C4[4];
-    void *unk_C8;
-    u8 pad_CC[4];
-    void *unk_D0;
-    u8 pad_D4[4];
-    void *unk_D8;
-    u8 pad_DC[4];
-    void *unk_E0;
-    u8 pad_E4[4];
-    void *unk_E8;
-    u8 pad_EC[8];
-    ColiExtra *extra;
-    u8 pad_F8[0xC];
-    u32 flags;
-    f32 unk_108;
-    f32 unk_10C;
-    ColiBank unk_110[2];
-    u8 pad_120[0x4B0 - 0x120];
-} ColiObject;
 
-typedef struct ColiModelRef {
-    s32 count;
-    u8 *base;
-    void *unk_8;
-} ColiModelRef;
 
-typedef struct ColiSub54Anim {
-    u8 pad_0[0x30];
-    void *unk_30;
-    u8 pad_34[0x14];
-    void *unk_48;
-    u8 pad_4C[0x14];
-    void *unk_60;
-    u8 pad_64[0x14];
-    void *unk_78;
-    u8 pad_7C[0x14];
-    void *unk_90;
-    u8 pad_94[0x14];
-    void *unk_A8;
-    u8 pad_AC[0x14];
-    void *unk_C0;
-    u8 pad_C4[0x14];
-    void *unk_D8;
-    u8 pad_DC[0x14];
-    void *unk_F0;
-    u8 pad_F4[0x14];
-    void *unk_108;
-    u8 pad_10C[0x14];
-    void *unk_120;
-} ColiSub54Anim;
 
-typedef struct ColiSub54Ptrs {
-    void *unk_0;
-    void *unk_4;
-    void *unk_8;
-    void *unk_C;
-} ColiSub54Ptrs;
 
-typedef struct ColiSub54C {
-    u8 pad_0[0xC];
-    void *unk_C;
-} ColiSub54C;
 
-typedef struct ColiSub54 {
-    u8 pad_0[8];
-    void *unk_8;
-    u8 pad_C[0x24];
-    ColiSub54Anim *unk_30;
-    ColiSub54Ptrs *unk_34;
-    ColiSub54C *unk_38;
-    void *unk_3C;
-} ColiSub54;
 
-typedef struct ColiRec24 {
-    void *unk_0;
-    u8 pad_4[0x20];
-} ColiRec24;
 
-typedef struct ColiElem {
-    u32 unk_0;
-    u8 *unk_4;
-    Fn1_1384C_Found *unk_8;
-    u32 unk_C;
-} ColiElem;
 
-typedef struct ColiGroupC {
-    u8 pad_0[0x1C];
-    void *unk_1C;
-    void *unk_20;
-} ColiGroupC;
 
-typedef struct ColiGroup {
-    u32 unk_0;
-    s32 count;
-    ColiElem *elems;
-    ColiGroupC *unk_C;
-} ColiGroup;
 
-typedef struct ColiRec70 {
-    void *unk_0;
-    u8 pad_4[0x20];
-    void *unk_24;
-    u8 pad_28[4];
-    void *unk_2C;
-    u8 pad_30[4];
-    void *unk_34;
-    u8 pad_38[4];
-    void *unk_3C;
-    u8 pad_40[4];
-    void *unk_44;
-    u8 pad_48[4];
-    void *unk_4C;
-    u8 pad_50[4];
-    void *unk_54;
-    u8 pad_58[4];
-    void *unk_5C;
-    u8 pad_60[0x10];
-} ColiRec70;
 
-typedef struct ColiRecA0 {
-    u8 pad_0[0xC];
-    void *unk_C;
-    u8 pad_10[4];
-    void *unk_14;
-    u8 pad_18[4];
-    void *unk_1C;
-    u8 pad_20[0x80];
-} ColiRecA0;
 
-typedef struct ColiRec38 {
-    u8 pad_0[0x10];
-    ColiAnim *anim;
-    u8 pad_14[0x24];
-} ColiRec38;
+extern u8 som_lz_header[32];
+extern f32 enemy_ctrl_line_step;
+extern f32 enemy_ctrl_line_scale;
 
-typedef struct ColiHeader {
-    f32 unk_0;
-    f32 unk_4;
-    s32 modelCount;
-    ColiModelRef *models;
-    u8 pad_10[4];
-    void *unk_14;
-    s32 objectCount;
-    ColiObject *objects;
-    void *unk_20;
-    void *unk_24;
-    u8 pad_28[4];
-    void *unk_2C;
-    u8 pad_30[0xC];
-    void *unk_3C;
-    u8 pad_40[4];
-    void *unk_44;
-    s32 sub54Count;
-    u8 pad_4C[8];
-    ColiSub54 *sub54;
-    u8 pad_58[4];
-    s32 rec24Count;
-    ColiRec24 *rec24;
-    s32 groupCount;
-    ColiGroup *groups;
-    s32 wordCount;
-    void **words;
-    s32 rec70Count;
-    ColiRec70 *rec70;
-    u8 pad_7C[4];
-    ColiAnim *unk_80;
-    void *unk_84;
-    s32 recA0Count;
-    ColiRecA0 *recA0;
-    f32 *unk_90;
-    u8 pad_94[4];
-    void *unk_98;
-    u8 pad_9C[4];
-    void *unk_A0;
-    u8 pad_A4[4];
-    void *unk_A8;
-    u8 pad_AC[4];
-    void *unk_B0;
-    s32 rec38Count;
-    ColiRec38 *rec38;
-    void **grid;
-    u8 pad_C0[0x10];
-    s32 gridColumns;
-    s32 gridRows;
-} ColiHeader;
+void stcoli_adjust_node_ptrs(CourseTrackNode *node, intptr_t base);
+void stcoli_patch_sect_joins(s32 index);
 
-typedef struct ColiRuntime {
-    u32 flags;
-    u8 pad_4[4];
-    f32 x, y, z;
-    f32 dx, dy, dz;
-    s16 rx, ry, rz;
-    s16 rx2, ry2, rz2;
-    u8 mtx_2C[0x30];
-    u8 mtx_5C[0x30];
-    u8 pad_8C[0xC];
-    f32 unk_98;
-    u32 unk_9C;
-} ColiRuntime;
-
-extern void fn_800793D4(void *, int, u32);
-extern void fn_1_9D420(void *, s32);
-extern void fn_1_9D77C(void *, s32);
-extern u8 lbl_1_bss_3BC0[32];
-extern f32 lbl_1_bss_7AC88;
-extern f32 lbl_1_bss_7AC9C;
-
-void adjust_model_tree_ptrs(Fn1_13A28 *arg0, intptr_t arg1);
-void stcoli_patch_course_models(s32 index);
-
-ColiHeader *lbl_1_bss_3BE0;
-ColiRuntime *lbl_1_bss_3BE4;
+CourseFile *stcoli_data;
+CourseCellState *stcoli_cell_states;
 
 static s8 stcoli_debug_course = -1;
 
-u8 lbl_1_bss_3BE8[24];
+u8 stcoli_pad_1[24];
 
-static inline Fn1_1384C_Found *fn_1_1384C_find(ColiElem *elem, Fn1_1384C_List **list) {
-    u32 boff;
+static inline AvModel *stcoli_find_model(CourseModelLod *elem, ColiModelSet **list) {
     u8 *str;
-    Fn1_1384C_List **tab;
+    ColiModelSet **tab;
     u8 *name;
     s32 k;
     s32 isMV;
-    str = elem->unk_4;
+    str = (u8 *)elem->name;
     for (tab = list; tab[0] != 0; tab++) {
-        if (tab[0]->unk_0 == 0) {
+        if (tab[0]->archive == 0) {
             continue;
         }
         k = 0;
-        boff = 0;
-        for (; k < tab[0]->unk_0->unk_0; boff += 8, k++) {
-            name = *(u8 **)((u8 *)tab[0]->unk_0->unk_8 + boff + 4);
+        for (; k < (s32)tab[0]->archive->count; k++) {
+            name = (u8 *)tab[0]->archive->entries[k].name;
             isMV = 0;
             if (name[0] == 'M' && name[1] == 'V' && name[2] == '_') {
                 isMV = 1;
             }
-            if ((isMV && strcmp((const char *)(name + 3), (const char *)str) == 0) || (!isMV && strcmp((const char *)name, (const char *)str) == 0)) {
-                return tab[0]->unk_0->unk_8[k].unk_0;
+            if ((isMV && strcmp((char *)name + 3, (char *)str) == 0) || (!isMV && strcmp((char *)name, (char *)str) == 0)) {
+                return tab[0]->archive->entries[k].model;
             }
         }
     }
     return 0;
 }
 
-void stcoli_bind_groups(Fn1_1384C_List **arg0) {
-    Fn1_1384C_Bit *bits;
+void stcoli_bind_groups(ColiModelSet **model_sets) {
+    AvTexture *bits;
     u16 *idx;
-    u8 *hdr;
+    AvMaterial *material;
     s32 n;
     s32 i;
-    Fn1_1384C_Found *found;
-    ColiGroup *g;
-    ColiElem *e;
+    AvModel *found;
+    CourseModelSet *g;
+    CourseModelLod *e;
     s32 j;
-    g = lbl_1_bss_3BE0->groups;
-    for (i = 0; i < lbl_1_bss_3BE0->groupCount; i++, g++) {
-        e = g->elems;
+    g = stcoli_data->model_sets;
+    for (i = 0; i < stcoli_data->model_set_count; i++, g++) {
+        e = g->lods;
         for (j = 0; j < g->count; j++, e++) {
-            e->unk_8 = found = fn_1_1384C_find(e, arg0);
-            if (found != 0 && found->unk_1A == 1 && found->unk_1C == 0) {
-                bits = (Fn1_1384C_Bit *)((u8 *)found + 0x40);
-                hdr = (u8 *)found + found->unk_20;
-                n = hdr[0x12];
-                idx = (u16 *)(hdr + 0x16);
+            e->model = found = stcoli_find_model(e, model_sets);
+            if (found != 0 && found->opaqueCount == 1 && found->translucentCount == 0) {
+                bits = (AvTexture *)(found + 1);
+                material = (AvMaterial *)((u8 *)found + found->materialOffset);
+                n = material->textureCount;
+                idx = material->textures;
                 for (; n > 0; n--) {
-                    if (bits[*idx].unk_0 & 1) {
-                        e->unk_0 |= 0x10;
+                    if (bits[*idx].flags & 1) {
+                        e->flags |= 0x10;
                     } else {
-                        e->unk_0 |= 8;
+                        e->flags |= 8;
                     }
                     idx++;
                 }
@@ -377,53 +124,53 @@ void stcoli_bind_groups(Fn1_1384C_List **arg0) {
     }
 }
 
-void adjust_model_tree_ptrs(Fn1_13A28 *arg0, intptr_t arg1) {
-    Fn1_13A28 *child;
+void stcoli_adjust_node_ptrs(CourseTrackNode *node, intptr_t base) {
+    CourseTrackCurves *curves;
 
-    if (arg0->unk_04 != 0) {
-        arg0->unk_04 = (Fn1_13A28 *)((u8 *)arg0->unk_04 + arg1);
+    if (node->curves != 0) {
+        node->curves = (CourseTrackCurves *)((u8 *)node->curves + base);
     }
-    if (arg0->unk_08 != 0) {
-        arg0->unk_08 = (Fn1_13A28 *)((u8 *)arg0->unk_08 + arg1);
+    if (node->wall_frame != NULL) {
+        node->wall_frame = (CourseWallFrame *)((u8 *)node->wall_frame + base);
     }
-    if (arg0->unk_10 != 0) {
-        arg0->unk_10 = (Fn1_13A28 *)((u8 *)arg0->unk_10 + arg1);
-    }
-
-    child = arg0->unk_04;
-    if (child->unk_24 != 0) {
-        child->unk_24 = (Fn1_13A28 *)((u8 *)child->unk_24 + arg1);
-    }
-    if (child->unk_28 != 0) {
-        child->unk_28 = (Fn1_13A28 *)((u8 *)child->unk_28 + arg1);
-    }
-    if (child->unk_2c != 0) {
-        child->unk_2c = (Fn1_13A28 *)((u8 *)child->unk_2c + arg1);
-    }
-    if (child->unk_30 != 0) {
-        child->unk_30 = (Fn1_13A28 *)((u8 *)child->unk_30 + arg1);
-    }
-    if (child->unk_34 != 0) {
-        child->unk_34 = (Fn1_13A28 *)((u8 *)child->unk_34 + arg1);
-    }
-    if (child->unk_38 != 0) {
-        child->unk_38 = (Fn1_13A28 *)((u8 *)child->unk_38 + arg1);
-    }
-    if (child->unk_3c != 0) {
-        child->unk_3c = (Fn1_13A28 *)((u8 *)child->unk_3c + arg1);
-    }
-    if (child->unk_40 != 0) {
-        child->unk_40 = (Fn1_13A28 *)((u8 *)child->unk_40 + arg1);
-    }
-    if (child->unk_44 != 0) {
-        child->unk_44 = (Fn1_13A28 *)((u8 *)child->unk_44 + arg1);
+    if (node->children != 0) {
+        node->children = (CourseTrackNode *)((u8 *)node->children + base);
     }
 
-    if (arg0->unk_0c > 0) {
+    curves = node->curves;
+    if (curves->keys[0] != 0) {
+        curves->keys[0] = (BackgroundCurveKey *)((u8 *)curves->keys[0] + base);
+    }
+    if (curves->keys[1] != 0) {
+        curves->keys[1] = (BackgroundCurveKey *)((u8 *)curves->keys[1] + base);
+    }
+    if (curves->keys[2] != 0) {
+        curves->keys[2] = (BackgroundCurveKey *)((u8 *)curves->keys[2] + base);
+    }
+    if (curves->keys[3] != 0) {
+        curves->keys[3] = (BackgroundCurveKey *)((u8 *)curves->keys[3] + base);
+    }
+    if (curves->keys[4] != 0) {
+        curves->keys[4] = (BackgroundCurveKey *)((u8 *)curves->keys[4] + base);
+    }
+    if (curves->keys[5] != 0) {
+        curves->keys[5] = (BackgroundCurveKey *)((u8 *)curves->keys[5] + base);
+    }
+    if (curves->keys[6] != 0) {
+        curves->keys[6] = (BackgroundCurveKey *)((u8 *)curves->keys[6] + base);
+    }
+    if (curves->keys[7] != 0) {
+        curves->keys[7] = (BackgroundCurveKey *)((u8 *)curves->keys[7] + base);
+    }
+    if (curves->keys[8] != 0) {
+        curves->keys[8] = (BackgroundCurveKey *)((u8 *)curves->keys[8] + base);
+    }
+
+    if (node->child_count > 0) {
         s32 i;
-        Fn1_13A28 *entry = arg0->unk_10;
-        for (i = 0; i < arg0->unk_0c; entry += 1) {
-            adjust_model_tree_ptrs(entry, arg1);
+        CourseTrackNode *entry = node->children;
+        for (i = 0; i < node->child_count; entry += 1) {
+            stcoli_adjust_node_ptrs(entry, base);
             i++;
         }
     }
@@ -431,88 +178,88 @@ void adjust_model_tree_ptrs(Fn1_13A28 *arg0, intptr_t arg1) {
 
 #define OFFSET_TO_PTR(base, offset) (void *)((uintptr_t)(offset) + (uintptr_t)(base))
 
-static inline void adjust_anim_ptrs(ColiAnim **pAnim, ColiHeader *base) {
+static inline void adjust_anim_ptrs(BackgroundCurve **pAnim, CourseFile *base) {
     *pAnim = OFFSET_TO_PTR(base, *pAnim);
-    if ((*pAnim)->tracks[0].keys != NULL)
-        (*pAnim)->tracks[0].keys = OFFSET_TO_PTR(base, (*pAnim)->tracks[0].keys);
-    if ((*pAnim)->tracks[1].keys != NULL)
-        (*pAnim)->tracks[1].keys = OFFSET_TO_PTR(base, (*pAnim)->tracks[1].keys);
-    if ((*pAnim)->tracks[2].keys != NULL)
-        (*pAnim)->tracks[2].keys = OFFSET_TO_PTR(base, (*pAnim)->tracks[2].keys);
-    if ((*pAnim)->tracks[3].keys != NULL)
-        (*pAnim)->tracks[3].keys = OFFSET_TO_PTR(base, (*pAnim)->tracks[3].keys);
-    if ((*pAnim)->tracks[4].keys != NULL)
-        (*pAnim)->tracks[4].keys = OFFSET_TO_PTR(base, (*pAnim)->tracks[4].keys);
-    if ((*pAnim)->tracks[5].keys != NULL)
-        (*pAnim)->tracks[5].keys = OFFSET_TO_PTR(base, (*pAnim)->tracks[5].keys);
+    if ((*pAnim)[0].keys != NULL)
+        (*pAnim)[0].keys = OFFSET_TO_PTR(base, (*pAnim)[0].keys);
+    if ((*pAnim)[1].keys != NULL)
+        (*pAnim)[1].keys = OFFSET_TO_PTR(base, (*pAnim)[1].keys);
+    if ((*pAnim)[2].keys != NULL)
+        (*pAnim)[2].keys = OFFSET_TO_PTR(base, (*pAnim)[2].keys);
+    if ((*pAnim)[3].keys != NULL)
+        (*pAnim)[3].keys = OFFSET_TO_PTR(base, (*pAnim)[3].keys);
+    if ((*pAnim)[4].keys != NULL)
+        (*pAnim)[4].keys = OFFSET_TO_PTR(base, (*pAnim)[4].keys);
+    if ((*pAnim)[5].keys != NULL)
+        (*pAnim)[5].keys = OFFSET_TO_PTR(base, (*pAnim)[5].keys);
 }
 
-static inline void adjust_sub54_anim(ColiSub54Anim **pAnim, ColiHeader *base) {
+static inline void adjust_object_anim(CourseObjectAnim **pAnim, CourseFile *base) {
     *pAnim = OFFSET_TO_PTR(base, *pAnim);
-    if ((*pAnim)->unk_30 != NULL) (*pAnim)->unk_30 = OFFSET_TO_PTR(base, (*pAnim)->unk_30);
-    if ((*pAnim)->unk_48 != NULL) (*pAnim)->unk_48 = OFFSET_TO_PTR(base, (*pAnim)->unk_48);
-    if ((*pAnim)->unk_60 != NULL) (*pAnim)->unk_60 = OFFSET_TO_PTR(base, (*pAnim)->unk_60);
-    if ((*pAnim)->unk_78 != NULL) (*pAnim)->unk_78 = OFFSET_TO_PTR(base, (*pAnim)->unk_78);
-    if ((*pAnim)->unk_90 != NULL) (*pAnim)->unk_90 = OFFSET_TO_PTR(base, (*pAnim)->unk_90);
-    if ((*pAnim)->unk_A8 != NULL) (*pAnim)->unk_A8 = OFFSET_TO_PTR(base, (*pAnim)->unk_A8);
-    if ((*pAnim)->unk_C0 != NULL) (*pAnim)->unk_C0 = OFFSET_TO_PTR(base, (*pAnim)->unk_C0);
-    if ((*pAnim)->unk_D8 != NULL) (*pAnim)->unk_D8 = OFFSET_TO_PTR(base, (*pAnim)->unk_D8);
-    if ((*pAnim)->unk_F0 != NULL) (*pAnim)->unk_F0 = OFFSET_TO_PTR(base, (*pAnim)->unk_F0);
-    if ((*pAnim)->unk_108 != NULL) (*pAnim)->unk_108 = OFFSET_TO_PTR(base, (*pAnim)->unk_108);
-    if ((*pAnim)->unk_120 != NULL) (*pAnim)->unk_120 = OFFSET_TO_PTR(base, (*pAnim)->unk_120);
+    if ((*pAnim)->scale[0].keys != NULL) (*pAnim)->scale[0].keys = OFFSET_TO_PTR(base, (*pAnim)->scale[0].keys);
+    if ((*pAnim)->scale[1].keys != NULL) (*pAnim)->scale[1].keys = OFFSET_TO_PTR(base, (*pAnim)->scale[1].keys);
+    if ((*pAnim)->scale[2].keys != NULL) (*pAnim)->scale[2].keys = OFFSET_TO_PTR(base, (*pAnim)->scale[2].keys);
+    if ((*pAnim)->rot[0].keys != NULL) (*pAnim)->rot[0].keys = OFFSET_TO_PTR(base, (*pAnim)->rot[0].keys);
+    if ((*pAnim)->rot[1].keys != NULL) (*pAnim)->rot[1].keys = OFFSET_TO_PTR(base, (*pAnim)->rot[1].keys);
+    if ((*pAnim)->rot[2].keys != NULL) (*pAnim)->rot[2].keys = OFFSET_TO_PTR(base, (*pAnim)->rot[2].keys);
+    if ((*pAnim)->pos[0].keys != NULL) (*pAnim)->pos[0].keys = OFFSET_TO_PTR(base, (*pAnim)->pos[0].keys);
+    if ((*pAnim)->pos[1].keys != NULL) (*pAnim)->pos[1].keys = OFFSET_TO_PTR(base, (*pAnim)->pos[1].keys);
+    if ((*pAnim)->pos[2].keys != NULL) (*pAnim)->pos[2].keys = OFFSET_TO_PTR(base, (*pAnim)->pos[2].keys);
+    if ((*pAnim)->visible.keys != NULL) (*pAnim)->visible.keys = OFFSET_TO_PTR(base, (*pAnim)->visible.keys);
+    if ((*pAnim)->transparency.keys != NULL) (*pAnim)->transparency.keys = OFFSET_TO_PTR(base, (*pAnim)->transparency.keys);
 }
 
-static inline void adjust_sub54_ptrs(ColiSub54Ptrs **pPtrs, ColiHeader *base) {
+static inline void adjust_object_motion(CourseObjectMotion **pPtrs, CourseFile *base) {
     *pPtrs = OFFSET_TO_PTR(base, *pPtrs);
-    if ((*pPtrs)->unk_0 != NULL) (*pPtrs)->unk_0 = (void *)((uintptr_t)base + (uintptr_t)(*pPtrs)->unk_0);
-    if ((*pPtrs)->unk_4 != NULL) (*pPtrs)->unk_4 = (void *)((uintptr_t)base + (uintptr_t)(*pPtrs)->unk_4);
-    if ((*pPtrs)->unk_8 != NULL) (*pPtrs)->unk_8 = (void *)((uintptr_t)base + (uintptr_t)(*pPtrs)->unk_8);
-    if ((*pPtrs)->unk_C != NULL) (*pPtrs)->unk_C = (void *)((uintptr_t)base + (uintptr_t)(*pPtrs)->unk_C);
+    if ((*pPtrs)->uv_scroll[0] != NULL) (*pPtrs)->uv_scroll[0] = (void *)((uintptr_t)base + (uintptr_t)(*pPtrs)->uv_scroll[0]);
+    if ((*pPtrs)->uv_scroll[1] != NULL) (*pPtrs)->uv_scroll[1] = (void *)((uintptr_t)base + (uintptr_t)(*pPtrs)->uv_scroll[1]);
+    if ((*pPtrs)->uv_scroll[2] != NULL) (*pPtrs)->uv_scroll[2] = (void *)((uintptr_t)base + (uintptr_t)(*pPtrs)->uv_scroll[2]);
+    if ((*pPtrs)->uv_scroll[3] != NULL) (*pPtrs)->uv_scroll[3] = (void *)((uintptr_t)base + (uintptr_t)(*pPtrs)->uv_scroll[3]);
 }
 
-static inline void adjust_sub54_c(ColiSub54C **pC, ColiHeader *base) {
+static inline void adjust_object_skeleton(CourseObjectSkeleton **pC, CourseFile *base) {
     *pC = OFFSET_TO_PTR(base, *pC);
-    if ((*pC)->unk_C != NULL) (*pC)->unk_C = OFFSET_TO_PTR(base, (*pC)->unk_C);
+    if ((*pC)->ranges != NULL) (*pC)->ranges = OFFSET_TO_PTR(base, (*pC)->ranges);
 }
 
-#define RELOC(field) if ((field) != NULL) (field) = OFFSET_TO_PTR(lbl_1_bss_3BE0, (field))
+#define RELOC(field) if ((field) != NULL) (field) = OFFSET_TO_PTR(stcoli_data, (field))
 
 static inline void init_runtimes(void) {
     u32 saved;
-    ColiRuntime *rt = lbl_1_bss_3BE4;
-    ColiObject *obj;
+    CourseCellState *rt = stcoli_cell_states;
+    CourseCell *obj;
     s32 i;
 
-        for (i = 0, obj = lbl_1_bss_3BE0->objects; i < lbl_1_bss_3BE0->objectCount; i++, obj++, rt++) {
-            saved = rt->unk_9C;
-            fn_80008BEC(rt, 0, sizeof(ColiRuntime));
-            rt->unk_9C = saved;
-            rt->x = obj->x;
-            rt->y = obj->y;
-            rt->z = obj->z;
-            rt->dx = obj->x - obj->ox;
-            rt->dy = obj->y - obj->oy;
-            rt->dz = obj->z - obj->oz;
-            rt->rx = obj->rx;
-            rt->ry = obj->ry;
-            rt->rz = obj->rz;
-            rt->rx2 = obj->rx;
-            rt->ry2 = obj->ry;
-            rt->rz2 = obj->rz;
-            lbl_8006D758();
-            lbl_8006DB74(rt->mtx_2C);
-            lbl_8006E0C8(&obj->ox);
-            lbl_8006DB74(rt->mtx_5C);
+        for (i = 0, obj = stcoli_data->cells; i < stcoli_data->cell_count; i++, obj++, rt++) {
+            saved = rt->kept_on_reset;
+            mem_util_set(rt, 0, sizeof(CourseCellState));
+            rt->kept_on_reset = saved;
+            rt->pos.x = obj->pos.x;
+            rt->pos.y = obj->pos.y;
+            rt->pos.z = obj->pos.z;
+            rt->previous_offset.x = obj->pos.x - obj->origin.x;
+            rt->previous_offset.y = obj->pos.y - obj->origin.y;
+            rt->previous_offset.z = obj->pos.z - obj->origin.z;
+            rt->rot_x = obj->rot_x;
+            rt->rot_y = obj->rot_y;
+            rt->rot_z = obj->rot_z;
+            rt->previous_rot_x = obj->rot_x;
+            rt->previous_rot_y = obj->rot_y;
+            rt->previous_rot_z = obj->rot_z;
+            mathutil_mtxA_from_identity();
+            mathutil_mtxA_to_mtx(rt->matrix);
+            mathutil_mtxA_translate_neg(&obj->origin);
+            mathutil_mtxA_to_mtx(rt->previous_matrix);
             if (obj->extra != NULL) {
-                rt->unk_98 = obj->extra->unk_C;
+                rt->radius = obj->extra->radius;
             }
             rt->flags |= obj->flags;
         }
 }
 
-void stcoli_load(s32 course, s32 initModels) {
+void stcoli_load(s32 course, s32 load_skeletons) {
     char path[32];
-    u8 file[0x5C];
+    LoadHandle file;
     u32 compSize;
     u32 uncompSize;
     void *compData;
@@ -523,351 +270,327 @@ void stcoli_load(s32 course, s32 initModels) {
         course = stcoli_debug_course;
         stcoli_debug_course = -1;
     }
-    sprintf((void *)path, (void *)("stage/COLI_COURSE%02d.lz"), course);
-    if (fn_1_45730(path, file) == 0) {
-        fn_1_45730("stage/COLI_COURSE01.lz", file);
+    sprintf(path, "stage/COLI_COURSE%02d.lz", course);
+    if (load_open(path, &file) == 0) {
+        load_open("stage/COLI_COURSE01.lz", &file);
     }
-    fn_1_458A0(file, lbl_1_bss_3BC0, 0x20, 0);
-    compSize = (PPC_LWBRX(lbl_1_bss_3BC0, 0) + 0x27) & ~0x1F;
-    uncompSize = (PPC_LWBRX(lbl_1_bss_3BC0, 4) + 0x1F) & ~0x1F;
-    uncompData = fn_1_45D0(__OSCurrHeap, uncompSize, "stcoli.c", 0x181);
-    compData = fn_1_45D0(__OSCurrHeap, compSize, "stcoli.c", 0x182);
-    if (fn_1_458A0(file, compData, compSize, 0) < 0) {
-        OSPanic((void *)("stcoli.c"), 0x184, (void *)("cannot Read"));
+    load_read(&file, som_lz_header, 0x20, 0);
+    compSize = (PPC_LWBRX(som_lz_header, 0) + 0x27) & ~0x1F;
+    uncompSize = OSRoundUp32B(PPC_LWBRX(som_lz_header, 4));
+    uncompData = alloc_from_heap(__OSCurrHeap, uncompSize, "stcoli.c", 0x181);
+    compData = alloc_from_heap(__OSCurrHeap, compSize, "stcoli.c", 0x182);
+    if (load_read(&file, compData, compSize, 0) < 0) {
+        OSPanic("stcoli.c", 0x184, "cannot Read");
     }
-    if (fn_1_45850(file) == 0) {
-        OSPanic((void *)("stcoli.c"), 0x185, (void *)("cannot Close"));
+    if (load_close(&file) == 0) {
+        OSPanic("stcoli.c", 0x185, "cannot Close");
     }
     som_decode_mem(compData, uncompData);
-    fn_1_46B4(__OSCurrHeap, compData, "stcoli.c", 0x189);
+    alloc_free_to_heap(__OSCurrHeap, compData, "stcoli.c", 0x189);
 
-    lbl_1_bss_3BE0 = uncompData;
-    if (lbl_1_bss_3BE0->models != NULL) {
-        ColiModelRef *model;
+    stcoli_data = uncompData;
+    if (stcoli_data->segments != NULL) {
+        CourseSegment *model;
         void *prev = NULL;
 
-        RELOC(lbl_1_bss_3BE0->models);
-        for (i = 0, model = lbl_1_bss_3BE0->models; i < lbl_1_bss_3BE0->modelCount; i++, model++) {
-            RELOC(model->base);
-            RELOC(model->unk_8);
-            if (prev != model->unk_8) {
-                adjust_model_tree_ptrs((struct Fn1_13A28 *)model->unk_8, (intptr_t)lbl_1_bss_3BE0);
+        RELOC(stcoli_data->segments);
+        for (i = 0, model = stcoli_data->segments; i < stcoli_data->segment_count; i++, model++) {
+            RELOC(model->checkpoints);
+            RELOC(model->track);
+            if (prev != model->track) {
+                stcoli_adjust_node_ptrs(model->track, (intptr_t)stcoli_data);
             }
-            prev = model->unk_8;
+            prev = model->track;
         }
     }
-    RELOC(lbl_1_bss_3BE0->unk_14);
-    lbl_1_bss_3BE0->objects = OFFSET_TO_PTR(lbl_1_bss_3BE0, lbl_1_bss_3BE0->objects);
+    RELOC(stcoli_data->cpu_zone_list);
+    stcoli_data->cells = OFFSET_TO_PTR(stcoli_data, stcoli_data->cells);
     {
-        ColiObject *obj;
+        CourseCell *obj;
 
-        for (i = 0, obj = lbl_1_bss_3BE0->objects; i < lbl_1_bss_3BE0->objectCount; i++, obj++) {
+        for (i = 0, obj = stcoli_data->cells; i < stcoli_data->cell_count; i++, obj++) {
             s32 j;
 
-            if (0.0f == obj->unk_108 && 0.0f == obj->unk_10C) {
-                obj->unk_108 = lbl_1_bss_3BE0->unk_0;
-                obj->unk_10C = lbl_1_bss_3BE0->unk_4;
+            if (0.0f == obj->start && 0.0f == obj->end) {
+                obj->start = stcoli_data->start;
+                obj->end = stcoli_data->end;
             }
             if (obj->anim != NULL) {
-                adjust_anim_ptrs(&obj->anim, lbl_1_bss_3BE0);
+                adjust_anim_ptrs(&obj->anim, stcoli_data);
             }
-            RELOC(obj->unk_24);
+            RELOC(obj->triangles);
             for (j = 0; j < 14; j++) {
-                if (obj->banks0[j] != NULL) {
+                if (obj->triangle_grids[j] != NULL) {
                     s32 k;
-                    void **q;
+                    s16 **q;
 
-                    obj->banks0[j] = OFFSET_TO_PTR(lbl_1_bss_3BE0, obj->banks0[j]);
-                    for (k = 0, q = obj->banks0[j]; k < obj->columns * obj->rows; k++, q++) {
+                    obj->triangle_grids[j] = OFFSET_TO_PTR(stcoli_data, obj->triangle_grids[j]);
+                    for (k = 0, q = obj->triangle_grids[j]; k < obj->columns * obj->rows; k++, q++) {
                         RELOC(*q);
                     }
                 }
             }
-            RELOC(obj->unk_78);
+            RELOC(obj->quads);
             for (j = 0; j < 14; j++) {
-                if (obj->banks1[j] != NULL) {
+                if (obj->quad_grids[j] != NULL) {
                     s32 k;
-                    void **q;
+                    s16 **q;
 
-                    obj->banks1[j] = OFFSET_TO_PTR(lbl_1_bss_3BE0, obj->banks1[j]);
-                    for (k = 0, q = obj->banks1[j]; k < obj->columns * obj->rows; k++, q++) {
+                    obj->quad_grids[j] = OFFSET_TO_PTR(stcoli_data, obj->quad_grids[j]);
+                    for (k = 0, q = obj->quad_grids[j]; k < obj->columns * obj->rows; k++, q++) {
                         RELOC(*q);
                     }
                 }
             }
-            RELOC(obj->unk_B8);
-            RELOC(obj->unk_C0);
-            RELOC(obj->unk_C8);
-            RELOC(obj->unk_D0);
-            RELOC(obj->unk_D8);
-            RELOC(obj->unk_E0);
+            RELOC(obj->first_relocated_ptr);
+            RELOC(obj->second_relocated_ptr);
+            RELOC(obj->third_relocated_ptr);
+            RELOC(obj->fourth_relocated_ptr);
+            RELOC(obj->instances);
+            RELOC(obj->models);
             RELOC(obj->extra);
-            RELOC(obj->unk_E8);
+            RELOC(obj->fifth_relocated_ptr);
             for (j = 0; j < 2; j++) {
-                RELOC(obj->unk_110[j].first);
-                RELOC(obj->unk_110[j].second);
+                RELOC(obj->uv_scroll[j * 2]);
+                RELOC(obj->uv_scroll[j * 2 + 1]);
             }
         }
     }
-    RELOC(lbl_1_bss_3BE0->unk_20);
-    RELOC(lbl_1_bss_3BE0->unk_24);
-    RELOC(lbl_1_bss_3BE0->unk_2C);
-    RELOC(lbl_1_bss_3BE0->unk_3C);
-    RELOC(lbl_1_bss_3BE0->unk_44);
-    RELOC(lbl_1_bss_3BE0->rec24);
-    for (i = 0; i < lbl_1_bss_3BE0->rec24Count; i++) {
-        lbl_1_bss_3BE0->rec24[i].unk_0 = OFFSET_TO_PTR(lbl_1_bss_3BE0, lbl_1_bss_3BE0->rec24[i].unk_0);
+    RELOC(stcoli_data->relocated_ptr_20);
+    RELOC(stcoli_data->min_y);
+    RELOC(stcoli_data->relocated_ptr_2C);
+    RELOC(stcoli_data->relocated_ptr_3C);
+    RELOC(stcoli_data->relocated_ptr_44);
+    RELOC(stcoli_data->model_records);
+    for (i = 0; i < stcoli_data->model_record_count; i++) {
+        stcoli_data->model_records[i].models = OFFSET_TO_PTR(stcoli_data, stcoli_data->model_records[i].models);
     }
-    RELOC(lbl_1_bss_3BE0->words);
-    for (i = 0; i < lbl_1_bss_3BE0->wordCount; i++) {
-        lbl_1_bss_3BE0->words[i] = OFFSET_TO_PTR(lbl_1_bss_3BE0, lbl_1_bss_3BE0->words[i]);
+    RELOC(stcoli_data->words);
+    for (i = 0; i < stcoli_data->word_count; i++) {
+        stcoli_data->words[i] = OFFSET_TO_PTR(stcoli_data, stcoli_data->words[i]);
     }
-    if (lbl_1_bss_3BE0->unk_80 != NULL) {
-        ColiAnim *anim;
+    if (stcoli_data->fog_curves != NULL) {
+        BackgroundCurve *anim;
 
-        lbl_1_bss_3BE0->unk_80 = OFFSET_TO_PTR(lbl_1_bss_3BE0, lbl_1_bss_3BE0->unk_80);
-        anim = lbl_1_bss_3BE0->unk_80;
-        anim->tracks[0].keys = OFFSET_TO_PTR(lbl_1_bss_3BE0, anim->tracks[0].keys);
-        anim->tracks[1].keys = OFFSET_TO_PTR(lbl_1_bss_3BE0, anim->tracks[1].keys);
-        anim->tracks[2].keys = OFFSET_TO_PTR(lbl_1_bss_3BE0, anim->tracks[2].keys);
-        anim->tracks[3].keys = OFFSET_TO_PTR(lbl_1_bss_3BE0, anim->tracks[3].keys);
-        anim->tracks[4].keys = OFFSET_TO_PTR(lbl_1_bss_3BE0, anim->tracks[4].keys);
-        anim->tracks[5].keys = OFFSET_TO_PTR(lbl_1_bss_3BE0, anim->tracks[5].keys);
+        stcoli_data->fog_curves = OFFSET_TO_PTR(stcoli_data, stcoli_data->fog_curves);
+        anim = stcoli_data->fog_curves;
+        anim[0].keys = OFFSET_TO_PTR(stcoli_data, anim[0].keys);
+        anim[1].keys = OFFSET_TO_PTR(stcoli_data, anim[1].keys);
+        anim[2].keys = OFFSET_TO_PTR(stcoli_data, anim[2].keys);
+        anim[3].keys = OFFSET_TO_PTR(stcoli_data, anim[3].keys);
+        anim[4].keys = OFFSET_TO_PTR(stcoli_data, anim[4].keys);
+        anim[5].keys = OFFSET_TO_PTR(stcoli_data, anim[5].keys);
     }
-    RELOC(lbl_1_bss_3BE0->unk_84);
-    RELOC(lbl_1_bss_3BE0->recA0);
-    for (i = 0; i < lbl_1_bss_3BE0->recA0Count; i++) {
-        ColiRecA0 *rec = &lbl_1_bss_3BE0->recA0[i];
+    RELOC(stcoli_data->fog_type);
+    RELOC(stcoli_data->recordsA0);
+    for (i = 0; i < stcoli_data->recordA0_count; i++) {
+        CourseRecordA0 *rec = &stcoli_data->recordsA0[i];
 
-        RELOC(rec->unk_C);
-        RELOC(rec->unk_14);
-        RELOC(rec->unk_1C);
+        RELOC(rec->relocated_ptr_0C);
+        RELOC(rec->relocated_ptr_14);
+        RELOC(rec->relocated_ptr_1C);
     }
-    RELOC(lbl_1_bss_3BE0->rec70);
-    for (i = 0; i < lbl_1_bss_3BE0->rec70Count; i++) {
-        ColiRec70 *rec = &lbl_1_bss_3BE0->rec70[i];
+    RELOC(stcoli_data->records70);
+    for (i = 0; i < stcoli_data->record70_count; i++) {
+        CourseRecord70 *rec = &stcoli_data->records70[i];
 
-        rec->unk_0 = OFFSET_TO_PTR(lbl_1_bss_3BE0, rec->unk_0);
-        RELOC(rec->unk_24);
-        RELOC(rec->unk_2C);
-        RELOC(rec->unk_34);
-        RELOC(rec->unk_3C);
-        RELOC(rec->unk_44);
-        RELOC(rec->unk_4C);
-        RELOC(rec->unk_54);
-        if (rec->unk_4C != NULL) {
-            rec->unk_5C = OFFSET_TO_PTR(lbl_1_bss_3BE0, rec->unk_5C);
+        rec->relocated_ptr_00 = OFFSET_TO_PTR(stcoli_data, rec->relocated_ptr_00);
+        RELOC(rec->relocated_ptr_24);
+        RELOC(rec->relocated_ptr_2C);
+        RELOC(rec->relocated_ptr_34);
+        RELOC(rec->relocated_ptr_3C);
+        RELOC(rec->relocated_ptr_44);
+        RELOC(rec->relocated_ptr_4C);
+        RELOC(rec->relocated_ptr_54);
+        if (rec->relocated_ptr_4C != NULL) {
+            rec->relocated_ptr_5C = OFFSET_TO_PTR(stcoli_data, rec->relocated_ptr_5C);
         }
     }
-    RELOC(lbl_1_bss_3BE0->unk_90);
-    RELOC(lbl_1_bss_3BE0->unk_98);
-    RELOC(lbl_1_bss_3BE0->unk_A0);
-    RELOC(lbl_1_bss_3BE0->unk_A8);
-    RELOC(lbl_1_bss_3BE0->unk_B0);
-    if (lbl_1_bss_3BE0->rec38 != NULL) {
-        ColiRec38 *rec;
+    RELOC(stcoli_data->length);
+    RELOC(stcoli_data->effect_volumes);
+    RELOC(stcoli_data->trigger_volumes);
+    RELOC(stcoli_data->spawns);
+    RELOC(stcoli_data->gates);
+    if (stcoli_data->story_objects != NULL) {
+        CourseStoryObject *rec;
 
-        lbl_1_bss_3BE0->rec38 = OFFSET_TO_PTR(lbl_1_bss_3BE0, lbl_1_bss_3BE0->rec38);
-        for (i = 0, rec = lbl_1_bss_3BE0->rec38; i < lbl_1_bss_3BE0->rec38Count; i++, rec++) {
+        stcoli_data->story_objects = OFFSET_TO_PTR(stcoli_data, stcoli_data->story_objects);
+        for (i = 0, rec = stcoli_data->story_objects; i < stcoli_data->story_object_count; i++, rec++) {
             if (rec->anim != NULL) {
-                adjust_anim_ptrs(&rec->anim, lbl_1_bss_3BE0);
+                adjust_anim_ptrs(&rec->anim, stcoli_data);
             }
         }
     }
-    if (lbl_1_bss_3BE0->grid != NULL) {
-        void **cell;
+    if (stcoli_data->segment_grid != NULL) {
+        s16 **cell;
 
-        lbl_1_bss_3BE0->grid = OFFSET_TO_PTR(lbl_1_bss_3BE0, lbl_1_bss_3BE0->grid);
-        for (i = 0, cell = lbl_1_bss_3BE0->grid; i < lbl_1_bss_3BE0->gridColumns * lbl_1_bss_3BE0->gridRows; i++, cell++) {
+        stcoli_data->segment_grid = OFFSET_TO_PTR(stcoli_data, stcoli_data->segment_grid);
+        for (i = 0, cell = stcoli_data->segment_grid; i < stcoli_data->grid_columns * stcoli_data->grid_rows; i++, cell++) {
             RELOC(*cell);
         }
     }
-    if (lbl_1_bss_3BE0->sub54 != NULL) {
-        ColiSub54 *sub;
+    if (stcoli_data->objects != NULL) {
+        CourseObject *object;
 
-        lbl_1_bss_3BE0->sub54 = OFFSET_TO_PTR(lbl_1_bss_3BE0, lbl_1_bss_3BE0->sub54);
-        for (i = 0, sub = lbl_1_bss_3BE0->sub54; i < lbl_1_bss_3BE0->sub54Count; i++, sub++) {
-            if (sub->unk_30 != NULL) {
-                adjust_sub54_anim(&sub->unk_30, lbl_1_bss_3BE0);
+        stcoli_data->objects = OFFSET_TO_PTR(stcoli_data, stcoli_data->objects);
+        for (i = 0, object = stcoli_data->objects; i < stcoli_data->object_count; i++, object++) {
+            if (object->anim != NULL) {
+                adjust_object_anim(&object->anim, stcoli_data);
             }
-            if (sub->unk_34 != NULL) {
-                adjust_sub54_ptrs(&sub->unk_34, lbl_1_bss_3BE0);
+            if (object->motion != NULL) {
+                adjust_object_motion(&object->motion, stcoli_data);
             }
-            if (sub->unk_38 != NULL) {
-                adjust_sub54_c(&sub->unk_38, lbl_1_bss_3BE0);
+            if (object->skeleton != NULL) {
+                adjust_object_skeleton(&object->skeleton, stcoli_data);
             }
-            RELOC(sub->unk_3C);
-            sub->unk_8 = OFFSET_TO_PTR(lbl_1_bss_3BE0, sub->unk_8);
+            RELOC(object->matrix);
+            object->models = OFFSET_TO_PTR(stcoli_data, object->models);
         }
     }
-    if (lbl_1_bss_3BE0->groupCount > 0) {
-        ColiGroup *group;
+    if (stcoli_data->model_set_count > 0) {
+        CourseModelSet *group;
 
-        lbl_1_bss_3BE0->groups = OFFSET_TO_PTR(lbl_1_bss_3BE0, lbl_1_bss_3BE0->groups);
-        for (i = 0, group = lbl_1_bss_3BE0->groups; i < lbl_1_bss_3BE0->groupCount; i++, group++) {
-            ColiElem *elem;
+        stcoli_data->model_sets = OFFSET_TO_PTR(stcoli_data, stcoli_data->model_sets);
+        for (i = 0, group = stcoli_data->model_sets; i < stcoli_data->model_set_count; i++, group++) {
+            CourseModelLod *elem;
             s32 j;
 
-            group->elems = OFFSET_TO_PTR(lbl_1_bss_3BE0, group->elems);
-            for (j = 0, elem = group->elems; j < group->count; j++, elem++) {
-                elem->unk_4 = OFFSET_TO_PTR(lbl_1_bss_3BE0, elem->unk_4);
+            group->lods = OFFSET_TO_PTR(stcoli_data, group->lods);
+            for (j = 0, elem = group->lods; j < group->count; j++, elem++) {
+                elem->name = OFFSET_TO_PTR(stcoli_data, elem->name);
             }
-            if (group->unk_C != NULL) {
-                ColiGroupC *c;
+            if (group->mesh != NULL) {
+                CourseMesh *c;
 
-                group->unk_C = OFFSET_TO_PTR(lbl_1_bss_3BE0, group->unk_C);
-                c = group->unk_C;
-                RELOC(c->unk_1C);
-                RELOC(c->unk_20);
+                group->mesh = OFFSET_TO_PTR(stcoli_data, group->mesh);
+                c = group->mesh;
+                RELOC(c->triangles);
+                RELOC(c->quads);
             }
         }
     }
 
-    lbl_1_bss_3BE4 = fn_1_45D0(__OSCurrHeap, lbl_1_bss_3BE0->objectCount * sizeof(ColiRuntime), "stcoli.c", 0x2A7);
-    fn_800793D4(lbl_1_bss_3BE4, 0, lbl_1_bss_3BE0->objectCount * sizeof(ColiRuntime));
+    stcoli_cell_states = alloc_from_heap(__OSCurrHeap, stcoli_data->cell_count * sizeof(CourseCellState), "stcoli.c", 0x2A7);
+    av_copy_memset_lc(stcoli_cell_states, 0, stcoli_data->cell_count * sizeof(CourseCellState));
     init_runtimes();
-    if (initModels != 0 && lbl_1_bss_3BE0->sub54 != NULL) {
-        fn_1_9D420(lbl_1_bss_3BE0->sub54, lbl_1_bss_3BE0->sub54Count);
+    if (load_skeletons != 0 && stcoli_data->objects != NULL) {
+        background_load_skeletons(stcoli_data->objects, stcoli_data->object_count);
     }
-    lbl_1_bss_7AC88 = *lbl_1_bss_3BE0->unk_90 / 512.0f;
-    lbl_1_bss_7AC9C = 512.0f / *lbl_1_bss_3BE0->unk_90;
-    if (lbl_1_bss_3BE0->models != NULL) {
-        stcoli_patch_course_models(course);
+    enemy_ctrl_line_step = *stcoli_data->length / 512.0f;
+    enemy_ctrl_line_scale = 512.0f / *stcoli_data->length;
+    if (stcoli_data->segments != NULL) {
+        stcoli_patch_sect_joins(course);
     }
 }
 #undef OFFSET_TO_PTR
 #undef RELOC
 
 void stcoli_unload(void) {
-    if (lbl_1_bss_3BE0 != NULL) {
-        if (lbl_1_bss_3BE0->sub54 != NULL) {
-            fn_1_9D77C(lbl_1_bss_3BE0->sub54, lbl_1_bss_3BE0->sub54Count);
+    if (stcoli_data != NULL) {
+        if (stcoli_data->objects != NULL) {
+            background_free_skeletons(stcoli_data->objects, stcoli_data->object_count);
         }
 
-        fn_1_46B4(__OSCurrHeap, lbl_1_bss_3BE4, "stcoli.c", 0x2c9);
-        lbl_1_bss_3BE4 = NULL;
-        fn_1_46B4(__OSCurrHeap, lbl_1_bss_3BE0, "stcoli.c", 0x2cb);
-        lbl_1_bss_3BE0 = NULL;
+        alloc_free_to_heap(__OSCurrHeap, stcoli_cell_states, "stcoli.c", 0x2c9);
+        stcoli_cell_states = NULL;
+        alloc_free_to_heap(__OSCurrHeap, stcoli_data, "stcoli.c", 0x2cb);
+        stcoli_data = NULL;
     }
 }
 
-void stcoli_preload(char *arg0, int arg1) {
+void stcoli_preload(s32 stage, int async) {
     char buffer[32];
 
-    sprintf(buffer, "stage/COLI_COURSE%02d.lz", arg0);
-    if (arg1 != 0) {
-        fn_1_465D0(buffer, 2);
+    sprintf(buffer, "stage/COLI_COURSE%02d.lz", stage);
+    if (async != 0) {
+        load_queue_file(buffer, 2);
     } else {
-        fn_1_465D0(buffer, 1);
+        load_queue_file(buffer, 1);
     }
 }
 
-void *stcoli_get_unk14(void) {
-    if (lbl_1_bss_3BE0 != 0) {
-        return lbl_1_bss_3BE0->unk_14;
+void *stcoli_get_cpu_zones(void) {
+    if (stcoli_data != 0) {
+        return stcoli_data->cpu_zone_list;
     }
     return 0;
 }
 
-typedef struct StcoliEntry {
-    s32 unk_0;
-    s32 unk_4;
-    s8 unk_8;
-    s8 unk_9;
-} StcoliEntry;
+#include "game/main_rel/stcoli_types.h"
 
 #if VERSION != VERSION_JPN /* GFZJ01 has no table for the courses 0x8B/0x8C */
-StcoliEntry lbl_1_data_51F0[] = { {0x8B, 0, 0, 1}, {0x8C, 0, 1, 0}, {-1, 0, 0, 0} };
+StcoliEntry stcoli_sect_patch_03[] = { {0x8B, 0, 0, 1}, {0x8C, 0, 1, 0}, {-1, 0, 0, 0} };
 #endif
-StcoliEntry lbl_1_data_5214[] = {
+StcoliEntry stcoli_sect_patch_07[] = {
     {0x20, 0, 1, 0}, {0x21, 0, 1, 0}, {0x22, 0, 1, 0}, {0x23, 0, 1, 0}, {0x24, 0, 1, 0}, {0x25, 0, 1, 0},
     {0x26, 0, 1, 0}, {0x27, 0, 1, 0}, {0x28, 0, 1, 0}, {0x29, 0, 1, 0}, {0x2A, 0, 1, 0}, {-1, 0, 0, 0},
 };
-StcoliEntry lbl_1_data_52A4[] = {
+StcoliEntry stcoli_sect_patch_16[] = {
     {0x5E, 0, 0, 1}, {0x5F, 0, 1, 0}, {0x5F, 1, 1, 0}, {0x5F, 2, 1, 0}, {0x79, 0, 0, 1}, {0x79, 1, 0, 1},
     {0x79, 2, 0, 1}, {0x7A, 0, 1, 0}, {-1, 0, 0, 0},
 };
-StcoliEntry lbl_1_data_5310[] = {
+StcoliEntry stcoli_sect_patch_21[] = {
     {0x43, 0, 0, 1}, {0x44, 0, 1, 0}, {0x4F, 0, 0, 1}, {0x50, 0, 1, 0}, {0x5B, 0, 0, 1}, {0x5C, 0, 1, 0},
     {-1, 0, 0, 0},
 };
-StcoliEntry lbl_1_data_5364[] = {
+StcoliEntry stcoli_sect_patch_27[] = {
     {0xA, 0, 0, 1}, {0xB, 1, 1, 0}, {0xB, 0, 1, 0}, {0x14, 0, 0, 1}, {0x15, 0, 1, 0}, {-1, 0, 0, 0},
 };
-StcoliEntry lbl_1_data_53AC[] = {
+StcoliEntry stcoli_sect_patch_28[] = {
     {0x73, 0, 0, 1}, {0x74, 0, 1, 0}, {0x74, 1, 1, 0}, {0x74, 2, 1, 0}, {0x90, 0, 0, 1}, {0x90, 1, 0, 1},
     {0x90, 2, 0, 1}, {0x91, 0, 1, 0}, {0xA7, 0, 0, 1}, {0xA8, 0, 1, 0}, {0xA8, 1, 1, 0}, {0xA8, 2, 1, 0},
     {0xC6, 0, 0, 1}, {0xC6, 1, 0, 1}, {0xC6, 2, 0, 1}, {0xC7, 0, 1, 0}, {-1, 0, 0, 0},
 };
-/* No entry of lbl_1_data_54B4 points to this table. */
-StcoliEntry lbl_1_data_5478[] = { {0x9, 0, 0, 1}, {0xA, 0, 1, 0}, {0x13, 0, 0, 1}, {0x14, 0, 1, 0}, {-1, 0, 0, 0} };
+/* No entry of stcoli_sect_patches points to this table. */
+StcoliEntry stcoli_sect_patch_unused[] = { {0x9, 0, 0, 1}, {0xA, 0, 1, 0}, {0x13, 0, 0, 1}, {0x14, 0, 1, 0}, {-1, 0, 0, 0} };
 
-StcoliEntry *lbl_1_data_54B4[36] = {
+StcoliEntry *stcoli_sect_patches[36] = {
 #if VERSION == VERSION_JPN
     NULL, NULL, NULL, NULL,
 #else
-    NULL, NULL, NULL, lbl_1_data_51F0,
+    NULL, NULL, NULL, stcoli_sect_patch_03,
 #endif
-    NULL, NULL, NULL, lbl_1_data_5214, NULL, NULL, NULL, NULL,
-    NULL, NULL, NULL, NULL, lbl_1_data_52A4, NULL, NULL, NULL, NULL, lbl_1_data_5310, NULL, NULL,
-    NULL, NULL, NULL, lbl_1_data_5364, lbl_1_data_53AC, NULL, NULL, NULL, NULL, NULL, NULL, NULL,
+    NULL, NULL, NULL, stcoli_sect_patch_07, NULL, NULL, NULL, NULL,
+    NULL, NULL, NULL, NULL, stcoli_sect_patch_16, NULL, NULL, NULL, NULL, stcoli_sect_patch_21, NULL, NULL,
+    NULL, NULL, NULL, stcoli_sect_patch_27, stcoli_sect_patch_28, NULL, NULL, NULL, NULL, NULL, NULL, NULL,
 };
 
-typedef struct StcoliPart {
-    u8 pad_0[8];
-    f32 unk_8;
-    f32 unk_C;
-    f32 unk_10;
-    f32 unk_14;
-    u8 pad_18[8];
-    f32 unk_20;
-    f32 unk_24;
-    f32 unk_28;
-    f32 unk_2C;
-    f32 unk_30;
-    u8 pad_34[8];
-    f32 unk_3C;
-    u8 pad_40[0xC];
-    s8 unk_4C;
-    s8 unk_4D;
-    u8 pad_4E[2];
-} StcoliPart;
 
-void stcoli_patch_course_models(s32 index) {
+void stcoli_patch_sect_joins(s32 index) {
     StcoliEntry *entry;
-    ColiModelRef *record;
-    StcoliPart *part;
+    CourseSegment *record;
+    CourseCheckpoint *part;
 
-    if (lbl_1_bss_3BE0 == NULL) {
+    if (stcoli_data == NULL) {
         return;
     }
     if ((u32)index >= 0x24) {
         return;
     }
-    entry = lbl_1_data_54B4[index];
+    entry = stcoli_sect_patches[index];
     if (entry == NULL) {
         return;
     }
-    while (entry->unk_0 >= 0) {
-        record = lbl_1_bss_3BE0->models + entry->unk_0;
-        if (entry->unk_4 >= record->count) {
+    while (entry->sect >= 0) {
+        record = stcoli_data->segments + entry->sect;
+        if (entry->branch >= record->checkpoint_count) {
             return;
         }
-        part = (StcoliPart *)record->base + entry->unk_4;
-        if (entry->unk_8) {
+        part = record->checkpoints + entry->branch;
+        if (entry->joined_prev) {
             if (index == 7) {
-                vec_set_xyz(&part->unk_C, 0.0f, 0.0f, 1.0f);
-                part->unk_8 = -part->unk_20;
-            } else if (!part->unk_4C) {
-                part->unk_4C = 1;
+                vec_set_xyz(&part->start_normal, 0.0f, 0.0f, 1.0f);
+                part->start_distance = -part->start.z;
+            } else if (!part->joins_previous) {
+                part->joins_previous = 1;
             }
         }
-        if (entry->unk_9) {
+        if (entry->joined_next) {
             if (index == 7) {
-                vec_set_xyz(&part->unk_28, 0.0f, 0.0f, -1.0f);
-                part->unk_24 = part->unk_3C;
-            } else if (!part->unk_4D) {
-                part->unk_4D = 1;
+                vec_set_xyz(&part->end_normal, 0.0f, 0.0f, -1.0f);
+                part->end_distance = part->end.z;
+            } else if (!part->joins_next) {
+                part->joins_next = 1;
             }
         }
         entry++;

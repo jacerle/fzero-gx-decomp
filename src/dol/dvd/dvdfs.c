@@ -1,17 +1,16 @@
+#include "dolphin/dvd.h"
+#include "dolphin/os/OSError.h"
+#include "dolphin/os/OSInterrupt.h"
 #include "version.h"
 #include <dolphin/types.h>
 #include <dolphin/os/OSThread.h>
 #include <dolphin/dvd.h>
 #include "sdk_addresses.h"
 #include "dolphin/hw_regs.h"
-extern s32 DVDCancel();
 
 typedef unsigned int uint;
 
-typedef struct OSBootInfo {
-    u8 pad[0x38];
-    void *FSTLocation;
-} OSBootInfo;
+#include "dolphin/os/OSBootInfo.h"
 
 typedef struct FSTEntry FSTEntry;
 struct FSTEntry {
@@ -29,30 +28,24 @@ static char fileNotFound[] __attribute__((aligned(8))) = "Warning: DVDOpen(): fi
 static char readAsyncOutOfRange[] __attribute__((aligned(4))) = "DVDReadAsync(): specified area is out of the file  ";
 static char readOutOfRange[] __attribute__((aligned(4))) = "DVDRead(): specified area is out of the file  ";
 
-void OSReport(const char *msg, ...);
-void OSPanic(const char *file, int line, const char *message, ...);
 int tolower(int c);
 BOOL DVDReadAbsAsyncPrio(DVDCommandBlock *block, void *addr, s32 length, s32 offset,
                          void (*callback)(s32 result, DVDCommandBlock *block), s32 prio);
-BOOL OSDisableInterrupts(void);
-BOOL OSRestoreInterrupts(BOOL level);
-void OSSleepThread(OSThreadQueue *queue);
-void OSWakeupThread(OSThreadQueue *queue);
 
 BOOL DVDGetCurrentDir(char *path, u32 maxlen);
 void cbForReadAsync(s32 result, DVDCommandBlock *block);
 void cbForReadSync(s32 result, DVDCommandBlock *block);
 
 u32 __DVDLongFileNameFlag;
-u32 lbl_801A68B0;
+u32 dvd_current_directory;
 u32 MaxEntryNum;
 char *FstStringStart;
 FSTEntry *FstStart;
-OSBootInfo *BootInfo_801A68A0;
+OSBootInfo *DVDFSBootInfoPtr;
 
 void __DVDFSInit(void) {
-    BootInfo_801A68A0 = (OSBootInfo *)0x80000000; /* fzgx-allow: A1,A2 unnamed OS/hardware memory */
-    FstStart = (FSTEntry *)BootInfo_801A68A0->FSTLocation;
+    DVDFSBootInfoPtr = (OSBootInfo *)0x80000000; /* fzgx-allow: A1,A2 unnamed OS/hardware memory */
+    FstStart = DVDFSBootInfoPtr->FSTLocation;
     if (FstStart) {
         MaxEntryNum = FstStart[0].nextEntryOrLength;
         FstStringStart = (char *)&FstStart[MaxEntryNum];
@@ -82,7 +75,7 @@ s32 DVDConvertPathToEntrynum(const char *pathPtr) {
     const char *extentionStart;
     BOOL illegal;
     BOOL extention;
-    dirLookAt = lbl_801A68B0;
+    dirLookAt = dvd_current_directory;
     while (1) {
         if (*pathPtr == '\0') {
             return (s32)dirLookAt;
@@ -107,22 +100,22 @@ s32 DVDConvertPathToEntrynum(const char *pathPtr) {
             }
         }
         if (!__DVDLongFileNameFlag) {
-            extention = (0);
-            illegal = (0);
+            extention = 0;
+            illegal = 0;
             for (ptr = pathPtr; (*ptr != '\0') && (*ptr != '/'); ptr++) {
                 if (*ptr == '.') {
-                    if ((ptr - pathPtr > 8) || (extention == (1))) {
-                        illegal = (1);
+                    if ((ptr - pathPtr > 8) || (extention == 1)) {
+                        illegal = 1;
                         break;
                     }
-                    extention = (1);
+                    extention = 1;
                     extentionStart = ptr + 1;
                 } else if (*ptr == ' ') {
-                    illegal = (1);
+                    illegal = 1;
                 }
             }
-            if ((extention == (1)) && (ptr - extentionStart > 3)) {
-                illegal = (1);
+            if ((extention == 1) && (ptr - extentionStart > 3)) {
+                illegal = 1;
             }
             if (illegal) {
                 OSPanic("dvdfs.c", VERSION_SELECT(379, 383, 379),
@@ -140,12 +133,12 @@ s32 DVDConvertPathToEntrynum(const char *pathPtr) {
              i = (((FstStart[i].isDirAndStringOff & 0xff000000) == 0) ? (0) : (1))
                      ? (FstStart[i].nextEntryOrLength)
                      : (i + 1)) {
-            if (((((FstStart[i].isDirAndStringOff & 0xff000000) == 0) ? (0) : (1)) == (0)) &&
-                (isDir == (1))) {
+            if (((((FstStart[i].isDirAndStringOff & 0xff000000) == 0) ? (0) : (1)) == 0) &&
+                (isDir == 1)) {
                 continue;
             }
             stringPtr = FstStringStart + (FstStart[i].isDirAndStringOff & ~0xff000000);
-            if (isSame(ptr, stringPtr) == (1)) {
+            if (isSame(ptr, stringPtr) == 1) {
                 goto next_hier; // Preserve the verified SDK control flow.
             }
         }
@@ -190,8 +183,8 @@ BOOL DVDOpen(const char *fileName, DVDFileInfo *fileInfo) {
     return 1;
 }
 
-s32 DVDClose(void) {
-    DVDCancel();
+s32 DVDClose(DVDFileInfo *fileInfo) {
+    DVDCancel(&fileInfo->cb);
     return 1;
 }
 
@@ -239,7 +232,7 @@ static inline BOOL DVDConvertEntrynumToPath(s32 entrynum, char *path, u32 maxlen
 }
 
 BOOL DVDGetCurrentDir(char *path, u32 maxlen) {
-    return DVDConvertEntrynumToPath((s32)lbl_801A68B0, path, maxlen);
+    return DVDConvertEntrynumToPath((s32)dvd_current_directory, path, maxlen);
 }
 
 BOOL DVDChangeDir(char *dirName) {
@@ -249,7 +242,7 @@ BOOL DVDChangeDir(char *dirName) {
         ((((FstStart[entry].isDirAndStringOff & 0xff000000) == 0) ? 0 : 1) == 0)) {
         return 0;
     }
-    lbl_801A68B0 = (u32)entry;
+    dvd_current_directory = (u32)entry;
     return 1;
 }
 
@@ -290,13 +283,13 @@ s32 DVDReadPrio(DVDFileInfo *fileInfo, void *addr, s32 length, s32 offset, s32 p
     block = &fileInfo->cb;
     result =
         DVDReadAbsAsyncPrio(block, addr, length, (fileInfo->startAddr + offset), cbForReadSync, prio);
-    if (result == (0)) {
+    if (result == 0) {
         return -1;
     }
     enabled = OSDisableInterrupts();
     while ((1)) {
 // Hardware or OS state can change asynchronously.
-        state = ((volatile DVDCommandBlock *)block)->state;
+        state = block->state;
         if (state == 0) {
             retVal = block->transferredSize;
             break;

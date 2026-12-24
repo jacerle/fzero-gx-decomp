@@ -1,5 +1,7 @@
+#include "dol/runtime.h"
 #include "types.h"
 #include "ppc_intrinsics.h"
+#include "msl/double_words.h"
 
 
 /* --- dol/__kernel_tan.c --- */
@@ -14,31 +16,19 @@ static inline double fabs(double x) {
     return PPC_FABS(x);
 }
 
-double __kernel_tan(double x, double y, int iy);
 
 /* --- dol/copysign.c --- */
 /* --- dol/copysign.c --- */
-typedef union {
-    f64 value;
-    struct {
-        u32 hi;
-        u32 lo;
-    } words;
-} DoubleBits;
 
-f64 copysign(f64 a, f64 b);
 
-/* --- dol/fn_80087E80.c --- */
-extern f64 __kernel_cos(f64, f64);
-extern u32 __ieee754_rem_pio2(f64 *, f64);
-extern f64 __kernel_sin(u32, f64, f64);
+/* --- dol/cos_double.c --- */
 
-f64 fn_80087E80(f64 value) {
+f64 cos_double(f64 value) {
     f64 parts[2];
     s32 bits;
     u32 quadrant;
 
-    bits = *(s32 *)&value;
+    bits = DOUBLE_HI(s32, value);
     bits &= 0x7fffffff;
     if (bits <= 0x3fe921fb) {
         return __kernel_cos(value, 0.0);
@@ -47,15 +37,15 @@ f64 fn_80087E80(f64 value) {
         return value - value;
     }
 
-    quadrant = __ieee754_rem_pio2(parts, value) & 3;
+    quadrant = __ieee754_rem_pio2(value, parts) & 3;
     switch (quadrant) {
     case 0:
         return __kernel_cos(parts[0], parts[1]);
     case 1:
-        return -__kernel_sin(1, parts[0], parts[1]);
+        return -__kernel_sin(parts[0], parts[1], 1);
     case 2:
         return -__kernel_cos(parts[0], parts[1]);
     default:
-        return __kernel_sin(1, parts[0], parts[1]);
+        return __kernel_sin(parts[0], parts[1], 1);
     }
 }

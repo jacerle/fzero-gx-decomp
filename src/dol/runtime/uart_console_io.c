@@ -1,3 +1,5 @@
+#include "dolphin/exi.h"
+#include "dol/trk.h"
 #include "types.h"
 #include "msl/file_callbacks.h"
 
@@ -7,10 +9,7 @@
 /* --- dol/__close_console.c --- */
 /* --- dol/__write_console.c --- */
 extern u32 OSGetConsoleType(void);
-s32 lbl_801A6DE8 __attribute__((aligned(8)));
-extern s32 InitializeUART(u32 arg);
-extern s32 WriteUARTN(void *arg0, u32 arg1);
-extern void __TRK_write_console(void *arg0, void *arg1, size_t *arg2, void *arg3);
+s32 uart_console_initialized __attribute__((aligned(8)));
 
 static int __init_uart_console(void);
 
@@ -26,7 +25,7 @@ int __write_console(u32 handle, u8 *buffer, size_t *count, void (*idle)(void)) {
         }
     }
 
-    __TRK_write_console((void *)handle, buffer, count, (void *)idle);
+    __TRK_write_console((void *)handle, buffer, count, idle);
     return 0;
 }
 
@@ -38,11 +37,11 @@ int __close_console(u32 handle) {
 static int __init_uart_console(void) {
     int result = 0;
 
-    if (lbl_801A6DE8 == 0) {
+    if (uart_console_initialized == 0) {
         result = InitializeUART(0xE100);
 
         if (result == 0) {
-            lbl_801A6DE8 = 1;
+            uart_console_initialized = 1;
         }
     }
 

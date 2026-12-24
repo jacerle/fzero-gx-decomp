@@ -1,91 +1,14 @@
+#include "dol/ai.h"
+#include "dolphin/os/OSInterrupt.h"
 #include "types.h"
-extern void AISetStreamVolLeft(u8 vol);
-extern void AISetStreamVolRight(u8 vol);
+#include "dolphin/ax.h"
 
 
-u32 lbl_801A6B88;
-s32 lbl_801A6B84;
-s32 lbl_801A6B80;
-extern u32 lbl_801A6B8C;
+u32 __MIXSoundMode;
+s32 __MIXDvdStreamAttenUser;
+s32 __MIXDvdStreamAttenCurrent;
 
 
-typedef struct AXPBMIX {
-    unsigned short vL, vDeltaL, vR, vDeltaR;
-    unsigned short vAuxAL, vDeltaAuxAL, vAuxAR, vDeltaAuxAR;
-    unsigned short vAuxBL, vDeltaAuxBL, vAuxBR, vDeltaAuxBR;
-    unsigned short vAuxBS, vDeltaAuxBS, vS, vDeltaS;
-    unsigned short vAuxAS, vDeltaAuxAS;
-} AXPBMIX;
-typedef struct AXPBITD {
-    unsigned short flag, bufferHi, bufferLo, shiftL, shiftR;
-    unsigned short targetShiftL, targetShiftR;
-} AXPBITD;
-typedef struct AXPBUPDATE {
-    unsigned short updNum[5];
-    unsigned short dataHi, dataLo;
-} AXPBUPDATE;
-typedef struct AXPBDPOP {
-    short aL, aAuxAL, aAuxBL, aR, aAuxAR, aAuxBR, aS, aAuxAS, aAuxBS;
-} AXPBDPOP;
-typedef struct AXPBVE {
-    unsigned short currentVolume;
-    short currentDelta;
-} AXPBVE;
-typedef struct AXPBFIR {
-    unsigned short numCoefs, coefsHi, coefsLo;
-} AXPBFIR;
-typedef struct AXPBADDR {
-    unsigned short loopFlag, format;
-    unsigned short loopAddressHi, loopAddressLo;
-    unsigned short endAddressHi, endAddressLo;
-    unsigned short currentAddressHi, currentAddressLo;
-} AXPBADDR;
-typedef struct AXPBADPCM {
-    unsigned short a[8][2];
-    unsigned short gain, pred_scale, yn1, yn2;
-} AXPBADPCM;
-typedef struct AXPBSRC {
-    unsigned short ratioHi, ratioLo, currentAddressFrac;
-    unsigned short last_samples[4];
-} AXPBSRC;
-typedef struct AXPBADPCMLOOP {
-    unsigned short loop_pred_scale, loop_yn1, loop_yn2;
-} AXPBADPCMLOOP;
-typedef struct AXPBLPF {
-    unsigned short on, yn1, a0, b0;
-} AXPBLPF;
-typedef struct AXPB {
-    unsigned short nextHi, nextLo, currHi, currLo;
-    unsigned short srcSelect, coefSelect, mixerCtrl, state, type;
-    AXPBMIX mix;
-    AXPBITD itd;
-    AXPBUPDATE update;
-    AXPBDPOP dpop;
-    AXPBVE ve;
-    AXPBFIR fir;
-    AXPBADDR addr;
-    AXPBADPCM adpcm;
-    AXPBSRC src;
-    AXPBADPCMLOOP adpcmLoop;
-    AXPBLPF lpf;
-    unsigned short pad[25];
-} AXPB;
-typedef struct _AXVPB {
-    struct _AXVPB *next;
-    struct _AXVPB *prev;
-    struct _AXVPB *next1;
-    unsigned long priority;
-    void (*callback)(void *);
-    unsigned long user_context;
-    unsigned long index, sync, depop;
-    unsigned long updateMS, updateCounter, updateTotal;
-    unsigned short *updateWrite;
-    unsigned short updateData[128];
-    void *itdBuffer;
-    AXPB pb;
-} AXVPB;
-int OSDisableInterrupts(void);
-int OSRestoreInterrupts(int enabled);
 struct MIXChannel {
     AXVPB *voice;
     u32 mode;
@@ -95,7 +18,7 @@ struct MIXChannel {
     s32 pan;
     s32 surround_pan;
     s32 fader;
-    s32 volumes[6];
+    s32 pan_attens[6];
     u16 v;
     u16 v1;
     u16 vL;
@@ -117,7 +40,7 @@ struct MIXChannel {
     u16 vBS;
     u16 vBS1;
 };
-static struct MIXChannel lbl_80176160[64];
+static struct MIXChannel __MIXChannel[64];
 static u16 __MIXVolumeTable[965] = {
     0x0000, 0x0001, 0x0001, 0x0001, 0x0001, 0x0001, 0x0001, 0x0001, 0x0001, 0x0001,
     0x0001, 0x0001, 0x0001, 0x0001, 0x0001, 0x0001, 0x0001, 0x0001, 0x0001, 0x0001,
@@ -285,136 +208,64 @@ static inline u32 __MIXGetVolume(s32 attenuation) {
 
 
 
-typedef struct {
-    u8 pad0[0x14];
-    u32 x;
-    u32 y;
-    u32 pad1c;
-    u32 unk20;
-    u32 unk24;
-    u32 unk28;
-    u32 unk2c;
-    u32 unk30;
-    u32 unk34;
-    u8 pad1[0x950];
-    s16 half[128];
-    s16 extra[128];
-} Fn80025D5CObject;
-
-
-typedef struct SoundChan {
-    u8 pad_00[0x1C];
-    u32 unk_1C;
-    u8 pad_20[0x124];
-    u16 unk_144;
-    u8 pad_146[4];
-    u16 unk_14A[18];
-    u8 pad_16E[0x2E];
-    u16 unk_19C;
-    s16 unk_19E;
-} SoundChan;
-
-typedef struct SoundEntry {
-    SoundChan *chan;
-    u32 unk_04;
-    s32 unk_08;
-    s32 unk_0C;
-    s32 unk_10;
-    u8 pad_14[8];
-    s32 unk_1C;
-    s32 unk_20;
-    s32 unk_24;
-    s32 unk_28;
-    s32 unk_2C;
-    s32 unk_30;
-    s32 unk_34;
-    u16 unk_38;
-    u16 unk_3A;
-    u16 unk_3C;
-    u16 unk_3E;
-    u16 unk_40;
-    u16 unk_42;
-    u16 unk_44;
-    u16 unk_46;
-    u16 unk_48;
-    u16 unk_4A;
-    u16 unk_4C;
-    u16 unk_4E;
-    u16 unk_50;
-    u16 unk_52;
-    u16 unk_54;
-    u16 unk_56;
-    u16 unk_58;
-    u16 unk_5A;
-    u16 unk_5C;
-    u16 unk_5E;
-} SoundEntry;
-
-
-
 void __MIXSetPan(struct MIXChannel *channel) {
-    Fn80025D5CObject *obj = (Fn80025D5CObject *)channel;
-    u32 x = obj->x;
-    u32 y = obj->y;
-    u32 dx = 0x7f - x;
-    u32 dy = 0x7f - y;
+    u32 pan = channel->pan;
+    u32 surround_pan = channel->surround_pan;
+    u32 dx = 0x7f - pan;
+    u32 dy = 0x7f - surround_pan;
 
-    if (lbl_801A6B88 == 3) {
-        obj->unk20 = __MIX_DPL2_front[x];
-        obj->unk24 = __MIX_DPL2_front[dx];
-        obj->unk28 = __MIX_DPL2_front[dy];
-        obj->unk2c = __MIX_DPL2_front[y];
-        obj->unk30 = __MIX_DPL2_rear[dx];
-        obj->unk34 = __MIX_DPL2_rear[x];
+    if (__MIXSoundMode == 3) {
+        channel->pan_attens[0] = __MIX_DPL2_front[pan];
+        channel->pan_attens[1] = __MIX_DPL2_front[dx];
+        channel->pan_attens[2] = __MIX_DPL2_front[dy];
+        channel->pan_attens[3] = __MIX_DPL2_front[surround_pan];
+        channel->pan_attens[4] = __MIX_DPL2_rear[dx];
+        channel->pan_attens[5] = __MIX_DPL2_rear[pan];
     } else {
-        obj->unk20 = __MIXPanTable[x];
-        obj->unk24 = __MIXPanTable[dx];
-        obj->unk28 = __MIXPanTable[dy];
-        obj->unk2c = __MIXPanTable[y];
+        channel->pan_attens[0] = __MIXPanTable[pan];
+        channel->pan_attens[1] = __MIXPanTable[dx];
+        channel->pan_attens[2] = __MIXPanTable[dy];
+        channel->pan_attens[3] = __MIXPanTable[surround_pan];
     }
 }
-
-
-
-
 
 void MIXInit(void) {
     s32 i;
 
     for (i = 0; i < 64; i++) {
-        lbl_80176160[i].mode = 0x50000000;
-        lbl_80176160[i].input = 0;
-        lbl_80176160[i].aux_a = -0x3c0;
-        lbl_80176160[i].aux_b = -0x3c0;
-        lbl_80176160[i].fader = 0;
-        lbl_80176160[i].pan = 0x40;
-        lbl_80176160[i].surround_pan = 0x7f;
-        lbl_80176160[i].vBS = 0;
-        lbl_80176160[i].vBR = 0;
-        lbl_80176160[i].vBL = 0;
-        lbl_80176160[i].vAS = 0;
-        lbl_80176160[i].vAR = 0;
-        lbl_80176160[i].vAL = 0;
-        lbl_80176160[i].vS = 0;
-        lbl_80176160[i].vR = 0;
-        lbl_80176160[i].vL = 0;
-        lbl_80176160[i].v = 0;
-        __MIXSetPan(&lbl_80176160[i]);
+        __MIXChannel[i].mode = 0x50000000;
+        __MIXChannel[i].input = 0;
+        __MIXChannel[i].aux_a = -0x3c0;
+        __MIXChannel[i].aux_b = -0x3c0;
+        __MIXChannel[i].fader = 0;
+        __MIXChannel[i].pan = 0x40;
+        __MIXChannel[i].surround_pan = 0x7f;
+        __MIXChannel[i].vBS = 0;
+        __MIXChannel[i].vBR = 0;
+        __MIXChannel[i].vBL = 0;
+        __MIXChannel[i].vAS = 0;
+        __MIXChannel[i].vAR = 0;
+        __MIXChannel[i].vAL = 0;
+        __MIXChannel[i].vS = 0;
+        __MIXChannel[i].vR = 0;
+        __MIXChannel[i].vL = 0;
+        __MIXChannel[i].v = 0;
+        __MIXSetPan(&__MIXChannel[i]);
     }
-    lbl_801A6B80 = 0;
-    lbl_801A6B84 = 0;
-    lbl_801A6B88 = 1;
+    __MIXDvdStreamAttenCurrent = 0;
+    __MIXDvdStreamAttenUser = 0;
+    __MIXSoundMode = 1;
 }
 
 void MIXQuit(void) {
 }
 
-void MIXSetSoundMode(u32 arg0) {
-    lbl_801A6B88 = arg0;
+void MIXSetSoundMode(u32 mode) {
+    __MIXSoundMode = mode;
 }
 
 u32 MIXGetSoundMode(void) {
-    return lbl_801A6B88;
+    return __MIXSoundMode;
 }
 
 void MIXInitChannel(AXVPB *voice, u32 mode, int input, int aux_a, int aux_b, int pan, int surround_pan,
@@ -423,7 +274,7 @@ void MIXInitChannel(AXVPB *voice, u32 mode, int input, int aux_a, int aux_b, int
     BOOL enabled;
     u16 mixer_control;
     u16 *mix;
-    channel = &lbl_80176160[voice->index];
+    channel = &__MIXChannel[voice->index];
     channel->voice = voice;
     channel->mode = mode & 7;
     channel->input = input;
@@ -439,89 +290,89 @@ void MIXInitChannel(AXVPB *voice, u32 mode, int input, int aux_a, int aux_b, int
         channel->v = __MIXGetVolume(input);
     }
     mixer_control = 0;
-    switch (lbl_801A6B88) {
+    switch (__MIXSoundMode) {
     case 0:
-        channel->vL = __MIXGetVolume(channel->fader + channel->volumes[2]);
-        channel->vR = __MIXGetVolume(channel->fader + channel->volumes[2]);
-        channel->vS = __MIXGetVolume(channel->fader + channel->volumes[3] - 30);
+        channel->vL = __MIXGetVolume(channel->fader + channel->pan_attens[2]);
+        channel->vR = __MIXGetVolume(channel->fader + channel->pan_attens[2]);
+        channel->vS = __MIXGetVolume(channel->fader + channel->pan_attens[3] - 30);
         if (channel->mode & 1) {
-            channel->vAL = __MIXGetVolume(channel->aux_a + channel->volumes[2]);
-            channel->vAR = __MIXGetVolume(channel->aux_a + channel->volumes[2]);
-            channel->vAS = __MIXGetVolume(channel->aux_a + channel->volumes[3] - 30);
+            channel->vAL = __MIXGetVolume(channel->aux_a + channel->pan_attens[2]);
+            channel->vAR = __MIXGetVolume(channel->aux_a + channel->pan_attens[2]);
+            channel->vAS = __MIXGetVolume(channel->aux_a + channel->pan_attens[3] - 30);
         } else {
-            channel->vAL = __MIXGetVolume(channel->fader + channel->aux_a + channel->volumes[2]);
-            channel->vAR = __MIXGetVolume(channel->fader + channel->aux_a + channel->volumes[2]);
+            channel->vAL = __MIXGetVolume(channel->fader + channel->aux_a + channel->pan_attens[2]);
+            channel->vAR = __MIXGetVolume(channel->fader + channel->aux_a + channel->pan_attens[2]);
             channel->vAS =
-                __MIXGetVolume(channel->fader + channel->aux_a + channel->volumes[3] - 30);
+                __MIXGetVolume(channel->fader + channel->aux_a + channel->pan_attens[3] - 30);
         }
         if (channel->mode & 2) {
-            channel->vBL = __MIXGetVolume(channel->aux_b + channel->volumes[2]);
-            channel->vBR = __MIXGetVolume(channel->aux_b + channel->volumes[2]);
-            channel->vBS = __MIXGetVolume(channel->aux_b + channel->volumes[3] - 30);
+            channel->vBL = __MIXGetVolume(channel->aux_b + channel->pan_attens[2]);
+            channel->vBR = __MIXGetVolume(channel->aux_b + channel->pan_attens[2]);
+            channel->vBS = __MIXGetVolume(channel->aux_b + channel->pan_attens[3] - 30);
         } else {
-            channel->vBL = __MIXGetVolume(channel->fader + channel->aux_b + channel->volumes[2]);
-            channel->vBR = __MIXGetVolume(channel->fader + channel->aux_b + channel->volumes[2]);
+            channel->vBL = __MIXGetVolume(channel->fader + channel->aux_b + channel->pan_attens[2]);
+            channel->vBR = __MIXGetVolume(channel->fader + channel->aux_b + channel->pan_attens[2]);
             channel->vBS =
-                __MIXGetVolume(channel->fader + channel->aux_b + channel->volumes[3] - 30);
+                __MIXGetVolume(channel->fader + channel->aux_b + channel->pan_attens[3] - 30);
         }
         break;
     case 1:
     case 2:
-        channel->vL = __MIXGetVolume(channel->fader + channel->volumes[0] + channel->volumes[2]);
-        channel->vR = __MIXGetVolume(channel->fader + channel->volumes[1] + channel->volumes[2]);
-        channel->vS = __MIXGetVolume(channel->fader + channel->volumes[3] - 30);
+        channel->vL = __MIXGetVolume(channel->fader + channel->pan_attens[0] + channel->pan_attens[2]);
+        channel->vR = __MIXGetVolume(channel->fader + channel->pan_attens[1] + channel->pan_attens[2]);
+        channel->vS = __MIXGetVolume(channel->fader + channel->pan_attens[3] - 30);
         if (channel->mode & 1) {
             channel->vAL =
-                __MIXGetVolume(channel->aux_a + channel->volumes[0] + channel->volumes[2]);
+                __MIXGetVolume(channel->aux_a + channel->pan_attens[0] + channel->pan_attens[2]);
             channel->vAR =
-                __MIXGetVolume(channel->aux_a + channel->volumes[1] + channel->volumes[2]);
-            channel->vAS = __MIXGetVolume(channel->aux_a + channel->volumes[3] - 30);
+                __MIXGetVolume(channel->aux_a + channel->pan_attens[1] + channel->pan_attens[2]);
+            channel->vAS = __MIXGetVolume(channel->aux_a + channel->pan_attens[3] - 30);
         } else {
-            channel->vAL = __MIXGetVolume(channel->fader + channel->aux_a + channel->volumes[0] +
-                                          channel->volumes[2]);
-            channel->vAR = __MIXGetVolume(channel->fader + channel->aux_a + channel->volumes[1] +
-                                          channel->volumes[2]);
+            channel->vAL = __MIXGetVolume(channel->fader + channel->aux_a + channel->pan_attens[0] +
+                                          channel->pan_attens[2]);
+            channel->vAR = __MIXGetVolume(channel->fader + channel->aux_a + channel->pan_attens[1] +
+                                          channel->pan_attens[2]);
             channel->vAS =
-                __MIXGetVolume(channel->fader + channel->aux_a + channel->volumes[3] - 30);
+                __MIXGetVolume(channel->fader + channel->aux_a + channel->pan_attens[3] - 30);
         }
         if (channel->mode & 2) {
             channel->vBL =
-                __MIXGetVolume(channel->aux_b + channel->volumes[0] + channel->volumes[2]);
+                __MIXGetVolume(channel->aux_b + channel->pan_attens[0] + channel->pan_attens[2]);
             channel->vBR =
-                __MIXGetVolume(channel->aux_b + channel->volumes[1] + channel->volumes[2]);
-            channel->vBS = __MIXGetVolume(channel->aux_b + channel->volumes[3] - 30);
+                __MIXGetVolume(channel->aux_b + channel->pan_attens[1] + channel->pan_attens[2]);
+            channel->vBS = __MIXGetVolume(channel->aux_b + channel->pan_attens[3] - 30);
         } else {
-            channel->vBL = __MIXGetVolume(channel->fader + channel->aux_b + channel->volumes[0] +
-                                          channel->volumes[2]);
-            channel->vBR = __MIXGetVolume(channel->fader + channel->aux_b + channel->volumes[1] +
-                                          channel->volumes[2]);
+            channel->vBL = __MIXGetVolume(channel->fader + channel->aux_b + channel->pan_attens[0] +
+                                          channel->pan_attens[2]);
+            channel->vBR = __MIXGetVolume(channel->fader + channel->aux_b + channel->pan_attens[1] +
+                                          channel->pan_attens[2]);
             channel->vBS =
-                __MIXGetVolume(channel->fader + channel->aux_b + channel->volumes[3] - 30);
+                __MIXGetVolume(channel->fader + channel->aux_b + channel->pan_attens[3] - 30);
         }
         break;
     case 3:
-        channel->vL = __MIXGetVolume(channel->fader + channel->volumes[0] + channel->volumes[2]);
-        channel->vR = __MIXGetVolume(channel->fader + channel->volumes[1] + channel->volumes[2]);
-        channel->vBL = __MIXGetVolume(channel->fader + channel->volumes[4] + channel->volumes[3]);
-        channel->vBR = __MIXGetVolume(channel->fader + channel->volumes[5] + channel->volumes[3]);
+        channel->vL = __MIXGetVolume(channel->fader + channel->pan_attens[0] + channel->pan_attens[2]);
+        channel->vR = __MIXGetVolume(channel->fader + channel->pan_attens[1] + channel->pan_attens[2]);
+        channel->vBL = __MIXGetVolume(channel->fader + channel->pan_attens[4] + channel->pan_attens[3]);
+        channel->vBR = __MIXGetVolume(channel->fader + channel->pan_attens[5] + channel->pan_attens[3]);
         if (channel->mode & 1) {
             channel->vAL =
-                __MIXGetVolume(channel->aux_a + channel->volumes[0] + channel->volumes[2]);
+                __MIXGetVolume(channel->aux_a + channel->pan_attens[0] + channel->pan_attens[2]);
             channel->vAR =
-                __MIXGetVolume(channel->aux_a + channel->volumes[1] + channel->volumes[2]);
+                __MIXGetVolume(channel->aux_a + channel->pan_attens[1] + channel->pan_attens[2]);
             channel->vAS =
-                __MIXGetVolume(channel->aux_a + channel->volumes[4] + channel->volumes[3]);
+                __MIXGetVolume(channel->aux_a + channel->pan_attens[4] + channel->pan_attens[3]);
             channel->vBS =
-                __MIXGetVolume(channel->aux_a + channel->volumes[5] + channel->volumes[3]);
+                __MIXGetVolume(channel->aux_a + channel->pan_attens[5] + channel->pan_attens[3]);
         } else {
-            channel->vAL = __MIXGetVolume(channel->fader + channel->aux_a + channel->volumes[0] +
-                                          channel->volumes[2]);
-            channel->vAR = __MIXGetVolume(channel->fader + channel->aux_a + channel->volumes[1] +
-                                          channel->volumes[2]);
-            channel->vAS = __MIXGetVolume(channel->fader + channel->aux_a + channel->volumes[4] +
-                                          channel->volumes[3]);
-            channel->vBS = __MIXGetVolume(channel->fader + channel->aux_a + channel->volumes[5] +
-                                          channel->volumes[3]);
+            channel->vAL = __MIXGetVolume(channel->fader + channel->aux_a + channel->pan_attens[0] +
+                                          channel->pan_attens[2]);
+            channel->vAR = __MIXGetVolume(channel->fader + channel->aux_a + channel->pan_attens[1] +
+                                          channel->pan_attens[2]);
+            channel->vAS = __MIXGetVolume(channel->fader + channel->aux_a + channel->pan_attens[4] +
+                                          channel->pan_attens[3]);
+            channel->vBS = __MIXGetVolume(channel->fader + channel->aux_a + channel->pan_attens[5] +
+                                          channel->pan_attens[3]);
         }
         mixer_control |= 0x4000;
         break;
@@ -562,158 +413,98 @@ void MIXInitChannel(AXVPB *voice, u32 mode, int input, int aux_a, int aux_b, int
     OSRestoreInterrupts(enabled);
 }
 
-struct fn_80026D70_Arg0 {
-    u8 pad_0[0x18];
-    u32 unk_18;
-};
+void MIXReleaseChannel(AXVPB *p) {
+    struct MIXChannel *c = &__MIXChannel[p->index];
 
-struct fn_80026D90_Arg0 {
-    u8 pad_0[0x18];
-    u32 unk_18;
-};
-
-struct fn_80026DB8_Arg0 {
-    u8 pad_0[0x18];
-    u32 unk_18;
-};
-
-u32 MIXReleaseChannel(struct fn_80026D70_Arg0 *arg0) {
-    uintptr_t v0;
-    v0 = (uintptr_t)((u8 *)&lbl_80176160 + (arg0->unk_18 * 96));
-    *(u32 *)((u8 *)v0 + 0) = 0;
-    return v0;
+    c->voice = 0;
 }
 
-u32 MIXSetInput(struct fn_80026D90_Arg0 *arg0, u32 arg1) {
-    uintptr_t v0;
-    v0 = (uintptr_t)((u8 *)&lbl_80176160 + (arg0->unk_18 * 96));
-    *(u32 *)((u8 *)v0 + 8) = arg1;
-    *(u32 *)((u8 *)v0 + 4) = (*(u32 *)((u8 *)v0 + 4) | 0x10000000);
-    return v0;
+void MIXSetInput(AXVPB *p, s32 dB) {
+    struct MIXChannel *c = &__MIXChannel[p->index];
+
+    c->input = dB;
+    c->mode |= 0x10000000;
 }
 
-u32 MIXGetInput(struct fn_80026DB8_Arg0 *arg0) {
-    return *(u32 *)((u8 *)&lbl_80176160 + (arg0->unk_18 * 96) + 8);
+s32 MIXGetInput(AXVPB *p) {
+    struct MIXChannel *c = &__MIXChannel[p->index];
+    return c->input;
 }
 
-struct fn_80026DD4_Arg0 {
-    u8 pad_0[0x18];
-    u32 unk_18;
-};
+void MIXAuxAPostFader(AXVPB *p) {
+    struct MIXChannel *c = &__MIXChannel[p->index];
 
-u32 MIXAuxAPostFader(struct fn_80026DD4_Arg0 *arg0) {
-    uintptr_t v0;
-    v0 = (uintptr_t)((u8 *)&lbl_80176160 + (arg0->unk_18 * 96));
-    *(u32 *)((u8 *)v0 + 4) = (lbl_80176160[arg0->unk_18].mode & ~0x1);
-    *(u32 *)((u8 *)v0 + 4) = (*(u32 *)((u8 *)v0 + 4) | 0x40000000);
-    return v0;
+    c->mode &= ~1;
+    c->mode |= 0x40000000;
 }
 
-struct fn_80026E04_Arg0 {
-    u8 pad_0[0x18];
-    u32 unk_18;
-};
+void MIXAuxAPreFader(AXVPB *p) {
+    struct MIXChannel *c = &__MIXChannel[p->index];
 
-u32 MIXAuxAPreFader(struct fn_80026E04_Arg0 *arg0) {
-    uintptr_t v0;
-    v0 = (uintptr_t)((u8 *)&lbl_80176160 + (arg0->unk_18 * 96));
-    *(u32 *)((u8 *)v0 + 4) = ((lbl_80176160[arg0->unk_18].mode | 0x40000000) | 1);
-    return v0;
+    c->mode = c->mode | 0x40000000 | 1;
 }
 
-struct fn_80026E2C_Arg0 {
-    u8 pad_0[0x18];
-    u32 unk_18;
-};
+void MIXSetAuxA(AXVPB *p, s32 dB) {
+    struct MIXChannel *c = &__MIXChannel[p->index];
 
-u32 MIXSetAuxA(struct fn_80026E2C_Arg0 *arg0, u32 arg1) {
-    uintptr_t v0;
-    v0 = (uintptr_t)((u8 *)&lbl_80176160 + (arg0->unk_18 * 96));
-    *(u32 *)((u8 *)v0 + 12) = arg1;
-    *(u32 *)((u8 *)v0 + 4) = (*(u32 *)((u8 *)v0 + 4) | 0x40000000);
-    return v0;
+    c->aux_a = dB;
+    c->mode |= 0x40000000;
 }
 
 void MIXAuxBPostFader(AXVPB *p) {
-    struct MIXChannel *c = &lbl_80176160[p->index];
+    struct MIXChannel *c = &__MIXChannel[p->index];
+
     c->mode &= ~2;
     c->mode |= 0x40000000;
 }
 
-struct fn_80026E84_Arg0 {
-    u8 pad_0[0x18];
-    u32 unk_18;
-};
+void MIXAuxBPreFader(AXVPB *p) {
+    struct MIXChannel *c = &__MIXChannel[p->index];
 
-u32 MIXAuxBPreFader(struct fn_80026E84_Arg0 *arg0) {
-    uintptr_t v0;
-    v0 = (uintptr_t)((u8 *)&lbl_80176160 + (arg0->unk_18 * 96));
-    *(u32 *)((u8 *)v0 + 4) = ((lbl_80176160[arg0->unk_18].mode | 0x40000000) | 2);
-    return v0;
+    c->mode = c->mode | 0x40000000 | 2;
 }
 
-struct fn_80026EAC_Arg0 {
-    u8 pad_0[0x18];
-    u32 unk_18;
-};
+void MIXSetAuxB(AXVPB *p, s32 dB) {
+    struct MIXChannel *c;
 
-u32 MIXSetAuxB(struct fn_80026EAC_Arg0 *arg0, u32 arg1) {
-    uintptr_t v0;
-    if (lbl_801A6B88 == 3) { return (u32)arg0; }
-    v0 = (uintptr_t)((u8 *)&lbl_80176160 + (arg0->unk_18 * 96));
-    *(u32 *)((u8 *)v0 + 16) = arg1;
-    *(u32 *)((u8 *)v0 + 4) = (*(u32 *)((u8 *)v0 + 4) | 0x40000000);
-    return v0;
-}
-
-struct fn_80026EE0_Arg0 {
-    u8 pad_0[0x18];
-    u32 unk_18;
-};
-
-struct fn_80026F4C_Arg0 {
-    u8 pad_0[0x18];
-    u32 unk_18;
-};
-
-struct fn_80026FB8_Arg0 {
-    u8 pad_0[0x18];
-    u32 unk_18;
-};
-
-void MIXSetPan(struct fn_80026EE0_Arg0 *arg0, s32 arg1) {
-    uintptr_t v0;
-    v0 = (uintptr_t)((u8 *)&lbl_80176160 + (arg0->unk_18 * 96));
-    if (arg1 < 0) {
-        arg1 = 0;
-    } else if (arg1 > 127) {
-        arg1 = 127;
+    if (__MIXSoundMode == 3) {
+        return;
     }
-    *(u32 *)((u8 *)v0 + 20) = arg1;
-    __MIXSetPan((struct MIXChannel *)v0);
-    *(u32 *)((u8 *)v0 + 4) = (*(u32 *)((u8 *)v0 + 4) | 0x40000000);
+    c = &__MIXChannel[p->index];
+    c->aux_b = dB;
+    c->mode |= 0x40000000;
 }
 
-void MIXSetSPan(struct fn_80026F4C_Arg0 *arg0, s32 arg1) {
-    uintptr_t v0;
+void MIXSetPan(AXVPB *p, s32 pan) {
+    struct MIXChannel *c = &__MIXChannel[p->index];
 
-    v0 = (uintptr_t)((u8 *)&lbl_80176160 + (arg0->unk_18 * 96));
-    if (arg1 < 0) {
-        arg1 = 0;
-    } else if (arg1 > 0x7f) {
-        arg1 = 0x7f;
+    if (pan < 0) {
+        pan = 0;
+    } else if (pan > 127) {
+        pan = 127;
     }
-    *(s32 *)((u8 *)v0 + 24) = arg1;
-    __MIXSetPan((struct MIXChannel *)v0);
-    *(u32 *)((u8 *)v0 + 4) = (*(u32 *)((u8 *)v0 + 4) | 0x40000000);
+    c->pan = pan;
+    __MIXSetPan(c);
+    c->mode |= 0x40000000;
 }
 
-u32 MIXSetFader(struct fn_80026FB8_Arg0 *arg0, u32 arg1) {
-    uintptr_t v0;
-    v0 = (uintptr_t)((u8 *)&lbl_80176160 + (arg0->unk_18 * 96));
-    *(u32 *)((u8 *)v0 + 28) = arg1;
-    *(u32 *)((u8 *)v0 + 4) = (*(u32 *)((u8 *)v0 + 4) | 0x40000000);
-    return v0;
+void MIXSetSPan(AXVPB *p, s32 pan) {
+    struct MIXChannel *c = &__MIXChannel[p->index];
+    if (pan < 0) {
+        pan = 0;
+    } else if (pan > 127) {
+        pan = 127;
+    }
+    c->surround_pan = pan;
+    __MIXSetPan(c);
+    c->mode |= 0x40000000;
+}
+
+void MIXSetFader(AXVPB *p, s32 dB) {
+    struct MIXChannel *c = &__MIXChannel[p->index];
+
+    c->fader = dB;
+    c->mode |= 0x40000000;
 }
 
 static inline s32 get_curve(s32 idx) {
@@ -729,234 +520,234 @@ static inline s32 get_curve(s32 idx) {
 }
 
 void MIXUpdateSettings(void) {
-    SoundEntry *e;
-    s32 f6;
-    SoundChan *c;
-    s32 f7;
+    struct MIXChannel *channel;
+    s32 mix_changed;
+    AXVPB *voice;
+    s32 input_changed;
     u32 flags;
     u16 *p;
     s32 d;
     s32 i;
 
     for (i = 0; i < 64; i++) {
-        e = &((SoundEntry *)lbl_80176160)[i];
-        c = e->chan;
-        f7 = 0;
-        f6 = 0;
-        if (c == NULL) {
+        channel = &__MIXChannel[i];
+        voice = channel->voice;
+        input_changed = 0;
+        mix_changed = 0;
+        if (voice == NULL) {
             continue;
         }
         flags = 0;
-        if (e->unk_04 & 0x20000000) {
-            e->unk_38 = e->unk_3A;
-            f7 = 1;
-            e->unk_04 &= ~0x20000000;
+        if (channel->mode & 0x20000000) {
+            channel->v = channel->v1;
+            input_changed = 1;
+            channel->mode &= ~0x20000000;
         }
-        if (e->unk_04 & 0x10000000) {
-            if (e->unk_04 & 0x4) {
-                e->unk_3A = 0;
+        if (channel->mode & 0x10000000) {
+            if (channel->mode & 0x4) {
+                channel->v1 = 0;
             } else {
-                e->unk_3A = get_curve(e->unk_08);
+                channel->v1 = get_curve(channel->input);
             }
-            e->unk_04 &= ~0x10000000;
-            e->unk_04 |= 0x20000000;
-            f7 = 1;
+            channel->mode &= ~0x10000000;
+            channel->mode |= 0x20000000;
+            input_changed = 1;
         }
-        if (e->unk_04 & 0x80000000) {
-            e->unk_3C = e->unk_3E;
-            e->unk_40 = e->unk_42;
-            e->unk_44 = e->unk_46;
-            e->unk_48 = e->unk_4A;
-            e->unk_4C = e->unk_4E;
-            e->unk_50 = e->unk_52;
-            e->unk_54 = e->unk_56;
-            e->unk_58 = e->unk_5A;
-            e->unk_5C = e->unk_5E;
-            e->unk_04 &= ~0x80000000;
-            f6 = 1;
+        if (channel->mode & 0x80000000) {
+            channel->vL = channel->vL1;
+            channel->vR = channel->vR1;
+            channel->vS = channel->vS1;
+            channel->vAL = channel->vAL1;
+            channel->vAR = channel->vAR1;
+            channel->vAS = channel->vAS1;
+            channel->vBL = channel->vBL1;
+            channel->vBR = channel->vBR1;
+            channel->vBS = channel->vBS1;
+            channel->mode &= ~0x80000000;
+            mix_changed = 1;
         }
-        if (e->unk_04 & 0x40000000) {
-            switch (lbl_801A6B88) {
+        if (channel->mode & 0x40000000) {
+            switch (__MIXSoundMode) {
             case 0:
-                e->unk_3E = get_curve(e->unk_1C + e->unk_28);
-                e->unk_42 = get_curve(e->unk_1C + e->unk_28);
-                e->unk_46 = get_curve(((((e->unk_1C) + e->unk_2C) + ((-30)))));
-                if (e->unk_04 & 0x1) {
-                    e->unk_4A = get_curve(e->unk_0C + e->unk_28);
-                    e->unk_4E = get_curve(e->unk_0C + e->unk_28);
-                    e->unk_52 = get_curve(((((e->unk_0C) + e->unk_2C) + ((-30)))));
+                channel->vL1 = get_curve(channel->fader + channel->pan_attens[2]);
+                channel->vR1 = get_curve(channel->fader + channel->pan_attens[2]);
+                channel->vS1 = get_curve(((((channel->fader) + channel->pan_attens[3]) + ((-30)))));
+                if (channel->mode & 0x1) {
+                    channel->vAL1 = get_curve(channel->aux_a + channel->pan_attens[2]);
+                    channel->vAR1 = get_curve(channel->aux_a + channel->pan_attens[2]);
+                    channel->vAS1 = get_curve(((((channel->aux_a) + channel->pan_attens[3]) + ((-30)))));
                 } else {
-                    e->unk_4A = get_curve(e->unk_1C + e->unk_0C + e->unk_28);
-                    e->unk_4E = get_curve(e->unk_1C + e->unk_0C + e->unk_28);
-                    e->unk_52 = get_curve(e->unk_1C + e->unk_0C + e->unk_2C - 30);
+                    channel->vAL1 = get_curve(channel->fader + channel->aux_a + channel->pan_attens[2]);
+                    channel->vAR1 = get_curve(channel->fader + channel->aux_a + channel->pan_attens[2]);
+                    channel->vAS1 = get_curve(channel->fader + channel->aux_a + channel->pan_attens[3] - 30);
                 }
-                if (e->unk_04 & 0x2) {
-                    e->unk_56 = get_curve(e->unk_10 + e->unk_28);
-                    e->unk_5A = get_curve(e->unk_10 + e->unk_28);
-                    e->unk_5E = get_curve(e->unk_10 + e->unk_2C - 30);
+                if (channel->mode & 0x2) {
+                    channel->vBL1 = get_curve(channel->aux_b + channel->pan_attens[2]);
+                    channel->vBR1 = get_curve(channel->aux_b + channel->pan_attens[2]);
+                    channel->vBS1 = get_curve(channel->aux_b + channel->pan_attens[3] - 30);
                 } else {
-                    e->unk_56 = get_curve(e->unk_1C + e->unk_10 + e->unk_28);
-                    e->unk_5A = get_curve(e->unk_1C + e->unk_10 + e->unk_28);
-                    e->unk_5E = get_curve(e->unk_1C + e->unk_10 + e->unk_2C - 30);
+                    channel->vBL1 = get_curve(channel->fader + channel->aux_b + channel->pan_attens[2]);
+                    channel->vBR1 = get_curve(channel->fader + channel->aux_b + channel->pan_attens[2]);
+                    channel->vBS1 = get_curve(channel->fader + channel->aux_b + channel->pan_attens[3] - 30);
                 }
                 break;
             case 1:
             case 2:
-                e->unk_3E = get_curve(e->unk_1C + e->unk_20 + e->unk_28);
-                e->unk_42 = get_curve(e->unk_1C + e->unk_24 + e->unk_28);
-                e->unk_46 = get_curve(e->unk_1C + e->unk_2C - 30);
-                if (e->unk_04 & 0x1) {
-                    e->unk_4A = get_curve(e->unk_0C + e->unk_20 + e->unk_28);
-                    e->unk_4E = get_curve(e->unk_0C + e->unk_24 + e->unk_28);
-                    e->unk_52 = get_curve(e->unk_0C + e->unk_2C - 30);
+                channel->vL1 = get_curve(channel->fader + channel->pan_attens[0] + channel->pan_attens[2]);
+                channel->vR1 = get_curve(channel->fader + channel->pan_attens[1] + channel->pan_attens[2]);
+                channel->vS1 = get_curve(channel->fader + channel->pan_attens[3] - 30);
+                if (channel->mode & 0x1) {
+                    channel->vAL1 = get_curve(channel->aux_a + channel->pan_attens[0] + channel->pan_attens[2]);
+                    channel->vAR1 = get_curve(channel->aux_a + channel->pan_attens[1] + channel->pan_attens[2]);
+                    channel->vAS1 = get_curve(channel->aux_a + channel->pan_attens[3] - 30);
                 } else {
-                    e->unk_4A = get_curve(e->unk_1C + e->unk_0C + e->unk_20 + e->unk_28);
-                    e->unk_4E = get_curve(e->unk_1C + e->unk_0C + e->unk_24 + e->unk_28);
-                    e->unk_52 = get_curve(e->unk_1C + e->unk_0C + e->unk_2C - 30);
+                    channel->vAL1 = get_curve(channel->fader + channel->aux_a + channel->pan_attens[0] + channel->pan_attens[2]);
+                    channel->vAR1 = get_curve(channel->fader + channel->aux_a + channel->pan_attens[1] + channel->pan_attens[2]);
+                    channel->vAS1 = get_curve(channel->fader + channel->aux_a + channel->pan_attens[3] - 30);
                 }
-                if (e->unk_04 & 0x2) {
-                    e->unk_56 = get_curve(e->unk_10 + e->unk_20 + e->unk_28);
-                    e->unk_5A = get_curve(e->unk_10 + e->unk_24 + e->unk_28);
-                    e->unk_5E = get_curve(e->unk_10 + e->unk_2C - 30);
+                if (channel->mode & 0x2) {
+                    channel->vBL1 = get_curve(channel->aux_b + channel->pan_attens[0] + channel->pan_attens[2]);
+                    channel->vBR1 = get_curve(channel->aux_b + channel->pan_attens[1] + channel->pan_attens[2]);
+                    channel->vBS1 = get_curve(channel->aux_b + channel->pan_attens[3] - 30);
                 } else {
-                    e->unk_56 = get_curve(e->unk_1C + e->unk_10 + e->unk_20 + e->unk_28);
-                    e->unk_5A = get_curve(e->unk_1C + e->unk_10 + e->unk_24 + e->unk_28);
-                    e->unk_5E = get_curve(e->unk_1C + e->unk_10 + e->unk_2C - 30);
+                    channel->vBL1 = get_curve(channel->fader + channel->aux_b + channel->pan_attens[0] + channel->pan_attens[2]);
+                    channel->vBR1 = get_curve(channel->fader + channel->aux_b + channel->pan_attens[1] + channel->pan_attens[2]);
+                    channel->vBS1 = get_curve(channel->fader + channel->aux_b + channel->pan_attens[3] - 30);
                 }
                 break;
             case 3:
-                e->unk_3E = get_curve(e->unk_1C + e->unk_20 + e->unk_28);
-                e->unk_42 = get_curve(e->unk_1C + e->unk_24 + e->unk_28);
-                e->unk_56 = get_curve(e->unk_1C + e->unk_30 + e->unk_2C);
-                e->unk_5A = get_curve(e->unk_1C + e->unk_34 + e->unk_2C);
-                if (e->unk_04 & 0x1) {
-                    e->unk_4A = get_curve(e->unk_0C + e->unk_20 + e->unk_28);
-                    e->unk_4E = get_curve(e->unk_0C + e->unk_24 + e->unk_28);
-                    e->unk_52 = get_curve(e->unk_0C + e->unk_30 + e->unk_2C);
-                    e->unk_5E = get_curve(e->unk_0C + e->unk_34 + e->unk_2C);
+                channel->vL1 = get_curve(channel->fader + channel->pan_attens[0] + channel->pan_attens[2]);
+                channel->vR1 = get_curve(channel->fader + channel->pan_attens[1] + channel->pan_attens[2]);
+                channel->vBL1 = get_curve(channel->fader + channel->pan_attens[4] + channel->pan_attens[3]);
+                channel->vBR1 = get_curve(channel->fader + channel->pan_attens[5] + channel->pan_attens[3]);
+                if (channel->mode & 0x1) {
+                    channel->vAL1 = get_curve(channel->aux_a + channel->pan_attens[0] + channel->pan_attens[2]);
+                    channel->vAR1 = get_curve(channel->aux_a + channel->pan_attens[1] + channel->pan_attens[2]);
+                    channel->vAS1 = get_curve(channel->aux_a + channel->pan_attens[4] + channel->pan_attens[3]);
+                    channel->vBS1 = get_curve(channel->aux_a + channel->pan_attens[5] + channel->pan_attens[3]);
                 } else {
-                    e->unk_4A = get_curve(e->unk_1C + e->unk_0C + e->unk_20 + e->unk_28);
-                    e->unk_4E = get_curve(e->unk_1C + e->unk_0C + e->unk_24 + e->unk_28);
-                    e->unk_52 = get_curve(e->unk_1C + e->unk_0C + e->unk_30 + e->unk_2C);
-                    e->unk_5E = get_curve(e->unk_1C + e->unk_0C + e->unk_34 + e->unk_2C);
+                    channel->vAL1 = get_curve(channel->fader + channel->aux_a + channel->pan_attens[0] + channel->pan_attens[2]);
+                    channel->vAR1 = get_curve(channel->fader + channel->aux_a + channel->pan_attens[1] + channel->pan_attens[2]);
+                    channel->vAS1 = get_curve(channel->fader + channel->aux_a + channel->pan_attens[4] + channel->pan_attens[3]);
+                    channel->vBS1 = get_curve(channel->fader + channel->aux_a + channel->pan_attens[5] + channel->pan_attens[3]);
                 }
                 flags |= 0x4000;
                 break;
             }
-            e->unk_04 &= ~0x40000000;
-            e->unk_04 |= 0x80000000;
-            f6 = 1;
+            channel->mode &= ~0x40000000;
+            channel->mode |= 0x80000000;
+            mix_changed = 1;
         }
-        if (f7 != 0) {
-            c->unk_19C = e->unk_38;
-            c->unk_19E = ((e->unk_3A - e->unk_38) / 160);
-            c->unk_1C |= 0x200;
+        if (input_changed != 0) {
+            voice->pb.ve.currentVolume = channel->v;
+            voice->pb.ve.currentDelta = ((channel->v1 - channel->v) / 160);
+            voice->sync |= 0x200;
         }
-        if (f6 != 0) {
+        if (mix_changed != 0) {
             u16 v;
 
-            p = c->unk_14A;
-            v = e->unk_3C;
+            p = (u16 *)&voice->pb.mix;
+            v = channel->vL;
             *p++ = v;
             if (v != 0) {
                 flags |= 0x1;
             }
-            d = (e->unk_3E - e->unk_3C) / 160;
+            d = (channel->vL1 - channel->vL) / 160;
             *p++ = d;
             if ((u16)d != 0) {
                 flags |= 0x8;
             }
-            v = e->unk_40;
+            v = channel->vR;
             *p++ = v;
             if (v != 0) {
                 flags |= 0x2;
             }
-            d = (e->unk_42 - e->unk_40) / 160;
+            d = (channel->vR1 - channel->vR) / 160;
             *p++ = d;
             if ((u16)d != 0) {
                 flags |= 0x8;
             }
-            v = e->unk_48;
+            v = channel->vAL;
             *p++ = v;
             if (v != 0) {
                 flags |= 0x10;
             }
-            d = (e->unk_4A - e->unk_48) / 160;
+            d = (channel->vAL1 - channel->vAL) / 160;
             *p++ = d;
             if ((u16)d != 0) {
                 flags |= 0x40;
             }
-            v = e->unk_4C;
+            v = channel->vAR;
             *p++ = v;
             if (v != 0) {
                 flags |= 0x20;
             }
-            d = (e->unk_4E - e->unk_4C) / 160;
+            d = (channel->vAR1 - channel->vAR) / 160;
             *p++ = d;
             if ((u16)d != 0) {
                 flags |= 0x40;
             }
-            v = e->unk_54;
+            v = channel->vBL;
             *p++ = v;
             if (v != 0) {
                 flags |= 0x200;
             }
-            d = (e->unk_56 - e->unk_54) / 160;
+            d = (channel->vBL1 - channel->vBL) / 160;
             *p++ = d;
             if ((u16)d != 0) {
                 flags |= 0x800;
             }
-            v = e->unk_58;
+            v = channel->vBR;
             *p++ = v;
             if (v != 0) {
                 flags |= 0x400;
             }
-            d = (e->unk_5A - e->unk_58) / 160;
+            d = (channel->vBR1 - channel->vBR) / 160;
             *p++ = d;
             if ((u16)d != 0) {
                 flags |= 0x800;
             }
-            v = e->unk_5C;
+            v = channel->vBS;
             *p++ = v;
             if (v != 0) {
                 flags |= 0x1000;
             }
-            d = (e->unk_5E - e->unk_5C) / 160;
+            d = (channel->vBS1 - channel->vBS) / 160;
             *p++ = d;
             if ((u16)d != 0) {
                 flags |= 0x2000;
             }
-            v = e->unk_44;
+            v = channel->vS;
             *p++ = v;
             if (v != 0) {
                 flags |= 0x4;
             }
-            d = (e->unk_46 - e->unk_44) / 160;
+            d = (channel->vS1 - channel->vS) / 160;
             *p++ = d;
             if ((u16)d != 0) {
                 flags |= 0x8;
             }
-            v = e->unk_50;
+            v = channel->vAS;
             *p++ = v;
             if (v != 0) {
                 flags |= 0x80;
             }
-            d = (e->unk_52 - e->unk_50) / 160;
+            d = (channel->vAS1 - channel->vAS) / 160;
             *p++ = d;
             if ((u16)d != 0) {
                 flags |= 0x100;
             }
-            c->unk_144 = flags;
-            c->unk_1C |= 0x12;
+            voice->pb.mixerCtrl = flags;
+            voice->sync |= 0x12;
         }
     }
-    if (lbl_801A6B84 > lbl_801A6B80) {
-        lbl_801A6B80++;
-        AISetStreamVolLeft(__MIXAIVolumeTable[lbl_801A6B80]);
-        AISetStreamVolRight(__MIXAIVolumeTable[lbl_801A6B80]);
-    } else if (lbl_801A6B84 < lbl_801A6B80) {
-        lbl_801A6B80--;
-        AISetStreamVolLeft(__MIXAIVolumeTable[lbl_801A6B80]);
-        AISetStreamVolRight(__MIXAIVolumeTable[lbl_801A6B80]);
+    if (__MIXDvdStreamAttenUser > __MIXDvdStreamAttenCurrent) {
+        __MIXDvdStreamAttenCurrent++;
+        AISetStreamVolLeft(__MIXAIVolumeTable[__MIXDvdStreamAttenCurrent]);
+        AISetStreamVolRight(__MIXAIVolumeTable[__MIXDvdStreamAttenCurrent]);
+    } else if (__MIXDvdStreamAttenUser < __MIXDvdStreamAttenCurrent) {
+        __MIXDvdStreamAttenCurrent--;
+        AISetStreamVolLeft(__MIXAIVolumeTable[__MIXDvdStreamAttenCurrent]);
+        AISetStreamVolRight(__MIXAIVolumeTable[__MIXDvdStreamAttenCurrent]);
     }
 }

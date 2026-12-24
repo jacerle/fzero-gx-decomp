@@ -1,33 +1,29 @@
 /* MSL ansi_fp.c, written in library order (from zeldaret/tp, CC0, state/sdkimports/licenses/tp.txt). */
+#include "msl/math_functions.h"
+#include "msl/float_limits.h"
 #include "types.h"
 #include "msl/ctype.h"
 #include "version.h"
 #include "msl/decimal.h"
+#include "msl/double_words.h"
 
-static f64 lbl_8015AF98[8] __attribute__((aligned(8))) = {
+static f64 dec2num_powers_of_ten[8] __attribute__((aligned(8))) = {
     10.0, 100.0, 1000.0, 10000.0, 100000.0, 1000000.0, 10000000.0, 100000000.0
 };
 
 f64 __dec2num(const decimal *d);
 
-extern double ldexp(double, int);
 
-extern double pow(double, double);
 
-extern double copysign(double, double);
 
-extern int __double_max[];
 
-extern int __float_huge[];
 void __num2dec_internal(decimal *d, f64 x);
 
 void __minus_dec(decimal *z, const decimal *x, const decimal *y);
 
 BOOL __equals_dec(const decimal *x, const decimal *y);
 
-extern double frexp(double, int *);
 
-extern double modf(double, double *);
 
 void __two_exp(decimal *result, s32 exp);
 
@@ -58,14 +54,14 @@ static inline int __fpclassifyf(f32 x) {
 extern int __fpclassifyd(f64 x);
 #else
 static inline int __fpclassifyd(f64 x) {
-    switch (*(int *)&x & 0x7FF00000) {
+    switch (DOUBLE_HI(int, x) & 0x7FF00000) {
     case 0x7FF00000: {
-        if ((*(int *)&x & 0x000FFFFF) || (*(1 + (int *)&x) & 0xFFFFFFFF))
+        if ((DOUBLE_HI(int, x) & 0x000FFFFF) || (DOUBLE_LO(int, x) & 0xFFFFFFFF))
             return 1;
         return 2;
     }
     case 0: {
-        if ((*(int *)&x & 0x000FFFFF) || (*(1 + (int *)&x) & 0xFFFFFFFF))
+        if ((DOUBLE_HI(int, x) & 0x000FFFFF) || (DOUBLE_LO(int, x) & 0xFFFFFFFF))
             return 5;
         return 3;
     }
@@ -79,7 +75,7 @@ static int __count_trailing_zerol(u32 x) {
     int bits_not_checked = sizeof(u32) * 8;
     int n = bits_not_checked / 2;
     int mask_size = n;
-    u32 mask = (~0UL) >> (bits_not_checked - n);
+    u32 mask = ((u32)~0UL) >> (bits_not_checked - n);
     while (bits_not_checked) {
         if (!(x & mask)) {
             result += mask_size;
@@ -101,10 +97,10 @@ static int __count_trailing_zerol(u32 x) {
 
 static int __count_trailing_zero(f64 x) {
     u32 *l = (u32 *)&x;
-    if (l[1] != 0) {
-        return __count_trailing_zerol(l[1]);
+    if (l[DOUBLE_LO_INDEX] != 0) {
+        return __count_trailing_zerol(l[DOUBLE_LO_INDEX]);
     }
-    return (int)(sizeof(u32) * 8 + __count_trailing_zerol(l[0] | 0x00100000));
+    return (int)(sizeof(u32) * 8 + __count_trailing_zerol(l[DOUBLE_HI_INDEX] | 0x00100000));
 }
 
 static int __must_round(const decimal *d, int digits) {
@@ -189,7 +185,6 @@ void __timesdec(decimal *result, const decimal *x, const decimal *y) {
     u32 accumulator = 0;
     u8 mantissa[SIGDIGLEN * 2];
     int i = x->sig.length + y->sig.length - 1;
-    u8 * pDigit;
     u8 * ip = mantissa + i + 1;
     u8 * ep = ip;
 
@@ -538,7 +533,7 @@ done:
 }
 
 void __num2dec_internal(decimal *d, f64 x) {
-    s8 sign = (s8)(((int)(*(int *)&x & 0x80000000)) != 0);
+    s8 sign = (s8)(((int)(DOUBLE_HI(int, x) & 0x80000000)) != 0);
     if (x == 0) {
         d->sign = sign;
         d->exp = 0;
@@ -601,7 +596,7 @@ f64 __dec2num(const decimal *d) {
     case '0':
         return copysign(0.0, d->sign == 0 ? 1.0 : -1.0);
     case 'I':
-        return copysign((*(f32 *)__float_huge), d->sign == 0 ? 1.0 : -1.0);
+        return copysign(MSL_FLOAT_HUGE, d->sign == 0 ? 1.0 : -1.0);
     case 'N': {
         f64 result;
         u64 *ll = (u64 *)&result;
@@ -658,18 +653,18 @@ f64 __dec2num(const decimal *d) {
         while (i < e) {
             u32 ival = 0;
             int j;
-            f64 temp1, temp2;
+            f64 scaled_guess, refined_guess;
             int ndig = (e - i) % 8;
             if (ndig == 0)
                 ndig = 8;
             for (j = 0; j < ndig; ++j, ++i) {
                 ival = ival * 10 + *i;
             }
-            temp1 = first_guess * lbl_8015AF98[ndig - 1];
-            temp2 = temp1 + ival;
-            if (ival != 0 && temp1 == temp2)
+            scaled_guess = first_guess * dec2num_powers_of_ten[ndig - 1];
+            refined_guess = scaled_guess + ival;
+            if (ival != 0 && scaled_guess == refined_guess)
                 break;
-            first_guess = temp2;
+            first_guess = refined_guess;
             exponent -= ndig;
         }
         if (exponent < 0) {
@@ -686,7 +681,7 @@ f64 __dec2num(const decimal *d) {
                 __str2dec(&max, "179769313486231580793729011405303420", 308);
                 if (__less_dec(&max, &dec))
                     break;
-                first_guess = (*(f64 *)__double_max);
+                first_guess = MSL_DOUBLE_MAX;
             }
             __num2dec_internal(&feedback1, first_guess);
             if (__equals_dec(&feedback1, &dec))

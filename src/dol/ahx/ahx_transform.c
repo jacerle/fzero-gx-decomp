@@ -1,16 +1,14 @@
-#include "types.h"
+#include "dol/ahx.h"
 
 
-/* Dot products of the 32 floats at arg0 with 32-float rows of m: rows 0-15 go to out[0..15] and,
+/* Dot products of the 32 floats at samples with 32-float rows of matrix: rows 0-15 go to out[0..15] and,
  * negated, to out[32..17]; rows 33-47 go to out[33..47] and out[63..49]; out[16] = 0 and
- * out[48] = -(sum of the 32 inputs). m is walked as a parameter: a local copy for the second
+ * out[48] = -(sum of the 32 inputs). matrix is walked as a parameter: a local copy for the second
  * loop gets a different register. */
-void fn_80051F38(u32 arg0, f32 *m, void *arg2) {
+void AhxSynthApplyMatrix(f32 *in, f32 *matrix, f32 *out) {
     s32 i;
-    f32 *in = (f32 *)arg0;
     f32 *base;
     f32 *row;
-    f32 *out = arg2;
     f32 *lo1;
     f32 *hi1;
     f32 *lo2;
@@ -19,7 +17,7 @@ void fn_80051F38(u32 arg0, f32 *m, void *arg2) {
     f32 sum;
 
     i = 16;
-    base = row = m;
+    base = row = matrix;
     lo1 = out;
     hi1 = out + 32;
     lo2 = out + 33;
@@ -62,42 +60,42 @@ void fn_80051F38(u32 arg0, f32 *m, void *arg2) {
         *hi1-- = -sum;
     } while (--i);
     out[16] = 0.0f;
-    m = base + 33 * 32;
+    matrix = base + 33 * 32;
     i = 15;
     do {
         a = in;
-        sum = *a++ * *m++;
-        sum += *a++ * *m++;
-        sum += *a++ * *m++;
-        sum += *a++ * *m++;
-        sum += *a++ * *m++;
-        sum += *a++ * *m++;
-        sum += *a++ * *m++;
-        sum += *a++ * *m++;
-        sum += *a++ * *m++;
-        sum += *a++ * *m++;
-        sum += *a++ * *m++;
-        sum += *a++ * *m++;
-        sum += *a++ * *m++;
-        sum += *a++ * *m++;
-        sum += *a++ * *m++;
-        sum += *a++ * *m++;
-        sum += *a++ * *m++;
-        sum += *a++ * *m++;
-        sum += *a++ * *m++;
-        sum += *a++ * *m++;
-        sum += *a++ * *m++;
-        sum += *a++ * *m++;
-        sum += *a++ * *m++;
-        sum += *a++ * *m++;
-        sum += *a++ * *m++;
-        sum += *a++ * *m++;
-        sum += *a++ * *m++;
-        sum += *a++ * *m++;
-        sum += *a++ * *m++;
-        sum += *a++ * *m++;
-        sum += *a++ * *m++;
-        sum += *a++ * *m++;
+        sum = *a++ * *matrix++;
+        sum += *a++ * *matrix++;
+        sum += *a++ * *matrix++;
+        sum += *a++ * *matrix++;
+        sum += *a++ * *matrix++;
+        sum += *a++ * *matrix++;
+        sum += *a++ * *matrix++;
+        sum += *a++ * *matrix++;
+        sum += *a++ * *matrix++;
+        sum += *a++ * *matrix++;
+        sum += *a++ * *matrix++;
+        sum += *a++ * *matrix++;
+        sum += *a++ * *matrix++;
+        sum += *a++ * *matrix++;
+        sum += *a++ * *matrix++;
+        sum += *a++ * *matrix++;
+        sum += *a++ * *matrix++;
+        sum += *a++ * *matrix++;
+        sum += *a++ * *matrix++;
+        sum += *a++ * *matrix++;
+        sum += *a++ * *matrix++;
+        sum += *a++ * *matrix++;
+        sum += *a++ * *matrix++;
+        sum += *a++ * *matrix++;
+        sum += *a++ * *matrix++;
+        sum += *a++ * *matrix++;
+        sum += *a++ * *matrix++;
+        sum += *a++ * *matrix++;
+        sum += *a++ * *matrix++;
+        sum += *a++ * *matrix++;
+        sum += *a++ * *matrix++;
+        sum += *a++ * *matrix++;
         *lo2++ = sum;
         *hi2-- = sum;
     } while (--i);

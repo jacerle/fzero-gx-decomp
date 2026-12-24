@@ -1,4 +1,5 @@
-#include "sofdec/sfd_mpv.h"
+#include "sofdec/sfd_lib.h"
+#include "sofdec/sfd_handle.h"
 
 /* sfd_mpvf.c (CRI SFD): the frames of the video transport. The library is compiled with deferred
  * inlining, so this file is in the opposite order of the retail code. */
@@ -24,7 +25,7 @@ int SFMPVF_GetNumFrm(SfdHandle *handle) {
     int i;
     int token;
 
-    sflib_Unlock(&token);
+    SFLIB_LockCs(&token);
     work = SFMPVF_WORK(handle);
     count = 0;
     frame = work->frames;
@@ -36,7 +37,7 @@ int SFMPVF_GetNumFrm(SfdHandle *handle) {
     if (work->decoder_terminated == 1 && count == 0) {
         count = -1;
     }
-    sflib_Lock(&token);
+    SFLIB_UnlockCs(&token);
     return count;
 }
 
@@ -47,7 +48,7 @@ SfdMpvFrame *SFMPVF_AllocFrm(SfdHandle *handle) {
     int frame_count;
     int token;
 
-    sflib_Unlock(&token);
+    SFLIB_LockCs(&token);
     work = SFMPVF_WORK(handle);
     frame_count = work->frame_count;
     frame = work->frames;
@@ -60,7 +61,7 @@ SfdMpvFrame *SFMPVF_AllocFrm(SfdHandle *handle) {
     if (i == frame_count) {
         frame = 0;
     }
-    sflib_Lock(&token);
+    SFLIB_UnlockCs(&token);
     return frame;
 }
 
@@ -112,7 +113,7 @@ static int sfmpvf_IsEarlier(SfdMpvFrame *frame, SfdMpvFrame *current) {
     return 0;
 }
 
-SfdMpvFrame *SFMPVF_HoldFrm(SfdHandle *handle, int *sole_frame) {
+SfdMpvFrame *SFMPVF_HoldFrm(SfdHandle *handle, int *last_frame) {
     SfdMpvFrame *selected;
     int ready_count;
     SfdMpvFrame *frame;
@@ -121,13 +122,13 @@ SfdMpvFrame *SFMPVF_HoldFrm(SfdHandle *handle, int *sole_frame) {
     int i;
     int token;
 
-    sflib_Unlock(&token);
+    SFLIB_LockCs(&token);
     work = SFMPVF_WORK(handle);
     selected = 0;
     ready_count = 0;
     frame_count = work->frame_count;
     frame = work->frames;
-    *sole_frame = 0;
+    *last_frame = 0;
     for (i = 0; i < frame_count; i++, frame++) {
         if (frame->state == 2 || frame->state == 4) {
             ready_count++;
@@ -138,16 +139,15 @@ SfdMpvFrame *SFMPVF_HoldFrm(SfdHandle *handle, int *sole_frame) {
     }
     if (ready_count == 1) {
         if (work->decoder_terminated != 0) {
-            *sole_frame = 1;
+            *last_frame = 1;
         } else if (work->gop_state == 0) {
             selected = 0;
         }
     }
-    sflib_Lock(&token);
+    SFLIB_UnlockCs(&token);
     return selected;
 }
 
-int SFTIM_IsGetFrmTimeTunit(SfdHandle *handle, int value, int scale); /* SFTIM_IsGetFrmTimeTunit */
 
 int SFMPVF_IsNextFrmReady(SfdHandle *handle) {
     SfdMpvFrame *second;
@@ -159,7 +159,7 @@ int SFMPVF_IsNextFrmReady(SfdHandle *handle) {
     SfdMpvFrameWork *work;
     int result;
 
-    sflib_Unlock(&token);
+    SFLIB_LockCs(&token);
     work = SFMPVF_WORK(handle);
     second = 0;
     first = 0;
@@ -190,6 +190,6 @@ int SFMPVF_IsNextFrmReady(SfdHandle *handle) {
     } else {
         result = 0;
     }
-    sflib_Lock(&token);
+    SFLIB_UnlockCs(&token);
     return result;
 }

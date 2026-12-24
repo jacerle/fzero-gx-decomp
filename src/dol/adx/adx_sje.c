@@ -1,34 +1,8 @@
+#include "sofdec/adx_lib.h"
 #include "types.h"
 #include "msl/string.h"
+#include "sofdec/adx_basic.h"
 #include "ppc_intrinsics.h"
-
-typedef struct SJCK {
-    unsigned char *data;
-    long len;
-} SJCK;
-
-typedef struct SJ SJ;
-
-typedef struct SJInterface SJInterface;
-
-typedef void (*SJErrorCallback)(void *object, int error);
-
-struct SJInterface {
-    void *reserved[3];
-    void (*destroy)(SJ *sj);
-    const void *(*get_uuid)(SJ *sj);
-    void (*reset)(SJ *sj);
-    void (*get_chunk)(SJ *sj, long channel, long max_size, SJCK *chunk);
-    void (*unget_chunk)(SJ *sj, int channel, SJCK *chunk);
-    void (*put_chunk)(SJ *sj, int channel, SJCK *chunk);
-    int (*get_num_data)(SJ *sj, int channel);
-    int (*is_get_chunk)(SJ *sj, int channel, int size, int *available);
-    void (*entry_error_func)(SJ *sj, SJErrorCallback callback, void *object);
-};
-
-struct SJ {
-    const SJInterface *interface;
-};
 
 enum {
     ADXSJE_MAX_HANDLES = 8,
@@ -77,7 +51,7 @@ typedef struct AdxSjeHandle {
     s32 output_length;
     s32 sample_position;
     s32 maximum_length;
-    s32 field_38;
+    s32 cleared_word;
     s32 sample_count;
     s32 padded_sample_count;
     s32 block_samples;
@@ -89,7 +63,7 @@ typedef struct AdxSjeHandle {
     s32 sample_rate;
     s32 total_samples;
     s32 cutoff_frequency;
-    s32 alignment_samples;
+    s32 loop_insert_samples;
     s32 loop_count;
     s32 loop_start_sample;
     s32 loop_start_offset;
@@ -103,28 +77,24 @@ typedef struct AdxSjeHandle {
     s16 scaled[ADXSJE_MAX_CHANNELS][ADXSJE_MAX_BLOCK_SAMPLES];
     s16 reconstructed[ADXSJE_MAX_CHANNELS][ADXSJE_MAX_BLOCK_SAMPLES];
     s16 scale[ADXSJE_MAX_CHANNELS];
-    u8 reserved_294[4];
+    u8 reserved_after_scale[4];
     f64 gain[ADXSJE_MAX_CHANNELS];
     u8 encoded[ADXSJE_MAX_CHANNELS][16];
     s16 initial_previous0[ADXSJE_MAX_CHANNELS];
     s16 initial_previous1[ADXSJE_MAX_CHANNELS];
-    s16 random_seed;
+    s16 random_state;
     s16 random_multiplier;
     s16 random_increment;
     s8 ainf_enabled;
     u8 ainf[16];
-    u8 reserved_2E7;
-    s16 ainf_front;
-    s16 ainf_center;
-    s16 ainf_surround;
-    s8 cinf_enabled;
-    u8 reserved_2EF;
+    u8 reserved_after_ainf;
+    s16 ainf_out_volume;
+    s16 ainf_pan_left;
+    s16 ainf_pan_right;
+    s8 reserved_byte;
+    u8 reserved_tail_byte;
 } AdxSjeHandle;
 
-static inline void *adxsje_memcpy16(void *d, const void *s, u16 n) { return memcpy(d, s, n); }
-extern void ADXCRS_Unlock(void);
-extern void ADXCRS_Lock(void);
-extern s32 ADX_CalcHdrInfoLen(s32 a, s32 b, s32 c, s32 d);
 s32 adxsje_output_header(AdxSjeHandle *, SJ *);
 s32 adxsje_write_end_code(AdxSjeHandle *);
 s32 adxsje_encode_data(AdxSjeHandle *);
@@ -138,13 +108,10 @@ void adxsje_encode_exec(AdxSjeHandle *);
 static s32 skg_init_count = 0;
 static void (*skg_err_func)(void *) = 0;
 static void *skg_err_obj = 0;
-struct AdxSjePredictorFilter lbl_8017B5B8[ADXSJE_MAX_FILTERS];
-struct AdxSjeIirFilter lbl_8017BEB8[ADXSJE_MAX_FILTERS];
-AdxSjeHandle lbl_8017BF78[ADXSJE_MAX_HANDLES];
+struct AdxSjePredictorFilter adxsje_prdflt_obj[ADXSJE_MAX_FILTERS];
+struct AdxSjeIirFilter adxsje_iirflt_obj[ADXSJE_MAX_FILTERS];
+AdxSjeHandle adxsje_obj[ADXSJE_MAX_HANDLES];
 
-#define adxsje_prdflt_obj lbl_8017B5B8
-#define adxsje_iirflt_obj lbl_8017BEB8
-#define adxsje_obj lbl_8017BF78
 
 /* CRI's filter-pool reset (MK Deception decomp, CC0). Nothing in this build calls it, so the link strips it; its
  * memsets are the first references to the two filter pools, which gives .bss its retail order. */
@@ -157,20 +124,11 @@ static void adxsje_flt_init(void) {
 void ADXSJE_ExecServer(void) {
     s32 index;
     for (index = 0; index < ADXSJE_MAX_HANDLES; index++) {
-        if (lbl_8017BF78[index].used == 1) {
-            ADXSJE_ExecHndl(&lbl_8017BF78[index]);
+        if (adxsje_obj[index].used == 1) {
+            ADXSJE_ExecHndl(&adxsje_obj[index]);
         }
     }
 }
-
-typedef char AdxSjeIirFilterSizeCheck[sizeof(struct AdxSjeIirFilter) == 0x0C ? 1 : -1];
-
-typedef char AdxSjePredictorFilterSizeCheck[sizeof(struct AdxSjePredictorFilter) == 0x90 ? 1 : -1];
-
-
-void ADX_GetCoefficient(int cutoff, int sample_rate, short *coefficient0, short *coefficient1);
-
-
 
 static inline void adxsje_prdflt_set_coef(struct AdxSjePredictorFilter *filter, s16 coefficient0,
                                           s16 coefficient1) {
@@ -274,7 +232,7 @@ void ADXSJE_Start(AdxSjeHandle *encoder) {
     s32 byte_count;
     SJCK chunk;
     for (channel = 0; channel < encoder->channel_count; channel++) {
-        byte_count = encoder->alignment_samples * 2;
+        byte_count = encoder->loop_insert_samples * 2;
         if (byte_count > 0) {
             encoder->input[channel]->interface->get_chunk(encoder->input[channel], 0, byte_count,
                                                           &chunk);
@@ -393,13 +351,13 @@ AdxSjeHandle* ADXSJE_Create(s32 input_count, struct SJ** input, struct SJ* outpu
         ((encoder->block_size - 2) * 8) / encoder->bits_per_sample;
     encoder->total_samples = 0x7FFF0000;
     encoder->cutoff_frequency = 500;
-    encoder->alignment_samples = 0;
+    encoder->loop_insert_samples = 0;
     encoder->loop_count = 0;
     encoder->loop_start_sample = 0;
     encoder->loop_start_offset = 0;
     encoder->loop_end_sample = 0;
     encoder->loop_end_offset = 0;
-    encoder->field_38 = 0;
+    encoder->cleared_word = 0;
     encoder->sample_count = 0;
     encoder->padded_sample_count = encoder->block_samples *
         (((encoder->total_samples - 1) / encoder->block_samples) + 1);
@@ -410,9 +368,9 @@ AdxSjeHandle* ADXSJE_Create(s32 input_count, struct SJ** input, struct SJ* outpu
     encoder->initial_previous1[1] = 0;
     encoder->initial_previous0[1] = 0;
     encoder->ainf_enabled = 0;
-    encoder->ainf_front = 0;
-    encoder->ainf_center = -0x80;
-    encoder->ainf_surround = -0x80;
+    encoder->ainf_out_volume = 0;
+    encoder->ainf_pan_left = -0x80;
+    encoder->ainf_pan_right = -0x80;
     memset(encoder->ainf, 0, sizeof(encoder->ainf));
     encoder->used = 1;
     return encoder;
@@ -420,17 +378,17 @@ AdxSjeHandle* ADXSJE_Create(s32 input_count, struct SJ** input, struct SJ* outpu
 
 void ADXSJE_Finish(void) {
     skg_init_count--;
-    memset(lbl_8017BF78, 0, 6016);
+    memset(adxsje_obj, 0, 8 * sizeof(AdxSjeHandle));
 }
 
 void ADXSJE_Init(void) {
     skg_init_count++;
-    memset(lbl_8017BF78, 0, 6016);
+    memset(adxsje_obj, 0, 8 * sizeof(AdxSjeHandle));
 }
 
 static const char s_cri_sig[7] __attribute__((aligned(8))) = "(c)CRI";
-s32 lbl_8012B8F8 = 4096;
-const char *lbl_8012B8FC = s_cri_sig;
+s32 adxsje_rsig_limit = 4096;
+const char *adxsje_signature = s_cri_sig;
 static inline s32 adxsje_write68(void *source, s32 element_size, s32 count, SJ *output) {
     s32 index;
     s32 byte_count;
@@ -468,19 +426,25 @@ static inline s32 adxsje_write68(void *source, s32 element_size, s32 count, SJ *
     return count;
 }
 
+/* Every field write leaves through the one failure exit of adxsje_output_header. */
+#define ADXSJE_WRITE(source, element_size, count)                                  \
+    if (adxsje_write68((source), (element_size), (count), output) != (count)) {    \
+        goto fail; /* one failure exit, as in the original control flow */                \
+    }
+
 s32 adxsje_output_header(AdxSjeHandle *encoder, SJ *output) {
     s32 signature_length;
     s32 written;
     s32 limit;
-    s32 value32;
+    s32 word_field;
     u16 signature;
-    s16 value16;
+    s16 half_field;
     s16 header;
-    s8 value8;
+    s8 byte_field;
     s32 index;
     SJCK chunk;
 
-    signature_length = strlen(lbl_8012B8FC);
+    signature_length = strlen(adxsje_signature);
     output->interface->get_chunk(output, 0, 0x7FFFFFFF, &chunk);
     limit = chunk.len;
     output->interface->unget_chunk(output, 0, &chunk);
@@ -489,135 +453,101 @@ s32 adxsje_output_header(AdxSjeHandle *encoder, SJ *output) {
     }
 
     signature = 0x8000;
-    if (adxsje_write68(&signature, 2, 1, output) != 1) goto fail; /* error: single shared failure exit */
+    ADXSJE_WRITE(&signature, 2, 1);
     header = encoder->header_length;
-    if (adxsje_write68(&header, 2, 1, output) != 1) goto fail; /* error: single shared failure exit */
-    value8 = encoder->encoding_type;
-    if (adxsje_write68(&value8, 1, 1, output) != 1) goto fail; /* error: single shared failure exit */
-    value8 = encoder->block_size;
-    if (adxsje_write68(&value8, 1, 1, output) != 1) goto fail; /* error: single shared failure exit */
-    value8 = encoder->bits_per_sample;
-    if (adxsje_write68(&value8, 1, 1, output) != 1) goto fail; /* error: single shared failure exit */
-    value8 = encoder->channel_count;
-    if (adxsje_write68(&value8, 1, 1, output) != 1) goto fail; /* error: single shared failure exit */
-    value32 = encoder->sample_rate;
-    if (adxsje_write68(&value32, 4, 1, output) != 1) goto fail; /* error: single shared failure exit */
-    value32 = encoder->total_samples;
-    if (adxsje_write68(&value32, 4, 1, output) != 1) goto fail; /* error: single shared failure exit */
-    value16 = encoder->cutoff_frequency;
-    if (adxsje_write68(&value16, 2, 1, output) != 1) goto fail; /* error: single shared failure exit */
-    value8 = 4;
-    if (adxsje_write68(&value8, 1, 1, output) != 1) goto fail; /* error: single shared failure exit */
-    if (encoder->random_seed == 0) {
-        value8 = 0;
+    ADXSJE_WRITE(&header, 2, 1);
+    byte_field = encoder->encoding_type;
+    ADXSJE_WRITE(&byte_field, 1, 1);
+    byte_field = encoder->block_size;
+    ADXSJE_WRITE(&byte_field, 1, 1);
+    byte_field = encoder->bits_per_sample;
+    ADXSJE_WRITE(&byte_field, 1, 1);
+    byte_field = encoder->channel_count;
+    ADXSJE_WRITE(&byte_field, 1, 1);
+    word_field = encoder->sample_rate;
+    ADXSJE_WRITE(&word_field, 4, 1);
+    word_field = encoder->total_samples;
+    ADXSJE_WRITE(&word_field, 4, 1);
+    half_field = encoder->cutoff_frequency;
+    ADXSJE_WRITE(&half_field, 2, 1);
+    byte_field = 4;
+    ADXSJE_WRITE(&byte_field, 1, 1);
+    if (encoder->random_state == 0) {
+        byte_field = 0;
     } else {
-        value8 = 8;
+        byte_field = 8;
     }
-    if (adxsje_write68(&value8, 1, 1, output) != 1) goto fail; /* error: single shared failure exit */
-    value32 = 0;
-    if (adxsje_write68(&value32, 4, 1, output) != 1) goto fail; /* error: single shared failure exit */
-    value16 = encoder->initial_previous0[0];
-    if (adxsje_write68(&value16, 2, 1, output) != 1) goto fail; /* error: single shared failure exit */
-    value16 = encoder->initial_previous1[0];
-    if (adxsje_write68(&value16, 2, 1, output) != 1) goto fail; /* error: single shared failure exit */
-    value16 = encoder->initial_previous0[1];
-    if (adxsje_write68(&value16, 2, 1, output) != 1) goto fail; /* error: single shared failure exit */
-    value16 = encoder->initial_previous1[1];
-    if (adxsje_write68(&value16, 2, 1, output) != 1) goto fail; /* error: single shared failure exit */
+    ADXSJE_WRITE(&byte_field, 1, 1);
+    word_field = 0;
+    ADXSJE_WRITE(&word_field, 4, 1);
+    half_field = encoder->initial_previous0[0];
+    ADXSJE_WRITE(&half_field, 2, 1);
+    half_field = encoder->initial_previous1[0];
+    ADXSJE_WRITE(&half_field, 2, 1);
+    half_field = encoder->initial_previous0[1];
+    ADXSJE_WRITE(&half_field, 2, 1);
+    half_field = encoder->initial_previous1[1];
+    ADXSJE_WRITE(&half_field, 2, 1);
 
     written = 0x1C;
     if (encoder->loop_count > 0) {
-        value16 = encoder->alignment_samples;
-        if (adxsje_write68(&value16, 2, 1, output) != 1) goto fail; /* error: single shared failure exit */
-        value16 = encoder->loop_count;
-        if (adxsje_write68(&value16, 2, 1, output) != 1) goto fail; /* error: single shared failure exit */
+        half_field = encoder->loop_insert_samples;
+        ADXSJE_WRITE(&half_field, 2, 1);
+        half_field = encoder->loop_count;
+        ADXSJE_WRITE(&half_field, 2, 1);
         index = 0;
         written = 0x20;
         for (; index < encoder->loop_count; index++) {
-            value16 = index;
-            if (adxsje_write68(&value16, 2, 1, output) != 1) goto fail; /* error: single shared failure exit */
-            value16 = 1;
-            if (adxsje_write68(&value16, 2, 1, output) != 1) goto fail; /* error: single shared failure exit */
-            value32 = encoder->loop_start_sample;
-            if (adxsje_write68(&value32, 4, 1, output) != 1) goto fail; /* error: single shared failure exit */
-            value32 = encoder->loop_start_offset;
-            if (adxsje_write68(&value32, 4, 1, output) != 1) goto fail; /* error: single shared failure exit */
-            value32 = encoder->loop_end_sample;
-            if (adxsje_write68(&value32, 4, 1, output) != 1) goto fail; /* error: single shared failure exit */
-            value32 = encoder->loop_end_offset;
-            if (adxsje_write68(&value32, 4, 1, output) != 1) goto fail; /* error: single shared failure exit */
+            half_field = index;
+            ADXSJE_WRITE(&half_field, 2, 1);
+            half_field = 1;
+            ADXSJE_WRITE(&half_field, 2, 1);
+            word_field = encoder->loop_start_sample;
+            ADXSJE_WRITE(&word_field, 4, 1);
+            word_field = encoder->loop_start_offset;
+            ADXSJE_WRITE(&word_field, 4, 1);
+            word_field = encoder->loop_end_sample;
+            ADXSJE_WRITE(&word_field, 4, 1);
+            word_field = encoder->loop_end_offset;
+            ADXSJE_WRITE(&word_field, 4, 1);
             written += 0x14;
         }
     }
 
     if (encoder->ainf_enabled == 1) {
         if (encoder->loop_count == 0) {
-            value32 = 0;
-            if (adxsje_write68(&value32, 4, 1, output) != 1) goto fail; /* error: single shared failure exit */
+            word_field = 0;
+            ADXSJE_WRITE(&word_field, 4, 1);
             written += 4;
         }
-        value32 = 0x41494E46;
-        if (adxsje_write68(&value32, 4, 1, output) != 1) goto fail; /* error: single shared failure exit */
-        value32 = 0x18;
-        if (adxsje_write68(&value32, 4, 1, output) != 1) goto fail; /* error: single shared failure exit */
-        if (adxsje_write68(encoder->ainf, 1, sizeof(encoder->ainf), output) != sizeof(encoder->ainf)) goto fail; /* error: single shared failure exit */
-        value16 = encoder->ainf_front;
-        if (adxsje_write68(&value16, 2, 1, output) != 1) goto fail; /* error: single shared failure exit */
-        value16 = 0;
-        if (adxsje_write68(&value16, 2, 1, output) != 1) goto fail; /* error: single shared failure exit */
-        value16 = encoder->ainf_center;
-        if (adxsje_write68(&value16, 2, 1, output) != 1) goto fail; /* error: single shared failure exit */
-        value16 = encoder->ainf_surround;
-        if (adxsje_write68(&value16, 2, 1, output) != 1) goto fail; /* error: single shared failure exit */
+        word_field = 0x41494E46;
+        ADXSJE_WRITE(&word_field, 4, 1);
+        word_field = 0x18;
+        ADXSJE_WRITE(&word_field, 4, 1);
+        ADXSJE_WRITE(encoder->ainf, 1, sizeof(encoder->ainf));
+        half_field = encoder->ainf_out_volume;
+        ADXSJE_WRITE(&half_field, 2, 1);
+        half_field = 0;
+        ADXSJE_WRITE(&half_field, 2, 1);
+        half_field = encoder->ainf_pan_left;
+        ADXSJE_WRITE(&half_field, 2, 1);
+        half_field = encoder->ainf_pan_right;
+        ADXSJE_WRITE(&half_field, 2, 1);
         written += 0x20;
     }
 
-    value8 = 0;
+    byte_field = 0;
     limit = encoder->header_length - signature_length;
     while (written < limit) {
-        if (adxsje_write68(&value8, 1, 1, output) != 1) {
-            goto fail; /* error: single shared failure exit */
-        }
+        ADXSJE_WRITE(&byte_field, 1, 1);
         written++;
     }
-    if (adxsje_write68((void *)lbl_8012B8FC, 1, signature_length, output) != signature_length) {
-        goto fail; /* error: single shared failure exit */
-    }
+    ADXSJE_WRITE((void *)adxsje_signature, 1, signature_length);
     written += signature_length;
     return written + 4;
 
 fail:
-    /* every field write funnels into this single shared failure exit */
     return 0;
-}
-
-typedef char AdxSjeIirFilterSizeCheck[sizeof(struct AdxSjeIirFilter) == 0x0C ? 1 : -1];
-
-typedef char AdxSjePredictorFilterSizeCheck[sizeof(struct AdxSjePredictorFilter) == 0x90 ? 1 : -1];
-
-
-
-static inline void adxsje_put(SJ *output, void *data, s32 size) {
-    SJCK chunk;
-    output->interface->get_chunk(output, 0, size, &chunk);
-    if (chunk.len < size) {
-        output->interface->unget_chunk(output, 0, &chunk);
-    } else {
-        adxsje_memcpy16(chunk.data, data, size);
-        output->interface->put_chunk(output, 1, &chunk);
-    }
-}
-
-static inline void adxsje_put16(SJ *output, void *data) {
-    SJCK chunk;
-    output->interface->get_chunk(output, 0, 2, &chunk);
-    if (chunk.len < 2) {
-        output->interface->unget_chunk(output, 0, &chunk);
-    } else {
-        s16 *cursor = (s16 *)chunk.data;
-        *cursor++ = *(s16 *)data;
-        output->interface->put_chunk(output, 1, &chunk);
-    }
 }
 
 s32 adxsje_write_end_code(AdxSjeHandle *encoder) {
@@ -641,23 +571,15 @@ s32 adxsje_write_end_code(AdxSjeHandle *encoder) {
         return 0;
     }
     value = 0x8001;
-    adxsje_put16(output, &value);
+    adxsje_write68(&value, 2, 1, output);
     value = end_size;
-    adxsje_put16(output, &value);
+    adxsje_write68(&value, 2, 1, output);
     zero = 0;
     for (index = 0; index < end_size; index++) {
-        adxsje_put(output, &zero, 1);
+        adxsje_write68(&zero, 1, 1, output);
     }
     return output_size;
 }
-
-typedef char AdxSjeIirFilterSizeCheck[sizeof(struct AdxSjeIirFilter) == 0x0C ? 1 : -1];
-
-typedef char AdxSjePredictorFilterSizeCheck[sizeof(struct AdxSjePredictorFilter) == 0x90 ? 1 : -1];
-
-
-
-
 
 void adxsje_set_rsig(AdxSjeHandle *encoder, s32 channel);
 
@@ -773,27 +695,23 @@ s32 adxsje_output_sdata(AdxSjeHandle *encoder) {
     for (; channel < encoder->channel_count; channel++) {
         const s32 *encoded_words;
 
-        value = (s16)(encoder->scale[channel] - 1) ^ encoder->random_seed;
-        encoder->random_seed = (s16)(encoder->random_increment + encoder->random_seed * encoder->random_multiplier);
-        encoder->random_seed &= 0x7FFF;
+        value = (s16)(encoder->scale[channel] - 1) ^ encoder->random_state;
+        encoder->random_state = (s16)(encoder->random_increment + encoder->random_state * encoder->random_multiplier);
+        encoder->random_state &= 0x7FFF;
         encoded_words = (const s32 *)encoder->encoded[channel];
         if (encoded_words[0] == 0 && encoded_words[1] == 0 && encoded_words[2] == 0 && encoded_words[3] == 0) {
             value = 0;
         }
         sample = value;
         byte = sample >> 8;
-        adxsje_put(output, &byte, 1);
+        adxsje_write68(&byte, 1, 1, output);
         byte = sample;
-        adxsje_put(output, &byte, 1);
-        adxsje_put(output, encoder->encoded[channel], sizeof(encoder->encoded[channel]));
+        adxsje_write68(&byte, 1, 1, output);
+        adxsje_write68(encoder->encoded[channel], 1, sizeof(encoder->encoded[channel]), output);
         total_size += ADXSJE_BLOCK_BYTES;
     }
     return total_size;
 }
-
-typedef char AdxSjeIirFilterSizeCheck[sizeof(struct AdxSjeIirFilter) == 0x0C ? 1 : -1];
-
-typedef char AdxSjePredictorFilterSizeCheck[sizeof(struct AdxSjePredictorFilter) == 0x90 ? 1 : -1];
 
 void adxsje_set_rsig(AdxSjeHandle *encoder, s32 channel);
 
@@ -809,7 +727,7 @@ static inline s32 adxsje_clamp_code(s32 value) {
 void adxsje_set_rsig(AdxSjeHandle *encoder, s32 channel) {
     s32 index;
     s32 code;
-    s32 bit_index;
+    s32 code_index;
     s32 samples_per_byte;
     s32 output_index;
     s32 scaled_value;
@@ -828,7 +746,7 @@ void adxsje_set_rsig(AdxSjeHandle *encoder, s32 channel) {
     output_index = -1;
     samples_per_byte = 8 / encoder->bits_per_sample;
     filter = encoder->filter[channel];
-    bit_index = 0;
+    code_index = 0;
     for (index = 0; index < encoder->block_samples; index++) {
         s32 code_shift;
         sample = filter == 0 ? 0 : filter->residual[index];
@@ -845,15 +763,15 @@ void adxsje_set_rsig(AdxSjeHandle *encoder, s32 channel) {
         reconstructed_value = (s32)(filter->gain * (code * filter->scale));
         reconstructed[index] = adxsje_clamp_s16_range(reconstructed_value);
         if ((index % samples_per_byte) == 0) {
-            bit_index = 1;
+            code_index = 1;
             encoded[++output_index] = 0;
         }
         code_shift = encoder->bits_per_sample;
         code_shift = 8 - code_shift;
         code = (u8)((u32)code << code_shift) >> code_shift;
         encoded[output_index] |=
-            (s8)(code << (encoder->bits_per_sample * (samples_per_byte - bit_index)));
-        bit_index++;
+            (s8)(code << (encoder->bits_per_sample * (samples_per_byte - code_index)));
+        code_index++;
     }
 }
 
@@ -961,8 +879,8 @@ s32 adxsje_calc_rsig(AdxSjeHandle* encoder, s32 channel)
     }
 
     value = ((filter->maximum - 1) / 7) + 1;
-    value = (value < lbl_8012B8F8 ? value : lbl_8012B8F8) > 1
-                ? (value < lbl_8012B8F8 ? value : lbl_8012B8F8)
+    value = (value < adxsje_rsig_limit ? value : adxsje_rsig_limit) > 1
+                ? (value < adxsje_rsig_limit ? value : adxsje_rsig_limit)
                 : 1;
     filter->scale = value;
     if (filter->maximum == 0) {

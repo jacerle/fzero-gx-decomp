@@ -5,7 +5,7 @@
 #include "types.h"
 #include "dolphin/hw_regs.h"
 
-static struct GXTevData lbl_8012B368 = {
+static struct GXTevData gx_tev_op_table = {
     {0xC008F8AFU, 0xC008A89FU, 0xC008AC8FU, 0xC008FFF8U, 0xC008FFFAU},
     {0xC008F80FU, 0xC008089FU, 0xC0080C8FU, 0xC008FFF8U, 0xC008FFF0U},
     {0xC108F2F0U, 0xC108FFD0U, 0xC108F2F0U, 0xC108FFC0U, 0xC108FFD0U},
@@ -13,13 +13,13 @@ static struct GXTevData lbl_8012B368 = {
 };
 
 void GXSetTevOp(GXTevStageID stage, GXTevMode mode) {
-    struct GXTevData *data = &lbl_8012B368;
+    struct GXTevData *data = &gx_tev_op_table;
 
     u32 *color;
     u32 *alpha;
     u32 tevReg;
     if (stage == GX_TEVSTAGE0) {
-        color = ((u32 *)((u8 *)data + (uintptr_t) & ((struct GXTevData *)0)->TEVCOpTableST0) + mode);
+        color = ((u32 *)(data + (uintptr_t) & ((struct GXTevData *)0)->TEVCOpTableST0) + mode);
         alpha = ((u32 *)((u8 *)data + (uintptr_t) & ((struct GXTevData *)0)->TEVAOpTableST0) + mode);
     } else {
         color = ((u32 *)((u8 *)data + (uintptr_t) & ((struct GXTevData *)0)->TEVCOpTableST1) + mode);
@@ -28,16 +28,16 @@ void GXSetTevOp(GXTevStageID stage, GXTevMode mode) {
     tevReg = gx->tevc[stage];
     tevReg = (*color & ~0xFF000000) | (tevReg & 0xFF000000);
     do {
-        GXWGFifo.u8 = (u8)(0x61);
-        GXWGFifo.u32 = (u32)(tevReg);
+        GX_WRITE_U8(0x61);
+        GX_WRITE_U32(tevReg);
         ;
     } while (0);
     gx->tevc[stage] = tevReg;
     tevReg = gx->teva[stage];
     tevReg = (*alpha & ~0xFF00000F) | (tevReg & 0xFF00000F);
     do {
-        GXWGFifo.u8 = (u8)(0x61);
-        GXWGFifo.u32 = (u32)(tevReg);
+        GX_WRITE_U8(0x61);
+        GX_WRITE_U32(tevReg);
         ;
     } while (0);
     gx->teva[stage] = tevReg;
@@ -49,11 +49,11 @@ void GXSetTevColorIn(s32 stage, s32 a, s32 b, s32 c, s32 d) {
     u32 reg = gx->tevc[stage];
 
     SET_REG_FIELD_RLWIMI(reg, 4, 12, a);
-    *(volatile u8 *)GX_FIFO_BASE = 0x61;  /* fzgx-allow: A2,S2 GX write-gather FIFO (hw_regs.h) */
+    GX_WRITE_U8(0x61);
     SET_REG_FIELD_RLWIMI(reg, 4, 8, b);
     SET_REG_FIELD_RLWIMI(reg, 4, 4, c);
     SET_REG_FIELD_RLWIMI(reg, 4, 0, d);
-    *(volatile u32 *)GX_FIFO_BASE = reg;  /* fzgx-allow: A2,S2 GX write-gather FIFO (hw_regs.h) */
+    GX_WRITE_U32(reg);
     gx->tevc[stage] = reg;
     gx->bpSentNot = 0;
 }
@@ -264,7 +264,7 @@ void GXSetZTexture(GXZTexOp op, GXTexFmt fmt, u32 bias) {
     gx->bpSentNot = 0;
 }
 
-static int lbl_8012B3B8[10] = {
+static int gx_tev_order_color_table[10] = {
     0, 1, 0, 1, 0, 1, 7, 5, 6, 0
 };
 
@@ -290,12 +290,12 @@ void GXSetTevOrder(GXTevStageID stage, GXTexCoordID coord, GXTexMapID map, GXCha
     if (stage & 1) {
         SET_REG_FIELD(*ptref, 3, 12, tmap);
         SET_REG_FIELD(*ptref, 3, 15, tcoord);
-        SET_REG_FIELD(*ptref, 3, 19, (color == GX_COLOR_NULL) ? 7 : lbl_8012B3B8[color]);
+        SET_REG_FIELD(*ptref, 3, 19, (color == GX_COLOR_NULL) ? 7 : gx_tev_order_color_table[color]);
         SET_REG_FIELD(*ptref, 1, 18, (map != GX_TEXMAP_NULL && !(map & GX_TEX_DISABLE)));
     } else {
         SET_REG_FIELD(*ptref, 3, 0, tmap);
         SET_REG_FIELD(*ptref, 3, 3, tcoord);
-        SET_REG_FIELD(*ptref, 3, 7, (color == GX_COLOR_NULL) ? 7 : lbl_8012B3B8[color]);
+        SET_REG_FIELD(*ptref, 3, 7, (color == GX_COLOR_NULL) ? 7 : gx_tev_order_color_table[color]);
         SET_REG_FIELD(*ptref, 1, 6, (map != GX_TEXMAP_NULL && !(map & GX_TEX_DISABLE)));
     }
 

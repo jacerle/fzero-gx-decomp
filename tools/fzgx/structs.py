@@ -292,6 +292,35 @@ def typedef_names(p, module: str) -> Dict[str, Dict[str, str]]:
     return json.loads(path.read_text()) if path.exists() else {}
 
 
+def field_names(p, module: str) -> Dict[str, Dict[str, str]]:
+    """Chosen member names of generated records: {typedef name: {"<hex offset>": name}}
+    (config/<version>/<module>/field_names.json)."""
+    path = p.module_config_dir(module) / "field_names.json"
+    return json.loads(path.read_text()) if path.exists() else {}
+
+
+def name_fields(text: str, names: Dict[str, Dict[str, str]]) -> str:
+    """The generated text with the `unk_<offset>` members of the records in `names` renamed."""
+    def record(m):
+        chosen = names.get(m.group(2)) or {}
+        return re.sub(r"\bunk_([0-9A-F]+)(?=[;\[])", lambda f: chosen.get(f.group(1), f.group(0)), m.group(1)) + m.group(2) + ";"
+    return re.sub(r"^(typedef struct \{\n(?:    .*\n)*\} )(\w+);", record, text, flags=re.M)
+
+
+def used_names() -> set:
+    """Every name the sources use. A comment, an `extern` declaration and the #define/#undef of the name
+    itself are no use: an object nobody uses gets no block in the generated headers."""
+    root = Path(__file__).resolve().parent.parent.parent
+    used = set()
+    for f in [*(root / "src").rglob("*.*"), *(root / "include").rglob("*.*")]:
+        if f.suffix in (".c", ".h", ".inc", ".s", ".S"):
+            text = re.sub(r"/\*.*?\*/|//[^\n]*", " ", f.read_text(errors="replace"), flags=re.S)
+            text = re.sub(r"^[ \t]*extern\b([^;(){}]*?)\b\w+[ \t]*((?:\[[^\];]*\][ \t]*)*;)", r"\1 \2", text, flags=re.M)
+            text = re.sub(r"^[ \t]*#[ \t]*(?:define|undef)[ \t]+\w+", " ", text, flags=re.M)
+            used |= set(re.findall(r"[A-Za-z_]\w*", text))
+    return used
+
+
 def _tname(names: Dict[str, Dict[str, str]], symbol: str, role: str, default: str) -> str:
     return (names.get(symbol) or {}).get(role) or default
 
@@ -373,14 +402,87 @@ CTYPE_WIDTH = {"u8": 1, "s8": 1, "char": 1, "u16": 2, "s16": 2, "u32": 4, "s32":
 
 
 # hand-owned types a typedefs.json `"type"` may name -> the header that defines them
-OWNED_HEADERS = {"GamePad": "game/pad.h", "SoundStreams": "game/sound_streams.h", "RaceSelect": "game/race_select.h",
-                 "PadPortAxes": "game/pad_state.h", "PadControl": "game/pad_state.h", "LightDef": "game/light.h", "LightPair": "game/light.h", "RenderView": "game/render_view.h", "DriverPose": "game/driver_pose.h", "EffectObject": "game/effect.h", "HudSource": "game/hud_source.h", "FogChannel": "game/fog_channel.h", "PeekZNode": "game/spot_light.h", "CourseFlag": "game/main_rel/course_work.h",
+OWNED_HEADERS = {"GXTexObj": "dolphin/gx/GXTexObj.h",
+                 "BackgroundState": "game/main_rel/background_state.h",
+                 "ForceEffectWheel": "game/main_rel/force_effect.h",
+                 "FontState": "game/main_rel/font_types.h",
+                 "EffectHandler": "game/effect.h",
+                 "ColiTestFn": "game/main_rel/coli_test.h",
+                 "RelModule": "game/rel_module.h",
+                 "NameEntryPage": "game/name_entry.h",
+                 "NameEntryWork": "game/name_entry.h",
+                 "BackgroundHandlers": "game/main_rel/background_tables.h",
+                 "ColchgSelect": "game/car_colchg/car_colchg_types.h",
+                 "ColchgSubmode": "game/car_colchg/car_colchg_types.h",
+                 "EditWindow": "game/customize/editor_types.h",
+                 "EmblemEntry": "game/customize/emblem_types.h",
+                 "PPCamera": "game/pilotpoint/pilotpoint_types.h",
+                 "PPExchange": "game/pilotpoint/pilotpoint_types.h",
+                 "PPPilotModels": "game/pilotpoint/pilotpoint_types.h",
+                 "AxCourseRecord": "game/main_rel/ax_course_record.h",
+                 "FaceListEntry": "game/main_rel/face_types.h",
+                 "PPRect": "game/pilotpoint/pilotpoint_types.h",
+                 "Perspective": "game/main_rel/prog_b_types.h",
+                 "SelScene": "game/sel/sel_types.h",
+                 "StartGateState": "game/main_rel/bg_common_types.h",
+                 "StoryModeEntry": "game/story/story_mode_types.h",
+                 "Tool": "game/customize/toolkit_types.h",
+                 "Toolkit": "game/customize/toolkit_types.h",
+                 "WinningTimeline": "game/winning/winning_types.h",
+                 "TaskManager": "rel/main_rel/task_types.h", "LoadSlot": "game/load_handle.h",
+                 "GamePad": "game/pad.h", "SoundStreams": "game/sound_streams.h", "RaceSelect": "game/race_select.h",
+                 "PadPortAxes": "game/pad_state.h", "PadControl": "game/pad_state.h", "LightDef": "game/light.h", "LightPair": "game/light.h", "RenderView": "game/render_view.h", "DriverPose": "game/driver_pose.h", "EffectObject": "game/effect.h", "HudSource": "game/hud_source.h", "FogChannel": "game/fog_channel.h", "PeekZNode": "game/spot_light.h", "CourseFlag": "game/main_rel/course_work.h", "CourseFile": "game/course_data.h", "CourseCellState": "game/course_data.h",
                  "McFile": "game/card_file.h", "BgForCamera": "game/bg_for_camera.h",
                  "SaveData": "game/save_data.h", "SaveRaceSelect": "game/save_data.h", "StickPoint": "game/save_data.h", "StickRange": "game/save_data.h",
                  "PadConfig": "game/save_data.h", "GameProgress": "game/game_progress.h",
                  "ProgressExtra": "game/game_progress.h",
                  "RaceResult": "game/race_result.h", "RaceState": "game/race_state.h", "TicketMessage": "game/race_result.h", "GridSlot": "game/race_result.h", "MachineRecord": "game/machine_record.h", "ReplayState": "game/replay_state.h", "MachineParameterTable": "game/machine_parameters.h",
-                 "AvModelArchive": "dol/av_model_archive.h"}
+                 "AvModelArchive": "dol/av_model_archive.h", "AvModel": "dol/av_model.h",
+                 "BackgroundQuad": "game/main_rel/sprites.h",
+                 "MachineParts": "game/main_rel/parts.h", "CustomizeStockParts": "game/main_rel/parts.h", "CarPart": "game/main_rel/parts.h",
+                 "ScreenImageFormat": "game/main_rel/screen_effect_images.h", "ScreenEffectImages": "game/main_rel/screen_effect_images.h",
+                 "CarMapCell": "game/car_map.h", "CourseFogState": "game/fog_state.h", "CameraManager": "game/game_camera.h", "CameraState": "game/game_camera.h", "GameCamera": "game/game_camera.h", "LiveCamera": "game/game_camera.h", "LiveCameraKey": "game/game_camera.h",
+                 "Car": "game/main_rel/car_types.h",
+                 "EmbProjection": "game/emb_projection.h",
+                 "EmbProjectionView": "game/emb_projection.h",
+                 "FontDrawPacket": "font.h",
+                 "FontInfo": "game/font_info.h",
+                 "Frustum": "game/scene_work.h",
+                 "MemcardFileMenu": "game/memcard_menu.h",
+                 "MotaKey": "game/motion_list.h",
+                 "PartInfo": "game/part_info.h",
+                 "Rob": "game/rob.h",
+                 "StoryProgress": "game/story_progress.h",
+                 "f32": "types.h",
+                 "uintptr_t": "types.h",
+                 "AvLine": "game/main_rel/avline_types.h",
+                 "AvLineState": "game/main_rel/avline_types.h",
+                 "BgBigWater": "game/main_rel/bg_cas_b_types.h",
+                 "BgWinStrings": "game/main_rel/bg_win_types.h",
+                 "BurnerPool": "game/main_rel/burner_types.h",
+                 "BurnerType": "game/main_rel/burner_types.h",
+                 "CarTest": "game/main_rel/car_test_types.h",
+                 "CmdCodePad": "game/main_rel/bg_win_b_types.h",
+                 "CpuSlot": "game/main_rel/enemy_ctrl_types.h",
+                 "CustomMemcardAsync": "game/main_rel/custom_memcard_types.h",
+                 "FontBounds": "game/main_rel/font_types.h",
+                 "FontViewer": "game/main_rel/font_types.h",
+                 "FrontThunderOffset": "game/main_rel/effect_types.h",
+                 "GameResultView": "game/main_rel/bg_win_c_types.h",
+                 "GhostHeader": "game/main_rel/ghost_types.h", "GhostFrame": "game/main_rel/ghost_types.h",
+                 "ObjPutState": "game/main_rel/objput_types.h",
+                 "ObjPutTexMtxState": "game/main_rel/objput_types.h",
+                 "PrintEntry": "game/main_rel/print_types.h",
+                 "ProgScan": "game/main_rel/prog_types.h",
+                 "RobMotionQueue": "game/main_rel/rob_types.h",
+                 "StcoliEntry": "game/main_rel/stcoli_types.h",
+                 "CamEase": "game/camera_ease.h",
+                 "CustomizePanel": "game/customize/customize_types.h",
+                 "CustomizeShopItem": "game/customize/customize_types.h",
+                 "Sprite": "game/main_rel/sprite_object.h",
+                 "StoryChapter": "game/story/story_mode_types.h",
+                 "StoryContext": "game/story/story_mode_types.h",
+                 "StoryTrigger": "game/story/story_mode_types.h"}
 
 
 def _include_shared_types(out: List[str]) -> List[str]:
@@ -496,6 +598,11 @@ def typedef(info: Dict[str, object], name: Optional[str] = None, fields: Optiona
     return "\n".join(lines)
 
 
+def file_static(sd) -> bool:
+    """scope:local in symbols.txt: a static object of one file, which no header can declare."""
+    return sd is not None and sd.attrs.get("scope") == "local"
+
+
 def header(p: Project, module: str, min_refs: int = 20, sections=(".data", ".bss", ".sdata", ".sbss"),
            force: Tuple[str, ...] = ()) -> str:
     """Generate a shared header for the most-referenced globals of a module. `force` adds blocks for
@@ -517,7 +624,8 @@ def header(p: Project, module: str, min_refs: int = 20, sections=(".data", ".bss
     order = [(name, n) for name, n in cnt.most_common() if n >= min_refs]
     # a forced name that symbols.txt no longer defines (renamed or made local) has no block: update_blocks drops it
     order += [(name, cnt[name]) for name in force if name in syms and name not in {o[0] for o in order}]
-    order = [o for o in order if not (names.get(o[0]) or {}).get("omit")]  # typedefs.json "omit": a TU defines it
+    used = used_names()
+    order = [o for o in order if o[0] in used and not (names.get(o[0]) or {}).get("omit") and not file_static(syms[o[0]])]  # typedefs.json "omit": a TU defines it
     for name, n in order:
         sd = syms[name]
         info = analyze(p, module, name)
@@ -551,7 +659,8 @@ def header(p: Project, module: str, min_refs: int = 20, sections=(".data", ".bss
             for poff, fl in sorted(info.get("pointees", {}).items()):
                 if poff in nfields and fl:
                     pt = _tname(names, name, f"at_{poff:X}", f"{tname}_At{poff:X}")
-                    out.append(f"// object reached through {name}.unk_{poff:X}")
+                    member = field_names(p, module).get(tname, {}).get(f"{poff:X}", f"unk_{poff:X}")
+                    out.append(f"// object reached through {name}.{member}")
                     out.append(typedef(info, pt, fl))
                     ptr_types[poff] = pt
             pre, fields, dims = array_shapes(names, name, tname, info, ptr_types)
@@ -564,7 +673,7 @@ def header(p: Project, module: str, min_refs: int = 20, sections=(".data", ".bss
                 out.append(f"extern {tname} {name};")
         out.append("")
     out.append(f"#endif  // {guard}")
-    return "\n".join(_include_shared_types(out)) + "\n"
+    return name_fields("\n".join(_include_shared_types(out)) + "\n", field_names(p, module))
 
 
 def oversize(p: Project, module: str, min_refs: int = 5) -> List[Dict[str, object]]:
@@ -632,22 +741,25 @@ def _raw_object_offsets(p: Project, module: str, symbol: str) -> List[int]:
     return offs
 
 
-def selfcheck(header_text: str, include_path: str) -> str:
-    """C that fails to compile if any generated field is not at the offset its name claims."""
+def selfcheck(header_text: str, include_path: str, names: Optional[Dict[str, Dict[str, str]]] = None) -> str:
+    """C that fails to compile if any generated field is not at the offset its name (or its entry in
+    `names`, see field_names) claims."""
     lines = ['#include "types.h"', f'#include "{include_path}"', "#define OFF(T, f) ((u32)&(((T *)0)->f))", ""]
     cur = None
     for line in header_text.splitlines():
         m = re.match(r"^typedef struct \{", line)
         if m:
-            fields = []
+            members = []
         m = re.match(r"^\} (\w+);", line)
         if m:
+            chosen = {f: o for o, f in ((names or {}).get(m.group(1)) or {}).items()}
+            fields = [(f, int(chosen.get(f) or f[4:], 16)) for f in members if f in chosen or re.fullmatch(r"unk_[0-9A-F]+", f)]
             for f, off in fields:
                 lines.append(f"typedef char check_{m.group(1)}_{f}[OFF({m.group(1)}, {f}) == 0x{off:X} ? 1 : -1];")
             continue
-        m = re.match(r"^\s+[\w ]+\*?\s*(unk_([0-9A-F]+))(?:\[\d+\])*;", line)
+        m = re.match(r"^\s+[\w ]+\*?\s*(\w+)(?:\[\d+\])*;", line)
         if m:
-            fields.append((m.group(1), int(m.group(2), 16)))
+            members.append(m.group(1))
     return "\n".join(lines) + "\n"
 
 
@@ -674,6 +786,8 @@ def tu_header(p: Project, module: str, tu: str, min_refs: int = 2, force: Tuple[
                 cnt[r] += 1
     picks = []
     omitted = {k for k, v in typedef_names(p, module).items() if isinstance(v, dict) and v.get("omit")}
+    omitted |= set(syms) - used_names()
+    omitted |= {name for name, sd in syms.items() if file_static(sd)}
     for name, n in cnt.most_common():
         sd = syms[name]
         own = sd.section == ".data" and d_lo <= sd.addr < d_hi
@@ -751,7 +865,7 @@ def tu_header(p: Project, module: str, tu: str, min_refs: int = 2, force: Tuple[
                 out.append(f"extern {tname} {name};")
         out.append("")
     out.append(f"#endif  // {guard}")
-    return "\n".join(_include_shared_types(out)) + "\n"
+    return name_fields("\n".join(_include_shared_types(out)) + "\n", field_names(p, module))
 
 
 TYPEDEF_END_RE = re.compile(r"^\} (\w+);$")
@@ -799,7 +913,7 @@ def _blocks(text: str) -> Dict[str, Tuple[int, int]]:
     lines = text.split("\n")
     out: Dict[str, Tuple[int, int]] = {}
     for i, line in enumerate(lines):
-        m = re.match(r"^// (\w+): \.\w+ size 0x", line)
+        m = re.match(r"^// (\w+): (?:\.\w+ size 0x|not declared here|no longer in symbols)", line)
         if m:
             j = i
             while j < len(lines) and lines[j] != "":
@@ -834,13 +948,25 @@ def _named_typedefs(block: List[str], header: Path) -> List[str]:
         if f.resolve() == (root / header).resolve():
             continue
         text = f.read_text(errors="replace")
-        used |= {n for n in names - used if re.search(rf"\b{n}\b", text)}
+        used |= {n for n in names - used if re.search(rf"\b{n}\b", text) and not re.search(rf"^\}} {n};", text, re.M)}
     while True:  # a kept record keeps the records its fields point to
         text = "\n".join(line for n, g in groups if n in used for line in g)
         more = {n for n in names - used if re.search(rf"\b{n}\b", text)}
         if not more:
             return [line for n, g in groups if n in used for line in g]
         used |= more
+
+
+def _drop_uncommented(lines: List[str], sym: str) -> None:
+    """Remove a declaration of `sym` that lost its `// sym:` comment line, with the unguarded typedef in front of it
+    when nothing else in the header names that type. Without this update_blocks would declare `sym` twice."""
+    at = next((i for i, line in enumerate(lines) if re.match(rf"extern [^;()]*\b{sym}\b[^;()]*;", line)), None)
+    if at is None:
+        return
+    m = TYPEDEF_END_RE.match(lines[at - 1]); start = at
+    if m and not any(re.search(rf"\b{m.group(1)}\b", line) for i, line in enumerate(lines) if i not in (at - 1, at)):
+        start = max(i for i in range(at) if lines[i].startswith("typedef "))
+    del lines[start:at + (2 if lines[at + 1:at + 2] == [""] else 1)]
 
 
 def update_blocks(p, module: str, tu: Optional[str], symbols, min_refs: int = 20) -> str:
@@ -860,8 +986,8 @@ def update_blocks(p, module: str, tu: Optional[str], symbols, min_refs: int = 20
             old_blocks = _blocks(chr(10).join(lines))
             if sym in old_blocks:
                 oa, ob = old_blocks[sym]
-                kept = _named_typedefs(lines[oa:ob], out) if sym not in syms else []
-                lines[oa:ob + 1] = ([f"// {sym}: no longer in symbols.txt; its types stay for the sources that name them"]
+                kept = _named_typedefs(lines[oa:ob], out) if sym not in syms or file_static(syms[sym]) else []
+                lines[oa:ob + 1] = ([f"// {sym}: not declared here; its types stay for the sources that name them"]
                                     + kept + [""]) if kept else []
             continue
         a, b = new_blocks[sym]
@@ -876,6 +1002,7 @@ def update_blocks(p, module: str, tu: Optional[str], symbols, min_refs: int = 20
         if sym in old_blocks:
             lines[oa:ob] = block.split("\n")
         else:
+            _drop_uncommented(lines, sym)
             end = max(i for i, line in enumerate(lines) if line.startswith("#endif  // "))
             lines[end:end] = block.split("\n") + [""]
     return "\n".join(_include_shared_types(lines))
@@ -900,9 +1027,9 @@ def write_header(p, module: str, tu: Optional[str] = None, min_refs: int = 20, o
     previous = out.read_bytes() if out.exists() else None
     out.write_text(text)
     chk = Path(".fzgx") / "header_selfcheck.c"
-    chk.write_text(selfcheck(text, f"{p.module_src_prefix(module)}/{out.name}"))
+    chk.write_text(selfcheck(text, f"{p.module_src_prefix(module)}/{out.name}", field_names(p, module)))
     cp = subprocess.run(["build/tools/wibo", "build/compilers/GC/1.3.2/mwcceppc.exe", "-nodefaults", "-proc", "gekko",
-                         "-i", "include", "-c", str(chk), "-o", str(chk.with_suffix(".o"))], text=True, capture_output=True)
+                         "-i", "include", "-I-", "-i", "include", "-c", str(chk), "-o", str(chk.with_suffix(".o"))], text=True, capture_output=True)
     if cp.returncode != 0:
         if previous is None:
             out.unlink()
@@ -915,12 +1042,16 @@ def write_header(p, module: str, tu: Optional[str] = None, min_refs: int = 20, o
 def regenerate_module(p, module: str, min_refs: int = 20) -> Dict[str, str]:
     """globals.h plus every TU header of the module; returns {header: failure} for any that failed."""
     failures: Dict[str, str] = {}
-    err = write_header(p, module, None, min_refs)
-    if err:
-        failures["globals.h"] = err
+    if (Path("include") / p.module_src_prefix(module) / "globals.h").exists():
+        err = write_header(p, module, None, min_refs)
+        if err:
+            failures["globals.h"] = err
     tus_path = p.module_config_dir(module) / "tus.json"
     if tus_path.exists():
         for t in json.loads(tus_path.read_text())["tus"]:
+            # A TU whose types are written by hand has no generated header any more: do not bring it back.
+            if not (Path("include") / p.module_src_prefix(module) / f"{t['file'].rsplit('.', 1)[0]}.h").exists():
+                continue
             err = write_header(p, module, t["file"])
             if err:
                 failures[t["file"]] = err

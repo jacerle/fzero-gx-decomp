@@ -1,15 +1,15 @@
+#include "sofdec/sfd_lib.h"
 #include "sofdec/sfd_handle.h"
 
 /* sfd_pl2.c (CRI SFD): standby, pause and channels. The library is compiled with deferred inlining, so
  * this file is in the opposite order of the retail code. */
 
-extern void SFTIM_Pause(SfdHandle *handle, int state); /* SFTIM_Pause */
 
 int SFPL2_Pause(SfdHandle *handle, int state);
 
 int SFD_GetPaStat(SfdHandle *handle) {
-    if (sflib_CheckHandle(handle) != 0) {
-        sflib_RecordError(0, 0xFF000141);
+    if (SFLIB_CheckHn(handle) != 0) {
+        SFLIB_SetErr(0, 0xFF000141);
         return 0;
     }
     return handle->paused;
@@ -20,8 +20,8 @@ int SFD_Pause(SfdHandle *handle, int pause) {
     int transition;
     int result;
 
-    if (sflib_CheckHandle(handle) != 0) {
-        return sflib_RecordError(0, 0xFF000142);
+    if (SFLIB_CheckHn(handle) != 0) {
+        return SFLIB_SetErr(0, 0xFF000142);
     }
     paused = handle->paused;
     if (pause == 0) {
@@ -83,8 +83,8 @@ int SFPL2_Pause(SfdHandle *handle, int state) {
 }
 
 int SFD_Standby(SfdHandle *handle) {
-    if (sflib_CheckHandle(handle) != 0) {
-        return sflib_RecordError(0, 0xFF000143);
+    if (SFLIB_CheckHn(handle) != 0) {
+        return SFLIB_SetErr(0, 0xFF000143);
     }
     handle->requested_state = 3;
     return 0;
@@ -96,16 +96,16 @@ int SFPL2_Standby(SfdHandle *handle) {
 }
 
 int SFD_SetAudioCh(SfdHandle *handle, int channel) {
-    if (sflib_CheckHandle(handle) != 0) {
-        return sflib_RecordError(0, 0xFF000145);
+    if (SFLIB_CheckHn(handle) != 0) {
+        return SFLIB_SetErr(0, 0xFF000145);
     }
     SFSET_SetCond(handle, 0x1E, channel);
     return 0;
 }
 
 int SFD_SetVideoCh(SfdHandle *handle, int channel) {
-    if (sflib_CheckHandle(handle) != 0) {
-        return sflib_RecordError(0, 0xFF000146);
+    if (SFLIB_CheckHn(handle) != 0) {
+        return SFLIB_SetErr(0, 0xFF000146);
     }
     SFSET_SetCond(handle, 0x1D, channel);
     return 0;

@@ -1,5 +1,10 @@
-/* Built with -fp_contract off (TU-wide build setting, MWCC's default; SMB1's game code from the same engine builds this way).
- * Retail has no fused multiply-add anywhere in this file, though it computes a + b * c throughout. */
+#include "rel/main_rel/spline_api.h"
+#include "dol/mathutil_angle.h"
+#include "rel/main_rel/font_api.h"
+#include "rel/main_rel/spline_c_api.h"
+#include "rel/profile/profile_api.h"
+#include "minmax.h"
+#include "game/vec3.h"
 #include "game/machine_parameters.h"
 #include "types.h"
 #include "game/render_view.h"
@@ -16,65 +21,50 @@
 #include "rel/main_rel/selection_text.h"
 #include "rel/profile/profile_state.h"
 #include "rel/profile/profile_shared.h"
+#include "game/language.h"
+#include "game/car_id.h"
 
 
-typedef struct {
-    f32 x, y, z;
-} ProfileVec;
 
-extern RenderView lbl_16_bss_154[2];
-extern ProfileMachineText *lbl_16_bss_A8[41];
-extern ProfileMachine lbl_16_bss_220[41];
-extern s16 lbl_16_bss_B060[41];
-extern s16 lbl_16_bss_B0B2;
-extern s16 lbl_16_bss_860B8[4];
-extern ProfileBiographyBuffer lbl_16_bss_B0B8;
-extern ProfileRect lbl_16_bss_860C0;
+extern RenderView profile_render_views[2];
+extern ProfileMachineText *profile_machine_texts[41];
+extern Car profile_machines[41];
+extern s16 profile_pilot_list[41];
+extern s16 profile_pilot_count;
+extern s16 profile_bio_line_count[4];
+extern ProfileBiographyBuffer profile_bio_buffer;
+extern ProfileRect profile_scissor_rect;
 
 
 #include "game/name_tables.h"
 
-extern s32 lbl_1_data_416B8[][3];
+extern s32 sels_stock_car_ratings[41][3];
 #include "game/game_main.h"
 #include "mathutil_data.h"
+#include "rel/main_rel/screen.h"
+#include "rel/main_rel/sel_static_api.h"
+#include "rel/main_rel/sel_static_disp_api.h"
+#include "rel/main_rel/sprite_api.h"
 
-extern s8 fn_1_A5DC4(void);
-extern u16 fn_1_A5DB0(void);
-/* Old-style declaration: profile_draw_title_bar calls it without the image argument (r3 still holds the image there). */
-extern u16 fn_1_486C4();
-extern void fn_1_50164(FontDrawPacket *, f32, f32, f32, f32);
-extern void fn_1_50190(FontDrawPacket *, f32, f32, f32, f32, f32, f32);
+extern u16 bitmap_get_image_height(u32 image);
+extern void sprite_draw_nine_slice(FontDrawPacket *, f32, f32, f32, f32);
+extern void sprite_draw_nine_slice_margins(FontDrawPacket *, f32, f32, f32, f32, f32, f32);
 #if VERSION == VERSION_PAL
-extern void fn_1_4CF3C(f32, const char *, ...); /* prints text squeezed into a width */
 #endif
-extern void fn_1_51564(u16, u16, u16, u16, u16, u16);
-extern void fn_1_5158C(FontDrawPacket *, u32, s16, s16);
-extern void fn_1_52250(void);
-extern s16 fn_1_12C930(s16);
-extern s16 fn_1_12CB04(s16);
-extern f32 lbl_8006D188(s32);
-extern s16 fn_1_F7B80(void);
-extern s32 fn_1_F7BE4(s16);
-extern s32 fn_1_FA1A8(u32);
-extern void fn_1_133DBC(void *);
-extern void fn_1_134AD4(void);
-extern void fn_1_138120(void *);
-extern void fn_1_13ABA8(u32);
-extern void fn_1_870BC(void *, u32, void *, u32, u32, f32);
-extern u32 fn_1_8E728(void *, u32);
-extern void fn_1_9250C(void *);
-extern void CalcSingleLight(void *);
-extern u32 mathutil_mtxA_rotate_x(u32);
-extern u32 mathutil_mtxA_rotate_y(u32);
-extern void fn_8006F038(void *, void *, s16);
-extern void fn_16_2528(void);
+extern void sprite_set_cell(FontDrawPacket *, u32, s16, s16);
+extern void sprite_skew_callback(const FontDrawPacket *packet, FontVertex *vertex);
+#ifdef __MWERKS__
+extern void car_draw(void *, s8, void *, u32, u32, f32);
+#else
+extern void car_draw(void *, s8, void *, s16, u8, f32);
+#endif
 
 /* wording of a string literal in the USA and the Japanese release */
 #define TEXT(usa, jpn) VERSION_SELECT(usa, usa, jpn)
 
 /* Profile screen captions: one row per caption, one column per language (English, German, French, Spanish, Italian,
  * Japanese; only the PAL release has the middle four). */
-char *lbl_16_data_82F28[17][6] = {
+char *profile_texts[17][6] = {
 #if VERSION == VERSION_PAL
     { "NO.", "NR.", "N.b", "N.b", "NUMERO", "NO." },
     { "NAME", "NAME", "Nom", "Nombre", "NOME", "NAME" },
@@ -124,7 +114,7 @@ char *lbl_16_data_82F28[17][6] = {
 };
 
 /* Portrait image ids per pilot: one per costume. */
-u32 lbl_16_data_830C0[44][4] = {
+u32 profile_pilot_portrait_images[44][4] = {
     { 0x6500, 0x6501, 0x6502, 0x6503 }, { 0x6D00, 0x6D01, 0x6D02, 0x6D03 }, { 0x8000, 0x8001, 0x8002, 0x8003 },
     { 0x5800, 0x5801, 0x5802, 0x5803 }, { 0x6900, 0x6901, 0x6902, 0x6903 }, { 0x7500, 0x7501, 0x7502, 0x7503 },
     { 0x6400, 0x6401, 0x6402, 0x6403 }, { 0x7400, 0x7401, 0x7402, 0x7403 }, { 0x6300, 0x6301, 0x6302, 0x6303 },
@@ -143,7 +133,7 @@ u32 lbl_16_data_830C0[44][4] = {
 };
 
 /* Machine emblem image ids per pilot. */
-u32 lbl_16_data_83380[41] = {
+u32 profile_machine_emblem_images[41] = {
     0x4A00, 0x5400, 0x3800, 0x3E00, 0x3700, 0x5500, 0x3000, 0x3500, 0x3A00, 0x4000, 0x4400,
     0x5000, 0x3300, 0x2E00, 0x3100, 0x4F00, 0x3900, 0x3D00, 0x4C00, 0x3F00, 0x4800, 0x5200,
     0x4500, 0x5300, 0x3C00, 0x5600, 0x4300, 0x4200, 0x3200, 0x2F00, 0x3400, 0x3600, 0x4D00,
@@ -155,15 +145,8 @@ u32 lbl_16_data_83380[41] = {
 #define IMAGE_PANEL VERSION_SELECT(0x9306, 0x9306, 0x9305)
 #define IMAGE_SCROLL_ARROWS VERSION_SELECT(0x9300, 0x9300, 0x9306)
 
-#define CLAMP01(v) ((v) < 0.0f ? 0.0f : ((v) > 1.0f ? 1.0f : (v)))
-#define MAX(a, b) ((a) > (b) ? (a) : (b))
-
 static inline char *profile_caption(char **row, s32 language) {
     return row[language];
-}
-
-static inline char *profile_car_name(char **table, s16 car) {
-    return table[fn_1_12C930(car)];
 }
 
 void profile_draw_title_bar(s16 car) {
@@ -172,283 +155,283 @@ void profile_draw_title_bar(s16 car) {
     FontDrawPacket packet;
     s32 x;
 
-    if (fn_1_A5DC4()) {
+    if (screen_is_wide()) {
         shift = 94;
         extra = 110;
     }
-    packet = lbl_1_rodata_26F8;
+    packet = sprite_default_packet;
     packet.image = IMAGE_TITLE_BAR;
     packet.x = -extra;
     packet.y = 20.0f;
     packet.z = 10.0f;
     packet.alpha = 0.6f;
-    fn_1_51678(&packet, packet.image, 0, 0, 8, fn_1_486C4());
+    sprite_set_image_rect(&packet, packet.image, 0, 0, 8, bitmap_get_image_height(packet.image));
     packet.scale_x *= (456.0f + extra * 2) / 8.0f;
-    fn_1_4F734(&packet);
-    packet = lbl_1_rodata_26F8;
+    SprToBuf(&packet);
+    packet = sprite_default_packet;
     packet.image = IMAGE_TITLE_BAR;
     packet.x = extra + 456;
     packet.y = 20.0f;
     packet.z = 10.0f;
     packet.alpha = 0.6f;
-    fn_1_51678(&packet, packet.image, 8, 0, 24, fn_1_486C4());
-    fn_1_4F734(&packet);
-    packet = lbl_1_rodata_26F8;
+    sprite_set_image_rect(&packet, packet.image, 8, 0, 24, bitmap_get_image_height(packet.image));
+    SprToBuf(&packet);
+    packet = sprite_default_packet;
     packet.image = IMAGE_TITLE_BAR;
     packet.x = extra + 480;
     packet.y = 20.0f;
     packet.z = 10.0f;
     packet.alpha = 0.6f;
-    fn_1_51678(&packet, packet.image, 32, 0, 8, fn_1_486C4());
+    sprite_set_image_rect(&packet, packet.image, 32, 0, 8, bitmap_get_image_height(packet.image));
     packet.scale_x *= 20.0f;
-    fn_1_4F734(&packet);
+    SprToBuf(&packet);
 
-    fn_1_49410();
-    fn_1_494DC(5);
-    fn_1_495B0(0x80000000);
-    fn_1_49738((FontVertexCallback)fn_1_52250);
-    fn_1_49748(5.0f);
-    fn_1_4955C(1.4444444f, 1.4444444f);
-    fn_1_4962C();
-    fn_1_495A0(1.0f);
-    fn_1_496FC(24 - shift, 46.0f);
+    font_reset();
+    font_set_type(5);
+    font_enable_flags(0x80000000);
+    font_set_vertex_callback(sprite_skew_callback);
+    font_set_vertex_callback_param(5.0f);
+    font_set_scale(1.4444444f, 1.4444444f);
+    font_enable_uppercase();
+    font_set_alpha(1.0f);
+    font_set_pos(24 - shift, 46.0f);
 #if VERSION != VERSION_JPN
-    if (lbl_1_bss_8B614.unk_A != 5) {
-        fn_1_496FC(24 - shift, 52.0f);
+    if (profile_state.language != LANGUAGE_JAPANESE) {
+        font_set_pos(24 - shift, 52.0f);
     }
-    if (car == 9) {
-        fn_1_49644();
+    if (car == CAR_LWY) {
+        font_disable_uppercase();
     }
 #endif
-    fn_1_4AE0C(lbl_1_data_212A8[fn_1_12C930(car)]);
-    if (lbl_1_bss_8B614.unk_A == 5) {
-        fn_1_49410();
-        fn_1_495B0(0x80000000);
-        fn_1_4965C(2);
-        fn_1_4955C(0.5f, 0.5f);
-        fn_1_495A0(1.0f);
-        fn_1_496FC(24 - shift, 71.0f);
-        fn_1_4AE0C(profile_car_name(lbl_1_data_21078, car));
+    font_printf(rob_chara_names[sels_get_car_chara_id(car)]);
+    if (profile_state.language == LANGUAGE_JAPANESE) {
+        font_reset();
+        font_enable_flags(0x80000000);
+        font_set_style(2);
+        font_set_scale(0.5f, 0.5f);
+        font_set_alpha(1.0f);
+        font_set_pos(24 - shift, 71.0f);
+        font_printf(rob_chara_names_japanese[sels_get_car_chara_id(car)]);
     }
 
-    fn_1_49410();
-    fn_1_494DC(5);
-    fn_1_495B0(0x80000000);
-    fn_1_49738((FontVertexCallback)fn_1_52250);
-    fn_1_49748(5.0f);
-    fn_1_4955C(1.0f, 1.0f);
-    fn_1_4962C();
+    font_reset();
+    font_set_type(5);
+    font_enable_flags(0x80000000);
+    font_set_vertex_callback(sprite_skew_callback);
+    font_set_vertex_callback_param(5.0f);
+    font_set_scale(1.0f, 1.0f);
+    font_enable_uppercase();
 #if VERSION == VERSION_PAL
-    fn_1_49644();
+    font_disable_uppercase();
 #endif
-    fn_1_495A0(1.0f);
-    fn_1_4954C(5.0f);
-    fn_1_496FC(shift + 616, 22.0f);
+    font_set_alpha(1.0f);
+    font_set_z(5.0f);
+    font_set_pos(shift + 616, 22.0f);
     {
         FontColor color = { 0xFF, 0xFF, 0x00, 0x00 };
-        fn_1_49514(&color);
+        font_set_color(color);
     }
-    fn_1_495C8(2);
+    font_set_align(2);
 #if VERSION == VERSION_PAL
-    fn_1_4CF3C(133.0f, "%s%02d", lbl_16_data_82F28[0][lbl_1_bss_8B614.unk_A], car == 30 ? 0 : (car > 30 ? car : car + 1));
+    font_printf_fit_width(133.0f, "%s%02d", profile_texts[0][profile_state.language], car == CAR_DARKS ? 0 : (car > 30 ? car : car + 1));
 #else
-    fn_1_4AE0C("%s%02d", lbl_16_data_82F28[0][lbl_1_bss_8B614.unk_A], car == 30 ? 0 : (car > 30 ? car : car + 1));
+    font_printf("%s%02d", profile_texts[0][profile_state.language], car == CAR_DARKS ? 0 : (car > 30 ? car : car + 1));
 #endif
 
-    fn_1_49410();
-    fn_1_495B0(0x80000000);
-    fn_1_4965C(2);
-    fn_1_4955C(0.5f, 0.5f);
-    fn_1_495FC();
-    fn_1_495A0(1.0f);
-    fn_1_4954C(5.0f);
+    font_reset();
+    font_enable_flags(0x80000000);
+    font_set_style(2);
+    font_set_scale(0.5f, 0.5f);
+    font_enable_shadow();
+    font_set_alpha(1.0f);
+    font_set_z(5.0f);
     x = shift + 624;
-    fn_1_496FC(x, 98.0f);
-    fn_1_495C8(2);
-    switch (lbl_1_bss_8B614.unk_A) {
-    case 5:
-        fn_1_4AE0C(profile_car_name(lbl_1_data_21078, car));
-        fn_1_496FC(x - fn_1_4B068(profile_car_name(lbl_1_data_21078, car)), 93.388237f);
+    font_set_pos(x, 98.0f);
+    font_set_align(2);
+    switch (profile_state.language) {
+    case LANGUAGE_JAPANESE:
+        font_printf(rob_chara_names_japanese[sels_get_car_chara_id(car)]);
+        font_set_pos(x - font_get_max_width(rob_chara_names_japanese[sels_get_car_chara_id(car)]), 93.388237f);
         break;
 #if VERSION == VERSION_JPN
     default:
-        fn_1_4AE0C(profile_car_name(lbl_1_data_212A8, car));
-        fn_1_496FC(x - fn_1_4B068(profile_car_name(lbl_1_data_21078, car)), 93.388237f);
+        font_printf(rob_chara_names[sels_get_car_chara_id(car)]);
+        font_set_pos(x - font_get_max_width(rob_chara_names_japanese[sels_get_car_chara_id(car)]), 93.388237f);
 #else
-    case 0:
+    case LANGUAGE_ENGLISH:
     default:
-        fn_1_4AE0C(profile_car_name(lbl_1_data_212A8, car));
-        fn_1_496FC(x - fn_1_4B068(profile_car_name(lbl_1_data_212A8, car)), 93.388237f);
+        font_printf(rob_chara_names[sels_get_car_chara_id(car)]);
+        font_set_pos(x - font_get_max_width(rob_chara_names[sels_get_car_chara_id(car)]), 93.388237f);
 #endif
         break;
     }
-    fn_1_4955C(0.76862746f, 0.76862746f);
-    fn_1_4A0D8("\201\364");
+    font_set_scale(0.76862746f, 0.76862746f);
+    font_print("\201\364");
 }
 
-void profile_draw_selection_footer(s16 index) {
+void profile_draw_selection_footer(s16 car) {
     FontDrawPacket packet;
     f32 alpha;
     f32 ratio;
-    f32 t0;
-    f32 t1;
-    s16 width;
+    f32 first_half_ratio;
+    f32 second_half_ratio;
+    s16 height;
 
-    if (lbl_1_bss_8B614.unk_4C & 0x80000000) {
-        ratio = lbl_1_bss_8B614.unk_52 / (lbl_1_bss_8B614.unk_54 / 2.0f);
-        t0 = CLAMP01(ratio);
-        ratio = (lbl_1_bss_8B614.unk_52 - lbl_1_bss_8B614.unk_54 / 2.0f) / (lbl_1_bss_8B614.unk_54 / 2.0f);
-        t1 = CLAMP01(ratio);
-        if (lbl_1_bss_8B614.unk_4C & 0x10000000) {
-            alpha = t1;
-            width = (32.0f + 28.0f * t0);
-        } else if (lbl_1_bss_8B614.unk_4C & 0x08000000) {
-            width = (32.0f + 28.0f * (1.0f - t1));
-            alpha = 1.0f - t0;
+    if (profile_state.anim_flags & 0x80000000) {
+        ratio = profile_state.anim_timer / (profile_state.anim_duration / 2.0f);
+        first_half_ratio = CLAMP_LOW_FIRST(ratio, 0.0f, 1.0f);
+        ratio = (profile_state.anim_timer - profile_state.anim_duration / 2.0f) / (profile_state.anim_duration / 2.0f);
+        second_half_ratio = CLAMP_LOW_FIRST(ratio, 0.0f, 1.0f);
+        if (profile_state.anim_flags & 0x10000000) {
+            alpha = second_half_ratio;
+            height = (32.0f + 28.0f * first_half_ratio);
+        } else if (profile_state.anim_flags & 0x08000000) {
+            height = (32.0f + 28.0f * (1.0f - second_half_ratio));
+            alpha = 1.0f - first_half_ratio;
         } else {
             alpha = 1.0f;
-            width = 60;
+            height = 60;
         }
     } else {
-        width = 60;
+        height = 60;
         alpha = 1.0f;
     }
 
-    packet = lbl_1_rodata_26F8;
+    packet = sprite_default_packet;
     packet.image = IMAGE_PANEL;
     packet.x = 69.0f;
     packet.y = 338.0f;
     packet.z = 10.0f;
     packet.alpha = 0.6f;
-    fn_1_50190(&packet, 504.0f, width, 5.0f, 5.0f, 24.0f, 8.0f);
+    sprite_draw_nine_slice_margins(&packet, 504.0f, height, 5.0f, 5.0f, 24.0f, 8.0f);
 
-    fn_1_49410();
-    fn_1_494DC(5);
-    fn_1_495B0(0x80000000);
-    fn_1_49738((FontVertexCallback)fn_1_52250);
-    fn_1_49748(5.0f);
-    fn_1_4955C(0.7777778f, 0.7777778f);
-    fn_1_4962C();
+    font_reset();
+    font_set_type(5);
+    font_enable_flags(0x80000000);
+    font_set_vertex_callback(sprite_skew_callback);
+    font_set_vertex_callback_param(5.0f);
+    font_set_scale(0.7777778f, 0.7777778f);
+    font_enable_uppercase();
 #if VERSION == VERSION_PAL
-    fn_1_49644();
+    font_disable_uppercase();
 #endif
     {
         FontColor color = { 0xFF, 0xFF, 0x00, 0x00 };
-        fn_1_49514(&color);
+        font_set_color(color);
     }
-    fn_1_496FC(79.0f, 343.0f);
-    fn_1_4954C(5.0f);
+    font_set_pos(79.0f, 343.0f);
+    font_set_z(5.0f);
 #if VERSION == VERSION_PAL
-    fn_1_4CF3C(65.0f, lbl_16_data_82F28[0][lbl_1_bss_8B614.unk_A]);
-    fn_1_496FC(155.0f, 343.0f);
-    fn_1_4962C();
-    fn_1_4CF3C(255.0f, lbl_16_data_82F28[1][lbl_1_bss_8B614.unk_A]);
+    font_printf_fit_width(65.0f, profile_texts[0][profile_state.language]);
+    font_set_pos(155.0f, 343.0f);
+    font_enable_uppercase();
+    font_printf_fit_width(255.0f, profile_texts[1][profile_state.language]);
 #else
-    fn_1_4AE0C(lbl_16_data_82F28[0][lbl_1_bss_8B614.unk_A]);
-    fn_1_496FC(155.0f, 343.0f);
-    fn_1_4AE0C(lbl_16_data_82F28[1][lbl_1_bss_8B614.unk_A]);
+    font_printf(profile_texts[0][profile_state.language]);
+    font_set_pos(155.0f, 343.0f);
+    font_printf(profile_texts[1][profile_state.language]);
 #endif
 
-    fn_1_49410();
-    fn_1_494DC(5);
-    fn_1_495B0(0x80000000);
-    fn_1_49738((FontVertexCallback)fn_1_52250);
-    fn_1_49748(5.0f);
-    fn_1_4955C(1.4444444f, 1.4444444f);
-    fn_1_4962C();
-    fn_1_495A0(alpha);
-    fn_1_496FC(79.0f, 365.0f);
-    fn_1_4AE0C("%02d", (index == 30) ? 0 : ((index > 30) ? index : index + 1));
-    fn_1_496FC(155.0f, 365.0f);
+    font_reset();
+    font_set_type(5);
+    font_enable_flags(0x80000000);
+    font_set_vertex_callback(sprite_skew_callback);
+    font_set_vertex_callback_param(5.0f);
+    font_set_scale(1.4444444f, 1.4444444f);
+    font_enable_uppercase();
+    font_set_alpha(alpha);
+    font_set_pos(79.0f, 365.0f);
+    font_printf("%02d", (car == CAR_DARKS) ? 0 : ((car > 30) ? car : car + 1));
+    font_set_pos(155.0f, 365.0f);
 #if VERSION != VERSION_JPN
-    if (index == 9) {
-        fn_1_49644();
+    if (car == CAR_LWY) {
+        font_disable_uppercase();
     }
 #endif
-    fn_1_4AE0C(lbl_1_data_212A8[fn_1_12C930(index)]);
+    font_printf(rob_chara_names[sels_get_car_chara_id(car)]);
 }
 
-void profile_draw_machine_emblem_panel(s16 index, s16 x, s16 y) {
+void profile_draw_machine_emblem_panel(s16 car, s16 x, s16 y) {
     FontDrawPacket packet;
     char name[64];
     f32 alpha;
     f32 ratio;
-    f32 t0;
-    f32 t1;
-    s16 width;
+    f32 first_half_ratio;
+    f32 second_half_ratio;
+    s16 height;
 
-    if (lbl_1_bss_8B614.unk_4C & 0x80000000) {
-        ratio = lbl_1_bss_8B614.unk_52 / (lbl_1_bss_8B614.unk_54 / 2.0f);
-        t0 = CLAMP01(ratio);
-        ratio = (lbl_1_bss_8B614.unk_52 - lbl_1_bss_8B614.unk_54 / 2.0f) / (lbl_1_bss_8B614.unk_54 / 2.0f);
-        t1 = CLAMP01(ratio);
-        if (lbl_1_bss_8B614.unk_4C & 0x10000000) {
-            alpha = t1;
-            width = (32.0f + 44.0f * t0);
-        } else if (lbl_1_bss_8B614.unk_4C & 0x08000000) {
-            width = (32.0f + 44.0f * (1.0f - t1));
-            alpha = 1.0f - t0;
+    if (profile_state.anim_flags & 0x80000000) {
+        ratio = profile_state.anim_timer / (profile_state.anim_duration / 2.0f);
+        first_half_ratio = CLAMP_LOW_FIRST(ratio, 0.0f, 1.0f);
+        ratio = (profile_state.anim_timer - profile_state.anim_duration / 2.0f) / (profile_state.anim_duration / 2.0f);
+        second_half_ratio = CLAMP_LOW_FIRST(ratio, 0.0f, 1.0f);
+        if (profile_state.anim_flags & 0x10000000) {
+            alpha = second_half_ratio;
+            height = (32.0f + 44.0f * first_half_ratio);
+        } else if (profile_state.anim_flags & 0x08000000) {
+            height = (32.0f + 44.0f * (1.0f - second_half_ratio));
+            alpha = 1.0f - first_half_ratio;
         } else {
             alpha = 1.0f;
-            width = 76;
+            height = 76;
         }
     } else {
-        width = 76;
+        height = 76;
         alpha = 1.0f;
     }
 
-    packet = lbl_1_rodata_26F8;
+    packet = sprite_default_packet;
     packet.image = IMAGE_PANEL;
     packet.x = x;
     packet.y = y;
     packet.z = 1.0f;
     packet.alpha = 0.6f;
-    fn_1_50190(&packet, 248.0f, width, 5.0f, 5.0f, 24.0f, 8.0f);
+    sprite_draw_nine_slice_margins(&packet, 248.0f, height, 5.0f, 5.0f, 24.0f, 8.0f);
 
-    fn_1_49410();
-    fn_1_494DC(5);
-    fn_1_495B0(0x80000000);
-    fn_1_49738((FontVertexCallback)fn_1_52250);
-    fn_1_49748(5.0f);
-    fn_1_4955C(0.7777778f, 0.7777778f);
-    fn_1_4962C();
-    fn_1_495A0(1.0f);
-    fn_1_496FC(x + 10, y + 5);
+    font_reset();
+    font_set_type(5);
+    font_enable_flags(0x80000000);
+    font_set_vertex_callback(sprite_skew_callback);
+    font_set_vertex_callback_param(5.0f);
+    font_set_scale(0.7777778f, 0.7777778f);
+    font_enable_uppercase();
+    font_set_alpha(1.0f);
+    font_set_pos(x + 10, y + 5);
     {
         FontColor color = { 0xFF, 0xFF, 0x00, 0x00 };
-        fn_1_49514(&color);
+        font_set_color(color);
     }
-    fn_1_4954C(0.5f);
-    fn_1_4AE0C(lbl_16_data_82F28[5][lbl_1_bss_8B614.unk_A]);
+    font_set_z(0.5f);
+    font_printf(profile_texts[5][profile_state.language]);
 
-    packet = lbl_1_rodata_26F8;
-    packet.image = lbl_16_data_83380[index];
+    packet = sprite_default_packet;
+    packet.image = profile_machine_emblem_images[car];
     packet.x = x + 124;
     packet.y = y + 41;
 #if VERSION != VERSION_JPN
-    if (lbl_1_bss_8B614.unk_A != 5) {
+    if (profile_state.language != LANGUAGE_JAPANESE) {
         packet.y += 6.0f;
     }
 #endif
     packet.z = 0.5f;
     packet.alpha = alpha;
     packet.flags = 10;
-    fn_1_4F734(&packet);
+    SprToBuf(&packet);
 
-    if (lbl_1_bss_8B614.unk_A == 5) {
-        fn_1_49410();
-        fn_1_495B0(0x80000000);
-        fn_1_4965C(2);
-        fn_1_4955C(0.5f, 0.5f);
-        fn_1_495C8(9);
-        fn_1_496FC(x + 124, y + 64);
-        fn_1_495A0(alpha);
-        fn_1_4954C(0.5f);
-        fn_1_4AE0C(fn_1_7F49C(index, lbl_1_bss_8B614.unk_A, name));
+    if (profile_state.language == LANGUAGE_JAPANESE) {
+        font_reset();
+        font_enable_flags(0x80000000);
+        font_set_style(2);
+        font_set_scale(0.5f, 0.5f);
+        font_set_align(9);
+        font_set_pos(x + 124, y + 64);
+        font_set_alpha(alpha);
+        font_set_z(0.5f);
+        font_printf(car_get_name(car, profile_state.language, name));
     }
 }
 
-void profile_draw_pilot_bio_panel(s16 pilot) {
+void profile_draw_pilot_bio_panel(s16 car) {
     FontDrawPacket packet;
     f32 alpha;
     f32 offset;
@@ -459,37 +442,37 @@ void profile_draw_pilot_bio_panel(s16 pilot) {
     f32 t;
     f32 pulse;
 
-    offset = lbl_1_bss_8B614.unk_E * -22;
+    offset = profile_state.bio_scroll_line * -22;
     shift = 0;
-    if (fn_1_A5DC4()) {
+    if (screen_is_wide()) {
         shift = 94;
     }
-    t = fn_1_A5DB0() / 480.0f;
-    lbl_16_bss_860C0.width = 520;
-    lbl_16_bss_860C0.y = 142.0f * t;
-    lbl_16_bss_860C0.x = 0;
-    lbl_16_bss_860C0.height = VERSION_SELECT(206, 206, 198);
-    if ((lbl_1_bss_8B614.unk_4C & 0x80000000) && (lbl_1_bss_8B614.unk_4C & 0x02000000)) {
-        progress = CLAMP01((f32)lbl_1_bss_8B614.unk_52 / lbl_1_bss_8B614.unk_54);
-        if (lbl_1_bss_8B614.unk_54 > 0) {
-            offset = ((lbl_1_bss_8B614.unk_E - 1) * -22) - 22.0f * progress;
+    t = screen_get_xfb_height() / 480.0f;
+    profile_scissor_rect.width = 520;
+    profile_scissor_rect.y = 142.0f * t;
+    profile_scissor_rect.x = 0;
+    profile_scissor_rect.height = VERSION_SELECT(206, 206, 198);
+    if ((profile_state.anim_flags & 0x80000000) && (profile_state.anim_flags & 0x02000000)) {
+        progress = CLAMP_LOW_FIRST((f32)profile_state.anim_timer / profile_state.anim_duration, 0.0f, 1.0f);
+        if (profile_state.anim_duration > 0) {
+            offset = ((profile_state.bio_scroll_line - 1) * -22) - 22.0f * progress;
         } else {
-            offset = 22.0f * progress + ((lbl_1_bss_8B614.unk_E + 1) * -22);
+            offset = 22.0f * progress + ((profile_state.bio_scroll_line + 1) * -22);
         }
     } else {
         progress = 1.0f;
     }
-    if (lbl_1_bss_8B614.unk_4C & 0x80000000) {
-        if (lbl_1_bss_8B614.unk_4C & 0x10000000) {
-            t = CLAMP01(lbl_1_bss_8B614.unk_52 / (lbl_1_bss_8B614.unk_54 / 2.0f));
-            half = lbl_1_bss_8B614.unk_54 / 2.0f;
+    if (profile_state.anim_flags & 0x80000000) {
+        if (profile_state.anim_flags & 0x10000000) {
+            t = CLAMP_LOW_FIRST(profile_state.anim_timer / (profile_state.anim_duration / 2.0f), 0.0f, 1.0f);
+            half = profile_state.anim_duration / 2.0f;
             height = 32.0f + 236.0f * t;
-            alpha = CLAMP01((lbl_1_bss_8B614.unk_52 - half) / half);
-        } else if (lbl_1_bss_8B614.unk_4C & 0x08000000) {
-            half = lbl_1_bss_8B614.unk_54 / 2.0f;
-            t = CLAMP01((lbl_1_bss_8B614.unk_52 - half) / half);
+            alpha = CLAMP_LOW_FIRST((profile_state.anim_timer - half) / half, 0.0f, 1.0f);
+        } else if (profile_state.anim_flags & 0x08000000) {
+            half = profile_state.anim_duration / 2.0f;
+            t = CLAMP_LOW_FIRST((profile_state.anim_timer - half) / half, 0.0f, 1.0f);
             height = 32.0f + 236.0f * (1.0f - t);
-            alpha = 1.0f - CLAMP01(lbl_1_bss_8B614.unk_52 / half);
+            alpha = 1.0f - CLAMP_LOW_FIRST(profile_state.anim_timer / half, 0.0f, 1.0f);
         } else {
             alpha = 1.0f;
             height = 268;
@@ -498,100 +481,100 @@ void profile_draw_pilot_bio_panel(s16 pilot) {
         height = 268;
         alpha = 1.0f;
     }
-    packet = lbl_1_rodata_26F8;
+    packet = sprite_default_packet;
     packet.image = IMAGE_PANEL;
     packet.x = 24 - shift;
     packet.y = 102.0f;
     packet.z = 1.0f;
     packet.alpha = 0.6f;
-    fn_1_50190(&packet, 248.0f, height, 5.0f, 5.0f, 24.0f, 8.0f);
-    fn_1_49410();
-    fn_1_494DC(5);
-    fn_1_495B0(0x80000000);
-    fn_1_49738((FontVertexCallback)fn_1_52250);
-    fn_1_49748(5.0f);
-    fn_1_4955C(0.7777778f, 0.7777778f);
-    fn_1_4962C();
-    fn_1_495A0(1.0f);
-    fn_1_496FC(34 - shift, 107.0f);
+    sprite_draw_nine_slice_margins(&packet, 248.0f, height, 5.0f, 5.0f, 24.0f, 8.0f);
+    font_reset();
+    font_set_type(5);
+    font_enable_flags(0x80000000);
+    font_set_vertex_callback(sprite_skew_callback);
+    font_set_vertex_callback_param(5.0f);
+    font_set_scale(0.7777778f, 0.7777778f);
+    font_enable_uppercase();
+    font_set_alpha(1.0f);
+    font_set_pos(34 - shift, 107.0f);
     {
         FontColor color = { 0xFF, 0xFF, 0x00, 0x00 };
-        fn_1_49514(&color);
+        font_set_color(color);
     }
-    fn_1_4954C(0.5f);
+    font_set_z(0.5f);
 #if VERSION == VERSION_PAL
-    fn_1_4CF3C(225.0f, lbl_16_data_82F28[4][lbl_1_bss_8B614.unk_A]);
+    font_printf_fit_width(225.0f, profile_texts[4][profile_state.language]);
 #else
-    fn_1_4AE0C(lbl_16_data_82F28[4][lbl_1_bss_8B614.unk_A]);
+    font_printf(profile_texts[4][profile_state.language]);
 #endif
-    fn_1_49410();
-    fn_1_495B0(0x80000000);
-    fn_1_4965C(2);
-    fn_1_4955C(0.625f, 0.625f);
+    font_reset();
+    font_enable_flags(0x80000000);
+    font_set_style(2);
+    font_set_scale(0.625f, 0.625f);
 #if VERSION == VERSION_PAL
-    switch (lbl_1_bss_8B614.unk_A) {
-    case 5:
+    switch (profile_state.language) {
+    case LANGUAGE_JAPANESE:
         break;
-    case 0:
+    case LANGUAGE_ENGLISH:
     default:
-        fn_1_49590(0.5f);
+        font_set_space_scale(0.5f);
         break;
     }
 #elif VERSION != VERSION_JPN
-    switch (lbl_1_bss_8B614.unk_A) {
-    case 0:
-        fn_1_49590(0.5f);
+    switch (profile_state.language) {
+    case LANGUAGE_ENGLISH:
+        font_set_space_scale(0.5f);
         break;
-    case 5:
+    case LANGUAGE_JAPANESE:
     default:
         break;
     }
 #endif
-    fn_1_496FC(34 - shift, 141.0f + offset);
-    fn_1_495A0(alpha);
-    fn_1_4954C(0.5f);
-    fn_1_49738((FontVertexCallback)fn_16_2528);
-    fn_1_4966C(0.0f, 7.0f);
-    fn_1_4A0D8(lbl_16_bss_B0B8.biographies[pilot][lbl_1_bss_8B614.unk_A]);
-    if (lbl_1_bss_8B614.unk_E != 0) {
-        pulse = lbl_8006D188(182.04445f * (180.0f * progress));
-        if (lbl_1_bss_8B614.unk_54 > 0) {
+    font_set_pos(34 - shift, 141.0f + offset);
+    font_set_alpha(alpha);
+    font_set_z(0.5f);
+    font_set_vertex_callback(profile_set_scissor);
+    font_set_spacing(0.0f, 7.0f);
+    font_print(profile_bio_buffer.biographies[car][profile_state.language]);
+    if (profile_state.bio_scroll_line != 0) {
+        pulse = mathutil_sin(182.04445f * (180.0f * progress));
+        if (profile_state.anim_duration > 0) {
             pulse = 0.0f;
         }
-        packet = lbl_1_rodata_26F8;
+        packet = sprite_default_packet;
         packet.image = IMAGE_SCROLL_ARROWS;
         packet.x = 144 - shift;
         packet.y = 134.0f;
         packet.z = 0.1f;
-        packet.alpha = CLAMP01(alpha - 0.5f * pulse);
+        packet.alpha = CLAMP_LOW_FIRST(alpha - 0.5f * pulse, 0.0f, 1.0f);
         packet.flags = 10;
         packet.scale_x *= 0.7529412f + 0.3f * pulse;
         packet.scale_y *= 0.7529412f + 0.3f * pulse;
-        fn_1_51678(&packet, packet.image, 0, 0, 20, fn_1_486C4(packet.image));
-        fn_1_4F734(&packet);
+        sprite_set_image_rect(&packet, packet.image, 0, 0, 20, bitmap_get_image_height(packet.image));
+        SprToBuf(&packet);
     }
-    if (lbl_16_bss_860B8[0] - 10 - lbl_1_bss_8B614.unk_E > 0) {
-        pulse = lbl_8006D188(182.04445f * (180.0f * progress));
-        if (lbl_1_bss_8B614.unk_54 < 0) {
+    if (profile_bio_line_count[0] - 10 - profile_state.bio_scroll_line > 0) {
+        pulse = mathutil_sin(182.04445f * (180.0f * progress));
+        if (profile_state.anim_duration < 0) {
             pulse = 0.0f;
         }
-        packet = lbl_1_rodata_26F8;
+        packet = sprite_default_packet;
         packet.image = IMAGE_SCROLL_ARROWS;
         packet.x = 144 - shift;
         packet.y = 360.0f;
         packet.z = 0.1f;
-        packet.alpha = CLAMP01(alpha - 0.5f * pulse);
+        packet.alpha = CLAMP_LOW_FIRST(alpha - 0.5f * pulse, 0.0f, 1.0f);
         packet.flags = 10;
         packet.scale_x *= 0.7529412f + 0.3f * pulse;
         packet.scale_y *= 0.7529412f + 0.3f * pulse;
-        fn_1_51678(&packet, packet.image, 20, 0, 20, fn_1_486C4(packet.image));
-        fn_1_4F734(&packet);
+        sprite_set_image_rect(&packet, packet.image, 20, 0, 20, bitmap_get_image_height(packet.image));
+        SprToBuf(&packet);
     }
 }
 
-#define LABEL(row) profile_caption(lbl_16_data_82F28[row], lbl_1_bss_8B614.unk_A)
+#define LABEL(row) profile_caption(profile_texts[row], profile_state.language)
 
-/* a part letter of .data 0x416B8 (1 A to 5 E) as the odd grade fn_1_14EE00 prints; any other value keeps the
+/* a part letter of .data 0x416B8 (1 A to 5 E) as the odd grade parts_get_grade_name prints; any other value keeps the
  * previous grade */
 #define SET_GRADE(letter)  \
     switch (letter) {      \
@@ -618,9 +601,9 @@ void profile_draw_pilot_bio_panel(s16 pilot) {
 #define SPEC_TEXT_HEIGHT VERSION_SELECT(75.0f, (height - 17.0f), 74.0f)
 
 #if VERSION == VERSION_JPN
-void profile_draw_machine_specs_panel(s16 machine)
+void profile_draw_machine_specs_panel(s16 car)
 #else
-void profile_draw_machine_specs_panel(s16 machine, s16 x, s16 y)
+void profile_draw_machine_specs_panel(s16 car, s16 x, s16 y)
 #endif
 {
 #if VERSION != VERSION_JPN
@@ -648,24 +631,23 @@ void profile_draw_machine_specs_panel(s16 machine, s16 x, s16 y)
 
 #if VERSION != VERSION_JPN
     shift = 0;
-    fn_1_49410();
-    fn_1_495B0(0x80000000);
-    fn_1_4965C(2);
-    fn_1_4955C(0.5f, 0.5f);
-    labelWidth = MAX(fn_1_4B068(LABEL(11)), fn_1_4B068(LABEL(12)));
-    labelWidth = MAX(labelWidth, fn_1_4B068(LABEL(13)));
-    labelWidth = MAX(labelWidth, fn_1_4B068(LABEL(14)));
-    labelWidth = MAX(labelWidth, fn_1_4B068(LABEL(15)));
-    labelWidth = MAX(labelWidth, fn_1_4B068(LABEL(16)));
+    font_reset();
+    font_enable_flags(0x80000000);
+    font_set_style(2);
+    font_set_scale(0.5f, 0.5f);
+    labelWidth = MAX(font_get_max_width(LABEL(11)), font_get_max_width(LABEL(12)));
+    labelWidth = MAX(labelWidth, font_get_max_width(LABEL(13)));
+    labelWidth = MAX(labelWidth, font_get_max_width(LABEL(14)));
+    labelWidth = MAX(labelWidth, font_get_max_width(LABEL(15)));
+    labelWidth = MAX(labelWidth, font_get_max_width(LABEL(16)));
 #endif
-    valueWidth = MAX(fn_1_4B068(lbl_16_bss_A8[machine]->maker[lbl_1_bss_8B614.unk_A]),
-                     fn_1_4B068(lbl_16_bss_A8[machine]->engine[lbl_1_bss_8B614.unk_A]));
+    valueWidth = MAX(font_get_max_width(profile_machine_texts[car]->maker[profile_state.language]), font_get_max_width(profile_machine_texts[car]->engine[profile_state.language]));
 #if VERSION == VERSION_JPN
     shift = 0;
 #else
-    valueWidth = MAX(valueWidth, fn_1_4B068("1000kg"));
+    valueWidth = MAX(valueWidth, font_get_max_width("1000kg"));
 #endif
-    if (fn_1_A5DC4()) {
+    if (screen_is_wide()) {
         shift = 94;
     }
 #if VERSION == VERSION_JPN
@@ -677,21 +659,21 @@ void profile_draw_machine_specs_panel(s16 machine, s16 x, s16 y)
 #endif
 #if VERSION == VERSION_PAL
     /* this maker's name takes two lines in German and Spanish */
-    if (machine == 36 && (lbl_1_bss_8B614.unk_A == 1 || lbl_1_bss_8B614.unk_A == 3)) {
+    if (car == CAR_SMOON && (profile_state.language == LANGUAGE_GERMAN || profile_state.language == LANGUAGE_SPANISH)) {
         height += 12.0f;
     }
 #endif
-    if (lbl_1_bss_8B614.unk_4C & 0x80000000) {
-        if (lbl_1_bss_8B614.unk_4C & 0x10000000) {
-            t = CLAMP01(lbl_1_bss_8B614.unk_52 / (lbl_1_bss_8B614.unk_54 / 2.0f));
-            half = lbl_1_bss_8B614.unk_54 / 2.0f;
+    if (profile_state.anim_flags & 0x80000000) {
+        if (profile_state.anim_flags & 0x10000000) {
+            t = CLAMP_LOW_FIRST(profile_state.anim_timer / (profile_state.anim_duration / 2.0f), 0.0f, 1.0f);
+            half = profile_state.anim_duration / 2.0f;
             h = 17.0f + SPEC_TEXT_HEIGHT * t;
-            alpha = CLAMP01((lbl_1_bss_8B614.unk_52 - half) / half);
-        } else if (lbl_1_bss_8B614.unk_4C & 0x08000000) {
-            half = lbl_1_bss_8B614.unk_54 / 2.0f;
-            t = CLAMP01((lbl_1_bss_8B614.unk_52 - half) / half);
+            alpha = CLAMP_LOW_FIRST((profile_state.anim_timer - half) / half, 0.0f, 1.0f);
+        } else if (profile_state.anim_flags & 0x08000000) {
+            half = profile_state.anim_duration / 2.0f;
+            t = CLAMP_LOW_FIRST((profile_state.anim_timer - half) / half, 0.0f, 1.0f);
             h = 17.0f + SPEC_TEXT_HEIGHT * (1.0f - t);
-            alpha = 1.0f - CLAMP01(lbl_1_bss_8B614.unk_52 / half);
+            alpha = 1.0f - CLAMP_LOW_FIRST(profile_state.anim_timer / half, 0.0f, 1.0f);
         } else {
             h = height;
             alpha = 1.0f;
@@ -700,7 +682,7 @@ void profile_draw_machine_specs_panel(s16 machine, s16 x, s16 y)
         h = height;
         alpha = 1.0f;
     }
-    packet = lbl_1_rodata_26F8;
+    packet = sprite_default_packet;
     packet.image = 12;
 #if VERSION == VERSION_JPN
     left = 616.0f - width;
@@ -711,56 +693,56 @@ void profile_draw_machine_specs_panel(s16 machine, s16 x, s16 y)
     packet.y = top = y - height;
 #endif
     packet.z = 10.0f;
-    fn_1_50164(&packet, width, (s16)h, 8.0f, 8.0f);
+    sprite_draw_nine_slice(&packet, width, (s16)h, 8.0f, 8.0f);
 #if VERSION == VERSION_JPN
-    fn_1_49410();
-    fn_1_495B0(0x80000000);
-    fn_1_4965C(2);
-    fn_1_4955C(0.5f, 0.5f);
-    fn_1_495A0(alpha);
+    font_reset();
+    font_enable_flags(0x80000000);
+    font_set_style(2);
+    font_set_scale(0.5f, 0.5f);
+    font_set_alpha(alpha);
     left = 10.0f + left;
-    fn_1_496FC(left + shift, 375.0f);
-    fn_1_4AE0C("%s\n", lbl_16_data_82F28[11][lbl_1_bss_8B614.unk_A]);
-    fn_1_4AE0C("%s\n", lbl_16_data_82F28[12][lbl_1_bss_8B614.unk_A]);
-    fn_1_4AE0C("%s\n", lbl_16_data_82F28[13][lbl_1_bss_8B614.unk_A]);
-    fn_1_4AE0C("%s\n", lbl_16_data_82F28[14][lbl_1_bss_8B614.unk_A]);
-    fn_1_4AE0C("%s\n", lbl_16_data_82F28[15][lbl_1_bss_8B614.unk_A]);
-    fn_1_4AE0C("%s\n", lbl_16_data_82F28[16][lbl_1_bss_8B614.unk_A]);
-    fn_1_496FC(90.0f + left + shift, 375.0f);
+    font_set_pos(left + shift, 375.0f);
+    font_printf("%s\n", profile_texts[11][profile_state.language]);
+    font_printf("%s\n", profile_texts[12][profile_state.language]);
+    font_printf("%s\n", profile_texts[13][profile_state.language]);
+    font_printf("%s\n", profile_texts[14][profile_state.language]);
+    font_printf("%s\n", profile_texts[15][profile_state.language]);
+    font_printf("%s\n", profile_texts[16][profile_state.language]);
+    font_set_pos(90.0f + left + shift, 375.0f);
 #else
-    fn_1_495A0(alpha);
+    font_set_alpha(alpha);
     innerTop = 10.0f + top;
     innerLeft = 10.0f + left;
-    fn_1_496FC(shift + innerLeft, innerTop);
+    font_set_pos(shift + innerLeft, innerTop);
 #if VERSION == VERSION_PAL
-    if (machine == 36 && (lbl_1_bss_8B614.unk_A == 1 || lbl_1_bss_8B614.unk_A == 3)) {
-        fn_1_4AE0C("%s\n\n", LABEL(11));
+    if (car == CAR_SMOON && (profile_state.language == LANGUAGE_GERMAN || profile_state.language == LANGUAGE_SPANISH)) {
+        font_printf("%s\n\n", LABEL(11));
     } else {
-        fn_1_4AE0C("%s\n", LABEL(11));
+        font_printf("%s\n", LABEL(11));
     }
 #else
-    fn_1_4AE0C("%s\n", LABEL(11));
+    font_printf("%s\n", LABEL(11));
 #endif
-    fn_1_4AE0C("%s\n", LABEL(12));
-    fn_1_4AE0C("%s\n", LABEL(13));
-    fn_1_4AE0C("%s\n", LABEL(14));
-    fn_1_4AE0C("%s\n", LABEL(15));
-    fn_1_4AE0C("%s\n", LABEL(16));
-    fn_1_496FC(shift + (19.0f + (labelWidth + innerLeft)), innerTop);
+    font_printf("%s\n", LABEL(12));
+    font_printf("%s\n", LABEL(13));
+    font_printf("%s\n", LABEL(14));
+    font_printf("%s\n", LABEL(15));
+    font_printf("%s\n", LABEL(16));
+    font_set_pos(shift + (19.0f + (labelWidth + innerLeft)), innerTop);
 #endif
-    fn_1_4AE0C("%s\n", lbl_16_bss_A8[machine]->maker[lbl_1_bss_8B614.unk_A]);
-    fn_1_4AE0C("%s\n", lbl_16_bss_A8[machine]->engine[lbl_1_bss_8B614.unk_A]);
-    fn_1_4AE0C("%4dkg\n", (s16)lbl_1_data_28060.entries[machine].weight);
+    font_printf("%s\n", profile_machine_texts[car]->maker[profile_state.language]);
+    font_printf("%s\n", profile_machine_texts[car]->engine[profile_state.language]);
+    font_printf("%4dkg\n", (s16)machine_parameters.entries[car].weight);
     {
         FontColor color = { 0xFF, 0xFF, 0x00, 0x00 };
-        fn_1_49514(&color);
+        font_set_color(color);
     }
-    SET_GRADE(lbl_1_data_416B8[machine][0]);
-    fn_1_4AE0C("%s\n", fn_1_14EE00(grade, buffer, lbl_1_bss_8B614.unk_A));
-    SET_GRADE(lbl_1_data_416B8[machine][1]);
-    fn_1_4AE0C("%s\n", fn_1_14EE00(grade, buffer, lbl_1_bss_8B614.unk_A));
-    SET_GRADE(lbl_1_data_416B8[machine][2]);
-    fn_1_4AE0C("%s\n", fn_1_14EE00(grade, buffer, lbl_1_bss_8B614.unk_A));
+    SET_GRADE(sels_stock_car_ratings[car][0]);
+    font_printf("%s\n", parts_get_grade_name(grade, buffer, profile_state.language));
+    SET_GRADE(sels_stock_car_ratings[car][1]);
+    font_printf("%s\n", parts_get_grade_name(grade, buffer, profile_state.language));
+    SET_GRADE(sels_stock_car_ratings[car][2]);
+    font_printf("%s\n", parts_get_grade_name(grade, buffer, profile_state.language));
 }
 
 static inline f32 profile_float(s16 value) {
@@ -773,10 +755,10 @@ static inline s32 profile_pilot_number(s16 pilot) {
 
 static inline void profile_digit(FontDrawPacket *packet, u32 image, s32 number, int tens) {
     s16 digit = tens ? number / 10 : number % 10;
-    fn_1_5158C(packet, image, digit % 10, digit / 10);
+    sprite_set_cell(packet, image, digit % 10, digit / 10);
 }
 
-void profile_draw_pilot_card(s16 pilot, s32 x, s32 y, s32 z, f32 alpha, f32 scale, f32 portraitScale) {
+void profile_draw_pilot_card(s16 car, s32 x, s32 y, s32 z, f32 alpha, f32 scale, f32 portraitScale) {
     s32 number;
     s16 i;
     f32 top;
@@ -784,69 +766,69 @@ void profile_draw_pilot_card(s16 pilot, s32 x, s32 y, s32 z, f32 alpha, f32 scal
     char buffer[64];
     FontDrawPacket packet;
 
-    packet = lbl_1_rodata_26F8;
+    packet = sprite_default_packet;
     packet.image = 0x8919;
     packet.x = (s16)x;
     packet.y = (s16)y;
     packet.z = (s16)z;
     packet.alpha = alpha;
     packet.flags = 0x0400000F;
-    packet.vertex_callback = (FontVertexCallback)fn_16_2528;
+    packet.vertex_callback = profile_set_scissor;
     packet.color = (GXColor){ 0x00, 0xFF, 0xFF, 0x00 };
     packet.scale_x *= scale;
     packet.scale_y *= scale;
-    fn_1_4F734(&packet);
-    packet = lbl_1_rodata_26F8;
+    SprToBuf(&packet);
+    packet = sprite_default_packet;
     packet.image = 0x8919;
     packet.x = (s16)x;
     packet.y = (s16)y;
     packet.z = (s16)z;
     packet.alpha = alpha;
     packet.flags = 0x0408000D;
-    packet.vertex_callback = (FontVertexCallback)fn_16_2528;
+    packet.vertex_callback = profile_set_scissor;
     packet.color = (GXColor){ 0x00, 0xFF, 0xFF, 0x00 };
     packet.scale_x *= scale;
     packet.scale_y *= scale;
-    fn_1_4F734(&packet);
-    packet = lbl_1_rodata_26F8;
+    SprToBuf(&packet);
+    packet = sprite_default_packet;
     packet.image = 0x8919;
     packet.x = (s16)x;
     packet.y = (s16)y;
     packet.z = (s16)z;
     packet.alpha = alpha;
     packet.flags = 0x04100007;
-    packet.vertex_callback = (FontVertexCallback)fn_16_2528;
+    packet.vertex_callback = profile_set_scissor;
     packet.color = (GXColor){ 0x00, 0xFF, 0xFF, 0x00 };
     packet.scale_x *= scale;
     packet.scale_y *= scale;
-    fn_1_4F734(&packet);
-    packet = lbl_1_rodata_26F8;
+    SprToBuf(&packet);
+    packet = sprite_default_packet;
     packet.image = 0x8919;
     packet.x = (s16)x;
     packet.y = (s16)y;
     packet.z = (s16)z;
     packet.alpha = alpha;
     packet.flags = 0x04180005;
-    packet.vertex_callback = (FontVertexCallback)fn_16_2528;
+    packet.vertex_callback = profile_set_scissor;
     packet.color = (GXColor){ 0x00, 0xFF, 0xFF, 0x00 };
     packet.scale_x *= scale;
     packet.scale_y *= scale;
-    fn_1_4F734(&packet);
-    packet = lbl_1_rodata_26F8;
-    packet.image = lbl_16_data_830C0[fn_1_12C930(pilot)][lbl_1_bss_8B614.unk_30];
+    SprToBuf(&packet);
+    packet = sprite_default_packet;
+    packet.image = profile_pilot_portrait_images[sels_get_car_chara_id(car)][profile_state.color];
     packet.x = (s16)x;
     packet.y = (s16)y;
     packet.z = (s16)z - 1;
     packet.alpha = alpha;
     packet.flags = 0x0400000A;
-    packet.vertex_callback = (FontVertexCallback)fn_16_2528;
+    packet.vertex_callback = profile_set_scissor;
     packet.scale_x *= 0.75f;
     packet.scale_y *= 0.75f;
     packet.scale_x *= portraitScale;
     packet.scale_y *= portraitScale;
-    fn_1_4F734(&packet);
-    number = profile_pilot_number(pilot);
-    packet = lbl_1_rodata_26F8;
+    SprToBuf(&packet);
+    number = profile_pilot_number(car);
+    packet = sprite_default_packet;
     packet.image = 0x891A;
     packet.x = profile_float(x) - 37.0f * scale;
     top = profile_float(y) - 74.0f * scale;
@@ -854,75 +836,75 @@ void profile_draw_pilot_card(s16 pilot, s32 x, s32 y, s32 z, f32 alpha, f32 scal
     packet.z = profile_float(z);
     packet.alpha = alpha;
     packet.flags = 0x04000005;
-    packet.vertex_callback = (FontVertexCallback)fn_16_2528;
+    packet.vertex_callback = profile_set_scissor;
     packet.color = (GXColor){ 0x00, 0xFF, 0xFF, 0x00 };
     packet.scale_x *= scale;
     packet.scale_y *= scale;
-    fn_1_51564(0, 0, 12, 16, 10, 1);
+    sprite_set_cell_grid(0, 0, 12, 16, 10, 1);
     profile_digit(&packet, packet.image, number, 1);
-    fn_1_4F734(&packet);
-    number = profile_pilot_number(pilot);
-    packet = lbl_1_rodata_26F8;
+    SprToBuf(&packet);
+    number = profile_pilot_number(car);
+    packet = sprite_default_packet;
     packet.image = 0x891A;
     packet.x = (s16)x - 26.0f * scale;
     packet.y = top;
     packet.z = (s16)z;
     packet.alpha = alpha;
     packet.flags = 0x04000005;
-    packet.vertex_callback = (FontVertexCallback)fn_16_2528;
+    packet.vertex_callback = profile_set_scissor;
     packet.color = (GXColor){ 0x00, 0xFF, 0xFF, 0x00 };
     packet.scale_x *= scale;
     packet.scale_y *= scale;
-    fn_1_51564(0, 0, 12, 16, 10, 1);
+    sprite_set_cell_grid(0, 0, 12, 16, 10, 1);
     profile_digit(&packet, packet.image, number, 0);
-    fn_1_4F734(&packet);
+    SprToBuf(&packet);
 
-    fn_1_49410();
-    fn_1_494DC(9);
-    fn_1_495C8(1);
-    fn_1_496FC((s16)x, (s16)y + 63.0f * scale);
-    fn_1_4954C((s16)z);
-    fn_1_4962C();
-    fn_1_495A0(alpha);
+    font_reset();
+    font_set_type(9);
+    font_set_align(1);
+    font_set_pos((s16)x, (s16)y + 63.0f * scale);
+    font_set_z((s16)z);
+    font_enable_uppercase();
+    font_set_alpha(alpha);
     {
         FontColor color = { 0x00, 0xFF, 0xFF, 0x00 };
-        fn_1_49514(&color);
+        font_set_color(color);
     }
-    fn_1_49738((FontVertexCallback)fn_16_2528);
-    for (i = 0; i < strlen(lbl_1_data_212A8[fn_1_12C930(pilot)]); i++) {
-        if ((u8)lbl_1_data_212A8[fn_1_12C930(pilot)][i] == '&') {
+    font_set_vertex_callback(profile_set_scissor);
+    for (i = 0; i < strlen(rob_chara_names[sels_get_car_chara_id(car)]); i++) {
+        if ((u8)rob_chara_names[sels_get_car_chara_id(car)][i] == '&') {
             buffer[i] = '_';
-        } else if ((u8)lbl_1_data_212A8[fn_1_12C930(pilot)][i] == 0x8145U) {
+        } else if ((u8)rob_chara_names[sels_get_car_chara_id(car)][i] == 0x8145U) {
             buffer[i] = '^';
-        } else if ((u8)lbl_1_data_212A8[fn_1_12C930(pilot)][i] == '-') {
+        } else if ((u8)rob_chara_names[sels_get_car_chara_id(car)][i] == '-') {
             buffer[i] = '\\';
-        } else if ((u8)lbl_1_data_212A8[fn_1_12C930(pilot)][i] == '.') {
+        } else if ((u8)rob_chara_names[sels_get_car_chara_id(car)][i] == '.') {
             buffer[i] = '[';
         } else {
-            buffer[i] = lbl_1_data_212A8[fn_1_12C930(pilot)][i];
+            buffer[i] = rob_chara_names[sels_get_car_chara_id(car)][i];
         }
     }
     buffer[i] = 0;
-    ratio = 70.0f / fn_1_4B040(buffer);
+    ratio = 70.0f / font_get_width(buffer);
     if (ratio < 1.0f) {
-        ratio = 70.0f / fn_1_4B040(buffer);
+        ratio = 70.0f / font_get_width(buffer);
     } else {
         ratio = 1.0f;
     }
-    fn_1_4955C(ratio, 1.0f);
-    fn_1_4AE0C("%s\n", buffer);
+    font_set_scale(ratio, 1.0f);
+    font_printf("%s\n", buffer);
 }
 
-#define RATIO() ((f32)lbl_1_bss_8B614.unk_52 / (f32)lbl_1_bss_8B614.unk_54)
+#define RATIO() ((f32)profile_state.anim_timer / (f32)profile_state.anim_duration)
 
 void ProfileMenuDisp(void *context) {
     struct ProfileState *state;
     f32 scale;
     u32 flags;
-    f32 brightness;
+    f32 card_scale;
     u32 active;
     f32 alpha;
-    f32 depth;
+    f32 portrait_scale;
     f32 sine;
     f32 position;
     f32 displacement;
@@ -935,26 +917,26 @@ void ProfileMenuDisp(void *context) {
     s32 last;
     FontDrawPacket packet;
 
-    scale = fn_1_A5DB0() / 480.0f;
-    if (fn_1_A5DC4()) {
-        lbl_16_bss_860C0.width = 373;
-        if (fn_1_F7B80() < 5) {
-            lbl_16_bss_860C0.width = 220;
+    scale = screen_get_xfb_height() / 480.0f;
+    if (screen_is_wide()) {
+        profile_scissor_rect.width = 373;
+        if (game_progress_count_owned_cars() < 5) {
+            profile_scissor_rect.width = 220;
         }
     } else {
-        lbl_16_bss_860C0.width = 520;
-        if (fn_1_F7B80() < 5) {
-            lbl_16_bss_860C0.width = 290;
+        profile_scissor_rect.width = 520;
+        if (game_progress_count_owned_cars() < 5) {
+            profile_scissor_rect.width = 290;
         }
     }
-    lbl_16_bss_860C0.x = 320.0f - (lbl_16_bss_860C0.width / 2.0f);
-    lbl_16_bss_860C0.height = 201;
-    lbl_16_bss_860C0.y = (216.0f - (lbl_16_bss_860C0.height / 2.0f)) * scale;
-    state = &lbl_1_bss_8B614;
-    flags = state->unk_4C;
+    profile_scissor_rect.x = 320.0f - (profile_scissor_rect.width / 2.0f);
+    profile_scissor_rect.height = 201;
+    profile_scissor_rect.y = (216.0f - (profile_scissor_rect.height / 2.0f)) * scale;
+    state = &profile_state;
+    flags = state->anim_flags;
     active = flags & 0x80000000;
     if (!active || !(flags & 0x10000000)) {
-        packet = lbl_1_rodata_26F8;
+        packet = sprite_default_packet;
         packet.image = 0x890D;
         packet.x = 320.0f;
         packet.y = 122.0f;
@@ -962,134 +944,134 @@ void ProfileMenuDisp(void *context) {
         packet.flags = 0x10000A;
         packet.color = (GXColor){ 0x00, 0xFF, 0xFF, 0x00 };
         if (active && (flags & 0x60000000)) {
-            sine = lbl_8006D188(182.04445f * (180.0f * RATIO()));
+            sine = mathutil_sin(182.04445f * (180.0f * RATIO()));
             packet.scale_x *= 1.0f + 0.5f * sine;
             packet.scale_y *= 1.0f + 0.5f * sine;
             packet.alpha = 1.0f - (0.5f * sine);
         }
-        fn_1_4F734(&packet);
-        packet = lbl_1_rodata_26F8;
+        SprToBuf(&packet);
+        packet = sprite_default_packet;
         packet.image = 0x890D;
         packet.x = 320.0f;
         packet.y = 304.0f;
         packet.z = 200.0f;
         packet.flags = 10;
         packet.color = (GXColor){ 0x00, 0xFF, 0xFF, 0x00 };
-        if ((state->unk_4C & 0x80000000) && (state->unk_4C & 0x60000000)) {
-            sine = lbl_8006D188(182.04445f * (180.0f * RATIO()));
+        if ((state->anim_flags & 0x80000000) && (state->anim_flags & 0x60000000)) {
+            sine = mathutil_sin(182.04445f * (180.0f * RATIO()));
             packet.scale_x *= 1.0f + 0.5f * sine;
             packet.scale_y *= 1.0f + 0.5f * sine;
             packet.alpha = 1.0f - (0.5f * sine);
         }
-        fn_1_4F734(&packet);
-        packet = lbl_1_rodata_26F8;
+        SprToBuf(&packet);
+        packet = sprite_default_packet;
         packet.image = 0x8900;
         packet.x = 40.0f;
         packet.y = 216.0f;
         packet.z = 200.0f;
         packet.flags = 0x8000A;
         packet.color = (GXColor){ 0x00, 0xFF, 0xFF, 0x00 };
-        if ((state->unk_4C & 0x80000000) && (state->unk_4C & 0x60000000)) {
-            sine = lbl_8006D188(182.04445f * (180.0f * RATIO()));
+        if ((state->anim_flags & 0x80000000) && (state->anim_flags & 0x60000000)) {
+            sine = mathutil_sin(182.04445f * (180.0f * RATIO()));
             packet.scale_x *= 1.0f + 0.3f * sine;
             packet.scale_y *= 1.0f + 0.3f * sine;
             packet.alpha = 1.0f - 0.5f * sine;
         }
-        fn_1_4F734(&packet);
-        packet = lbl_1_rodata_26F8;
+        SprToBuf(&packet);
+        packet = sprite_default_packet;
         packet.image = 0x8900;
         packet.x = 600.0f;
         packet.y = 216.0f;
         packet.z = 200.0f;
         packet.flags = 10;
         packet.color = (GXColor){ 0x00, 0xFF, 0xFF, 0x00 };
-        if ((state->unk_4C & 0x80000000) && (state->unk_4C & 0x60000000)) {
-            sine = lbl_8006D188(182.04445f * (180.0f * RATIO()));
+        if ((state->anim_flags & 0x80000000) && (state->anim_flags & 0x60000000)) {
+            sine = mathutil_sin(182.04445f * (180.0f * RATIO()));
             packet.scale_x *= 1.0f + 0.3f * sine;
             packet.scale_y *= 1.0f + 0.3f * sine;
             packet.alpha = 1.0f - 0.5f * sine;
         }
-        fn_1_4F734(&packet);
+        SprToBuf(&packet);
     }
 
-    brightness = 1.0f;
+    card_scale = 1.0f;
     offset = 0;
-    flags = state->unk_4C;
-    depth = brightness;
-    alpha = brightness;
+    flags = state->anim_flags;
+    portrait_scale = card_scale;
+    alpha = card_scale;
     if (flags & 0x80000000) {
         f32 ratio = RATIO();
         if (flags & 0x10000000) {
             alpha *= ratio;
-            selected = lbl_1_bss_8B614.unk_C;
+            selected = profile_state.car;
         } else if (flags & 0x60000000) {
-            brightness = 1.0f - 0.100000024f * ratio;
+            card_scale = 1.0f - 0.100000024f * ratio;
             alpha = 1.0f - 0.5f * ratio;
-            depth = 1.0f - 0.33999997f * ratio;
+            portrait_scale = 1.0f - 0.33999997f * ratio;
             for (i = 0; i < 41; i++) {
-                if (lbl_16_bss_B060[i] == lbl_1_bss_8B614.unk_C) {
+                if (profile_pilot_list[i] == profile_state.car) {
                     index = i;
                     break;
                 }
             }
             if (flags & 0x40000000) {
                 offset = -102.0f * ratio;
-                selected = lbl_1_bss_8B614.unk_C;
+                selected = profile_state.car;
                 do {
                     next = index - 1;
-                    last = lbl_16_bss_B0B2 - 1;
+                    last = profile_pilot_count - 1;
                     index = (next > last) ? 0 : ((next < 0) ? last : next);
-                } while (fn_1_F7BE4(lbl_16_bss_B060[index]) == 0);
+                } while (game_progress_is_car_owned(profile_pilot_list[index]) == 0);
             } else if (flags & 0x20000000) {
                 offset = 102.0f * ratio;
-                selected = lbl_1_bss_8B614.unk_C;
+                selected = profile_state.car;
                 do {
                     next = index + 1;
-                    last = lbl_16_bss_B0B2 - 1;
+                    last = profile_pilot_count - 1;
                     index = (next > last) ? 0 : ((next < 0) ? last : next);
-                } while (fn_1_F7BE4(lbl_16_bss_B060[index]) == 0);
+                } while (game_progress_is_car_owned(profile_pilot_list[index]) == 0);
             }
         }
     } else {
-        selected = lbl_1_bss_8B614.unk_C;
+        selected = profile_state.car;
     }
     position = 0.0f;
     for (i = 0; i < 41; i++) {
-        if (lbl_16_bss_B060[i] == selected) {
+        if (profile_pilot_list[i] == selected) {
             index = i;
             break;
         }
     }
-    profile_draw_pilot_card(selected, 320.0f + offset, 216, 200, alpha, brightness, depth);
+    profile_draw_pilot_card(selected, 320.0f + offset, 216, 200, alpha, card_scale, portrait_scale);
 
     position -= 1.0f;
-    flags = state->unk_4C;
+    flags = state->anim_flags;
     displacement = 102.0f * position;
-    brightness = 0.9f;
+    card_scale = 0.9f;
     alpha = 0.5f;
-    depth = 0.66f;
+    portrait_scale = 0.66f;
     if (flags & 0x80000000) {
         f32 ratio = RATIO();
         if (flags & 0x10000000) {
             displacement *= ratio;
             alpha *= ratio;
         } else if (flags & 0x20000000) {
-            brightness += 0.100000024f * ratio;
+            card_scale += 0.100000024f * ratio;
             alpha += 0.5f * ratio;
-            depth += 0.33999997f * ratio;
+            portrait_scale += 0.33999997f * ratio;
         }
     }
     neighbor = index - 1;
     if (neighbor < 0) {
-        neighbor += lbl_16_bss_B0B2;
+        neighbor += profile_pilot_count;
     }
-    profile_draw_pilot_card(lbl_16_bss_B060[neighbor], 320.0f + displacement + offset, 216, 210, alpha, brightness, depth);
-    if (fn_1_F7B80() >= 5) {
+    profile_draw_pilot_card(profile_pilot_list[neighbor], 320.0f + displacement + offset, 216, 210, alpha, card_scale, portrait_scale);
+    if (game_progress_count_owned_cars() >= 5) {
         position -= 1.0f;
-        flags = state->unk_4C;
+        flags = state->anim_flags;
         displacement = 102.0f * position;
         alpha = 0.5f;
-        depth = 0.66f;
+        portrait_scale = 0.66f;
         if ((flags & 0x80000000) && (flags & 0x10000000)) {
             f32 ratio = RATIO();
             displacement *= ratio;
@@ -1097,11 +1079,11 @@ void ProfileMenuDisp(void *context) {
         }
         neighbor = index - 2;
         if (neighbor < 0) {
-            neighbor += lbl_16_bss_B0B2;
+            neighbor += profile_pilot_count;
         }
-        profile_draw_pilot_card(lbl_16_bss_B060[neighbor], 320.0f + displacement + offset, 216, 220, alpha, 0.9f, depth);
+        profile_draw_pilot_card(profile_pilot_list[neighbor], 320.0f + displacement + offset, 216, 220, alpha, 0.9f, portrait_scale);
         position -= 1.0f;
-        flags = state->unk_4C;
+        flags = state->anim_flags;
         displacement = 102.0f * position;
         if ((flags & 0x80000000) && (flags & 0x10000000)) {
             f32 ratio = RATIO();
@@ -1110,13 +1092,13 @@ void ProfileMenuDisp(void *context) {
         }
         neighbor = index - 3;
         if (neighbor < 0) {
-            neighbor += lbl_16_bss_B0B2;
+            neighbor += profile_pilot_count;
         }
-        profile_draw_pilot_card(lbl_16_bss_B060[neighbor], 320.0f + displacement + offset, 216, 220, alpha, 0.9f, depth);
+        profile_draw_pilot_card(profile_pilot_list[neighbor], 320.0f + displacement + offset, 216, 220, alpha, 0.9f, portrait_scale);
     }
 
-    flags = state->unk_4C;
-    brightness = 0.9f;
+    flags = state->anim_flags;
+    card_scale = 0.9f;
     alpha = 0.5f;
     position = 1.0f;
     displacement = 102.0f * position;
@@ -1126,19 +1108,19 @@ void ProfileMenuDisp(void *context) {
             displacement *= ratio;
             alpha *= ratio;
         } else if (flags & 0x40000000) {
-            brightness += 0.100000024f * ratio;
+            card_scale += 0.100000024f * ratio;
             alpha += 0.5f * ratio;
-            depth = 0.66f + 0.33999997f * ratio;
+            portrait_scale = 0.66f + 0.33999997f * ratio;
         }
     }
     neighbor = index + 1;
-    if (neighbor > lbl_16_bss_B0B2 - 1) {
-        neighbor -= lbl_16_bss_B0B2;
+    if (neighbor > profile_pilot_count - 1) {
+        neighbor -= profile_pilot_count;
     }
-    profile_draw_pilot_card(lbl_16_bss_B060[neighbor], 320.0f + displacement + offset, 216, 210, alpha, brightness, depth);
-    if (fn_1_F7B80() >= 5) {
+    profile_draw_pilot_card(profile_pilot_list[neighbor], 320.0f + displacement + offset, 216, 210, alpha, card_scale, portrait_scale);
+    if (game_progress_count_owned_cars() >= 5) {
         position += 1.0f;
-        flags = state->unk_4C;
+        flags = state->anim_flags;
         displacement = 102.0f * position;
         alpha = 0.5f;
         if ((flags & 0x80000000) && (flags & 0x10000000)) {
@@ -1147,12 +1129,12 @@ void ProfileMenuDisp(void *context) {
             alpha *= ratio;
         }
         neighbor = index + 2;
-        if (neighbor > lbl_16_bss_B0B2 - 1) {
-            neighbor -= lbl_16_bss_B0B2;
+        if (neighbor > profile_pilot_count - 1) {
+            neighbor -= profile_pilot_count;
         }
-        profile_draw_pilot_card(lbl_16_bss_B060[neighbor], 320.0f + displacement + offset, 216, 220, alpha, 0.9f, 0.66f);
+        profile_draw_pilot_card(profile_pilot_list[neighbor], 320.0f + displacement + offset, 216, 220, alpha, 0.9f, 0.66f);
         position += 1.0f;
-        flags = state->unk_4C;
+        flags = state->anim_flags;
         displacement = 102.0f * position;
         if ((flags & 0x80000000) && (flags & 0x10000000)) {
             f32 ratio = RATIO();
@@ -1160,126 +1142,95 @@ void ProfileMenuDisp(void *context) {
             alpha *= ratio;
         }
         neighbor = index + 3;
-        if (neighbor > lbl_16_bss_B0B2 - 1) {
-            neighbor -= lbl_16_bss_B0B2;
+        if (neighbor > profile_pilot_count - 1) {
+            neighbor -= profile_pilot_count;
         }
-        profile_draw_pilot_card(lbl_16_bss_B060[neighbor], 320.0f + displacement + offset, 216, 220, alpha, 0.9f, 0.66f);
+        profile_draw_pilot_card(profile_pilot_list[neighbor], 320.0f + displacement + offset, 216, 220, alpha, 0.9f, 0.66f);
     }
 
-    state = &lbl_1_bss_8B614;
-    fn_1_138120(lbl_16_data_82F28[3][state->unk_A]);
-    fn_1_49410();
-    fn_1_494DC(5);
-    fn_1_495B0(0x80000000);
-    fn_1_49738((FontVertexCallback)fn_1_52250);
-    fn_1_49748(5.0f);
-    fn_1_4955C(0.8888889f, 0.8888889f);
-    fn_1_4962C();
-    fn_1_496FC(69.0f, 79.0f);
+    state = &profile_state;
+    sels_disp_message_bar_full(profile_texts[3][state->language]);
+    font_reset();
+    font_set_type(5);
+    font_enable_flags(0x80000000);
+    font_set_vertex_callback(sprite_skew_callback);
+    font_set_vertex_callback_param(5.0f);
+    font_set_scale(0.8888889f, 0.8888889f);
+    font_enable_uppercase();
+    font_set_pos(69.0f, 79.0f);
     {
         FontColor color = { 0x00, 0xFF, 0xFF, 0x00 };
-        fn_1_49514(&color);
+        font_set_color(color);
     }
-    fn_1_495A0(1.0f);
-    fn_1_4AE0C(lbl_16_data_82F28[2][state->unk_A]);
-    packet = lbl_1_rodata_26F8;
+    font_set_alpha(1.0f);
+    font_printf(profile_texts[2][state->language]);
+    packet = sprite_default_packet;
     packet.image = 18;
     packet.x = 69.0f;
     packet.y = 95.0f;
     packet.z = 10.0f;
     packet.color = (GXColor){ 0x00, 0xFF, 0xFF, 0x00 };
-    packet.scale_x = 504.0f / fn_1_48690(18);
-    packet.scale_y = 2.0f / fn_1_486C4(packet.image);
+    packet.scale_x = 504.0f / bitmap_get_image_width(18);
+    packet.scale_y = 2.0f / bitmap_get_image_height(packet.image);
     packet.alpha = 0.6f;
-    fn_1_4F734(&packet);
-    fn_1_133DBC((void *)1);
-    fn_1_134AD4();
-    fn_1_13ABA8(VERSION_SELECT(0x28000000, 0x24000000, 0x28000000));
-    packet = lbl_1_rodata_26F8;
+    SprToBuf(&packet);
+    SelS_DispPolygonBG((void *)1);
+    SelS_DispSpriteBG();
+    sels_disp_button_guide(VERSION_SELECT(0x28000000, 0x24000000, 0x28000000));
+    packet = sprite_default_packet;
     packet.image = VERSION_SELECT(0x9301, 0x9301, 0x9300);
     packet.x = 47.0f;
     packet.y = 16.0f;
     packet.z = 10.0f;
-    fn_1_4F734(&packet);
-    profile_draw_selection_footer(lbl_1_bss_8B614.unk_C);
+    SprToBuf(&packet);
+    profile_draw_selection_footer(profile_state.car);
 }
 
-typedef struct Fn165F18Obj {
-    u8 pad_00[0x0C];
-    s16 id_0C;
-    u8 pad_0E[0x02];
-    u8 vec_10[0x0C];
-    u8 vec_1C[0x0C];
-    s16 rot_x_28;
-} Fn165F18Obj;
 
-s32 profile_render_turntable_machine(u32 arg0) {
-    Fn165F18Obj *obj = (Fn165F18Obj *)arg0;
+s32 profile_turntable_machine_view_callback(void *context) {
+    struct ProfileState *obj = context;
     void *model;
 
-    fn_8006F038(obj->vec_10, obj->vec_1C, 0);
-    lbl_8006DCDC();
-    CalcSingleLight(&lbl_1_data_1E5C0);
-    lbl_8006D758();
-    mathutil_mtxA_rotate_x((s32)(182.04445f * obj->rot_x_28));
-    mathutil_mtxA_rotate_y((s32)(182.04445f * (lbl_801A66A0 % 360)));
-    lbl_8006E14C(2.0f);
-    lbl_8006DB74(lbl_801A6D00->unk_60);
-    lbl_8006DFE8(lbl_801A6D00->unk_60);
-    fn_80072558();
-    model = &lbl_16_bss_220[obj->id_0C];
-    fn_1_870BC(model, 0, model, 0, lbl_1_bss_8B614.unk_30 & 0xFF, 1.0f);
+    mathutil_mtxA_from_view_look_at_roll(&obj->eye, &obj->target, 0);
+    mathutil_mtxA_to_mtxB();
+    CalcSingleLight(&light_menu_def);
+    mathutil_mtxA_from_identity();
+    mathutil_mtxA_rotate_x((s32)(182.04445f * obj->rot_x));
+    mathutil_mtxA_rotate_y((s32)(182.04445f * (game_frame_count % 360)));
+    mathutil_mtxA_scale_uniform(2.0f);
+    mathutil_mtxA_to_mtx(av_system_mathutil_data->scratchMtx);
+    mathutil_mtxA_from_mtxB_mult_right(av_system_mathutil_data->scratchMtx);
+    gxutil_load_pos_nrm_mtxA();
+    model = &profile_machines[obj->car];
+    car_draw(model, 0, model, 0, profile_state.color & 0xFF, 1.0f);
     return 0;
 }
 
-typedef struct Fn16607CElem {
-    u8 pad_000[0x55C];
-    u8 model_55C[0xA8];
-    f32 pos_604[3];
-    u8 pad_610[0x434];
-} Fn16607CElem;
-
-typedef struct Fn16607CObj {
-    u8 pad_000[0x0C];
-    s16 id_0C;
-    u8 pad_0E[0x26];
-    u8 vec_34[0x0C];
-    u8 vec_40[0x34];
-    u8 model_74[0xA8];
-    f32 pos_11C[3];
-} Fn16607CObj;
-
-s32 profile_render_pilot_model(u32 arg0) {
-    Fn16607CObj *obj = (Fn16607CObj *)arg0;
-    u32 elem;
+s32 profile_pilot_view_callback(void *context) {
+    struct ProfileState *obj = context;
     s16 i;
 
-    fn_8006F038(obj->vec_34, obj->vec_40, 0);
-    lbl_8006DCDC();
-    CalcSingleLight(&lbl_1_data_1E5C0);
+    mathutil_mtxA_from_view_look_at_roll(&obj->pilot_eye, &obj->pilot_target, 0);
+    mathutil_mtxA_to_mtxB();
+    CalcSingleLight(&light_menu_def);
     {
-        ProfileVec origin = { 0.0f, 0.0f, 0.0f };
-        lbl_8006D7DC(&origin);
+        Vec3 origin = { 0.0f, 0.0f, 0.0f };
+        mathutil_mtxA_from_translate(&origin);
     }
-    lbl_8006DB74(lbl_801A6D00->unk_60);
-    lbl_8006DFE8(lbl_801A6D00->unk_60);
-    fn_80072558();
-    obj->pos_11C[0] = 0.0f;
-    obj->pos_11C[1] = 0.0f;
-    obj->pos_11C[2] = 0.0f;
-    fn_1_8E728(obj->model_74, lbl_1_bss_8B614.unk_30 & 0xFF);
-    fn_1_9250C(obj->model_74);
-    elem = arg0;
-    i = 0;
-    while (i < fn_1_12CB04(obj->id_0C)) {
-        Fn16607CElem *e = (Fn16607CElem *)elem;
-        e->pos_604[0] = 0.0f;
-        e->pos_604[1] = 0.0f;
-        e->pos_604[2] = 0.0f;
-        fn_1_8E728(e->model_55C, lbl_1_bss_8B614.unk_30 & 0xFF);
-        fn_1_9250C(e->model_55C);
-        elem += 1256;
-        i++;
+    mathutil_mtxA_to_mtx(av_system_mathutil_data->scratchMtx);
+    mathutil_mtxA_from_mtxB_mult_right(av_system_mathutil_data->scratchMtx);
+    gxutil_load_pos_nrm_mtxA();
+    obj->pilot.rob.pos.x = 0.0f;
+    obj->pilot.rob.pos.y = 0.0f;
+    obj->pilot.rob.pos.z = 0.0f;
+    rob_set_color(&obj->pilot.rob, profile_state.color);
+    rob_draw(&obj->pilot.rob);
+    for (i = 0; i < sels_get_partner_num(obj->car); i++) {
+        obj->partners[i].rob.pos.x = 0.0f;
+        obj->partners[i].rob.pos.y = 0.0f;
+        obj->partners[i].rob.pos.z = 0.0f;
+        rob_set_color(&obj->partners[i].rob, profile_state.color);
+        rob_draw(&obj->partners[i].rob);
     }
     return 0;
 }
@@ -1297,17 +1248,17 @@ void profile_draw_pilot_portrait_or_model(void) {
     FontDrawPacket packet;
     f32 fade;
 
-    if ((lbl_1_bss_8B614.unk_4C & 0x80000000) != 0 && (lbl_1_bss_8B614.unk_4C & 0x04000000) != 0) {
-        fade = profile_clamp01(lbl_1_bss_8B614.unk_52 / (lbl_1_bss_8B614.unk_54 / 2.0f));
-        packet = lbl_1_rodata_26F8;
+    if ((profile_state.anim_flags & 0x80000000) != 0 && (profile_state.anim_flags & 0x04000000) != 0) {
+        fade = profile_clamp01(profile_state.anim_timer / (profile_state.anim_duration / 2.0f));
+        packet = sprite_default_packet;
         packet.x = 440.0f;
         packet.y = 484.0f;
         packet.z = 3.0f;
         packet.alpha = fade;
         packet.flags = 14;
-        fn_1_8D3F8(&lbl_16_bss_154[1], &packet, (RenderViewCallback)profile_render_pilot_model, &lbl_1_bss_8B614);
-        packet = lbl_1_rodata_26F8;
-        packet.image = lbl_16_data_830C0[fn_1_12C930(lbl_1_bss_8B614.unk_C)][lbl_1_bss_8B614.unk_30];
+        render_view_draw_as_sprite(&profile_render_views[1], &packet, profile_pilot_view_callback, &profile_state);
+        packet = sprite_default_packet;
+        packet.image = profile_pilot_portrait_images[sels_get_car_chara_id(profile_state.car)][profile_state.color];
         packet.x = 440.0f;
         packet.y = 456.0f;
         packet.z = 2.0f;
@@ -1315,21 +1266,21 @@ void profile_draw_pilot_portrait_or_model(void) {
         packet.flags = 14;
         packet.scale_x *= 1.6f;
         packet.scale_y *= 1.6f;
-        fn_1_4F734(&packet);
+        SprToBuf(&packet);
         return;
     }
-    if (lbl_1_bss_8B614.busy == 4) {
-        packet = lbl_1_rodata_26F8;
+    if (profile_state.rob_load_state == 4) {
+        packet = sprite_default_packet;
         packet.x = 440.0f;
         packet.y = 484.0f;
         packet.z = 3.0f;
         packet.alpha = 1.0f;
         packet.flags = 14;
-        fn_1_8D3F8(&lbl_16_bss_154[1], &packet, (RenderViewCallback)profile_render_pilot_model, &lbl_1_bss_8B614);
+        render_view_draw_as_sprite(&profile_render_views[1], &packet, profile_pilot_view_callback, &profile_state);
         return;
     }
-    packet = lbl_1_rodata_26F8;
-    packet.image = lbl_16_data_830C0[fn_1_12C930(lbl_1_bss_8B614.unk_C)][lbl_1_bss_8B614.unk_30];
+    packet = sprite_default_packet;
+    packet.image = profile_pilot_portrait_images[sels_get_car_chara_id(profile_state.car)][profile_state.color];
     packet.x = 440.0f;
     packet.y = 456.0f;
     packet.z = 2.0f;
@@ -1337,7 +1288,7 @@ void profile_draw_pilot_portrait_or_model(void) {
     packet.flags = 14;
     packet.scale_x *= 1.6f;
     packet.scale_y *= 1.6f;
-    fn_1_4F734(&packet);
+    SprToBuf(&packet);
 }
 
 void DriverProfileDisp(void *context) {
@@ -1346,94 +1297,92 @@ void DriverProfileDisp(void *context) {
 #endif
     FontDrawPacket packet;
 
-    packet = lbl_1_rodata_26F8;
+    packet = sprite_default_packet;
     packet.x = 320.0f;
-    packet.y = 240.0f + lbl_1_rodata_8558[lbl_1_bss_8B614.unk_C];
+    packet.y = 240.0f + sels_car_view_y_offsets[profile_state.car];
     packet.z = 300.0f;
     packet.flags = 10;
-    fn_1_8D3F8(lbl_16_bss_154, &packet, (RenderViewCallback)profile_render_turntable_machine, &lbl_1_bss_8B614);
+    render_view_draw_as_sprite(profile_render_views, &packet, profile_turntable_machine_view_callback, &profile_state);
     profile_draw_pilot_portrait_or_model();
-    fn_1_133DBC(NULL);
-    profile_draw_title_bar(lbl_1_bss_8B614.unk_C);
-    fn_1_49410();
-    fn_1_495B0(0x80000000);
-    fn_1_4965C(2);
-    fn_1_4955C(0.5f, 0.5f);
-    fn_1_495C8(8);
-    fn_1_495A0(1.0f);
+    SelS_DispPolygonBG(NULL);
+    profile_draw_title_bar(profile_state.car);
+    font_reset();
+    font_enable_flags(0x80000000);
+    font_set_style(2);
+    font_set_scale(0.5f, 0.5f);
+    font_set_align(8);
+    font_set_alpha(1.0f);
 #if VERSION == VERSION_JPN
-    if (fn_1_A5DC4()) {
-        fn_1_496FC(612.0f, 56.0f);
+    if (screen_is_wide()) {
+        font_set_pos(612.0f, 56.0f);
     } else {
-        fn_1_496FC(518.0f, 56.0f);
+        font_set_pos(518.0f, 56.0f);
     }
-    fn_1_4954C(5.0f);
-    fn_1_4955C(0.6666667f, 0.6666667f);
-    fn_1_4AE0C("c0x83b4");
-    fn_1_4955C(0.5f, 0.5f);
-    if (fn_1_A5DC4()) {
-        fn_1_496FC(628.0f, 56.0f);
+    font_set_z(5.0f);
+    font_set_scale(0.6666667f, 0.6666667f);
+    font_printf("c0x83b4");
+    font_set_scale(0.5f, 0.5f);
+    if (screen_is_wide()) {
+        font_set_pos(628.0f, 56.0f);
     } else {
-        fn_1_496FC(534.0f, 56.0f);
+        font_set_pos(534.0f, 56.0f);
     }
-    fn_1_4AE0C(lbl_16_data_82F28[6][lbl_1_bss_8B614.unk_A]);
+    font_printf(profile_texts[6][profile_state.language]);
 
-    if (fn_1_FA1A8(lbl_1_bss_8B614.unk_C) == 1) {
-        if (fn_1_A5DC4()) {
-            fn_1_496FC(612.0f, 74.0f);
+    if (game_progress_is_ending_movie_unlocked(profile_state.car) == 1) {
+        if (screen_is_wide()) {
+            font_set_pos(612.0f, 74.0f);
         } else {
-            fn_1_496FC(518.0f, 74.0f);
+            font_set_pos(518.0f, 74.0f);
         }
-        fn_1_4955C(0.6666667f, 0.6666667f);
-        fn_1_4AE0C("c0x83b2");
-        fn_1_4955C(0.5f, 0.5f);
-        if (fn_1_A5DC4()) {
-            fn_1_496FC(628.0f, 74.0f);
+        font_set_scale(0.6666667f, 0.6666667f);
+        font_printf("c0x83b2");
+        font_set_scale(0.5f, 0.5f);
+        if (screen_is_wide()) {
+            font_set_pos(628.0f, 74.0f);
         } else {
-            fn_1_496FC(534.0f, 74.0f);
+            font_set_pos(534.0f, 74.0f);
         }
-        fn_1_4AE0C(lbl_16_data_82F28[7][lbl_1_bss_8B614.unk_A]);
+        font_printf(profile_texts[7][profile_state.language]);
     }
 
 #else
-    fn_1_4955C(0.5f, 0.5f);
+    font_set_scale(0.5f, 0.5f);
 
-    x = 629 - (s32)MAX(fn_1_4B068(profile_caption(lbl_16_data_82F28[6], lbl_1_bss_8B614.unk_A)),
-                       fn_1_4B068(profile_caption(lbl_16_data_82F28[7], lbl_1_bss_8B614.unk_A)));
-    if (fn_1_A5DC4()) {
+    x = 629 - (s32)MAX(font_get_max_width(profile_caption(profile_texts[6], profile_state.language)), font_get_max_width(profile_caption(profile_texts[7], profile_state.language)));
+    if (screen_is_wide()) {
         x += 94;
     }
 
-    fn_1_496FC(x - 20, 56.0f);
-    fn_1_4954C(5.0f);
-    fn_1_4955C(0.6666667f, 0.6666667f);
-    fn_1_4AE0C("c0x83b4");
-    fn_1_4955C(0.5f, 0.5f);
-    fn_1_496FC(x, 56.0f);
-    fn_1_4AE0C(profile_caption(lbl_16_data_82F28[6], lbl_1_bss_8B614.unk_A));
+    font_set_pos(x - 20, 56.0f);
+    font_set_z(5.0f);
+    font_set_scale(0.6666667f, 0.6666667f);
+    font_printf("c0x83b4");
+    font_set_scale(0.5f, 0.5f);
+    font_set_pos(x, 56.0f);
+    font_printf(profile_caption(profile_texts[6], profile_state.language));
 
-    if (fn_1_FA1A8(lbl_1_bss_8B614.unk_C) == 1) {
-        fn_1_496FC(x - 20, 74.0f);
-        fn_1_4955C(0.6666667f, 0.6666667f);
-        fn_1_4AE0C("c0x83b2");
-        fn_1_4955C(0.5f, 0.5f);
-        fn_1_496FC(x, 74.0f);
-        fn_1_4AE0C(profile_caption(lbl_16_data_82F28[7], lbl_1_bss_8B614.unk_A));
+    if (game_progress_is_ending_movie_unlocked(profile_state.car) == 1) {
+        font_set_pos(x - 20, 74.0f);
+        font_set_scale(0.6666667f, 0.6666667f);
+        font_printf("c0x83b2");
+        font_set_scale(0.5f, 0.5f);
+        font_set_pos(x, 74.0f);
+        font_printf(profile_caption(profile_texts[7], profile_state.language));
     }
 
 #endif
-    if (fn_1_A5DC4()) {
-        profile_draw_machine_emblem_panel(lbl_1_bss_8B614.unk_C, -70, 380);
+    if (screen_is_wide()) {
+        profile_draw_machine_emblem_panel(profile_state.car, -70, 380);
     } else {
-        profile_draw_machine_emblem_panel(lbl_1_bss_8B614.unk_C, 24, 380);
+        profile_draw_machine_emblem_panel(profile_state.car, 24, 380);
     }
-    profile_draw_pilot_bio_panel(lbl_1_bss_8B614.unk_C);
+    profile_draw_pilot_bio_panel(profile_state.car);
 }
 
 /* Height of a pilot's model above the turntable. */
-f32 profile_get_machine_model_height(pilot, unused)
+f32 profile_get_machine_model_height(pilot)
 u32 pilot;
-f32 unused;
 {
     f32 v;
 
@@ -1484,87 +1433,78 @@ f32 unused;
     return 0.05f * v;
 }
 
-typedef struct Fn1669B8Obj {
-    u8 pad_00[0x0C];
-    s16 id_0C;
-    u8 pad_0E[0x02];
-    u8 vec_10[0x0C];
-    u8 vec_1C[0x0C];
-    s16 rot_x_28;
-    s16 rot_y_2A;
-} Fn1669B8Obj;
 
-s32 profile_render_machine_preview(u32 arg0) {
-    Fn1669B8Obj *obj = (Fn1669B8Obj *)arg0;
-    ProfileVec offset = { 0.0f, 0.0f, 0.0f };
+s32 profile_machine_preview_view_callback(void *context) {
+    struct ProfileState *obj = context;
+    Vec3 offset = { 0.0f, 0.0f, 0.0f };
     void *model;
 
-    offset.y = -profile_get_machine_model_height(obj->id_0C);
-    fn_8006F038(obj->vec_10, obj->vec_1C, 0);
-    lbl_8006DCDC();
-    CalcSingleLight(&lbl_1_data_1E5C0);
-    lbl_8006D758();
-    mathutil_mtxA_rotate_x((s32)(182.04445f * obj->rot_x_28));
-    mathutil_mtxA_rotate_y((s32)(182.04445f * obj->rot_y_2A));
-    lbl_8006E0A4(&offset);
-    lbl_8006E14C(2.0f);
-    lbl_8006DB74(lbl_801A6D00->unk_60);
-    lbl_8006DFE8(lbl_801A6D00->unk_60);
-    fn_80072558();
-    model = &lbl_16_bss_220[obj->id_0C];
-    fn_1_870BC(model, 0, model, 0, lbl_1_bss_8B614.unk_30 & 0xFF, 1.0f);
+    offset.y = -profile_get_machine_model_height(obj->car);
+    mathutil_mtxA_from_view_look_at_roll(&obj->eye, &obj->target, 0);
+    mathutil_mtxA_to_mtxB();
+    CalcSingleLight(&light_menu_def);
+    mathutil_mtxA_from_identity();
+    mathutil_mtxA_rotate_x((s32)(182.04445f * obj->rot_x));
+    mathutil_mtxA_rotate_y((s32)(182.04445f * obj->rot_y));
+    mathutil_mtxA_translate(&offset);
+    mathutil_mtxA_scale_uniform(2.0f);
+    mathutil_mtxA_to_mtx(av_system_mathutil_data->scratchMtx);
+    mathutil_mtxA_from_mtxB_mult_right(av_system_mathutil_data->scratchMtx);
+    gxutil_load_pos_nrm_mtxA();
+    model = &profile_machines[obj->car];
+    car_draw(model, 0, model, 0, profile_state.color & 0xFF, 1.0f);
     return 0;
 }
 
 void MachineProfileDisp(void *context) {
     FontDrawPacket packet;
 
-    packet = lbl_1_rodata_26F8;
+    packet = sprite_default_packet;
     packet.x = 320.0f;
     packet.y = 240.0f;
     packet.z = 300.0f;
-    if (fn_1_A5DC4() != 0) {
+    if (screen_is_wide() != 0) {
         packet.scale_x *= 1.34f;
         packet.scale_y *= 1.34f;
     }
     packet.flags = 10;
-    fn_1_8D3F8(lbl_16_bss_154, &packet, (RenderViewCallback)profile_render_machine_preview, &lbl_1_bss_8B614);
-    fn_1_133DBC(0);
-    if (lbl_1_bss_8B614.unk_2C == 0) {
-        profile_draw_title_bar(lbl_1_bss_8B614.unk_C);
-        if (fn_1_A5DC4() != 0) {
-            profile_draw_machine_emblem_panel(lbl_1_bss_8B614.unk_C, -70, 102);
+    render_view_draw_as_sprite(profile_render_views, &packet, profile_machine_preview_view_callback, &profile_state);
+    SelS_DispPolygonBG(0);
+    if (profile_state.panels_hidden == 0) {
+        profile_draw_title_bar(profile_state.car);
+        if (screen_is_wide() != 0) {
+            profile_draw_machine_emblem_panel(profile_state.car, -70, 102);
         } else {
-            profile_draw_machine_emblem_panel(lbl_1_bss_8B614.unk_C, 24, 102);
+            profile_draw_machine_emblem_panel(profile_state.car, 24, 102);
         }
 #if VERSION == VERSION_JPN
-        profile_draw_machine_specs_panel(lbl_1_bss_8B614.unk_C);
+        profile_draw_machine_specs_panel(profile_state.car);
 #else
-        profile_draw_machine_specs_panel(lbl_1_bss_8B614.unk_C, 616, 439);
+        profile_draw_machine_specs_panel(profile_state.car, 616, 439);
 #endif
     }
-    fn_1_49410();
-    fn_1_495B0(0x80000000);
-    fn_1_4965C(2);
-    fn_1_4955C(0.5f, 0.5f);
-    fn_1_495C8(16);
-    if (fn_1_A5DC4() != 0) {
-        fn_1_496FC(-70.0f, 456.0f);
+    font_reset();
+    font_enable_flags(0x80000000);
+    font_set_style(2);
+    font_set_scale(0.5f, 0.5f);
+    font_set_align(16);
+    if (screen_is_wide() != 0) {
+        font_set_pos(-70.0f, 456.0f);
     } else {
-        fn_1_496FC(24.0f, 456.0f);
+        font_set_pos(24.0f, 456.0f);
     }
-    fn_1_4AE0C("c0x83ad %s c0x83a6 %s c0x83a0 %s",
-               profile_caption(lbl_16_data_82F28[8], lbl_1_bss_8B614.unk_A),
-               profile_caption(lbl_16_data_82F28[9], lbl_1_bss_8B614.unk_A),
-               profile_caption(lbl_16_data_82F28[10], lbl_1_bss_8B614.unk_A));
+    font_printf("c0x83ad %s c0x83a6 %s c0x83a0 %s",
+               profile_caption(profile_texts[8], profile_state.language),
+               profile_caption(profile_texts[9], profile_state.language),
+               profile_caption(profile_texts[10], profile_state.language));
 }
 
 void MovieProfileDisp(void *context) {
-    fn_1_49410();
-    fn_1_495B0(0x80000000);
-    fn_1_4965C(2);
-    fn_1_4955C(1.0f, 1.0f);
-    fn_1_496FC(320.0f, 240.0f);
-    fn_1_4AE0C("\203\200\201[\203r\201[\203v\203\215\203t\203B\201[\203\213\n");
-    fn_1_133DBC(0);
+    font_reset();
+    font_enable_flags(0x80000000);
+    font_set_style(2);
+    font_set_scale(1.0f, 1.0f);
+    font_set_pos(320.0f, 240.0f);
+    font_printf("\203\200\201[\203r\201[\203v\203\215\203t\203B\201[\203\213\n");
+    SelS_DispPolygonBG(0);
 }

@@ -1,3 +1,4 @@
+#include "dol/av.h"
 #include "types.h"
 #include "ppc_intrinsics.h"
 #include "game/scene_models.h"
@@ -10,184 +11,151 @@
 #include "rel/main_rel/globals.h"
 #include "rel/main_rel/ptclput.h"
 #include "psvec.h"
+#include "rel/main_rel/background.h"
+#include "dol/av_model.h"
 #include "dolphin/hw_regs.h"
 
 
 
 
-u8 *lbl_1_bss_6EA88;
-u8 *lbl_1_bss_6EA8C;
-u8 *lbl_1_bss_6EA90;
-u16 lbl_1_bss_6EA94;
-u16 lbl_1_bss_6EA96;
+#define PTCLPUT_MAX 256
+
+BackgroundQuad *ptclput_pair_quads;
+AvModel *ptclput_pair_materials;
+BgSprite *ptclput_entries;
+u16 ptclput_pair_count;
+u16 ptclput_entry_count;
 
 #include "mathutil_data.h"
-extern void bg_draw_quad_nostate(void *);
-extern void bg_draw_sprite_nostate(void *);
-extern void lbl_8006D7B0(void);
-extern void lbl_8006D848(f32);
 
 /* fzgx:begin ptclput_init */
 void ptclput_init(void) {
 
-    lbl_1_bss_6EA88 = fn_1_45D0(__OSCurrHeap, 0x4000, "ptclput.c", 0x4c1);
-    lbl_1_bss_6EA8C = fn_1_45D0(__OSCurrHeap, 0x4000, "ptclput.c", 0x4c2);
-    lbl_1_bss_6EA90 = fn_1_45D0(__OSCurrHeap, 0x1800, "ptclput.c", 0x4c3);
+    ptclput_pair_quads = alloc_from_heap(__OSCurrHeap, PTCLPUT_MAX * sizeof(*ptclput_pair_quads), "ptclput.c", 0x4c1);
+    ptclput_pair_materials = alloc_from_heap(__OSCurrHeap, PTCLPUT_MAX * sizeof(*ptclput_pair_materials), "ptclput.c", 0x4c2);
+    ptclput_entries = alloc_from_heap(__OSCurrHeap, PTCLPUT_MAX * sizeof(*ptclput_entries), "ptclput.c", 0x4c3);
 }
 /* fzgx:end ptclput_init */
 
 /* fzgx:begin ptclput_free */
 
 void ptclput_free(void) {
-    fn_1_46B4(__OSCurrHeap, lbl_1_bss_6EA88, "ptclput.c", 1226);
-    fn_1_46B4(__OSCurrHeap, lbl_1_bss_6EA8C, "ptclput.c", 1227);
-    fn_1_46B4(__OSCurrHeap, lbl_1_bss_6EA90, "ptclput.c", 1228);
+    alloc_free_to_heap(__OSCurrHeap, ptclput_pair_quads, "ptclput.c", 1226);
+    alloc_free_to_heap(__OSCurrHeap, ptclput_pair_materials, "ptclput.c", 1227);
+    alloc_free_to_heap(__OSCurrHeap, ptclput_entries, "ptclput.c", 1228);
 }
 /* fzgx:end ptclput_free */
 
 /* fzgx:begin ptclput_reset */
 void ptclput_reset(void) {
-    lbl_1_bss_6EA94 = 0;
-    lbl_1_bss_6EA96 = 0;
+    ptclput_pair_count = 0;
+    ptclput_entry_count = 0;
 }
 /* fzgx:end ptclput_reset */
 
-/* fzgx:begin ptclput_add_pair */
-int ptclput_add_pair(const void *src0, const void *src1) {
-    if (lbl_1_bss_6EA94 == 0x100) {
+/* fzgx:begin ptclput_add_quad */
+int ptclput_add_quad(const BackgroundQuad *quad, const AvModel *model) {
+    if (ptclput_pair_count == PTCLPUT_MAX) {
         return 0;
     }
-    fn_80008BA8(lbl_1_bss_6EA88 + (((s16)lbl_1_bss_6EA94 & 0xffff) << 6), src0, 0x40);
-    fn_80008BA8(lbl_1_bss_6EA8C + (lbl_1_bss_6EA94 << 6), src1, 0x40);
-    lbl_1_bss_6EA94 = lbl_1_bss_6EA94 + 1;
+    mem_util_copy(&ptclput_pair_quads[ptclput_pair_count], quad, sizeof(*quad));
+    mem_util_copy(&ptclput_pair_materials[ptclput_pair_count], model, sizeof(*model));
+    ptclput_pair_count += 1;
     return 1;
 }
-/* fzgx:end ptclput_add_pair */
+/* fzgx:end ptclput_add_quad */
 
-/* fzgx:begin ptclput_add_entry */
-struct fn_1_9F9A4_Blk {
-    u32 w0;
-    u32 w1;
-    u32 w2;
-    u32 w3;
-    u32 w4;
-    u32 w5;
-};
-
-s32 ptclput_add_entry(const void *entry) {
-    if (lbl_1_bss_6EA96 == 256) {
+/* fzgx:begin ptclput_add_sprite */
+s32 ptclput_add_sprite(BgSprite *sprite) {
+    if (ptclput_entry_count == PTCLPUT_MAX) {
         return 0;
     }
-    *(struct fn_1_9F9A4_Blk *)(lbl_1_bss_6EA90 + lbl_1_bss_6EA96 * 24) = *(const struct fn_1_9F9A4_Blk *)entry;
-    lbl_1_bss_6EA96++;
+    ptclput_entries[ptclput_entry_count] = *sprite;
+    ptclput_entry_count++;
     return 1;
 }
-/* fzgx:end ptclput_add_entry */
+/* fzgx:end ptclput_add_sprite */
 
 /* fzgx:begin ptclput_draw */
 
-typedef struct {
-    f32 x;
-    f32 y;
-    f32 z;
-} fn_1_9FA18_Vec;
-
-typedef struct {
-    fn_1_9FA18_Vec pos;
-    f32 unk_C;
-    u32 unk_10;
-    u32 unk_14;
-} fn_1_9FA18_Entry;
-
-typedef struct {
-    u8 pad_0[0x8];
-    fn_1_9FA18_Vec pos;
-    u8 pad_14[0x10];
-    void *unk_24;
-} fn_1_9FA18_Model;
-
-
-
-
 void ptclput_draw(void) {
     s32 i;
-    s32 off;
-    fn_1_9FA18_Model *model;
+    AvModel *model;
     f32 radius;
     f32 len;
-    fn_1_9FA18_Vec v;
-    fn_1_9FA18_Entry e;
+    Vec3 v;
+    BgSprite e;
     f32 m[3][4];
 
-    fn_80074788(0);
-    fn_80072864(0);
-    fn_800745A4(0, 1, 4, 60, 0, 125);
-    fn_800734A8(0, 0, 0, 255);
-    fn_80072AB0(0, 0, 0);
-    fn_800735C8(0, 12);
-    fn_80073620(0, 28);
-    fn_80073C6C(0);
-    fn_80072C24(0, 15, 14, 8, 15);
-    fn_80072D64(0, 0, 0, 0, 1, 0);
-    fn_80072CC4(0, 7, 6, 4, 7);
-    fn_80072E20(0, 0, 0, 0, 1, 0);
-    fn_80073678(1);
-    fn_80074660(1);
-    fn_80074918(1, 3, 0);
-    fn_800720B0(0);
-    fn_800728A8(1, 1, 1, 0);
-    lbl_8006D758();
-    GXLoadPosMtxImm(lbl_801A6D00->mtxA, 0);
-    fn_800724C8();
-    fn_8007245C(0x2200);
-    for (i = 0, off = 0; i < lbl_1_bss_6EA94; off += 0x40, i++) {
-        fn_80073778(*(void **)(lbl_1_bss_6EA8C + off + 0x24), 0);
-        bg_draw_quad_nostate((void *)(lbl_1_bss_6EA88 + off));
+    gx_cache_set_num_chans(0);
+    gx_cache_set_cull_mode(0);
+    gx_cache_set_tex_coord_gen2(0, 1, 4, 60, 0, 125);
+    gx_cache_set_tev_order(0, 0, 0, 255);
+    gx_cache_set_tev_swap_mode(0, 0, 0);
+    gx_cache_set_tev_kcolor_sel(0, 12);
+    gx_cache_set_tev_kalpha_sel(0, 28);
+    gx_cache_set_tev_direct(0);
+    gx_cache_set_tev_color_in(0, 15, 14, 8, 15);
+    gx_cache_set_tev_color_op(0, 0, 0, 0, 1, 0);
+    gx_cache_set_tev_alpha_in(0, 7, 6, 4, 7);
+    gx_cache_set_tev_alpha_op(0, 0, 0, 0, 1, 0);
+    gx_cache_set_num_tev_stages(1);
+    gx_cache_set_num_tex_gens(1);
+    gx_cache_set_z_mode(1, 3, 0);
+    gxutil_set_fog_enable(0);
+    gx_cache_set_blend_mode(1, 1, 1, 0);
+    mathutil_mtxA_from_identity();
+    GXLoadPosMtxImm(av_system_mathutil_data->mtxA, 0);
+    gxutil_draw_noop();
+    gxutil_set_vtx_desc_direct(0x2200);
+    for (i = 0; i < ptclput_pair_count; i++) {
+        gx_cache_load_tex_obj(ptclput_pair_materials[i].textureObjects, 0);
+        bg_draw_quad_nostate(&ptclput_pair_quads[i]);
     }
-    lbl_1_bss_6EA94 = 0;
+    ptclput_pair_count = 0;
 
-    fn_80074788(0);
-    fn_80072864(0);
-    fn_800745A4(0, 1, 4, 60, 0, 125);
-    fn_800734A8(0, 0, 0, 255);
-    fn_80072AB0(0, 0, 0);
-    fn_800735C8(0, 12);
-    fn_80073620(0, 28);
-    fn_80073C6C(0);
-    fn_80072C24(0, 15, 15, 15, 14);
-    fn_80072D64(0, 0, 0, 0, 1, 0);
-    fn_80072CC4(0, 7, 6, 4, 7);
-    fn_80072E20(0, 0, 0, 0, 1, 0);
-    fn_80073678(1);
-    fn_80074660(1);
-    fn_80074918(1, 3, 0);
-    fn_800720B0(0);
-    fn_800728A8(1, 4, 1, 0);
-    if (lbl_1_bss_6EA96 != 0) {
-        model = (fn_1_9FA18_Model *)lbl_1_bss_38458->entries[EFFECT_MODEL_20].model;
-        fn_80073778(model->unk_24, 0);
+    gx_cache_set_num_chans(0);
+    gx_cache_set_cull_mode(0);
+    gx_cache_set_tex_coord_gen2(0, 1, 4, 60, 0, 125);
+    gx_cache_set_tev_order(0, 0, 0, 255);
+    gx_cache_set_tev_swap_mode(0, 0, 0);
+    gx_cache_set_tev_kcolor_sel(0, 12);
+    gx_cache_set_tev_kalpha_sel(0, 28);
+    gx_cache_set_tev_direct(0);
+    gx_cache_set_tev_color_in(0, 15, 15, 15, 14);
+    gx_cache_set_tev_color_op(0, 0, 0, 0, 1, 0);
+    gx_cache_set_tev_alpha_in(0, 7, 6, 4, 7);
+    gx_cache_set_tev_alpha_op(0, 0, 0, 0, 1, 0);
+    gx_cache_set_num_tev_stages(1);
+    gx_cache_set_num_tex_gens(1);
+    gx_cache_set_z_mode(1, 3, 0);
+    gxutil_set_fog_enable(0);
+    gx_cache_set_blend_mode(1, 4, 1, 0);
+    if (ptclput_entry_count != 0) {
+        model = effect_models->entries[EFFECT_MODEL_20].model;
+        gx_cache_load_tex_obj(model->textureObjects, 0);
     }
-    for (i = 0, off = 0; i < lbl_1_bss_6EA96; off += 0x18, i++) {
-        e = *(fn_1_9FA18_Entry *)(lbl_1_bss_6EA90 + off);
-        radius = e.unk_C;
-        lbl_8006D9D8(&e);
-        lbl_8006D7B0();
+    for (i = 0; i < ptclput_entry_count; i++) {
+        e = ptclput_entries[i];
+        radius = e.size;
+        mathutil_mtxA_from_mtxB_translate(&e.pos);
+        mathutil_mtxA_set_3x3_identity();
         /* translation column of the current matrix in the locked cache */
         psvec_set(&v, mathutilData->mtxA[2][3], mathutilData->mtxA[1][3], mathutilData->mtxA[0][3]);
         len = v.x * v.x;
         len = PPC_FMADDS(v.y, v.y, len);
         len = PPC_FMADDS(v.z, v.z, len);
-        len = lbl_8006D0B4(len);
+        len = mathutil_sqrt(len);
         if (len > 0.1f + radius) {
-            lbl_8006DB74(m);
-            lbl_8006D848((len - radius) / len);
-            lbl_8006DFC4(m);
+            mathutil_mtxA_to_mtx(m);
+            mathutil_mtxA_from_scale_uniform((len - radius) / len);
+            mathutil_mtxA_mult_right(m);
         }
-        e.pos = model->pos;
-        e.unk_C = 0.70710677f * radius;
+        e.pos = model->center;
+        e.size = 0.70710677f * radius;
         bg_draw_sprite_nostate(&e);
     }
-    lbl_1_bss_6EA96 = 0;
+    ptclput_entry_count = 0;
 }
 /* fzgx:end ptclput_draw */
 

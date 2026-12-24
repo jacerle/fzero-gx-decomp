@@ -1,61 +1,57 @@
 /* dol/ax is built with the default flags: no per-unit extra_cflags (the five -inline on,noauto units match without it). */
+#include "dolphin/os/OSInternal.h"
+#include "dolphin/ax.h"
 #include "version.h"
 #include <types.h>
 #include <dolphin/os/OSInterrupt.h>
 #include "types.h"
 
-u8 lbl_801A6AB0[8];
-u8 lbl_801A6AA8[8];
-u8 lbl_801A6AA0[8];
-u8 lbl_801A6A98[8];
-u8 lbl_801A6A90[8];
-u8 lbl_801A6A88[8];
-u8 lbl_801A6A80[8];
-u8 lbl_801A6A78[8];
-u8 lbl_801A6A70[8];
-u8 lbl_801A6A68[8];
-u8 lbl_801A6A60[8];
-u8 lbl_801A6A58[8];
-u8 lbl_801A6A50[8];
-u8 lbl_801A6A48[8];
-u8 lbl_801A6A40[8];
-u8 lbl_801A6A38[8];
-u8 lbl_801A6A30[8];
-u8 lbl_801A6A28[8];
+u8 ax_cleared_bytes_00[8];
+u8 ax_cleared_bytes_01[8];
+u8 ax_cleared_bytes_02[8];
+u8 ax_cleared_bytes_03[8];
+u8 ax_cleared_bytes_04[8];
+u8 ax_cleared_bytes_05[8];
+u8 ax_cleared_bytes_06[8];
+u8 ax_cleared_bytes_07[8];
+u8 ax_cleared_bytes_08[8];
+u8 ax_cleared_bytes_09[8];
+u8 ax_cleared_bytes_10[8];
+u8 ax_cleared_bytes_11[8];
+u8 ax_cleared_bytes_12[8];
+u8 ax_cleared_bytes_13[8];
+u8 ax_cleared_bytes_14[8];
+u8 ax_cleared_bytes_15[8];
+u8 ax_cleared_bytes_16[8];
+u8 ax_cleared_bytes_17[8];
 
-void fn_80020724(void) {
-    lbl_801A6AB0[0] = 0;
-    lbl_801A6AB0[0] = 0;
-    lbl_801A6AA8[0] = 0;
-    lbl_801A6AA0[0] = 0;
-    lbl_801A6A98[0] = 0;
-    lbl_801A6A90[0] = 0;
-    lbl_801A6A88[0] = 0;
-    lbl_801A6A80[0] = 0;
-    lbl_801A6A78[0] = 0;
-    lbl_801A6A70[0] = 0;
-    lbl_801A6A68[0] = 0;
-    lbl_801A6A60[0] = 0;
-    lbl_801A6A58[0] = 0;
-    lbl_801A6A50[0] = 0;
-    lbl_801A6A48[0] = 0;
-    lbl_801A6A40[0] = 0;
-    lbl_801A6A38[0] = 0;
-    lbl_801A6A30[0] = 0;
-    lbl_801A6A28[0] = 0;
+void AXClearUnreadBytes(void) {
+    ax_cleared_bytes_00[0] = 0;
+    ax_cleared_bytes_00[0] = 0;
+    ax_cleared_bytes_01[0] = 0;
+    ax_cleared_bytes_02[0] = 0;
+    ax_cleared_bytes_03[0] = 0;
+    ax_cleared_bytes_04[0] = 0;
+    ax_cleared_bytes_05[0] = 0;
+    ax_cleared_bytes_06[0] = 0;
+    ax_cleared_bytes_07[0] = 0;
+    ax_cleared_bytes_08[0] = 0;
+    ax_cleared_bytes_09[0] = 0;
+    ax_cleared_bytes_10[0] = 0;
+    ax_cleared_bytes_11[0] = 0;
+    ax_cleared_bytes_12[0] = 0;
+    ax_cleared_bytes_13[0] = 0;
+    ax_cleared_bytes_14[0] = 0;
+    ax_cleared_bytes_15[0] = 0;
+    ax_cleared_bytes_16[0] = 0;
+    ax_cleared_bytes_17[0] = 0;
 }
 
-extern u32 OSRegisterVersion(const char *);
-extern void __AXAllocInit(void);
-extern void __AXAuxInit(void);
-extern void __AXClInit(void);
 #if VERSION == VERSION_PAL
 extern void __AXOutInit(u32 outputBufferMode);
 #else
 extern void __AXOutInit(void);
 #endif
-extern void __AXSPBInit(void);
-extern void __AXVPBInit(void);
 #if VERSION == VERSION_PAL
 const char *__AXVersion = "<< Dolphin SDK - AX\trelease build: Jul 29 2003 16:15:36 (0x2301) >>";
 #else
@@ -90,12 +86,6 @@ void AXInit(void) {
 }
 #endif
 
-extern void __AXAllocQuit(void);
-extern void __AXVPBQuit(void);
-extern void __AXSPBQuit(void);
-extern void __AXAuxQuit(void);
-extern void __AXClQuit(void);
-extern void __AXOutQuit(void);
 
 void AXQuit(void) {
     __AXAllocQuit();

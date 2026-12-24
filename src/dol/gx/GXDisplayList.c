@@ -1,25 +1,20 @@
+#include "dolphin/gx/GXInternal.h"
 #include <dolphin/gx.h>
 #include "msl/string.h"
 #include <dolphin/gx/GXPriv.h>
 #include <dolphin/os/OSInterrupt.h>
 
 typedef struct FifoBackup {
-    struct __GXFifoObj fifo;
+    __GXFifoObj fifo;
     GXData gx;
     u32 pad_51C;
 } FifoBackup;
 
-FifoBackup lbl_801783A0;
-struct __GXFifoObj *lbl_801A6C28;
+FifoBackup gx_display_list_saved_state;
+GXFifoObj *gx_display_list_old_cpu_fifo;
 
-extern struct __GXFifoObj *GXGetCPUFifo(void);
-extern void __GXSetDirtyState(void);
-extern void GXSaveCPUFifo(struct __GXFifoObj *);
-extern void __GXSaveCPUFifoAux(struct __GXFifoObj *);
-extern void GXSetCPUFifo(struct __GXFifoObj *);
-extern void __GXSendFlushPrim(void);
 
-static inline void InitFifoBase(struct __GXFifoObj *fifo, void *base, u32 size) {
+static inline void InitFifoBase(__GXFifoObj *fifo, void *base, u32 size) {
     fifo->base = base;
     fifo->top = (u8 *)base + size - 4;
     fifo->size = size;
@@ -29,19 +24,19 @@ static inline void InitFifoBase(struct __GXFifoObj *fifo, void *base, u32 size) 
 }
 
 void GXBeginDisplayList(void *start, u32 size) {
-    struct __GXFifoObj *token;
+    GXFifoObj *token;
     token = GXGetCPUFifo();
     if (gx->dirtyState != 0) {
         __GXSetDirtyState();
     }
     if (gx->dlSaveContext != 0) {
-        memcpy(&lbl_801783A0.gx, gx, sizeof(GXData));
+        memcpy(&gx_display_list_saved_state.gx, gx, sizeof(GXData));
     }
-    InitFifoBase(&lbl_801783A0.fifo, start, size);
+    InitFifoBase(&gx_display_list_saved_state.fifo, start, size);
     gx->inDispList = 1;
     GXSaveCPUFifo(token);
-    lbl_801A6C28 = token;
-    GXSetCPUFifo(&lbl_801783A0.fifo);
+    gx_display_list_old_cpu_fifo = token;
+    GXSetCPUFifo((GXFifoObj *)&gx_display_list_saved_state.fifo);
 }
 
 u32 GXEndDisplayList(void) {
@@ -53,18 +48,18 @@ u32 GXEndDisplayList(void) {
         __GXSetDirtyState();
     }
     flag = (GX_GET_PI_REG(5) >> 26) & 1;
-    __GXSaveCPUFifoAux(&lbl_801783A0.fifo);
-    GXSetCPUFifo(lbl_801A6C28);
+    __GXSaveCPUFifoAux(&gx_display_list_saved_state.fifo);
+    GXSetCPUFifo(gx_display_list_old_cpu_fifo);
     if (gx->dlSaveContext != 0) {
         enabled = OSDisableInterrupts();
         saved = gx->cpEnable;
-        memcpy(gx, &lbl_801783A0.gx, sizeof(GXData));
+        memcpy(gx, &gx_display_list_saved_state.gx, sizeof(GXData));
         gx->cpEnable = saved;
         OSRestoreInterrupts(enabled);
     }
     gx->inDispList = 0;
     if (flag == 0) {
-        return lbl_801783A0.fifo.count;
+        return gx_display_list_saved_state.fifo.count;
     }
     return 0;
 }

@@ -1,15 +1,11 @@
+#include "dol/mix.h"
 #include "version.h"
 #include "dolphin/axart.h"
 
-/* AX voice and MIX channel controls (ax.c, mix.c). */
+/* AX voice and MIX channel controls (AXVPB.c, mix.c). */
 extern void AXSetVoiceSrcType(AXVPB *voice, u32 type);
 extern void AXSetVoiceItdTarget(AXVPB *voice, u16 itdL, u16 itdR);
 extern void AXSetVoiceSrcRatio(AXVPB *voice, f32 ratio);
-extern void MIXSetInput(AXVPB *voice, s32 input);
-extern void MIXSetAuxA(AXVPB *voice, s32 auxA);
-extern void MIXSetAuxB(AXVPB *voice, s32 auxB);
-extern void MIXSetPan(AXVPB *voice, u32 pan);
-extern void MIXSetSPan(AXVPB *voice, u32 span);
 
 /* The first library passes the aux attenuations on in 16.16 fixed point; the PAL one scales them. */
 #define AUX_VOLUME(atten) VERSION_SELECT(atten, (atten) >> 16, atten)
@@ -35,7 +31,7 @@ void AXARTServiceSound(AXART_SOUND* sound) {
     src = 1;
     itdL = itdR = 0;
 
-    for (articulator = sound->articulators; articulator != 0; articulator = (AXART_ART*)articulator->next) {
+    for (articulator = sound->articulators; articulator != 0; articulator = articulator->next) {
         switch (articulator->type) {
         case AXART_TYPE_3D:
             AXART3DSound((AXART_3D*)articulator);

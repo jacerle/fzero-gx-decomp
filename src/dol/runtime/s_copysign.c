@@ -1,5 +1,7 @@
+#include "msl/math_functions.h"
 #include "types.h"
 #include "ppc_intrinsics.h"
+#include "msl/double_words.h"
 
 
 /* --- dol/__kernel_tan.c --- */
@@ -14,16 +16,12 @@ static inline double fabs(double x) {
     return PPC_FABS(x);
 }
 
-double __kernel_tan(double x, double y, int iy);
 
 /* --- dol/copysign.c --- */
 /* --- dol/copysign.c --- */
 typedef union {
     f64 value;
-    struct {
-        u32 hi;
-        u32 lo;
-    } words;
+    DOUBLE_WORDS(u32, u32) words;
 } DoubleBits;
 
 f64 copysign(f64 a, f64 b) {

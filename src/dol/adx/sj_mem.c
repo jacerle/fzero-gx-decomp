@@ -1,14 +1,8 @@
+#include "sofdec/sj.h"
 #include "types.h"
 #include "msl/string.h"
 
-extern void SJCRS_Unlock(void);
-extern void SJCRS_Lock(void);
-extern void SJERR_CallErr(const char *message);
 
-typedef struct SJCK {
-    unsigned char *data;
-    s32 len;
-} SJCK;
 
 typedef struct SJ SJ;
 
@@ -16,22 +10,7 @@ typedef struct SJInterface SJInterface;
 
 typedef void (*SJErrorCallback)(void *object, int error);
 
-struct SJInterface {
-    void *reserved[3];
-    void (*destroy)(SJ *sj);
-    const void *(*get_uuid)(SJ *sj);
-    void (*reset)(SJ *sj);
-    void (*get_chunk)(SJ *sj, int channel, int max_size, SJCK *chunk);
-    void (*unget_chunk)(SJ *sj, int channel, SJCK *chunk);
-    void (*put_chunk)(SJ *sj, int channel, SJCK *chunk);
-    int (*get_num_data)(SJ *sj, int channel);
-    int (*is_get_chunk)(SJ *sj, int channel, int size, int *available);
-    void (*entry_error_func)(SJ *sj, SJErrorCallback callback, void *object);
-};
 
-struct SJ {
-    const SJInterface *interface;
-};
 
 typedef struct SJMemoryUuid {
     u32 time_low;
@@ -52,15 +31,10 @@ typedef struct SJMemory {
     void *error_object;
 } SJMemory;
 
-
-#ifdef __MWERKS__
-typedef char SJMemorySizeCheck[sizeof(SJMemory) == 0x24 ? 1 : -1];
-#endif
-
 /* A memory stream joint (CRI SJ, version 6.14): a fixed buffer read once from the start. Channel 1 is the data,
  * channel 0 (free space) is always empty. */
-extern SJMemory lbl_8018AE1C[32];
-extern s32 lbl_8018AE18;
+extern SJMemory sjmem_obj[32];
+extern s32 sjmem_init_cnt;
 
 #define MAX(a, b) ((a) > (b) ? (a) : (b))
 
@@ -219,7 +193,7 @@ static SJInterface sjmem_vtbl = {
     SJMEM_IsGetChunk,
     SJMEM_EntryErrFunc,
 };
-const SJMemoryUuid lbl_800922E0 = {0xDD9EEE41, 0x1679, 0x11D2, {0x93, 0x6C, 0x00, 0x60, 0x08, 0x94, 0x48, 0xBC}};
+const SJMemoryUuid sjmem_uuid = {0xDD9EEE41, 0x1679, 0x11D2, {0x93, 0x6C, 0x00, 0x60, 0x08, 0x94, 0x48, 0xBC}};
 void SJMEM_Error(void *object, int error);
 
 SJ *SJMEM_Create(void *buffer, int buffer_size) {
@@ -227,19 +201,19 @@ SJ *SJMEM_Create(void *buffer, int buffer_size) {
     int index;
 
     for (index = 0; index < 32; index++) {
-        if (lbl_8018AE1C[index].used == 0) {
+        if (sjmem_obj[index].used == 0) {
             break;
         }
     }
     if (index == 32) {
         return 0;
     }
-    memory = &lbl_8018AE1C[index];
+    memory = &sjmem_obj[index];
     memory->used = 1;
     memory->interface = &sjmem_vtbl;
     memory->buffer = buffer;
     memory->buffer_size = buffer_size;
-    memory->uuid = &lbl_800922E0;
+    memory->uuid = &sjmem_uuid;
     memory->error_callback = SJMEM_Error;
     memory->error_object = memory;
     SJMEM_Reset((SJ *)memory);
@@ -247,21 +221,21 @@ SJ *SJMEM_Create(void *buffer, int buffer_size) {
 }
 
 void SJMEM_Finish(void) {
-    if (--lbl_8018AE18 == 0) {
-        memset(lbl_8018AE1C, 0, sizeof(lbl_8018AE1C));
+    if (--sjmem_init_cnt == 0) {
+        memset(sjmem_obj, 0, sizeof(sjmem_obj));
     }
 }
 
 void SJMEM_Init(void) {
-    if (lbl_8018AE18 == 0) {
-        memset(lbl_8018AE1C, 0, sizeof(lbl_8018AE1C));
+    if (sjmem_init_cnt == 0) {
+        memset(sjmem_obj, 0, sizeof(sjmem_obj));
     }
-    lbl_8018AE18++;
+    sjmem_init_cnt++;
 }
 
 void SJMEM_Error(void *object, int error) {
     SJERR_CallErr("SJMEM Error");
 }
 
-SJMemory lbl_8018AE1C[32];
-s32 lbl_8018AE18;
+SJMemory sjmem_obj[32];
+s32 sjmem_init_cnt;

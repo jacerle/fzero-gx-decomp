@@ -1,3 +1,5 @@
+#include "dolphin/base/PPCArch.h"
+#include "dolphin/os/OSError.h"
 #include "types.h"
 #include <dolphin/os.h>
 
@@ -19,27 +21,24 @@ void __DBExceptionDestination(void);
 
 void DBInit(void) {
     u32 *base;
-    uintptr_t t0;
+    uintptr_t interface_address;
 
     // fzgx-allow: A1 DB hardware register
     base = (u32 *)0x80000000;  /* fzgx-allow: A2 unnamed OS/hardware memory */
-    t0 = (uintptr_t)base + 0x40;
-    __DBInterface = (DBInterface *)t0;
+    interface_address = (uintptr_t)base + 0x40;
+    __DBInterface = (DBInterface *)interface_address;
     // fzgx-allow: A1 DB hardware register
     base[0x12] = (u32)__DBExceptionDestination + (u32)base;
     DBVerbose = 1;
 }
 
-static char lbl_80123E10[] __attribute__((aligned(16))) = "DBExceptionDestination\n";
-extern void PPCHalt(void);
-void OSReport(const char *msg, ...);
+static char db_str_exception_destination[] __attribute__((aligned(16))) = "DBExceptionDestination\n";
 
 void __DBExceptionDestinationAux(void) {
-    u32 context = *(u32 *)0xc0; /* fzgx-allow: A2 zero-page context pointer */
-    void *exception_context = (void *)(context + 0x80000000);
-    u8 pad[1] __attribute__((aligned(8)));
+    u32 *contextAddr = (u32 *)0xC0; /* fzgx-allow: A2 zero-page context pointer */
+    void *exception_context = (void *)(*contextAddr + 0x80000000);
 
-    OSReport(lbl_80123E10, context);
+    OSReport(db_str_exception_destination);
     OSDumpContext(exception_context);
     PPCHalt();
 }
@@ -57,8 +56,8 @@ void __DBExceptionDestination(void) {
 }
 #endif
 
-u32 __DBIsExceptionMarked(u32 arg0) {
-    return (__DBInterface->exceptionMask & (1 << (arg0 & 0xFF)));
+BOOL __DBIsExceptionMarked(u8 exception) {
+    return (__DBInterface->exceptionMask & (1 << (exception & 0xFF)));
 }
 
 void DBPrintf(const char *format, ...) {

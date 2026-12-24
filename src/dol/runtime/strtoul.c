@@ -1,3 +1,6 @@
+#include "msl/string_input.h"
+#include "msl/stdlib.h"
+#include "dol/runtime.h"
 #include "types.h"
 #include "msl/ctype.h"
 
@@ -7,10 +10,6 @@ enum __ReadProcActions {
     __TestForError,
 };
 
-typedef struct __InStrCtrl {
-    char *NextChar;
-    int NullCharDetected;
-} __InStrCtrl;
 
 enum ScanState {
     SCAN_START = 0x01,
@@ -24,7 +23,6 @@ enum ScanState {
 
 #include "msl/errno.h"
 
-int __StringRead(void *context, int character, int action);
 
 unsigned long __strtoul(int base, int max_width, int (*read_proc)(void *, int, int),
                         void *read_context, int *chars_scanned, int *negative, int *overflow);
@@ -258,7 +256,7 @@ unsigned long strtoul(const char *str, char **end, int base) {
     input.NextChar = (char *)str;
     input.NullCharDetected = 0;
     value =
-        __strtoul(base, 0x7FFFFFFF, &__StringRead, (void *)&input, &count, &negative, &overflow);
+        __strtoul(base, 0x7FFFFFFF, &__StringRead, &input, &count, &negative, &overflow);
     if (end != 0) {
         *end = (char *)str + count;
     }
@@ -281,12 +279,12 @@ long strtol(const char *str, char **end, int base) {
     input.NextChar = (char *)str;
     input.NullCharDetected = 0;
     uvalue =
-        __strtoul(base, 0x7FFFFFFF, &__StringRead, (void *)&input, &count, &negative, &overflow);
+        __strtoul(base, 0x7FFFFFFF, &__StringRead, &input, &count, &negative, &overflow);
     if (end != 0) {
         *end = (char *)str + count;
     }
     if (overflow || (!negative && uvalue > 0x7FFFFFFF) || (negative && uvalue > 0x80000000)) {
-        svalue = (negative ? 0x80000000 : 0x7FFFFFFF);
+        svalue = (negative ? -0x7FFFFFFF - 1 : 0x7FFFFFFF);
         errno = ERANGE;
     } else {
         svalue = (negative ? (long)-uvalue : (long)uvalue);

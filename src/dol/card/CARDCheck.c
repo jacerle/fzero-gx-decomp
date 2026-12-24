@@ -1,3 +1,4 @@
+#include "dolphin/os/OSInterrupt.h"
 #include <dolphin/card/CARDPriv.h>
 #include "sdk_addresses.h"
 #include <dolphin/exi.h>
@@ -6,13 +7,11 @@
 
 
 /* --- dol/CARDCheck.c --- */
-BOOL OSDisableInterrupts(void);
 
-BOOL OSRestoreInterrupts(BOOL level);
 
 u16 __CARDGetFontEncode();
 
-extern CARDControl lbl_80177960[2];
+extern CARDControl __CARDBlock[2];
 
 OSSramEx *__OSLockSramEx();
 
@@ -58,7 +57,7 @@ s32 VerifyID(CARDControl *card) {
     sramEx = __OSLockSramEx();
     for (i = 0; i < 12; i++) {
         rand = (rand * 1103515245 + 12345) >> 16;
-        if (id->serial[i] != (u8)(sramEx->flashID[card - lbl_80177960][i] + rand)) {
+        if (id->serial[i] != (u8)(sramEx->flashID[card - __CARDBlock][i] + rand)) {
             __OSUnlockSramEx(0);
             return -6;
         }
@@ -241,7 +240,7 @@ s32 CARDCheckExAsync(s32 chan, s32 *xferBytes, CARDCallback callback) {
         }
         for (iBlock = ent->startBlock, cBlock = 0; iBlock != 0xFFFF && cBlock < ent->length;
              iBlock = card->currentFat[iBlock], ++cBlock) {
-            if (!(5 <= (iBlock) && (iBlock) < (card)->cBlock) || 1 < ++map[iBlock]) {
+            if (!(5 <= iBlock && (iBlock) < (card)->cBlock) || 1 < ++map[iBlock]) {
                 return __CARDPutControlBlock(card, -6);
             }
         }
@@ -259,7 +258,7 @@ s32 CARDCheckExAsync(s32 chan, s32 *xferBytes, CARDCallback callback) {
                 updateOrphan = 1;
             }
             cFree++;
-        } else if (!(5 <= (nextBlock) && (nextBlock) < (card)->cBlock) && nextBlock != 0xFFFF) {
+        } else if (!(5 <= nextBlock && (nextBlock) < (card)->cBlock) && nextBlock != 0xFFFF) {
             return __CARDPutControlBlock(card, -6);
         }
     }

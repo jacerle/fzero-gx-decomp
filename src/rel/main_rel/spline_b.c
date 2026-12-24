@@ -1,5 +1,7 @@
-/* Built with -fp_contract off (TU-wide build setting, MWCC's default; SMB1's game code from the same engine builds this way).
- * Retail fuses only the sums of squares of the math library's inline-asm kernels. */
+#include "game/mtx34.h"
+#include "minmax.h"
+#include "dolphin/gx/GXStruct.h"
+#include "game/main_rel/course_work.h"
 #include "types.h"
 #include "game/scene_models.h"
 #include "rel/main_rel/frustum.h"
@@ -19,267 +21,205 @@
 #include "dolphin/gx.h"
 #include "dolphin/GXVert.h"
 #include "game/rand.h"
-
-extern void fn_1_9A508(Obj_1_data_2A7E0 *arg0);
-extern void fn_1_9AD54(void);
-extern void fn_1_9AD88(void);
-
-struct fn_1_F65A0_Arg0;
-void spline_b_init_state(Obj_1_data_2A7E0_At3C *arg0);
-void spline_b_process_node(void *arg0);
-void spline_b_draw_obj(struct fn_1_F65A0_Arg0 *obj);
+#include "game/main_rel/course_work.h"
+#include "dol/gx_state_cache.h"
+#include "rel/main_rel/background_api.h"
 
 
-// spline_b_noop_a: empty in retail (single blr).
-void spline_b_noop_a(void) {
+
+void bg_fir_init_motes(BgFirWork *motes);
+void bg_fir_update_motes(BgFirWork *motes);
+void bg_fir_draw_motes(BgFirWork *obj);
+
+
+// bg_fir_load: empty in retail (single blr).
+void bg_fir_load(void) {
 }
 
 
-void spline_b_stage_a(void) {
-    Obj_1_data_2A7E0_At3C *arg0 = lbl_1_data_2A7E0.unk_3C;
-    fn_1_9A508(&lbl_1_data_2A7E0);
-    spline_b_init_state(arg0);
+void bg_fir_init(void) {
+    BgFirWork *motes = (BgFirWork *)current_background.work;
+    background_init_common();
+    bg_fir_init_motes(motes);
 }
 
 
-// spline_b_noop_b: empty in retail (single blr).
-void spline_b_noop_b(void) {
+void bg_fir_start(void) {
 }
 
 
-// Update the spline state after refreshing the shared data.
-void spline_b_update(void) {
-    Obj_1_data_2A7E0_At3C *state;
+// Update the common background, then the motes (one view only).
+void bg_fir_update(void) {
+    BgFirWork *state;
 
-    state = lbl_1_data_2A7E0.unk_3C;
-    fn_1_9AD54();
-    if ((s32)state->unk_10 != 0) {
-        spline_b_process_node(state);
+    state = (BgFirWork *)current_background.work;
+    background_update_common();
+    if (state->active != 0) {
+        bg_fir_update_motes(state);
     }
 }
 
 
-// spline_b_noop_c: empty in retail (single blr).
-void spline_b_noop_c(void) {
+void bg_fir_exit(void) {
 }
 
 
-void spline_b_stage_b(void) {
-    Obj_1_data_2A7E0_At3C *obj = lbl_1_data_2A7E0.unk_3C;
+void bg_fir_draw(void) {
+    BgFirWork *obj = (BgFirWork *)current_background.work;
 
-    fn_1_9AD88();
-    if ((s32)obj->unk_10 != 0) {
-        spline_b_draw_obj((struct fn_1_F65A0_Arg0 *)obj);
+    background_draw_common();
+    if (obj->active != 0) {
+        bg_fir_draw_motes(obj);
     }
 }
 
 
-// spline_b_noop_d: empty in retail (single blr).
-void spline_b_noop_d(void) {
+void bg_fir_noop(void) {
 }
 
 
-extern u32 lbl_801A63C0;
+extern u32 game_rand_seed;
 
 
-typedef struct {
-    Vec3f unk_0;
-    Vec3f unk_C;
-    f32 unk_18;
-    f32 unk_1C;
-    f32 unk_20;
-    f32 unk_24;
-    f32 unk_28;
-    f32 unk_2C;
-    s32 unk_30;
-} SplineNode;
 
-typedef struct {
-    u8 pad[0x24];
-    u32 unk_24;
-} NodeTarget;
-
-typedef struct {
-    u32 unk_0;
-    u32 unk_4;
-    u32 unk_8;
-    f32 unk_C;
-    u32 unk_10;
-    SplineNode nodes[36];
-} SplineBState;
-
-void spline_b_init_state(Obj_1_data_2A7E0_At3C *arg0_in) {
-    SplineBState *arg0 = (SplineBState *)arg0_in;
+void bg_fir_init_motes(BgFirWork *motes) {
     s32 i;
-    SplineNode *node;
-    NodeTarget *target;
+    Mote *node;
+    MoteModel *model;
 
-    if ((u32)fn_1_58C4() < 2) {
-        arg0->unk_10 = 1;
+    if ((u32)camera_get_view_count() < 2) {
+        motes->active = 1;
     } else {
-        arg0->unk_10 = 0;
+        motes->active = 0;
         return;
     }
 
-    arg0->unk_C = 0.0f;
-    node = arg0->nodes;
-    target = (NodeTarget *)lbl_1_bss_38458->entries[EFFECT_MODEL_20].model;
-    arg0->unk_0 = target->unk_24;
-    arg0->unk_4 = target->unk_24;
+    motes->density = 0.0f;
+    node = motes->motes;
+    model = (MoteModel *)effect_models->entries[EFFECT_MODEL_20].model;
+    motes->texture = model->texture;
+    motes->texture2 = model->texture;
 
     for (i = 0; i < 36; i++, node++) {
-        node->unk_0.x = 6.0f * (rand15() / 32767.0f);
-        node->unk_0.y = 6.0f * (rand15() / 32767.0f);
-        node->unk_0.z = 6.0f * (rand15() / 32767.0f);
-        node->unk_C = node->unk_0;
-        node->unk_18 = 0.0f;
-        node->unk_1C = 0.0f;
-        node->unk_20 = 0.0f;
-        node->unk_24 = 0.0f;
-        node->unk_2C = 0.019999999552965164f * ((rand15() / 32767.0f) + 1.0f);
-        node->unk_28 = node->unk_2C;
-        node->unk_30 = (15.0f * (rand15() / 32767.0f));
+        node->pos.x = 6.0f * (rand15() / 32767.0f);
+        node->pos.y = 6.0f * (rand15() / 32767.0f);
+        node->pos.z = 6.0f * (rand15() / 32767.0f);
+        node->prev = node->pos;
+        node->vel.x = 0.0f;
+        node->vel.y = 0.0f;
+        node->vel.z = 0.0f;
+        node->alpha = 0.0f;
+        node->base_size = 0.019999999552965164f * ((rand15() / 32767.0f) + 1.0f);
+        node->size = node->base_size;
+        node->life = (15.0f * (rand15() / 32767.0f));
     }
 }
 
-#ifndef GAME_MAIN_REL_BURNER_TYPES_H
-#define GAME_MAIN_REL_BURNER_TYPES_H
-
-typedef struct {
-    f32 x;
-    f32 y;
-    f32 z;
-} fn_1_9CCE8_Vec3;
-
-extern void fn_8006E294(fn_1_9CCE8_Vec3 *);
-
-#endif  // GAME_MAIN_REL_BURNER_TYPES_H
 
 #include "game/vec3.h"
 
-extern u32 lbl_801A63C0;
+extern u32 game_rand_seed;
 #include "mathutil_data.h"
 #include "game/scene_work.h"
-#define CLAMP(x, lo, hi) ((x) < (lo) ? (lo) : (x) > (hi) ? (hi) : (x))
 
-#define F(o) (*(f32 *)((u8 *)v13 + (o)))
-#define I(o) (*(s32 *)((u8 *)v13 + (o)))
 #define RND() ((f32)rand15() / 32767.0f)
 
 /* squared length of a vector */
-static inline f32 spline_vec_sq_len(const void *v) {
-    f32 x = ((const Vec3 *)v)->x;
-    f32 y = ((const Vec3 *)v)->y;
-    f32 z = ((const Vec3 *)v)->z;
+static inline f32 bg_fir_vec_sq_len(const Vec3 *v) {
+    f32 x = v->x;
+    f32 y = v->y;
+    f32 z = v->z;
 
     return mathutil_sum_of_sq_3(x, y, z);
 }
 
-static inline f32 fn_1_F5D94_reciprocal(f32 value) {
-    return 1.0f / (1.0f + 2.5f * value);
-}
 /* F-Zero AX (disc GFZJ8P Rev C, sys/main.dol, address 800fb598) has this function too. It showed that the order of the
  * first constants (0.1f, 36.0f, 0.5, 1.5f) is the function's own; the CLAMP below gives that order. */
-typedef struct Fn1_F5D94Entry {
-    fn_1_9CCE8_Vec3 unk_00; /* 0x00 */
-    fn_1_9CCE8_Vec3 unk_0C; /* 0x0C */
-} Fn1_F5D94Entry;
+void bg_fir_update_motes(BgFirWork *motes) {
+    f32 size_flicker;
+    f32 rnd, density;
+    s32 i;
+    BgFirWork *work = motes;
+    Mote *mote;
+    s32 active_count;
+    f32 zero;
+    f32 speed;
+    Vec3 cur_camera_pos;
+    Vec3 prev_camera_pos;
 
-void spline_b_process_node(void *arg0) {
-    f32 v5;
-    f32 v0, v2;
-    s32 v12;
-    void *v13 = arg0;
-    s32 v8;
-    f32 v21;
-    f32 v36;
-    fn_1_9CCE8_Vec3 loc_14;
-    fn_1_9CCE8_Vec3 loc_8;
-
-    lbl_8006DBAC((Vec3 *)lbl_801A66CC->unk_0);
-    fn_8006E294(&loc_8);
-    lbl_8006DBAC((Vec3 *)(lbl_801A6D00->mtxB));
-    fn_8006E294(&loc_14);
-    F(8) = lbl_8006D0B4(mathutil_vec_distance_sq((Vec3 *)&loc_14, (Vec3 *)&loc_8));
-    v2 = F(12);
-    F(12) = v2 + 0.1f * (1.0f - v2);
-    v8 = (36.0f * F(12));
-    if (F(8) > 0.5) {
-        v8 = v8 * (1.0f / CLAMP(F(8) - 2.0f, 1.5f, 2.0f));
+    mathutil_mtxA_from_mtx(game_scene_work->prev_view_mtx);
+    mathutil_mtxA_rigid_inv_tf_origin(&prev_camera_pos);
+    mathutil_mtxA_from_mtx(av_system_mathutil_data->mtxB);
+    mathutil_mtxA_rigid_inv_tf_origin(&cur_camera_pos);
+    work->camera_speed = mathutil_sqrt(mathutil_vec_distance_sq(&cur_camera_pos, &prev_camera_pos));
+    density = work->density;
+    work->density = density + 0.1f * (1.0f - density);
+    active_count = (36.0f * work->density);
+    if (work->camera_speed > 0.5) {
+        active_count = active_count * (1.0f / CLAMP_LOW_FIRST(work->camera_speed - 2.0f, 1.5f, 2.0f));
     }
-    v13 = (u8 *)v13 + 20;
-    for (v12 = 36; v12 > 0; v12--) {
-        if (v8 > v12 && I(48) == 0) {
-            v21 = 0.0f;
-            F(0) = 6.0f * RND();
-            F(4) = 6.0f * RND();
-            F(8) = 6.0f * RND();
-            ((Fn1_F5D94Entry *)v13)->unk_0C = ((Fn1_F5D94Entry *)v13)->unk_00;
-            F(24) = v21 + 0.4f * (RND() - 0.5f);
-            F(28) = 0.1f + 0.2f * RND();
-            F(32) = v21 + 0.4f * (RND() - 0.5f);
-            F(36) = v21;
-            F(40) = 0.02f * (1.0f + RND());
-            F(44) = 0.02f * (1.0f + RND());
-            F(40) = F(44);
-            I(48) = (30.0f + 180.0f * RND());
+    mote = work->motes;
+    for (i = 36; i > 0; i--) {
+        if (active_count > i && mote->life == 0) {
+            zero = 0.0f;
+            mote->pos.x = 6.0f * RND();
+            mote->pos.y = 6.0f * RND();
+            mote->pos.z = 6.0f * RND();
+            mote->prev = mote->pos;
+            mote->vel.x = zero + 0.4f * (RND() - 0.5f);
+            mote->vel.y = 0.1f + 0.2f * RND();
+            mote->vel.z = zero + 0.4f * (RND() - 0.5f);
+            mote->alpha = zero;
+            mote->size = 0.02f * (1.0f + RND());
+            mote->base_size = 0.02f * (1.0f + RND());
+            mote->size = mote->base_size;
+            mote->life = (30.0f + 180.0f * RND());
         }
-        if (I(48) > 0) {
-            v36 = lbl_8006D0B4(spline_vec_sq_len(&F(24)));
-            v5 = fn_1_F5D94_reciprocal(v36);
-            F(40) = (1.0f - v5 * RND()) * F(44);
-            v0 = RND();
-            F(24) = F(24) + 0.025f * (v36 * (v0 - 0.5f));
-            v0 = RND();
-            F(28) = F(28) + 0.025f * (v36 * (v0 - 0.5f));
-            v0 = RND();
-            F(32) += 0.025f * (v36 * (v0 - 0.5f));
-            v21 = 0.0f;
-            F(28) += 0.0005f;
-            F(24) += 0.04f * (v21 - F(24));
-            F(28) += 0.04f * (0.2f - F(28));
-            F(32) += 0.04f * (v21 - F(32));
-            ((Fn1_F5D94Entry *)v13)->unk_0C = ((Fn1_F5D94Entry *)v13)->unk_00;
-            v0 = RND();
-            F(0) = F(0) + (F(24) + 0.05f * (v0 - 0.5f));
-            v0 = RND();
-            F(4) = F(4) + (F(28) + 0.05f * (v0 - 0.5f));
-            v0 = RND();
-            F(8) = F(8) + (F(32) + 0.05f * (v0 - 0.5f));
-            while (F(0) < 0.0f) F(0) += 6.0f;
-            while (F(0) > 6.0f) F(0) -= 6.0f;
-            while (F(4) < 0.0f) F(4) += 6.0f;
-            while (F(4) > 6.0f) F(4) -= 6.0f;
-            while (F(8) < 0.0f) F(8) += 6.0f;
-            while (F(8) > 6.0f) F(8) -= 6.0f;
-            I(48)--;
-            if (I(48) < 15.0f) {
-                F(36) = F(36) * ((f32)I(48) / (I(48) + 1));
+        if (mote->life > 0) {
+            speed = mathutil_sqrt(bg_fir_vec_sq_len(&mote->vel));
+            size_flicker = 1.0f / (1.0f + 2.5f * speed);
+            mote->size = (1.0f - size_flicker * RND()) * mote->base_size;
+            rnd = RND();
+            mote->vel.x = mote->vel.x + 0.025f * (speed * (rnd - 0.5f));
+            rnd = RND();
+            mote->vel.y = mote->vel.y + 0.025f * (speed * (rnd - 0.5f));
+            rnd = RND();
+            mote->vel.z += 0.025f * (speed * (rnd - 0.5f));
+            zero = 0.0f;
+            mote->vel.y += 0.0005f;
+            mote->vel.x += 0.04f * (zero - mote->vel.x);
+            mote->vel.y += 0.04f * (0.2f - mote->vel.y);
+            mote->vel.z += 0.04f * (zero - mote->vel.z);
+            mote->prev = mote->pos;
+            rnd = RND();
+            mote->pos.x = mote->pos.x + (mote->vel.x + 0.05f * (rnd - 0.5f));
+            rnd = RND();
+            mote->pos.y = mote->pos.y + (mote->vel.y + 0.05f * (rnd - 0.5f));
+            rnd = RND();
+            mote->pos.z = mote->pos.z + (mote->vel.z + 0.05f * (rnd - 0.5f));
+            while (mote->pos.x < 0.0f) mote->pos.x += 6.0f;
+            while (mote->pos.x > 6.0f) mote->pos.x -= 6.0f;
+            while (mote->pos.y < 0.0f) mote->pos.y += 6.0f;
+            while (mote->pos.y > 6.0f) mote->pos.y -= 6.0f;
+            while (mote->pos.z < 0.0f) mote->pos.z += 6.0f;
+            while (mote->pos.z > 6.0f) mote->pos.z -= 6.0f;
+            mote->life--;
+            if (mote->life < 15.0f) {
+                mote->alpha = mote->alpha * ((f32)mote->life / (mote->life + 1));
             } else {
-                F(36) = F(36) + 0.2f * (1.0f - F(36));
+                mote->alpha = mote->alpha + 0.2f * (1.0f - mote->alpha);
             }
-            if (I(48) <= 0) {
-                F(36) = 0.0f;
-                I(48) = 0;
+            if (mote->life <= 0) {
+                mote->alpha = 0.0f;
+                mote->life = 0;
             }
         }
-        v13 = (u8 *)v13 + 52;
+        mote++;
     }
 }
 
 
-#ifndef GAME_MAIN_REL_BURNER_TYPES_H
-#define GAME_MAIN_REL_BURNER_TYPES_H
 
-typedef struct {
-    f32 x;
-    f32 y;
-    f32 z;
-} fn_1_9CCE8_Vec3;
-
-extern void fn_8006E294(fn_1_9CCE8_Vec3 *);
-
-#endif  // GAME_MAIN_REL_BURNER_TYPES_H
 #ifndef GAME_MAIN_REL_CAMERA_TYPES_H
 #define GAME_MAIN_REL_CAMERA_TYPES_H
 
@@ -289,42 +229,20 @@ extern void fn_8006E294(fn_1_9CCE8_Vec3 *);
 
 #endif  // GAME_MAIN_REL_CAMERA_TYPES_H
 
-typedef struct {
-    f32 x;
-    f32 y;
-    f32 z;
-} Fn183D28Vec3;
 
-typedef struct F65Vec { f32 x, y, z; } F65Vec;
 
-typedef struct F65Node {
-    F65Vec pos;     /* 0x00 */
-    F65Vec unk_C;   /* 0x0C */
-    F65Vec prev;    /* 0x18 */
-    f32 alpha;      /* 0x24 */
-    f32 size;       /* 0x28 */
-    f32 unk_2C;
-    s32 unk_30;
-} F65Node; /* 0x34 */
 
-struct fn_1_F65A0_Arg0 {
-    void *unk_0;
-    u8 pad_4[4];
-    f32 unk_8;
-    u8 pad_C[8];
-    F65Node nodes[36]; /* 0x14 */
-};
 
-typedef struct F65Color { u8 r, g, b, a; } F65Color;
-typedef struct F65Mtx { f32 m[3][4]; } F65Mtx;
-
-extern void fn_800736C0(u32, F65Color);
-extern s16 lbl_8006D24C(f32, f32);
-extern u32 mathutil_mtxA_rotate_z(s16);
-static inline F65Color F65AssignColor(F65Color *dst, F65Color src) {
-    *dst = src;
-    return src;
-}
+#ifdef __MWERKS__
+extern s16 mathutil_atan2(f32, f32);
+#else
+extern s32 mathutil_atan2(f32, f32);
+#endif
+#ifdef __MWERKS__
+extern void mathutil_mtxA_rotate_z(s16);
+#else
+extern void mathutil_mtxA_rotate_z(s32);
+#endif
 
 
 
@@ -346,26 +264,25 @@ static inline F65Color F65AssignColor(F65Color *dst, F65Color src) {
 
 
 
-/* fades from 1 by `rate` a frame once `age` passes 1, down to `low` */
-static inline f32 F65Fade(f32 age, f32 rate, f32 low) {
-    return CLAMP(1.0f - (age - 1.0f) * rate, low, 1.0f);
+/* fades from 1 by `rate` a frame once `speed` passes 1, down to `low` */
+static inline f32 bg_fir_calc_speed_fade(f32 speed, f32 rate, f32 low) {
+    return CLAMP_LOW_FIRST(1.0f - (speed - 1.0f) * rate, low, 1.0f);
 }
 
-void spline_b_draw_obj(struct fn_1_F65A0_Arg0 *obj) {
-#define arg0 effect
-    F65Vec quad[4];
-    F65Mtx mtxA;
-    F65Mtx mtxB;
-    F65Mtx mtxC;
-    F65Mtx mtxD;
-    F65Vec pos;
-    F65Vec dir;
-    f32 snap[3];
-    f32 offset[3];
-    F65Color cur;
-    F65Color newColor;
+void bg_fir_draw_motes(BgFirWork *obj) {
+    Vec3 quad[4];
+    Mtx34 mtxA;
+    Mtx34 mtxB;
+    Mtx34 mtxC;
+    Mtx34 mtxD;
+    Vec3 pos;
+    Vec3 prev_pos;
+    Vec3 snap;
+    Vec3 offset;
+    GXColor cur;
+    GXColor newColor;
     s32 n;
-    F65Node *node;
+    Mote *node;
     s32 k;
     f32 scale;
     f32 alpha;
@@ -374,115 +291,113 @@ void spline_b_draw_obj(struct fn_1_F65A0_Arg0 *obj) {
     f32 dist;
     f32 width;
     f32 len;
-    struct fn_1_F65A0_Arg0 *effect;
+    BgFirWork *effect;
     s32 i;
     s32 j;
     s16 angle;
 
     effect = obj;
-    scale = F65Fade(arg0->unk_8, 0.049999997f, 0.8f);
+    scale = bg_fir_calc_speed_fade(effect->camera_speed, 0.049999997f, 0.8f);
 
-    fn_80073778(arg0->unk_0, 0);
-    fn_800728A8(1, 1, 1, 0);
-    fn_80074918(1, 3, 0);
-    fn_800720B0(0);
-    fn_80072864(0);
-    fn_80073C6C(0);
-    fn_800745A4(0, 1, 4, 60, 0, 125);
-    fn_800734A8(0, 0, 0, 255);
-    fn_800735C8(0, 12);
-    fn_80073620(0, 28);
-    fn_80072C24(0, 15, 8, 14, 15);
-    fn_80072D64(0, 0, 0, 0, 1, 0);
-    fn_80072CC4(0, 7, 4, 6, 7);
-    fn_80072E20(0, 0, 0, 0, 1, 0);
-    fn_80073678(1);
-    fn_80074660(1);
-    fn_80073898(0);
-    fn_80074788(0);
-    fn_800724C8();
-    fn_8007245C(0x2200);
-    lbl_8006D758();
-    GXLoadPosMtxImm(lbl_801A6D00->mtxA, 0);
+    gx_cache_load_tex_obj(effect->texture, 0);
+    gx_cache_set_blend_mode(1, 1, 1, 0);
+    gx_cache_set_z_mode(1, 3, 0);
+    gxutil_set_fog_enable(0);
+    gx_cache_set_cull_mode(0);
+    gx_cache_set_tev_direct(0);
+    gx_cache_set_tex_coord_gen2(0, 1, 4, 60, 0, 125);
+    gx_cache_set_tev_order(0, 0, 0, 255);
+    gx_cache_set_tev_kcolor_sel(0, 12);
+    gx_cache_set_tev_kalpha_sel(0, 28);
+    gx_cache_set_tev_color_in(0, 15, 8, 14, 15);
+    gx_cache_set_tev_color_op(0, 0, 0, 0, 1, 0);
+    gx_cache_set_tev_alpha_in(0, 7, 4, 6, 7);
+    gx_cache_set_tev_alpha_op(0, 0, 0, 0, 1, 0);
+    gx_cache_set_num_tev_stages(1);
+    gx_cache_set_num_tex_gens(1);
+    gx_cache_set_num_ind_stages(0);
+    gx_cache_set_num_chans(0);
+    gxutil_draw_noop();
+    gxutil_set_vtx_desc_direct(0x2200);
+    mathutil_mtxA_from_identity();
+    GXLoadPosMtxImm(av_system_mathutil_data->mtxA, 0);
 
     CUR(0) = 216;
     CUR(1) = 122;
     CUR(2) = 76;
     CUR(3) = 255;
-    fn_800736C0(0, cur);
+    gx_cache_set_tev_kcolor(0, cur);
     GXBegin(0x90, 0, 8);
     F65_DUMMY_QUADS();
 
-    lbl_8006DBAC((Vec3 *)(lbl_801A6D00->mtxB));
-    fn_8006E294((fn_1_9CCE8_Vec3 *)snap);
-    if (snap[0] < 0.0f) {
-        snap[0] -= 6.0f;
+    mathutil_mtxA_from_mtx(av_system_mathutil_data->mtxB);
+    mathutil_mtxA_rigid_inv_tf_origin(&snap);
+    if (snap.x < 0.0f) {
+        snap.x -= 6.0f;
     }
-    if (snap[1] < 0.0f) {
-        snap[1] -= 6.0f;
+    if (snap.y < 0.0f) {
+        snap.y -= 6.0f;
     }
-    if (snap[2] < 0.0f) {
-        snap[2] -= 6.0f;
+    if (snap.z < 0.0f) {
+        snap.z -= 6.0f;
     }
-    snap[0] = 6.0f * (s32)(0.16666667f * snap[0]);
-    snap[1] = 6.0f * (s32)(0.16666667f * snap[1]);
-    snap[2] = 6.0f * (s32)(0.16666667f * snap[2]);
-    lbl_8006E0A4(snap);
-    lbl_8006DB74(&mtxA);
-    lbl_8006DBAC((Vec3 *)lbl_801A66CC->unk_0);
-    lbl_8006E0A4(snap);
-    lbl_8006DB74(&mtxB);
+    snap.x = 6.0f * (s32)(0.16666667f * snap.x);
+    snap.y = 6.0f * (s32)(0.16666667f * snap.y);
+    snap.z = 6.0f * (s32)(0.16666667f * snap.z);
+    mathutil_mtxA_translate(&snap);
+    mathutil_mtxA_to_mtx(mtxA.m);
+    mathutil_mtxA_from_mtx(game_scene_work->prev_view_mtx);
+    mathutil_mtxA_translate(&snap);
+    mathutil_mtxA_to_mtx(mtxB.m);
 
     for (i = -1; i <= 1; i++) {
-        offset[2] = 6.0f * i;
+        offset.z = 6.0f * i;
         for (j = -1; j <= 1; j++) {
-            offset[1] = 6.0f * j;
+            offset.y = 6.0f * j;
             for (k = -1; k <= 1; k++) {
-                offset[0] = 6.0f * k;
-                lbl_8006DBAC((Vec3 *)&mtxA);
-                lbl_8006E0A4(offset);
-                lbl_8006DB74(&mtxC);
-                lbl_8006DBAC((Vec3 *)&mtxB);
-                lbl_8006E0A4(offset);
-                lbl_8006DB74(&mtxD);
+                offset.x = 6.0f * k;
+                mathutil_mtxA_from_mtx(mtxA.m);
+                mathutil_mtxA_translate(&offset);
+                mathutil_mtxA_to_mtx(mtxC.m);
+                mathutil_mtxA_from_mtx(mtxB.m);
+                mathutil_mtxA_translate(&offset);
+                mathutil_mtxA_to_mtx(mtxD.m);
 
-                node = arg0->nodes;
-                n = 36;
-                do {
+                node = effect->motes;
+                for (n = 36; n > 0; n--, node++) {
                     alpha = node->alpha * scale;
-                    /* goto: shared loop-step exit for every rejected node */
                     if (alpha <= 0.0f) {
-                        goto next; /* Keep the verified branch to next. */
+                        continue;
                     }
                     size = 2.0f * node->size;
-                    grow = CLAMP(3.8f * arg0->unk_8 + 1.0f, 1.0f, 20.0f);
-                    lbl_8006DBAC((Vec3 *)&mtxC);
-                    if (test_sphere_in_frustum(node, size * grow) == 0) {
-                        goto next; /* goto: loop step */
+                    grow = CLAMP_LOW_FIRST(3.8f * effect->camera_speed + 1.0f, 1.0f, 20.0f);
+                    mathutil_mtxA_from_mtx(mtxC.m);
+                    if (test_sphere_in_frustum(&node->pos, size * grow) == 0) {
+                        continue;
                     }
-                    lbl_8006E1B0((Fn183D28Vec3 *)node, (Fn183D28Vec3 *)&pos);
+                    mathutil_mtxA_tf_point(&node->pos, &pos);
                     if (pos.z >= -0.1) {
-                        goto next; /* goto: loop step */
+                        continue;
                     }
-                    dist = lbl_8006D0B4(mathutil_sum_of_sq_3(pos.x, pos.y, pos.z));
+                    dist = mathutil_sqrt(mathutil_sum_of_sq_3(pos.x, pos.y, pos.z));
                     if (dist > 10.0f) {
-                        goto next; /* goto: loop step */
+                        continue;
                     }
                     if (dist > 9.0f) {
                         alpha *= 10.0f - dist;
                     } else if (dist < 1.0f) {
                         alpha *= dist;
                     }
-                    lbl_8006DBAC((Vec3 *)&mtxD);
-                    dir.x = node->pos.x - node->prev.x;
-                    dir.y = node->pos.y - node->prev.y;
-                    dir.z = node->pos.z - node->prev.z;
-                    lbl_8006E1B0((Fn183D28Vec3 *)&dir, (Fn183D28Vec3 *)&dir);
-                    if (dir.z >= -0.1) {
-                        goto next; /* goto: loop step */
+                    mathutil_mtxA_from_mtx(mtxD.m);
+                    prev_pos.x = node->pos.x - node->vel.x;
+                    prev_pos.y = node->pos.y - node->vel.y;
+                    prev_pos.z = node->pos.z - node->vel.z;
+                    mathutil_mtxA_tf_point(&prev_pos, &prev_pos);
+                    if (prev_pos.z >= -0.1) {
+                        continue;
                     }
-                    if (dir.z >= -0.1) {
-                        goto next; /* goto: loop step */
+                    if (prev_pos.z >= -0.1) {
+                        continue;
                     }
                     {
                         f32 left = pos.x - size;
@@ -501,38 +416,39 @@ void spline_b_draw_obj(struct fn_1_F65A0_Arg0 *obj) {
                         quad[2].y = top;
                         quad[3].x = left;
                         quad[3].y = top;
-                        dir.x = dir.x * (pos.z / dir.z);
-                        dir.y = dir.y * (pos.z / dir.z);
-                        dir.z = pos.z;
-                        snap[0] = dir.x - pos.x;
-                        snap[1] = dir.y - pos.y;
+                        prev_pos.x = prev_pos.x * (pos.z / prev_pos.z);
+                        prev_pos.y = prev_pos.y * (pos.z / prev_pos.z);
+                        prev_pos.z = pos.z;
+                        snap.x = prev_pos.x - pos.x;
+                        snap.y = prev_pos.y - pos.y;
                     }
-                    if (0.0f != snap[0] || 0.0f != snap[1]) {
-                        snap[2] = 0.0f;
-                        len = lbl_8006D668(snap);
+                    if (0.0f != snap.x || 0.0f != snap.y) {
+                        snap.z = 0.0f;
+                        len = mathutil_vec_normalize_len(&snap);
                         width = 2.0f * size;
-                        pos.x -= size * snap[0];
-                        pos.y -= size * snap[1];
-                        dir.x += size * snap[0];
-                        dir.y += size * snap[1];
+                        pos.x -= size * snap.x;
+                        pos.y -= size * snap.y;
+                        prev_pos.x += size * snap.x;
+                        prev_pos.y += size * snap.y;
                         len += width;
-                        angle = lbl_8006D24C(snap[1], snap[0]);
-                        lbl_8006D7DC(&pos);
+                        angle = mathutil_atan2(snap.y, snap.x);
+                        mathutil_mtxA_from_translate(&pos);
                         mathutil_mtxA_rotate_z(angle);
-                        lbl_8006E15C(len / width, 1.0f, 1.0f);
+                        mathutil_mtxA_scale_xyz(len / width, 1.0f, 1.0f);
                         mathutil_mtxA_rotate_z((s16)-angle);
-                        lbl_8006E0C8(&pos);
-                        lbl_8006E1B0((Fn183D28Vec3 *)&quad[0], (Fn183D28Vec3 *)&quad[0]);
-                        lbl_8006E1B0((Fn183D28Vec3 *)&quad[1], (Fn183D28Vec3 *)&quad[1]);
-                        lbl_8006E1B0((Fn183D28Vec3 *)&quad[2], (Fn183D28Vec3 *)&quad[2]);
-                        lbl_8006E1B0((Fn183D28Vec3 *)&quad[3], (Fn183D28Vec3 *)&quad[3]);
+                        mathutil_mtxA_translate_neg(&pos);
+                        mathutil_mtxA_tf_point(&quad[0], &quad[0]);
+                        mathutil_mtxA_tf_point(&quad[1], &quad[1]);
+                        mathutil_mtxA_tf_point(&quad[2], &quad[2]);
+                        mathutil_mtxA_tf_point(&quad[3], &quad[3]);
                     }
                     newColor.r = 255.0f * alpha;
                     newColor.g = 127.5f * alpha;
                     newColor.b = 25.5f * alpha;
                     if (CUR(0) != newColor.r || CUR(1) != newColor.g || CUR(2) != newColor.b) {
                         newColor.a = 255;
-                        fn_800736C0(0, F65AssignColor(&cur, newColor));
+                        cur = newColor;
+                        gx_cache_set_tev_kcolor(0, cur);
                         GXBegin(0x90, 0, 8);
                         F65_DUMMY_QUADS();
                     }
@@ -545,22 +461,18 @@ void spline_b_draw_obj(struct fn_1_F65A0_Arg0 *obj) {
                     GXTexCoord2f32(1.0f, 1.0f);
                     GXPosition3f32(quad[3].x, quad[3].y, quad[3].z);
                     GXTexCoord2f32(0.0f, 1.0f);
-                next:
-                    node++;
-                } while (--n > 0);
+                }
             }
         }
     }
 }
 
 
-// spline_b_const_a: returns a constant.
-int spline_b_const_a(void) {
+s32 bg_fir_register_model(s32 kind, AvModelEntry *entry) {
     return 1;
 }
 
 
-// spline_b_const_b: returns a constant.
-int spline_b_const_b(void) {
+s32 bg_fir_register_entry(s32 kind, CourseObject *object) {
     return 1;
 }

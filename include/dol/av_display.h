@@ -5,13 +5,13 @@
 
 /* Locked-cache state shared by AV startup, frame swaps and the progressive scan prompt. */
 typedef struct AvDisplay {
-    u32 currentBuffer;
-    u32 frameBuffers[2];
+    void *currentBuffer;
+    void *frameBuffers[2];
     u32 frameCount;
     u32 nextBuffer;
     void *fifos[2];
 } AvDisplay;
 
-extern AvDisplay *lbl_801A6D30;
+extern AvDisplay *av_system_display;
 
 #endif

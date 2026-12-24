@@ -1,3 +1,7 @@
+#include "dol/av_material.h"
+#include "dolphin/gx/GXInternal.h"
+#include "dol/gx_state_cache.h"
+#include "minmax.h"
 #include "types.h"
 #include "dolphin/gx/GXFunc.h"
 #include "dol/gxutil.h"
@@ -8,421 +12,357 @@
 #include "psvec.h"
 #include "game/vec3.h"
 
-
-
-
-
-
-
-typedef struct SplineMain {
-    u8 pad0[4];
-    u8 unk_4;
-    u8 pad5[0x163];
-    f32 unk_168;
-} SplineMain;
-extern void GXInitTexObjLOD(void *texObj, int minFilter, int magFilter, f32 minLod, f32 maxLod, f32 lodBias, int biasClamp, int edgeLod, int maxAniso);
-extern void fn_800738E0(s32 arg0, s32 arg1, s32 arg2);
-extern void fn_800739E0(s32 index, s32 arg1, s32 arg2);
-extern void fn_80073A58(int index, void *arg, s8 value);
-extern void fn_80073D60(s32 arg0, s32 arg1, s32 arg2, s32 arg3, s32 arg4);
-extern void bg_cas_reset_slot_flags(u8);
-extern void bg_cas_init_slot_textures(u8);
-extern void bg_cas_init_slot_parts(u8);
+#ifdef __MWERKS__
+#else
+#endif
+extern void bg_big_init_water_layers(u8);
+extern void bg_big_init_water_tex_mtxs(u8);
+extern void bg_big_init_water_motion(u8);
 
 #include "types.h"
 #include "game/vec3.h"
 #include "rel/main_rel/globals.h"
 
-typedef struct {
-    s32 active;      // 0x0
-    Vec3 pos;        // 0x4
-    Vec3 vel;        // 0x10
-    Vec3 scale;      // 0x1C
-    f32 mtx[3][4];   // 0x28
-    s32 tex;         // 0x58
-    s8 off[4];       // 0x5C
-} CasLayer;
+#include "game/main_rel/bg_cas_b_types.h"
 
-typedef struct {
-    s32 active;        // 0x0
-    u8 id;             // 0x4
-    u8 pad_5[3];
-    s32 flags[3];      // 0x8
-    CasLayer lower[3]; // 0x14
-    CasLayer upper[3]; // 0x134
-    u8 pal[4];         // 0x254
-    f32 sx[3];         // 0x258
-    f32 sy[3];         // 0x264
-} CasEntry;
 
-extern void GXInitTexObjLOD(void *texObj, int minFilter, int magFilter, f32 minLod,
-                            f32 maxLod, f32 lodBias, int biasClamp, int edgeLod, int maxAniso);
-extern void fn_800738E0(s32, s32, s32);
-extern void fn_800739E0(s32, s32, s32);
-extern void fn_80073A58(int index, void *arg, s8 value);
-extern void fn_80073D60(s32, s32, s32, s32, s32);
-void bg_cas_reset_slot_flags(u8 index);
-void bg_cas_init_slot_textures(u8 index);
-void bg_cas_init_slot_parts(u8 index);
+#ifdef __MWERKS__
+#else
+#endif
+void bg_big_init_water_layers(u8 index);
+void bg_big_init_water_tex_mtxs(u8 index);
+void bg_big_init_water_motion(u8 index);
 
-u8 lbl_1_bss_84450;
-CasEntry lbl_1_bss_84454[5];
-u8 lbl_1_bss_85084;
-u32 lbl_1_bss_85088[14];
+s32 bg_big_noops_enabled;
+BgBigWater bg_big_waters[5];
+u8 bg_big_water_tex_count;
+void *bg_big_water_tex_objs[14];
 
-u8 *bg_cas_get_flag(void) {
-    return &lbl_1_bss_84450;
+s32 *bg_big_get_noops_enabled_ptr(void) {
+    return &bg_big_noops_enabled;
 }
 
-void bg_cas_init_entries(u32 *values, u8 count) {
+void bg_big_init_waters(void **values, u8 count) {
     u8 ids[5] = {0x49, 0x4A, 0x4B, 0x4C, 0x64};
-    u32 *src;
-    u32 *dst;
+    void **src;
+    void **dst;
     int i;
 
-    fn_80008BEC(lbl_1_bss_84454, 0, 0xc30);
-    lbl_1_bss_84454[0].id = ids[0];
-    lbl_1_bss_84454[1].id = ids[1];
-    lbl_1_bss_84454[2].id = ids[2];
-    lbl_1_bss_84454[3].id = ids[3];
-    lbl_1_bss_84454[4].id = ids[4];
-    lbl_1_bss_85084 = count;
+    mem_util_set(bg_big_waters, 0, 0xc30);
+    bg_big_waters[0].id = ids[0];
+    bg_big_waters[1].id = ids[1];
+    bg_big_waters[2].id = ids[2];
+    bg_big_waters[3].id = ids[3];
+    bg_big_waters[4].id = ids[4];
+    bg_big_water_tex_count = count;
 
-    dst = lbl_1_bss_85088;
+    dst = bg_big_water_tex_objs;
     src = values;
-    for (i = 0; i < lbl_1_bss_85084; i++) {
+    for (i = 0; i < bg_big_water_tex_count; i++) {
         *dst = *src;
-        GXInitTexObjLOD((void *)*dst, 1, 1, 0.0f, 0.0f, 0.0f, 0, 0, 0);
+        GXInitTexObjLOD(*dst, 1, 1, 0.0f, 0.0f, 0.0f, 0, 0, 0);
         src++;
         dst++;
     }
 }
 
-// Initializes the selected background-cas state before running its setup stages.
-void bg_cas_activate_slot(u8 index) {
-    lbl_1_bss_84454[index].active = 1;
-    bg_cas_reset_slot_flags(index);
-    bg_cas_init_slot_textures(index);
-    bg_cas_init_slot_parts(index);
+// Turns the water of one record on and sets up its layers, texture matrices and motion.
+void bg_big_activate_water(u8 index) {
+    bg_big_waters[index].active = 1;
+    bg_big_init_water_layers(index);
+    bg_big_init_water_tex_mtxs(index);
+    bg_big_init_water_motion(index);
 }
 
-// Clear the selected CAS state value.
-void bg_cas_deactivate_slot(u8 index) {
-    lbl_1_bss_84454[index].active = 0;
+// Turns the water of one record off.
+void bg_big_deactivate_water(u8 index) {
+    bg_big_waters[index].active = 0;
 }
 
-// Reset the per-slot flags and enable the flags associated with the selected slot.
-void bg_cas_reset_slot_flags(u8 index) {
-    CasEntry *entry = &lbl_1_bss_84454[index];
+// Chooses which lower and upper water layers of one record are drawn.
+void bg_big_init_water_layers(u8 index) {
+    BgBigWater *entry = &bg_big_waters[index];
 
-    entry->lower[0].active = 0;
-    entry->upper[0].active = 0;
-    entry->lower[1].active = 0;
-    entry->upper[1].active = 0;
-    entry->lower[2].active = 0;
-    entry->upper[2].active = 0;
+    entry->scroll[0].active = 0;
+    entry->warp[0].active = 0;
+    entry->scroll[1].active = 0;
+    entry->warp[1].active = 0;
+    entry->scroll[2].active = 0;
+    entry->warp[2].active = 0;
 
     switch (index) {
     case 0:
-        entry->lower[0].active = 1;
-        entry->upper[0].active = 1;
+        entry->scroll[0].active = 1;
+        entry->warp[0].active = 1;
         break;
     case 1:
-        entry->upper[0].active = 1;
-        entry->upper[1].active = 1;
+        entry->warp[0].active = 1;
+        entry->warp[1].active = 1;
         break;
     case 2:
-        entry->upper[0].active = 1;
-        entry->upper[2].active = 1;
+        entry->warp[0].active = 1;
+        entry->warp[2].active = 1;
         break;
     case 3:
-        entry->upper[0].active = 1;
-        entry->upper[2].active = 1;
+        entry->warp[0].active = 1;
+        entry->warp[2].active = 1;
         break;
     case 4:
-        entry->upper[0].active = 1;
-        entry->upper[1].active = 1;
+        entry->warp[0].active = 1;
+        entry->warp[1].active = 1;
         break;
     default:
         break;
     }
 }
 
-void bg_cas_init_slot_textures(u8 index) {
+void bg_big_init_water_tex_mtxs(u8 index) {
     s32 *p;
-    CasEntry *entry = &lbl_1_bss_84454[index];
+    BgBigWater *entry = &bg_big_waters[index];
     s32 tex[6] = {0x2D, 0x30, 0x2A, 0x27, 0x39, 0x36};
     int i;
     s32 *q;
     s8 n = 0;
-    s8 c0 = 0, c1 = 0, c2 = 0, c3 = 0;
+    s8 next_tex_coord_off = 0, next_tex_map_off = 0, next_ind_stage_off = 0, next_ind_mtx_off = 0;
     int j;
 
     p = tex;
 
     for (i = 0; i < 3; i++) {
-        CasLayer *layer = &entry->upper[i];
+        BgBigWaterLayer *layer = &entry->warp[i];
         if (layer->active != 0) {
             layer->tex = *p++;
             n++;
-            layer->off[0] = c0++;
-            layer->off[1] = c1++;
-            layer->off[2] = c2++;
-            layer->off[3] = c3++;
+            layer->off[0] = next_tex_coord_off++;
+            layer->off[1] = next_tex_map_off++;
+            layer->off[2] = next_ind_stage_off++;
+            layer->off[3] = next_ind_mtx_off++;
         }
     }
     q = tex + n;
     for (j = 0; j < 3; j++) {
-        CasLayer *layer = &entry->lower[j];
+        BgBigWaterLayer *layer = &entry->scroll[j];
         if (layer->active != 0) {
             layer->tex = *q++;
-            layer->off[0] = c0++;
+            layer->off[0] = next_tex_coord_off++;
             layer->off[1] = -1 - j;
         }
     }
 }
 
-void bg_cas_init_slot_parts(u8 idx) {
-    CasEntry *p;
+void bg_big_init_water_motion(u8 idx) {
+    BgBigWater *p;
     int i;
 
-    p = &lbl_1_bss_84454[idx];
+    p = &bg_big_waters[idx];
 
     for (i = 0; i < 3; i++) {
-        p->lower[i].pos.x = 0.0f;
-        p->lower[i].pos.y = 0.0f;
-        p->lower[i].pos.z = 0.0f;
-        p->lower[i].scale.x = 1.0f;
-        p->lower[i].scale.y = 1.0f;
-        p->lower[i].scale.z = 1.0f;
-        p->upper[i].pos.x = (i == 1) ? 0.5f : 0.0f;
-        p->upper[i].pos.y = 0.0f;
-        p->upper[i].pos.z = 0.0f;
-        p->upper[i].vel.x = 0.0f;
-        p->upper[i].vel.y = 0.0f;
-        p->upper[i].vel.z = 0.0f;
-        p->sx[i] = 0.1f;
-        p->sy[i] = 0.2f;
-        p->pal[i] = 0;
+        p->scroll[i].pos.x = 0.0f;
+        p->scroll[i].pos.y = 0.0f;
+        p->scroll[i].pos.z = 0.0f;
+        p->scroll[i].scale.x = 1.0f;
+        p->scroll[i].scale.y = 1.0f;
+        p->scroll[i].scale.z = 1.0f;
+        p->warp[i].pos.x = (i == 1) ? 0.5f : 0.0f;
+        p->warp[i].pos.y = 0.0f;
+        p->warp[i].pos.z = 0.0f;
+        p->warp[i].vel.x = 0.0f;
+        p->warp[i].vel.y = 0.0f;
+        p->warp[i].vel.z = 0.0f;
+        p->warp_s[i] = 0.1f;
+        p->warp_t[i] = 0.2f;
+        p->tex_index[i] = 0;
     }
 
     for (i = 0; i < 3; i++) {
         switch (idx) {
         case 0:
-            p->lower[i].vel.x = (0.2f / 60.0f);
-            p->lower[i].vel.y = (0.3f / 60.0f);
-            p->upper[i].scale.x = 0.25f;
-            p->upper[i].scale.y = 0.25f;
+            p->scroll[i].vel.x = (0.2f / 60.0f);
+            p->scroll[i].vel.y = (0.3f / 60.0f);
+            p->warp[i].scale.x = 0.25f;
+            p->warp[i].scale.y = 0.25f;
             break;
         case 1:
-            p->lower[i].vel.x = (0.1f / 60.0f);
-            p->lower[i].vel.y = (0.15f / 60.0f);
-            p->upper[i].scale.x = 0.3f;
-            p->upper[i].scale.y = 0.25f;
+            p->scroll[i].vel.x = (0.1f / 60.0f);
+            p->scroll[i].vel.y = (0.15f / 60.0f);
+            p->warp[i].scale.x = 0.3f;
+            p->warp[i].scale.y = 0.25f;
             break;
         case 2:
-            p->upper[i].scale.x = 1.0f;
-            p->upper[i].scale.y = 1.0f;
+            p->warp[i].scale.x = 1.0f;
+            p->warp[i].scale.y = 1.0f;
             break;
         case 3:
-            p->upper[i].scale.x = 1.0f;
-            p->upper[i].scale.y = 1.0f;
+            p->warp[i].scale.x = 1.0f;
+            p->warp[i].scale.y = 1.0f;
             break;
         case 4:
-            p->upper[i].scale.x = 1.0f;
-            p->upper[i].scale.y = 0.25f;
-            p->sx[i] = 0.05f;
-            p->sy[i] = 0.03f;
+            p->warp[i].scale.x = 1.0f;
+            p->warp[i].scale.y = 0.25f;
+            p->warp_s[i] = 0.05f;
+            p->warp_t[i] = 0.03f;
             break;
         }
-        p->upper[i].vel.x = p->lower[i].vel.x / 3.0f;
-        p->upper[i].vel.y = p->lower[i].vel.y / 3.0f;
+        p->warp[i].vel.x = p->scroll[i].vel.x / 3.0f;
+        p->warp[i].vel.y = p->scroll[i].vel.y / 3.0f;
     }
 
     switch (idx) {
     case 0:
         break;
     case 1:
-        p->sx[0] = 0.3f;
-        p->sy[0] = 0.3f;
-        p->upper[0].vel.x = 0.005f;
-        p->upper[0].vel.y = 0.005f;
+        p->warp_s[0] = 0.3f;
+        p->warp_t[0] = 0.3f;
+        p->warp[0].vel.x = 0.005f;
+        p->warp[0].vel.y = 0.005f;
         break;
     case 2:
-        p->upper[0].vel.x = 0.001f;
-        p->upper[0].vel.y = 0.001f;
-        p->sx[0] = 0.0f;
-        p->sy[0] = 0.3f;
-        p->sy[2] = 0.07f;
+        p->warp[0].vel.x = 0.001f;
+        p->warp[0].vel.y = 0.001f;
+        p->warp_s[0] = 0.0f;
+        p->warp_t[0] = 0.3f;
+        p->warp_t[2] = 0.07f;
         break;
     case 3:
-        p->upper[0].vel.x = 0.015f;
-        p->upper[0].vel.y = 0.0f;
-        p->sx[0] = 0.1f;
-        p->sy[0] = 0.2f;
-        p->upper[2].vel.x = 0.01f;
-        p->upper[2].vel.y = 0.0f;
-        p->upper[2].scale.x = 0.25f;
-        p->upper[2].scale.y = 0.25f;
-        p->sx[2] = 0.05f;
-        p->sy[2] = 0.05f;
+        p->warp[0].vel.x = 0.015f;
+        p->warp[0].vel.y = 0.0f;
+        p->warp_s[0] = 0.1f;
+        p->warp_t[0] = 0.2f;
+        p->warp[2].vel.x = 0.01f;
+        p->warp[2].vel.y = 0.0f;
+        p->warp[2].scale.x = 0.25f;
+        p->warp[2].scale.y = 0.25f;
+        p->warp_s[2] = 0.05f;
+        p->warp_t[2] = 0.05f;
         break;
     case 4:
         break;
     }
 }
 
-void bg_cas_update_entries(void) {
-    CasEntry *entries;
-    CasEntry *entry;
+void bg_big_update_waters(void) {
+    BgBigWater *entries;
+    BgBigWater *entry;
     u8 i;
     s32 j;
 
-    entries = lbl_1_bss_84454;
+    entries = bg_big_waters;
     for (i = 0; i < 5; i++) {
         entry = &entries[i];
         if (entry->active != 0) {
             for (j = 0; j < 3; j++) {
-                if (entry->lower[j].active != 0) {
-                    entry->lower[j].pos.x += entry->lower[j].vel.x;
-                    entry->lower[j].pos.y += entry->lower[j].vel.y;
-                    entry->lower[j].pos.z += entry->lower[j].vel.z;
-                    lbl_8006D758();
-                    lbl_8006E13C(&entry->lower[j].scale);
-                    lbl_8006E0A4(&entry->lower[j].pos);
-                    lbl_8006DB74(entry->lower[j].mtx);
+                if (entry->scroll[j].active != 0) {
+                    entry->scroll[j].pos.x += entry->scroll[j].vel.x;
+                    entry->scroll[j].pos.y += entry->scroll[j].vel.y;
+                    entry->scroll[j].pos.z += entry->scroll[j].vel.z;
+                    mathutil_mtxA_from_identity();
+                    mathutil_mtxA_scale(&entry->scroll[j].scale);
+                    mathutil_mtxA_translate(&entry->scroll[j].pos);
+                    mathutil_mtxA_to_mtx(entry->scroll[j].mtx);
                 }
-                if (entry->upper[j].active != 0) {
-                    entry->upper[j].pos.x += entry->upper[j].vel.x;
-                    entry->upper[j].pos.y += entry->upper[j].vel.y;
-                    entry->upper[j].pos.z += entry->upper[j].vel.z;
-                    lbl_8006D758();
-                    lbl_8006E13C(&entry->upper[j].scale);
-                    lbl_8006E0A4(&entry->upper[j].pos);
-                    lbl_8006DB74(entry->upper[j].mtx);
+                if (entry->warp[j].active != 0) {
+                    entry->warp[j].pos.x += entry->warp[j].vel.x;
+                    entry->warp[j].pos.y += entry->warp[j].vel.y;
+                    entry->warp[j].pos.z += entry->warp[j].vel.z;
+                    mathutil_mtxA_from_identity();
+                    mathutil_mtxA_scale(&entry->warp[j].scale);
+                    mathutil_mtxA_translate(&entry->warp[j].pos);
+                    mathutil_mtxA_to_mtx(entry->warp[j].mtx);
                 }
             }
         }
     }
 }
 
-#define MAX(a, b) ((a) > (b) ? (a) : (b))
 
 
-typedef struct {
-    s32 count;  // 0x0
-    s32 x;      // 0x4
-    s32 tex;    // 0x8
-    s32 y;      // 0xc
-    s32 z;      // 0x10
-    s32 unk_14;
-    s32 unk_18;
-    s32 w;      // 0x1c
-    s32 unk_20;
-    s32 unk_24;
-    s32 unk_28;
-} CasAlloc;
-
-typedef struct {
-    u8 pad_0[0x15];
-    u8 id;
-} CasOwner;
-
-typedef struct {
-    u32 unk_0;
-    CasOwner *owner; // 0x4
-    u32 unk_8;
-    CasAlloc alloc;  // 0xc
-} CasState;
 
 
-void bg_cas_draw_entries(CasState *state) {
-    CasAlloc base;
-    CasAlloc cur;
+void bg_big_setup_water_tev(AvMaterialCall *state) {
+    AvTevState base;
+    AvTevState cur;
     f32 mtx[6];
     u8 i;
-    CasOwner *owner;
+    AvMaterial *material;
     s32 j;
     int count;
-    CasEntry *entry;
+    BgBigWater *entry;
     s32 k;
-    CasLayer *layer;
+    BgBigWaterLayer *layer;
     s32 x, tex, y, z, w;
-    s32 x2, tex2, y2;
+    s32 scroll_tex_coord, scroll_tex_mtx, scroll_tex_map;
 
-    cur = state->alloc;
-    base = state->alloc;
-    owner = state->owner;
+    cur = state->tev;
+    base = state->tev;
+    material = state->material;
     for (i = 0; i < 5; i++) {
-        entry = &lbl_1_bss_84454[i];
+        entry = &bg_big_waters[i];
         if (entry->active == 0) {
             continue;
         }
-        if (owner->id != entry->id) {
+        if (material->id != entry->id) {
             continue;
         }
-        count = base.count;
+        count = base.stage;
         for (j = 0; j < 3; j++) {
             k = count - j - 1;
             if (k < 0) {
                 continue;
             }
             if (entry->flags[j] != 0) {
-                fn_80073C6C(k);
-                fn_80072EDC(k, 4);
-                fn_800734A8(k, 0xff, 0xff, 0xff);
+                gx_cache_set_tev_direct(k);
+                gx_cache_set_tev_op(k, 4);
+                gx_cache_set_tev_order(k, 0xff, 0xff, 0xff);
             }
-            layer = &entry->upper[j];
+            layer = &entry->warp[j];
             if (layer->active != 0) {
-                x = base.x + layer->off[0];
-                y = base.y + layer->off[1];
-                z = base.z + layer->off[2];
-                w = base.w + layer->off[3];
+                x = base.coord + layer->off[0];
+                y = base.map + layer->off[1];
+                z = base.indStage + layer->off[2];
+                w = base.indTexMtxId + layer->off[3];
                 tex = layer->tex;
-                cur.x = MAX(cur.x, x + 1);
-                cur.tex = MAX(cur.tex, tex + 3);
-                cur.y = MAX(cur.y, y + 1);
-                cur.z = MAX(cur.z, z + 1);
-                cur.w = MAX(cur.w, w + 1);
-                mtx[0] = entry->sx[j];
+                cur.coord = MAX(cur.coord, x + 1);
+                cur.texMtx = MAX(cur.texMtx, tex + 3);
+                cur.map = MAX(cur.map, y + 1);
+                cur.indStage = MAX(cur.indStage, z + 1);
+                cur.indTexMtxId = MAX(cur.indTexMtxId, w + 1);
+                mtx[0] = entry->warp_s[j];
                 mtx[1] = 0.0f;
                 mtx[2] = 0.0f;
                 mtx[3] = 0.0f;
-                mtx[4] = entry->sy[j];
+                mtx[4] = entry->warp_t[j];
                 mtx[5] = 0.0f;
                 GXLoadTexMtxImm(layer->mtx, tex, 1);
-                fn_800745A4(x, 1, 4, tex, 0, 0x7d);
-                fn_80073778((void *)lbl_1_bss_85088[entry->pal[j]], y);
-                fn_800738E0(z, x, y);
-                fn_80073D60(k, z, 0, 0, w);
-                fn_800739E0(z, 0, 0);
-                fn_80073A58(w, mtx, 0);
+                gx_cache_set_tex_coord_gen2(x, 1, 4, tex, 0, 0x7d);
+                gx_cache_load_tex_obj(bg_big_water_tex_objs[entry->tex_index[j]], y);
+                gx_cache_set_ind_tex_order(z, x, y);
+                gx_cache_set_tev_ind_warp(k, z, 0, 0, w);
+                gx_cache_set_ind_tex_coord_scale(z, 0, 0);
+                gx_cache_set_ind_tex_mtx(w, mtx, 0);
             } else {
-                fn_80073C6C(k);
+                gx_cache_set_tev_direct(k);
             }
-            layer = &entry->lower[j];
+            layer = &entry->scroll[j];
             if (layer->active != 0) {
-                x2 = base.x + layer->off[0];
-                y2 = base.y + layer->off[1];
-                tex2 = layer->tex;
-                cur.x = MAX(cur.x, x2 + 1);
-                cur.tex = MAX(cur.tex, tex2 + 3);
-                cur.y = MAX(cur.y, y2 + 1);
-                fn_80073778((void *)lbl_1_bss_85088[entry->pal[j]], y2);
-                GXLoadTexMtxImm(layer->mtx, tex2, 1);
-                fn_800745A4(x2, 1, 4, tex2, 0, 0x7d);
-                fn_800734A8(k, x2, y2, 4);
+                scroll_tex_coord = base.coord + layer->off[0];
+                scroll_tex_map = base.map + layer->off[1];
+                scroll_tex_mtx = layer->tex;
+                cur.coord = MAX(cur.coord, scroll_tex_coord + 1);
+                cur.texMtx = MAX(cur.texMtx, scroll_tex_mtx + 3);
+                cur.map = MAX(cur.map, scroll_tex_map + 1);
+                gx_cache_load_tex_obj(bg_big_water_tex_objs[entry->tex_index[j]], scroll_tex_map);
+                GXLoadTexMtxImm(layer->mtx, scroll_tex_mtx, 1);
+                gx_cache_set_tex_coord_gen2(scroll_tex_coord, 1, 4, scroll_tex_mtx, 0, 0x7d);
+                gx_cache_set_tev_order(k, scroll_tex_coord, scroll_tex_map, 4);
             }
         }
-        state->alloc = cur;
+        state->tev = cur;
         break;
     }
 }
 
-// bg_cas_noop_a: empty in retail (single blr).
-void bg_cas_noop_a(void) {
+void bg_big_first_gated_noop(void) {
 }
 
-// bg_cas_noop_b: empty in retail (single blr).
-void bg_cas_noop_b(void) {
+void bg_big_second_gated_noop(void) {
 }

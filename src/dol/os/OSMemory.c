@@ -1,3 +1,6 @@
+#include "dolphin/os/OSError.h"
+#include "dolphin/os/OSInterrupt.h"
+#include "dolphin/os/OSReset.h"
 #include <dolphin/os.h>
 #include <dolphin/os/OSCache.h>
 #include <dolphin/os/OSContext.h>
@@ -8,7 +11,6 @@
 #include <dolphin/os/OSError.h>
 #include "sdk_addresses.h"
 #include "dolphin/hw_regs.h"
-extern void __OSUnhandledException(u8 exception, OSContext *context, u32 dsisr, u32 dar);
 #include "types.h"
 
 u32 OSGetPhysicalMemSize(void) {
@@ -141,9 +143,7 @@ static void RealMode(uintptr_t addr) { (void)addr; }
 #endif
 
 
-__OSInterruptHandler __OSSetInterruptHandler(__OSInterrupt interrupt, __OSInterruptHandler handler);
 
-void OSRegisterResetFunction(OSResetFunctionInfo *func);
 
 OSResetFunctionInfo ResetFunctionInfo = {
     OnReset,
@@ -160,8 +160,8 @@ void __OSInitMemoryProtection() {
     enabled = OSDisableInterrupts();
     __MEMRegs[16] = 0;
     __MEMRegs[8] = 0xFF;
-    __OSMaskInterrupts((0x80000000u >> (0)) | (0x80000000u >> (1)) | (0x80000000u >> (2)) |
-                       (0x80000000u >> (3)));
+    __OSMaskInterrupts((0x80000000u >> 0) | (0x80000000u >> 1) | (0x80000000u >> 2) |
+                       (0x80000000u >> 3));
     __OSSetInterruptHandler(0, MEMIntrruptHandler);
     __OSSetInterruptHandler(1, MEMIntrruptHandler);
     __OSSetInterruptHandler(2, MEMIntrruptHandler);
@@ -178,6 +178,6 @@ void __OSInitMemoryProtection() {
     } else if (simulatedSize <= 0x3000000) {
         RealMode((uintptr_t)&Config48MB);
     }
-    __OSUnmaskInterrupts((0x80000000u >> (4)));
+    __OSUnmaskInterrupts((0x80000000u >> 4));
     OSRestoreInterrupts(enabled);
 }

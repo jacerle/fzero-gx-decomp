@@ -1,6 +1,6 @@
+#include "dol/mix.h"
 #include "dolphin/axart.h"
 
-extern u32 MIXGetSoundMode(void);
 
 static u8 __AXART3DPan[360] = {
     64, 65, 66, 67, 68, 69, 70, 71, 72, 73, 74, 75, 76, 77, 78, 79, 80, 81, 82, 83,
@@ -129,15 +129,15 @@ static u8 __AXART3DSrc[361] = {
     1,
 };
 
-static f32 lbl_801A6B98;
-static f32 lbl_801A6B9C;
+static f32 __AXART3DDopplerScale;
+static f32 __AXART3DDistanceScale;
 
 void AXARTSet3DDopplerScale(f32 scale) {
-    lbl_801A6B98 = scale;
+    __AXART3DDopplerScale = scale;
 }
 
 void AXARTSet3DDistanceScale(f32 scale) {
-    lbl_801A6B9C = scale;
+    __AXART3DDistanceScale = scale;
 }
 
 void AXART3DSound(AXART_3D *articulator) {
@@ -174,6 +174,6 @@ void AXART3DSound(AXART_3D *articulator) {
     articulator->itdL = __AXART3DItdL[hAngle];
     articulator->itdR = __AXART3DItdR[hAngle];
     articulator->src = __AXART3DSrc[vAngle];
-    articulator->pitch = articulator->closingSpeed / lbl_801A6B98;
-    articulator->attenuation = -3932160.0f * (articulator->dist / lbl_801A6B9C);
+    articulator->pitch = articulator->closingSpeed / __AXART3DDopplerScale;
+    articulator->attenuation = -3932160.0f * (articulator->dist / __AXART3DDistanceScale);
 }

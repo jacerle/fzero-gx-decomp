@@ -1,17 +1,16 @@
+#include "sofdec/sfd_lib.h"
+#include "sofdec/muldiv.h"
 #include "sofdec/sfd_handle.h"
 
 /* sfd_see.c (CRI SFD): the byte rate that a seek uses. The library is compiled with deferred inlining, so
  * this file is in the opposite order of the retail code. */
 
-extern int SFCON_IsEndcodeSkip(SfdHandle *handle); /* SFCON_IsEndcodeSkip */
-extern int sfhds_GetMuxVersion(SfdHandle *handle); /* SFHDS_GetMuxVerNum */
-extern int UTY_MulDiv(int value, int multiplier, int divisor);
 
 void SFSEE_InitHn(SfdSeekState *state) {
     state->work = 0;
-    state->request.field_00 = 0;
+    state->request.cleared_word = 0;
     state->request.position = -3;
-    state->request.field_08 = 1;
+    state->request.position_scale = 1;
 }
 
 void SFSEE_FixAvPlay(SfdHandle *handle, int video_enabled, int audio_enabled) {
@@ -33,8 +32,8 @@ static void sfsee_UpdateByteRate(SfdHandle *handle);
 
 static int sfsee_GetInputEndPosition(SfdHandle *handle) {
     SfdTransportState *transports = handle->transports;
-    SfdTransportState *output = &transports[handle->buffers[transports[0].parameter_14].output_transport];
-    int position = output->state;
+    SfdTransportState *output = &transports[handle->buffers[transports[0].output_buffer].output_transport];
+    int position = output->end_position;
 
     if (position >= 0) {
         return position;
@@ -100,7 +99,7 @@ void sfsee_ExecHeadAnaly(SfdHandle *handle) {
     int system_ready;
     int pending;
     int byte_rate;
-    int field_08;
+    int fixed_flag;
     int file_size;
     int duration;
 
@@ -146,23 +145,23 @@ void sfsee_ExecHeadAnaly(SfdHandle *handle) {
             } else {
                 byte_rate = work->header.byte_rate;
             }
-        } else if (work->header.processed != 0 && sfhds_GetMuxVersion(handle) < 108) {
+        } else if (work->header.processed != 0 && SFHDS_GetMuxVerNum(handle) < 108) {
             byte_rate = (work->system.byte_rate * 2048) / 2018;
         } else {
             byte_rate = work->system.byte_rate;
         }
-        field_08 = work->system.rate_bound;
+        fixed_flag = work->system.fixed_flag;
     } else if (video_ready != 0) {
         byte_rate = work->video.byte_rate;
-        field_08 = work->video.field_08;
+        fixed_flag = work->video.fixed_flag;
     } else if (audio_ready != 0) {
         byte_rate = work->audio.byte_rate;
-        field_08 = work->audio.field_08;
+        fixed_flag = work->audio.fixed_flag;
     } else {
         return;
     }
     work->byte_rate = byte_rate;
-    work->field_08 = field_08;
+    work->fixed_flag = fixed_flag;
     work->analyzed = 1;
     sfsee_UpdateByteRate(handle);
 }

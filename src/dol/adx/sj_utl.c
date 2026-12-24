@@ -1,13 +1,9 @@
+#include "sofdec/sj.h"
 #include "types.h"
 #include "msl/string.h"
 
 
-typedef struct SJCK {
-    unsigned char *data;
-    int len;
-} SJCK;
 
-int strncmp(const char *lhs, const char *rhs, unsigned long count);
 
 /* Hex digit values indexed by character, '0'..'9', 'A'..'F' and 'a'..'f'. */
 int sj_hex_value[0x70] = {
