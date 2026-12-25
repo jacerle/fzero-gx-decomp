@@ -4,6 +4,14 @@
 #include "sofdec/adx_basic.h"
 #include "ppc_intrinsics.h"
 
+/* AdxSjeHandle.status */
+enum {
+    ADXSJE_STATUS_STOP = 0,
+    ADXSJE_STATUS_HEADER = 1,
+    ADXSJE_STATUS_ENCODING = 2,
+    ADXSJE_STATUS_END = 3,
+};
+
 enum {
     ADXSJE_MAX_HANDLES = 8,
     ADXSJE_MAX_CHANNELS = 2,
@@ -39,7 +47,7 @@ struct AdxSjePredictorFilter {
     struct AdxSjeIirFilter* iir_filter;
 };
 
-typedef struct AdxSjeHandle {
+struct AdxSjeHandle {
     s8 used;
     s8 status;
     s8 input_count;
@@ -93,7 +101,8 @@ typedef struct AdxSjeHandle {
     s16 ainf_pan_right;
     s8 reserved_byte;
     u8 reserved_tail_byte;
-} AdxSjeHandle;
+};
+
 
 s32 adxsje_output_header(AdxSjeHandle *, SJ *);
 s32 adxsje_write_end_code(AdxSjeHandle *);
@@ -131,19 +140,19 @@ void ADXSJE_ExecServer(void) {
 }
 
 static inline void adxsje_prdflt_set_coef(struct AdxSjePredictorFilter *filter, s16 coefficient0,
-                                          s16 coefficient1) {
+    s16 coefficient1) {
     filter->coefficient0 = coefficient0;
     filter->coefficient1 = coefficient1;
 }
 
 static inline void adxsje_iirflt_set_coef(struct AdxSjeIirFilter *filter, s16 coefficient0,
-                                          s16 coefficient1) {
+    s16 coefficient1) {
     filter->coefficient0 = coefficient0;
     filter->coefficient1 = coefficient1;
 }
 
 static inline void adxsje_initialize_filter_coefficients(AdxSjeHandle *encoder,
-                                                         struct AdxSjePredictorFilter *filter) {
+    struct AdxSjePredictorFilter *filter) {
     s16 coefficient0;
     s16 coefficient1;
     ADX_GetCoefficient((s16)encoder->cutoff_frequency, encoder->sample_rate, &coefficient0, &coefficient1);
@@ -183,13 +192,13 @@ static inline void adxsje_header_exec(AdxSjeHandle *encoder) {
     for (channel = 0; channel < encoder->channel_count; channel++) {
         adxsje_initialize_filter_coefficients(encoder, encoder->filter[channel]);
     }
-    encoder->status = 2;
+    encoder->status = ADXSJE_STATUS_ENCODING;
 }
 
 void ADXSJE_ExecHndl(AdxSjeHandle *encoder) {
-    if (encoder->status == 1) {
+    if (encoder->status == ADXSJE_STATUS_HEADER) {
         adxsje_header_exec(encoder);
-    } else if (encoder->status == 2) {
+    } else if (encoder->status == ADXSJE_STATUS_ENCODING) {
         adxsje_encode_exec(encoder);
     }
 }
@@ -211,7 +220,7 @@ void adxsje_encode_exec(AdxSjeHandle *encoder) {
         encoder->stopped = 1;
     }
     if (adxsje_write_end_code(encoder) > 0) {
-        encoder->status = 3;
+        encoder->status = ADXSJE_STATUS_END;
     }
 }
 
@@ -249,7 +258,7 @@ void ADXSJE_Start(AdxSjeHandle *encoder) {
     encoder->output_length = 0;
     encoder->sample_position = 0;
     encoder->stopped = 0;
-    encoder->status = 1;
+    encoder->status = ADXSJE_STATUS_HEADER;
 }
 
 static inline void adxsje_destroy_filter(struct AdxSjePredictorFilter *filter) {
@@ -336,7 +345,7 @@ AdxSjeHandle* ADXSJE_Create(s32 input_count, struct SJ** input, struct SJ* outpu
         encoder->input[index] = input[index];
     }
     encoder->output = output;
-    encoder->status = 0;
+    encoder->status = ADXSJE_STATUS_STOP;
     encoder->data_length = 0;
     encoder->output_length = 0;
     encoder->sample_position = 0;
@@ -586,13 +595,13 @@ void adxsje_set_rsig(AdxSjeHandle *encoder, s32 channel);
 s32 adxsje_calc_rsig(AdxSjeHandle *encoder, s32 channel);
 
 static inline void adxsje_set_hist(AdxSjeHandle *encoder, s32 channel, s16 previous0,
-                                   s16 previous1) {
+    s16 previous1) {
     encoder->previous0[channel] = previous0;
     encoder->previous1[channel] = previous1;
 }
 
 static inline s32 adxsje_read_pcm(AdxSjeHandle *encoder, s16 **sample_buffer,
-                                  s32 requested_samples) {
+    s32 requested_samples) {
     SJ **inputs = encoder->input;
     s32 pcm_samples = 0;
     s32 channel;
@@ -607,7 +616,7 @@ static inline s32 adxsje_read_pcm(AdxSjeHandle *encoder, s16 **sample_buffer,
         pcm_samples = 0;
         while (pcm_samples < requested_samples) {
             inputs[channel]->interface->get_chunk(inputs[channel], 1, requested_samples * 2,
-                                                  &chunk);
+                &chunk);
             memcpy(sample_buffer[channel] + pcm_samples, chunk.data, chunk.len);
             pcm_samples += (s16)(chunk.len / sizeof(s16));
             inputs[channel]->interface->put_chunk(inputs[channel], 0, &chunk);

@@ -1,3 +1,7 @@
+#include "game/load_command.h"
+#include "dolphin/gx/GXEnum.h"
+#include "game/image_id.h"
+#include "dol/arc.h"
 #include "dolphin/gx/GXInternal.h"
 #include "dol/av.h"
 #include "rel/main_rel/reset_api.h"
@@ -21,38 +25,15 @@
 #include "rel/main_rel/sprite_api.h"
 #include "dolphin/ar.h"
 #include "minmax.h"
+#include "rel/main_rel/_prolog_api.h"
 
-
-
-/* An ARAM archive: header, entries (12 bytes each) and name table */
-typedef struct ArcHeader {
-    u32 magic;
-    u32 offset;
-    u32 size;
-    u32 file_start;
-} ArcHeader;
-
-typedef struct ArcEntry {
-    u32 name;
-    u32 parent_or_offset;
-    u32 size;
-} ArcEntry;
-
-typedef struct ArcInfo {
-    ArcHeader *header;
-    ArcEntry *entries;
-    void *file_start;
-    u32 count;
-    char *strings;
-    u32 fst_length;
-    u32 curr_dir;
-} ArcInfo;
-
-extern s32 ARCInitHandle(void *header, ArcInfo *info);
-extern s32 ARCConvertPathToEntrynum(ArcInfo *info, const char *path);
-
-extern uintptr_t main_load_stream_buffer[2];
-
+/* load_stream_kind */
+#define STREAM_FILE 0
+#define STREAM_FILE_LOCKED 1
+#define STREAM_ARCHIVE 2
+#define STREAM_ARCHIVE_LOCKED 3
+#define STREAM_ARCHIVE_NAMED 4
+#define STREAM_ARCHIVE_NAMED_LOCKED 5
 
 
 /* bitmap sets: per set, ten (bitmap, heap_id) pairs ended by -1 */
@@ -114,7 +95,7 @@ int load_free_slots_in_range(u32 start, u32 size, u32 *out_end, s32 free_locked)
 s32 load_next_command_index(s32 index);
 s32 load_find_in_archives(const char *name, LoadSlot **out);
 int load_extend_archive(LoadSlot *archive, s32 locked, s32 named);
-void load_get_archive_entry_path(ArcInfo *info, u32 index, char *name, u32 size);
+void load_get_archive_entry_path(ARCHandle *info, u32 index, char *name, u32 size);
 s32 load_is_busy(void);
 void load_cancel_all(void);
 u32 load_queue_set_aram_cursor(u32 value);
@@ -124,14 +105,14 @@ u32 load_get_aram_end(void);
 
 void load_init(void) {
     s32 i;
-    LoadSlot *p;
+    LoadSlot *slot;
 
-    p = load_slots;
-    for (i = 0; i < 0x400; i++, p++) {
-        p->flags = 0;
+    slot = load_slots;
+    for (i = 0; i < 0x400; i++, slot++) {
+        slot->flags = 0;
     }
     for (i = 0; i < 0x200; i++) {
-        load_commands[i].type = 0;
+        load_commands[i].type = LOAD_CMD_NONE;
     }
     load_set_aram_range(0x704000, 0xF23FFF);
     load_aram_cursor = load_aram_start;
@@ -142,7 +123,7 @@ void load_init(void) {
     for (i = 0; i < 16; i++) {
         load_async_busy[i] = 0;
     }
-    load_stream_kind = 0;
+    load_stream_kind = STREAM_FILE;
     load_lock_new_slots = 0;
     load_stream_buffer = (u8 *)main_load_stream_buffer[0];
     load_stream_buffer_size = 0x1E000;
@@ -152,25 +133,23 @@ void load_stream_aram_done(uintptr_t request) {
     load_stream_aram_busy = 0;
 }
 
-#define HALF ((load_stream_buffer_size >> 1) & ~31)
-
 void load_update(void) {
     LoadCommand *cmd;
-    void * buffer;
-    void * file;
-    LoadSlot * slot;
-    LoadSlot * dest;
+    void *buffer;
+    void *file;
+    LoadSlot *slot;
+    LoadSlot *dest;
 
     if (load_queue_read_index == load_queue_write_index) {
         return;
     }
     cmd = &load_commands[load_queue_read_index];
     switch (cmd->type) {
-    case 14:
-        cmd->type = 0;
+    case LOAD_CMD_CANCELED:
+        cmd->type = LOAD_CMD_NONE;
         load_queue_read_index = load_next_command_index(load_queue_read_index);
         break;
-    case 12:
+    case LOAD_CMD_SET_BUFFER:
         if (load_stream_read_state > 0) {
             break;
         }
@@ -178,14 +157,14 @@ void load_update(void) {
         load_stream_buffer_size = (u32)cmd->second_arg;
         load_queue_read_index = load_next_command_index(load_queue_read_index);
         break;
-    case 11:
+    case LOAD_CMD_SET_ARAM_CURSOR:
         if (load_stream_read_state > 0) {
             break;
         }
         load_aram_cursor = (u32)cmd->first_arg;
         load_queue_read_index = load_next_command_index(load_queue_read_index);
         break;
-    case 13:
+    case LOAD_CMD_CALL:
         if (load_stream_read_state > 0) {
             break;
         }
@@ -193,12 +172,13 @@ void load_update(void) {
         load_queue_read_index = load_next_command_index(load_queue_read_index);
         break;
     /* commands 1-6 open a buffer; they share the loader below and differ only in kind */
-    case 1: load_stream_kind = 0; goto start;
-    case 2: load_stream_kind = 1; goto start; /* same loader, next kind */
-    case 3: load_stream_kind = 2; goto start; /* same loader, next kind */
-    case 4: load_stream_kind = 3; goto start; /* same loader, next kind */
-    case 5: load_stream_kind = 4; goto start; /* same loader, next kind */
-    case 6: load_stream_kind = 5;
+    case LOAD_CMD_FILE: load_stream_kind = STREAM_FILE; goto start;
+    case LOAD_CMD_FILE_LOCKED: load_stream_kind = STREAM_FILE_LOCKED; goto start; /* same loader, next kind */
+    case LOAD_CMD_ARCHIVE: load_stream_kind = STREAM_ARCHIVE; goto start; /* same loader, next kind */
+    case LOAD_CMD_ARCHIVE_LOCKED: load_stream_kind = STREAM_ARCHIVE_LOCKED; goto start; /* same loader, next kind */
+    case LOAD_CMD_ARCHIVE_NAMED: load_stream_kind = STREAM_ARCHIVE_NAMED; goto start; /* same loader, next kind */
+    case LOAD_CMD_ARCHIVE_NAMED_LOCKED:
+        load_stream_kind = STREAM_ARCHIVE_NAMED_LOCKED;
     start:
         if (load_stream_read_state > 0) {
             break;
@@ -212,7 +192,7 @@ void load_update(void) {
         load_stream_work.total = av_file_get_size(file);
         load_stream_work.index = 0;
         load_stream_work.remaining = OSRoundUp32B(load_stream_work.total);
-        load_stream_work.chunk = MIN(load_stream_work.remaining, HALF);
+        load_stream_work.chunk = MIN(load_stream_work.remaining, (load_stream_buffer_size >> 1) & ~31);
         slot = load_alloc_slot(load_stream_work.total);
         load_stream_work.slot = slot;
         if (slot == NULL) {
@@ -223,47 +203,47 @@ void load_update(void) {
         }
         slot->id = (s32)cmd->first_arg;
         load_stream_read_state = 1;
-        if (!av_file_read_async(file, load_stream_buffer, load_stream_work.chunk, load_stream_work.index * HALF, load_stream_read_done,
-                         load_stream_clear_read_state, 0)) {
+        if (!av_file_read_async(file, load_stream_buffer, load_stream_work.chunk, load_stream_work.index * ((load_stream_buffer_size >> 1) & ~31), load_stream_read_done,
+                load_stream_clear_read_state, 0)) {
             OSPanic("load.c", 0x150, "cannot read file\n");
         }
-        cmd->type = 7;
+        cmd->type = LOAD_CMD_READ_FIRST;
         break;
-    case 7:
+    case LOAD_CMD_READ_FIRST:
         if (load_stream_read_state < 0) {
-            cmd->type = 14;
+            cmd->type = LOAD_CMD_CANCELED;
             load_stream_read_state = 0;
             break;
         }
         if (load_stream_read_state != 0) {
             break;
         }
-    case 8:
+    case LOAD_CMD_TRANSFER:
     transfer:
-        buffer = load_stream_buffer + HALF * (load_stream_work.index & 1);
-        dest = (LoadSlot *)(uintptr_t)(load_stream_work.slot->addr + load_stream_work.index * HALF);
+        buffer = load_stream_buffer + ((load_stream_buffer_size >> 1) & ~31) * (load_stream_work.index & 1);
+        dest = (LoadSlot *)(uintptr_t)(load_stream_work.slot->addr + load_stream_work.index * ((load_stream_buffer_size >> 1) & ~31));
         load_stream_aram_busy = 1;
         ARQPostRequest(&load_arq_request, 0, 0, 1, (uintptr_t)buffer, (uintptr_t)dest, load_stream_work.chunk, load_stream_aram_done);
         load_stream_work.index++;
         load_stream_work.remaining -= load_stream_work.chunk;
         if (load_stream_work.remaining == 0) {
-            cmd->type = 10;
+            cmd->type = LOAD_CMD_FINISH;
             break;
         }
-        load_stream_work.chunk = MIN(load_stream_work.remaining, HALF);
-        buffer = load_stream_buffer + HALF * (load_stream_work.index & 1);
+        load_stream_work.chunk = MIN(load_stream_work.remaining, (load_stream_buffer_size >> 1) & ~31);
+        buffer = load_stream_buffer + ((load_stream_buffer_size >> 1) & ~31) * (load_stream_work.index & 1);
         load_stream_read_state = 1;
-        if (!av_file_read_async(&load_stream_work.file, buffer, load_stream_work.chunk, load_stream_work.index * HALF,
-                         load_stream_read_done, load_stream_clear_read_state, 0)) {
+        if (!av_file_read_async(&load_stream_work.file, buffer, load_stream_work.chunk, load_stream_work.index * ((load_stream_buffer_size >> 1) & ~31),
+                load_stream_read_done, load_stream_clear_read_state, 0)) {
             OSPanic("load.c", 0x195, "cannot read file\n");
         }
-        cmd->type = 9;
-    case 9:
+        cmd->type = LOAD_CMD_READ_NEXT;
+    case LOAD_CMD_READ_NEXT:
         if (load_stream_aram_busy != 0) {
             break;
         }
         if (load_stream_read_state < 0) {
-            cmd->type = 14;
+            cmd->type = LOAD_CMD_CANCELED;
             load_stream_read_state = 0;
             break;
         }
@@ -272,35 +252,35 @@ void load_update(void) {
         }
         /* both transfers are done: start the next chunk */
         goto transfer;
-    case 10:
+    case LOAD_CMD_FINISH:
         if (load_stream_aram_busy != 0) {
             break;
         }
         switch (load_stream_kind) {
-        case 0:
-            load_stream_work.slot->flags = 0x40000000;
+        case STREAM_FILE:
+            load_stream_work.slot->flags = LOAD_SLOT_FILE;
             break;
-        case 1:
-            load_stream_work.slot->flags = 0x50000000;
+        case STREAM_FILE_LOCKED:
+            load_stream_work.slot->flags = LOAD_SLOT_LOCKED | LOAD_SLOT_FILE;
             break;
-        case 2:
-        case 4:
-            if (!load_extend_archive(load_stream_work.slot, 0, load_stream_kind == 4)) {
+        case STREAM_ARCHIVE:
+        case STREAM_ARCHIVE_NAMED:
+            if (!load_extend_archive(load_stream_work.slot, 0, load_stream_kind == STREAM_ARCHIVE_NAMED)) {
                 OSPanic("load.c", 0x1C7, "ARAM archive extend error");
             }
-            load_stream_work.slot->flags = (load_stream_kind == 4) ? 0 : 0x4000000;
+            load_stream_work.slot->flags = (load_stream_kind == STREAM_ARCHIVE_NAMED) ? 0 : LOAD_SLOT_ARCHIVE;
             break;
-        case 3:
-        case 5:
-            if (!load_extend_archive(load_stream_work.slot, 1, load_stream_kind == 5)) {
+        case STREAM_ARCHIVE_LOCKED:
+        case STREAM_ARCHIVE_NAMED_LOCKED:
+            if (!load_extend_archive(load_stream_work.slot, 1, load_stream_kind == STREAM_ARCHIVE_NAMED_LOCKED)) {
                 OSPanic("load.c", 0x1D1, "ARAM archive extend error");
             }
-            load_stream_work.slot->flags = (load_stream_kind == 5) ? 0 : 0x14000000;
+            load_stream_work.slot->flags = (load_stream_kind == STREAM_ARCHIVE_NAMED_LOCKED) ? 0 : LOAD_SLOT_LOCKED | LOAD_SLOT_ARCHIVE;
             break;
         }
         av_file_close(&load_stream_work.file);
         load_stream_work.flags &= ~1;
-        load_stream_kind = 0;
+        load_stream_kind = STREAM_FILE;
         load_queue_read_index = load_next_command_index(load_queue_read_index);
         break;
     }
@@ -327,7 +307,7 @@ int load_open(const char *name, LoadHandle *handle) {
 
     slot = load_slots;
     for (i = 0; i < 0x400; i++) {
-        if ((slot->flags & 0x40000000) != 0 && (slot->flags & 0x08000000) == 0 && slot->id == status) {
+        if ((slot->flags & LOAD_SLOT_FILE) != 0 && (slot->flags & LOAD_SLOT_NO_NAME) == 0 && slot->id == status) {
             handle->kind = 1;
             handle->slot = *slot;
             return 1;
@@ -403,7 +383,7 @@ uintptr_t load_read_async(LoadHandle *handle, void *addr, s32 length, u32 offset
     }
 }
 
-/* arg0 is passed straight through to the slot's callback (r3 is untouched before bctrl). */
+/* callback_arg is passed straight through to the slot's callback (r3 is untouched before bctrl). */
 void load_read_async_done(uintptr_t callback_arg) {
     LoadCallback f;
     u8 v;
@@ -492,7 +472,7 @@ LoadSlot *load_alloc_slot(u32 size) {
     slot = load_slots;
     slot += load_next_free_slot;
     load_next_free_slot = load_find_free_slot(load_next_free_slot);
-    slot->flags = 0x80000000;
+    slot->flags = LOAD_SLOT_LOADING;
     slot->addr = addr;
     slot->size = size;
     return slot;
@@ -526,14 +506,14 @@ int load_free_slots_in_range(u32 start, u32 size, u32 *out_end, s32 free_locked)
             if (slot->addr < start + size) {
                 end = slot->addr + slot->size;
                 if (end > start) {
-                    if (free_locked == 0 && (slot->flags & 0x10000000) != 0) {
+                    if (free_locked == 0 && (slot->flags & LOAD_SLOT_LOCKED) != 0) {
                         if (out_end != 0) {
                             *out_end = end;
                         }
                         return 0;
                     }
                     slot->flags = 0;
-                    if (total == (u32)-1) {
+                    if (total == -1) {
                         total = 0;
                     }
                     total += slot->size;
@@ -556,30 +536,30 @@ s32 load_find_in_archives(const char *name, LoadSlot **out) {
     s32 n;
     s32 i;
     s32 result;
-    ArcHeader *hdr;
+    ARCHeader *hdr;
     ARQRequest arq;
     char buf[256];
     LoadSlot *tab;
     u32 key;
-    LoadSlot *e;
+    LoadSlot *slot;
     s32 ok;
 
-    e = load_slots;
+    slot = load_slots;
     result = -1;
-    for (i = 0; i < 0x400 && result == -1; i++, e++) {
-        if ((e->flags & 0x04000000) != 0) {
+    for (i = 0; i < 0x400 && result == -1; i++, slot++) {
+        if ((slot->flags & LOAD_SLOT_ARCHIVE) != 0) {
             while (load_is_reading()) {
                 reset_exec();
             }
             load_aram_read_busy = 1;
-            DCInvalidateRange(load_stream_buffer, e->size);
-            ARQPostRequest(&arq, 0, 1, 1, e->addr, (uintptr_t)load_stream_buffer, e->size, load_aram_read_done);
+            DCInvalidateRange(load_stream_buffer, slot->size);
+            ARQPostRequest(&arq, 0, 1, 1, slot->addr, (uintptr_t)load_stream_buffer, slot->size, load_aram_read_done);
             while (load_is_reading()) {
                 reset_exec();
             }
-            hdr = (ArcHeader *)load_stream_buffer;
+            hdr = (ARCHeader *)load_stream_buffer;
             {
-                ArcInfo res;
+                ARCHandle res;
                 ok = ARCInitHandle(hdr, &res);
                 if (!ok) {
                     OSPanic("load.c", 0x370, "not archive file");
@@ -587,13 +567,13 @@ s32 load_find_in_archives(const char *name, LoadSlot **out) {
                 av_file_get_current_dir(buf, 0xff);
                 strcat(buf, "/");
                 strcat(buf, name);
-                result = ARCConvertPathToEntrynum(&res, buf);
+                result = ARCConvertPathToEntrynum(&res, (u8 *)buf);
             }
             if (result > 0) {
-                key = e->addr + ((ArcEntry *)(load_stream_buffer + hdr->offset))[result].parent_or_offset;
+                key = slot->addr + ((ARCEntry *)(load_stream_buffer + hdr->fstStart))[result].parentOrPosition;
                 tab = load_slots;
                 for (n = 0; n < 0x400; n++, tab++) {
-                    if ((tab->flags & 0x48000000) == 0x48000000 && tab->addr == key) {
+                    if ((tab->flags & (LOAD_SLOT_FILE | LOAD_SLOT_NO_NAME)) == (LOAD_SLOT_FILE | LOAD_SLOT_NO_NAME) && tab->addr == key) {
                         *out = tab;
                         break;
                     }
@@ -615,9 +595,9 @@ typedef struct ArcFileEntry {
 int load_extend_archive(LoadSlot *archive, s32 locked, s32 named) {
     ARQRequest request;
     char name[0x40];
-    ArcInfo result;
+    ARCHandle result;
     u32 offset;
-    ArcHeader *header;
+    ARCHeader *header;
     u32 aram;
     u32 size;
     s32 count;
@@ -639,9 +619,9 @@ int load_extend_archive(LoadSlot *archive, s32 locked, s32 named) {
     while (load_is_reading()) {
         reset_exec();
     }
-    header = (ArcHeader *)load_stream_buffer;
-    size = OSRoundUp32B(header->size);
-    offset = header->offset;
+    header = (ARCHeader *)load_stream_buffer;
+    size = OSRoundUp32B(header->fstSize);
+    offset = header->fstStart;
     archive->size = size + offset;
     load_aram_read_busy = 1;
     DCInvalidateRange(load_stream_buffer + offset, size);
@@ -660,14 +640,14 @@ int load_extend_archive(LoadSlot *archive, s32 locked, s32 named) {
             slotAddr = entry->offset;
             slotSize = entry->size;
             slot = &load_slots[load_next_free_slot];
-            slot->flags = (locked ? 0x10000000 : 0) | 0x40000000;
+            slot->flags = (locked ? LOAD_SLOT_LOCKED : 0) | LOAD_SLOT_FILE;
             slot->addr = aram + slotAddr;
             slot->size = OSRoundUp32B(slotSize);
             if (named) {
                 load_get_archive_entry_path(&result, i, name, 0x40);
                 slot->id = av_file_path_to_entrynum(name);
             } else {
-                slot->flags |= 0x08000000;
+                slot->flags |= LOAD_SLOT_NO_NAME;
                 slot->id = i;
             }
             next = load_next_free_slot;
@@ -686,28 +666,28 @@ int load_extend_archive(LoadSlot *archive, s32 locked, s32 named) {
     return 1;
 }
 
-void load_get_archive_entry_path(ArcInfo *info, u32 index, char *name, u32 size) {
+void load_get_archive_entry_path(ARCHandle *info, u32 index, char *name, u32 size) {
     char *path;
-    ArcEntry *base;
-    ArcEntry *entry;
+    ARCEntry *base;
+    ARCEntry *entry;
     u32 value;
     s32 flag;
 
-    base = info->entries;
+    base = info->FSTStart;
     entry = &base[index];
     path = alloc_zeroed_from_heap(__OSCurrHeap, size, "load.c", 0x3f4);
-    value = entry->name;
-    strcpy(name, info->strings + (value & 0x00ffffff));
+    value = entry->isDirAndStringOff;
+    strcpy(name, info->FSTStringStart + (value & 0x00ffffff));
 
     while (entry > base) {
-        value = entry->name;
+        value = entry->isDirAndStringOff;
         flag = (value & 0xff000000) != 0;
         if (flag != 0) {
-            strcpy(path, info->strings + (value & 0x00ffffff));
+            strcpy(path, info->FSTStringStart + (value & 0x00ffffff));
             strcat(path, "/");
             strcat(path, name);
             strcpy(name, path);
-            entry = &base[entry->parent_or_offset];
+            entry = &base[entry->parentOrPosition];
         } else {
             entry--;
         }
@@ -725,9 +705,9 @@ s32 load_queue_file(const char *path, s32 kind) {
 
     if (load_lock_new_slots != 0) {
         switch (kind) {
-        case 3:
-        case 1:
-        case 5:
+        case LOAD_CMD_ARCHIVE:
+        case LOAD_CMD_FILE:
+        case LOAD_CMD_ARCHIVE_NAMED:
             kind++;
             break;
         }
@@ -767,7 +747,7 @@ u32 load_free_slot_at(u32 addr, s32 free_locked) {
         load_cancel_all();
     }
     result = load_free_slots_in_range(addr, 1, NULL, free_locked);
-    if (result == (u32)-1) {
+    if (result == -1) {
         result = 0;
     }
     return result;
@@ -791,17 +771,17 @@ s32 load_cancel(u32 index) {
     cmd += index;
     type = cmd->type;
     switch (type) {
-    case 1:
-    case 2:
-    case 0xB:
-    case 0xD:
-        cmd->type = 0xE;
+    case LOAD_CMD_FILE:
+    case LOAD_CMD_FILE_LOCKED:
+    case LOAD_CMD_SET_ARAM_CURSOR:
+    case LOAD_CMD_CALL:
+        cmd->type = LOAD_CMD_CANCELED;
         cmd->first_arg = -1;
         break;
-    case 7:
-    case 8:
-    case 9:
-    case 0xA:
+    case LOAD_CMD_READ_FIRST:
+    case LOAD_CMD_TRANSFER:
+    case LOAD_CMD_READ_NEXT:
+    case LOAD_CMD_FINISH:
         slot = load_slots;
         if (load_stream_work.file.kind == 0) {
             DVDCancelAsync(&load_stream_work.file.info.cb, NULL);
@@ -827,7 +807,7 @@ void load_cancel_all(void) {
 
     slot = load_slots;
     for (i = 0; i < 0x400;) {
-        if (slot->flags == 0x80000000) {
+        if (slot->flags == LOAD_SLOT_LOADING) {
             slot->flags = 0;
             load_aram_cursor = slot->addr;
         }
@@ -864,12 +844,12 @@ u32 load_queue_set_aram_cursor(u32 value) {
     cmd = load_commands;
     cmd += load_queue_write_index;
     load_queue_write_index = next;
-    cmd->type = 0xb;
+    cmd->type = LOAD_CMD_SET_ARAM_CURSOR;
     cmd->first_arg = address;
     return current;
 }
 
-/* Queues a call of arg0 with the argument arg1, once the loads before it are done. */
+/* Queues a call of callback with callback_arg, once the loads before it are done. */
 u32 load_queue_call(void *callback, volatile void *callback_arg) { /* fzgx-allow: S2 callers pass volatile cursor/handle slots */
     u32 index;
     s32 next;
@@ -887,13 +867,13 @@ u32 load_queue_call(void *callback, volatile void *callback_arg) { /* fzgx-allow
     }
     cmd = load_commands + index;
     load_queue_write_index = next;
-    cmd->type = 13;
+    cmd->type = LOAD_CMD_CALL;
     cmd->first_arg = (uintptr_t)callback;
     cmd->second_arg = (uintptr_t)callback_arg;
     return current;
 }
 
-u32 load_queue_set_stream_buffer(uintptr_t buffer, u32 size) {
+u32 load_queue_set_stream_buffer(uintptr_t buffer, s32 size) {
     u32 index;
     s32 next;
     LoadCommand *cmd;
@@ -910,7 +890,7 @@ u32 load_queue_set_stream_buffer(uintptr_t buffer, u32 size) {
     }
     cmd = load_commands + index;
     load_queue_write_index = next;
-    cmd->type = 12;
+    cmd->type = LOAD_CMD_SET_BUFFER;
     cmd->first_arg = buffer;
     cmd->second_arg = size;
     return current;
@@ -933,7 +913,7 @@ s32 load_queue_reset_stream_buffer(void) {
     }
     cmd = load_commands + current;
     load_queue_write_index = next;
-    cmd->type = 0xc;
+    cmd->type = LOAD_CMD_SET_BUFFER;
     cmd->first_arg = value;
     cmd->second_arg = 0x20000 - 0x2000;
     return current;
@@ -973,8 +953,8 @@ s32 load_unlock_file(const char *path) {
     value = av_file_path_to_entrynum(path);
     slot = load_slots;
     for (i = 0; i < 1024; i++, slot++) {
-        if ((slot->flags & 0x10000000) != 0 && slot->id == value) {
-            slot->flags &= ~0x10000000;
+        if ((slot->flags & LOAD_SLOT_LOCKED) != 0 && slot->id == value) {
+            slot->flags &= ~LOAD_SLOT_LOCKED;
             count++;
         }
     }
@@ -1009,7 +989,7 @@ void load_free_unlocked_slots(void) {
     }
     slot = load_slots;
     for (i = 0; i < 0x400; i++, slot++) {
-        if (!(slot->flags & 0x10000000)) {
+        if (!(slot->flags & LOAD_SLOT_LOCKED)) {
             slot->flags = 0;
             if (i < load_next_free_slot) {
                 load_next_free_slot = i;
@@ -1044,7 +1024,7 @@ u32 load_calc_used_size(void) {
     total = 0;
     slot = load_slots;
     for (i = 0; i < 0x400; i++, slot++) {
-        if ((slot->flags & 0x64000000) != 0) {
+        if ((slot->flags & (LOAD_SLOT_FILE | LOAD_SLOT_UNUSED_KIND | LOAD_SLOT_ARCHIVE)) != 0) {
             total += slot->size;
         }
     }
@@ -1059,7 +1039,7 @@ u32 load_calc_locked_size(void) {
     total = 0;
     slot = load_slots;
     for (i = 0; i < 0x400; i++, slot++) {
-        if ((slot->flags & 0x10000000) != 0) {
+        if ((slot->flags & LOAD_SLOT_LOCKED) != 0) {
             total += slot->size;
         }
     }
@@ -1079,26 +1059,26 @@ void load_draw_aram_map(Vec3 *pos, f32 width, f32 height) {
     s32 i;
     s32 draw;
 
-    gx_cache_set_z_mode(0, 7, 0);
+    gx_cache_set_z_mode(0, GX_ALWAYS, 0);
     gx_cache_set_num_chans(1);
     gx_cache_set_num_tex_gens(0);
     gx_cache_set_num_tev_stages(1);
-    gx_cache_set_tev_direct(0);
-    gx_cache_set_chan_ctrl(4, 0, 0, 0, 0, 2, 2);
-    gx_cache_set_tev_swap_mode(0, 0, 0);
-    gx_cache_set_tev_order(0, 255, 255, 4);
-    gx_cache_set_tev_color_in(0, 15, 15, 15, 2);
-    gx_cache_set_tev_color_op(0, 0, 0, 0, 1, 0);
-    gx_cache_set_tev_alpha_in(0, 7, 7, 7, 1);
-    gx_cache_set_tev_alpha_op(0, 0, 0, 0, 1, 0);
-    gx_cache_set_blend_mode(1, 4, 5, 0);
-    gx_cache_set_cull_mode(2);
-    gxutil_set_vtx_desc_direct(512);
+    gx_cache_set_tev_direct(GX_TEVSTAGE0);
+    gx_cache_set_chan_ctrl(GX_COLOR0A0, 0, GX_SRC_REG, GX_SRC_REG, GX_LIGHT_NULL, GX_DF_CLAMP, GX_AF_NONE);
+    gx_cache_set_tev_swap_mode(GX_TEVSTAGE0, GX_TEV_SWAP0, GX_TEV_SWAP0);
+    gx_cache_set_tev_order(GX_TEVSTAGE0, GX_TEXCOORD_NULL, GX_TEXMAP_NULL, GX_COLOR0A0);
+    gx_cache_set_tev_color_in(GX_TEVSTAGE0, GX_CC_ZERO, GX_CC_ZERO, GX_CC_ZERO, GX_CC_C0);
+    gx_cache_set_tev_color_op(GX_TEVSTAGE0, GX_TEV_ADD, GX_TB_ZERO, GX_CS_SCALE_1, 1, GX_TEVPREV);
+    gx_cache_set_tev_alpha_in(GX_TEVSTAGE0, GX_CA_ZERO, GX_CA_ZERO, GX_CA_ZERO, GX_CA_A0);
+    gx_cache_set_tev_alpha_op(GX_TEVSTAGE0, GX_TEV_ADD, GX_TB_ZERO, GX_CS_SCALE_1, 1, GX_TEVPREV);
+    gx_cache_set_blend_mode(GX_BM_BLEND, GX_BL_SRCALPHA, GX_BL_INVSRCALPHA, GX_LO_CLEAR);
+    gx_cache_set_cull_mode(GX_CULL_BACK);
+    gxutil_set_vtx_desc_direct(GX_VA_BIT(GX_VA_POS));
     {
         GXColor color = { 0x00, 0x00, 0x00, 0xFF };
-        GXSetTevColor(1, color);
+        GXSetTevColor(GX_TEVREG0, color);
     }
-    GXBegin(128, 7, 4);
+    GXBegin(GX_QUADS, GX_VTXFMT7, 4);
     load_put_pos(pos->x, pos->y, pos->z);
     load_put_pos(pos->x + width, pos->y, pos->z);
     load_put_pos(pos->x + width, pos->y + height, pos->z);
@@ -1109,18 +1089,18 @@ void load_draw_aram_map(Vec3 *pos, f32 width, f32 height) {
     pos->y += 1.0f;
     {
         GXColor color = { 0x7F, 0x7F, 0x7F, 0xFF };
-        GXSetTevColor(1, color);
+        GXSetTevColor(GX_TEVREG0, color);
     }
-    GXBegin(128, 7, 4);
+    GXBegin(GX_QUADS, GX_VTXFMT7, 4);
     load_put_pos(pos->x, pos->y, pos->z - 0.001f);
     load_put_pos(pos->x + width, pos->y, pos->z - 0.001f);
     load_put_pos(pos->x + width, pos->y + height, pos->z - 0.001f);
     load_put_pos(pos->x, pos->y + height, pos->z - 0.001f);
     {
         GXColor color = { 0x00, 0x00, 0xFF, 0xFF };
-        GXSetTevColor(1, color);
+        GXSetTevColor(GX_TEVREG0, color);
     }
-    GXBegin(128, 7, 4);
+    GXBegin(GX_QUADS, GX_VTXFMT7, 4);
     load_put_pos(pos->x + load_aram_start * width / 16777216.0f, pos->y, pos->z - 0.002f);
     load_put_pos(pos->x + load_aram_end * width / 16777216.0f, pos->y, pos->z - 0.002f);
     load_put_pos(pos->x + load_aram_end * width / 16777216.0f, pos->y + height, pos->z - 0.002f);
@@ -1129,45 +1109,45 @@ void load_draw_aram_map(Vec3 *pos, f32 width, f32 height) {
     slot = load_slots;
     for (i = 0; i < 0x400; i++, slot++) {
         draw = 0;
-        if (slot->flags == 0x40000000) {
+        if (slot->flags == LOAD_SLOT_FILE) {
             GXColor color = { 0xFF, 0x00, 0x00, 0xFF };
-            GXSetTevColor(1, color);
+            GXSetTevColor(GX_TEVREG0, color);
             draw = 1;
-        } else if (slot->flags == 0x50000000) {
+        } else if (slot->flags == (LOAD_SLOT_LOCKED | LOAD_SLOT_FILE)) {
             GXColor color = { 0xFF, 0x7F, 0xFF, 0xFF };
-            GXSetTevColor(1, color);
+            GXSetTevColor(GX_TEVREG0, color);
             draw = 1;
-        } else if (slot->flags == 0x20000000) {
+        } else if (slot->flags == LOAD_SLOT_UNUSED_KIND) {
             GXColor color = { 0x7F, 0x00, 0x00, 0xFF };
-            GXSetTevColor(1, color);
+            GXSetTevColor(GX_TEVREG0, color);
             draw = 1;
-        } else if (slot->flags == 0x30000000) {
+        } else if (slot->flags == (LOAD_SLOT_UNUSED_KIND | LOAD_SLOT_LOCKED)) {
             GXColor color = { 0x7F, 0x3F, 0x7F, 0xFF };
-            GXSetTevColor(1, color);
+            GXSetTevColor(GX_TEVREG0, color);
             draw = 1;
-        } else if (slot->flags == 0x80000000) {
+        } else if (slot->flags == LOAD_SLOT_LOADING) {
             GXColor color = { 0xFF, 0xFF, 0x00, 0xFF };
-            GXSetTevColor(1, color);
+            GXSetTevColor(GX_TEVREG0, color);
             draw = 1;
-        } else if (slot->flags == 0x04000000) {
+        } else if (slot->flags == LOAD_SLOT_ARCHIVE) {
             GXColor color = { 0x7F, 0x7F, 0x7F, 0xFF };
-            GXSetTevColor(1, color);
+            GXSetTevColor(GX_TEVREG0, color);
             draw = 1;
-        } else if (slot->flags == 0x14000000) {
+        } else if (slot->flags == (LOAD_SLOT_ARCHIVE | LOAD_SLOT_LOCKED)) {
             GXColor color = { 0xFF, 0xFF, 0xFF, 0xFF };
-            GXSetTevColor(1, color);
+            GXSetTevColor(GX_TEVREG0, color);
             draw = 1;
-        } else if (slot->flags == 0x48000000) {
+        } else if (slot->flags == (LOAD_SLOT_NO_NAME | LOAD_SLOT_FILE)) {
             GXColor color = { 0x4F, 0xFF, 0x4F, 0xFF };
-            GXSetTevColor(1, color);
+            GXSetTevColor(GX_TEVREG0, color);
             draw = 1;
-        } else if (slot->flags == 0x58000000) {
+        } else if (slot->flags == (LOAD_SLOT_NO_NAME | LOAD_SLOT_LOCKED | LOAD_SLOT_FILE)) {
             GXColor color = { 0xAF, 0xFF, 0x4F, 0xFF };
-            GXSetTevColor(1, color);
+            GXSetTevColor(GX_TEVREG0, color);
             draw = 1;
         }
         if (draw) {
-            GXBegin(128, 7, 4);
+            GXBegin(GX_QUADS, GX_VTXFMT7, 4);
             load_put_pos(pos->x + slot->addr * width / 16777216.0f, pos->y, pos->z - 0.002f);
             load_put_pos(pos->x + width * (slot->addr + slot->size) / 16777216.0f, pos->y, pos->z - 0.002f);
             load_put_pos(pos->x + width * (slot->addr + slot->size) / 16777216.0f, pos->y + height, pos->z - 0.002f);
@@ -1178,8 +1158,8 @@ void load_draw_aram_map(Vec3 *pos, f32 width, f32 height) {
 
 /* Loads bitmap 0 into the arena and marks the three bitmap heaps as not made. */
 void load_init_bitmaps(void) {
-    bitmap_load_to_arena(0);
-    bitmap_store_images_ptr(0);
+    bitmap_load_to_arena(IMAGE_GROUP_COM);
+    bitmap_store_images_ptr(IMAGE_GROUP_COM);
     bitmap_heaps[0].heap = -1;
     bitmap_heaps[1].heap = -1;
     bitmap_heaps[2].heap = -1;

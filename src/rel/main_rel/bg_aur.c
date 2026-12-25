@@ -1,3 +1,7 @@
+#include "game/course_data.h"
+#include "dolphin/gx/GXEnum.h"
+#include "game/float_constants.h"
+#include "game/inline_math.h"
 #include "minmax.h"
 #include "game/main_rel/car_progress.h"
 #include "dolphin/gx/GXStruct.h"
@@ -32,15 +36,11 @@
 
 typedef Vec3 BgAurVec;
 
-
-
-
 #include "game/effect.h"
 
-extern u32 game_rand_seed;
 #include "game/game_main.h"
 extern f32 mathutil_sin(s32 angle);
-extern void *car_get_progress(s32 index);
+extern CarProgress *car_get_progress(s32 index);
 #include "game/scene_work.h"
 #include "mathutil_data.h"
 #ifdef __MWERKS__
@@ -149,12 +149,8 @@ void bg_aur_update_sparks(void) {
     }
 }
 
-static inline f32 bg_aur_randf(void) {
-    return rand15() / 32767.0f;
-}
-
 static inline f32 bg_aur_random_range(f32 base, f32 range) {
-    return base + range * bg_aur_randf();
+    return base + range * rand_unit();
 }
 
 static inline void bg_aur_copy_vec(const BgAurVec *src, BgAurVec *dst) {
@@ -178,7 +174,7 @@ void bg_aur_spawn_sparks(BgAurVec *pos, BgAurVec *vel) {
         return;
     }
     mathutil_mtxA_tf_point(pos, &view);
-    if (view.z > -1.1920929e-07f) {
+    if (view.z > -FLT_EPSILON) {
         return;
     }
     size = 2400.0f / (-view.z * get_perspective_tan());
@@ -193,9 +189,9 @@ void bg_aur_spawn_sparks(BgAurVec *pos, BgAurVec *vel) {
     }
 
     memset(&p, 0, sizeof(p));
-    p.type = 15;
-    p.view_count_mask = 0xFFFF;
-    p.flags |= 0x1000;
+    p.type = ET_CAR_SPARK;
+    p.view_count_mask = DRAWN_IN_ANY_VIEWS;
+    p.flags |= EFFECT_NO_GROUND;
     for (i = 2; i != 0; i--) {
         bg_aur_copy_vec(pos, &p.pos);
         p.timer = 0.5f * (60.0f * bg_aur_random_range(0.2f, 0.8f));
@@ -205,17 +201,17 @@ void bg_aur_spawn_sparks(BgAurVec *pos, BgAurVec *vel) {
         p.vel.x = vel->x;
         p.vel.y = vel->y;
         p.vel.z = vel->z;
-        p.vel.x += spread * (bg_aur_randf() - 0.5);
-        p.vel.y += spread * (bg_aur_randf() - 0.5);
-        p.vel.z += spread * (bg_aur_randf() - 0.5);
+        p.vel.x += spread * (rand_unit() - 0.5);
+        p.vel.y += spread * (rand_unit() - 0.5);
+        p.vel.z += spread * (rand_unit() - 0.5);
         p.pos.x -= p.vel.x;
         p.pos.y -= p.vel.y;
         p.pos.z -= p.vel.z;
-        t = 0.8f + 0.2f * bg_aur_randf();
+        t = 0.8f + 0.2f * rand_unit();
         p.color.x = (255.0f * (0.5f * (1.0f + t))) / 255.0f;
         p.color.y = (102.0f * t) / 255.0f;
         p.color.z = 0.0f;
-        p.drag = 0.0005f * bg_aur_randf();
+        p.drag = 0.0005f * rand_unit();
         p.drag_target = 0.003f;
         effect_spawn(&p);
     }
@@ -248,18 +244,18 @@ void bg_aur_update_spot_lights(BgAurWork *work, u32 view_count_mask) {
 
     light = work->spots.lights;
     for (count = work->spots.count; count > 0; count -= 1, light += 1) {
-        if (((light->flags >> 28) & 1) != 0) {
+        if (((light->flags / SPOT_BLUE) & 1) != 0) {
             light->color.x = 0.65f;
             light->color.y = 0.75f;
             light->color.z = 1.0f;
-        } else if (((light->flags >> 29) & 1) != 0) {
+        } else if (((light->flags / SPOT_RED) & 1) != 0) {
             light->color.x = 1.0f;
             light->color.y = 0.0f;
             light->color.z = 0.0f;
         } else {
-            light->color.x = PPC_FABS(mathutil_sin(182.044449f * game_frame_count));
-            light->color.y = PPC_FABS(mathutil_sin(182.044449f * game_frame_count * 0.5));
-            light->color.z = PPC_FABS(mathutil_sin(182.044449f * game_frame_count * 2.0));
+            light->color.x = PPC_FABS(mathutil_sin(ANGLE_PER_DEGREE * game_frame_count));
+            light->color.y = PPC_FABS(mathutil_sin(ANGLE_PER_DEGREE * game_frame_count * 0.5));
+            light->color.z = PPC_FABS(mathutil_sin(ANGLE_PER_DEGREE * game_frame_count * 2.0));
         }
         spot_light_update_rot(light, view_count_mask);
     }
@@ -280,7 +276,7 @@ void bg_aur_update_spot_lights(BgAurWork *work, u32 view_count_mask) {
 static void bg_aur_init_motes(BgAurMotes *motes) {
     s32 i;
     Mote *mote;
-    void *texture;
+    struct AvTextureList *texture;
 
     if (camera_get_view_count() < 2) {
         motes->active = 1;
@@ -295,17 +291,17 @@ static void bg_aur_init_motes(BgAurMotes *motes) {
     motes->texture2 = texture;
 
     for (i = 0, mote = motes->motes; i < 10; i++, mote++) {
-        mote->pos.x = BG_AUR_MOTE_CUBE * bg_aur_randf();
-        mote->pos.y = BG_AUR_MOTE_CUBE * bg_aur_randf();
-        mote->pos.z = BG_AUR_MOTE_CUBE * bg_aur_randf();
+        mote->pos.x = BG_AUR_MOTE_CUBE * rand_unit();
+        mote->pos.y = BG_AUR_MOTE_CUBE * rand_unit();
+        mote->pos.z = BG_AUR_MOTE_CUBE * rand_unit();
         mote->prev = mote->pos;
         mote->vel.x = 0.0f;
         mote->vel.y = 0.0f;
         mote->vel.z = 0.0f;
         mote->alpha = 0.0f;
-        mote->base_size = 0.05f * (1.0f + bg_aur_randf());
+        mote->base_size = 0.05f * (1.0f + rand_unit());
         mote->size = mote->base_size;
-        mote->life = 15.0f * bg_aur_randf();
+        mote->life = 15.0f * rand_unit();
     }
 }
 
@@ -341,32 +337,32 @@ static void bg_aur_update_motes(BgAurMotes *motes) {
 
     for (i = 10, mote = motes->motes; i > 0; i--, mote++) {
         if (count > i && mote->life == 0) {
-            mote->pos.x = BG_AUR_MOTE_CUBE * bg_aur_randf();
-            mote->pos.y = BG_AUR_MOTE_CUBE * bg_aur_randf();
-            mote->pos.z = BG_AUR_MOTE_CUBE * bg_aur_randf();
+            mote->pos.x = BG_AUR_MOTE_CUBE * rand_unit();
+            mote->pos.y = BG_AUR_MOTE_CUBE * rand_unit();
+            mote->pos.z = BG_AUR_MOTE_CUBE * rand_unit();
             mote->prev = mote->pos;
-            mote->vel.x = 0.4f * (bg_aur_randf() - 0.5f);
-            mote->vel.y = -0.1f + 0.4f * (bg_aur_randf() - 0.5f);
-            mote->vel.z = 0.4f * (bg_aur_randf() - 0.5f);
+            mote->vel.x = 0.4f * (rand_unit() - 0.5f);
+            mote->vel.y = -0.1f + 0.4f * (rand_unit() - 0.5f);
+            mote->vel.z = 0.4f * (rand_unit() - 0.5f);
             mote->alpha = 0.0f;
-            mote->base_size = 0.05f * (1.0f + bg_aur_randf());
+            mote->base_size = 0.05f * (1.0f + rand_unit());
             mote->size = mote->base_size;
-            mote->life = 30.0f + 180.0f * bg_aur_randf();
+            mote->life = 30.0f + 180.0f * rand_unit();
         }
         if (mote->life > 0) {
             speed = mathutil_sqrt(mathutil_sum_of_sq_3(mote->vel.x, mote->vel.y, mote->vel.z));
-            mote->size = mote->base_size * (1.0f - 1.0f / (1.0f + 2.5f * speed) * bg_aur_randf());
-            mote->vel.x += 0.08f * (speed * (bg_aur_randf() - 0.5f));
-            mote->vel.y += 0.08f * (speed * (bg_aur_randf() - 0.5f));
-            mote->vel.z += 0.08f * (speed * (bg_aur_randf() - 0.5f));
+            mote->size = mote->base_size * (1.0f - 1.0f / (1.0f + 2.5f * speed) * rand_unit());
+            mote->vel.x += 0.08f * (speed * (rand_unit() - 0.5f));
+            mote->vel.y += 0.08f * (speed * (rand_unit() - 0.5f));
+            mote->vel.z += 0.08f * (speed * (rand_unit() - 0.5f));
             mote->vel.y -= 0.0005f;
             mote->vel.x += 0.08f * (0.0f - mote->vel.x);
             mote->vel.y += 0.08f * (-0.2f - mote->vel.y);
             mote->vel.z += 0.08f * (0.0f - mote->vel.z);
             mote->prev = mote->pos;
-            mote->pos.x += mote->vel.x + 0.05f * (bg_aur_randf() - 0.5f);
-            mote->pos.y += mote->vel.y + 0.05f * (bg_aur_randf() - 0.5f);
-            mote->pos.z += mote->vel.z + 0.05f * (bg_aur_randf() - 0.5f);
+            mote->pos.x += mote->vel.x + 0.05f * (rand_unit() - 0.5f);
+            mote->pos.y += mote->vel.y + 0.05f * (rand_unit() - 0.5f);
+            mote->pos.z += mote->vel.z + 0.05f * (rand_unit() - 0.5f);
             bg_aur_mote_wrap(&mote->pos.x);
             bg_aur_mote_wrap(&mote->pos.y);
             bg_aur_mote_wrap(&mote->pos.z);
@@ -388,7 +384,7 @@ static void bg_aur_update_motes(BgAurMotes *motes) {
 static inline void bg_aur_motes_flush(void) {
     s32 i;
 
-    GXBegin(0x90, 0, 8);
+    GXBegin(GX_TRIANGLES, GX_VTXFMT0, 8);
     for (i = 0; i < 8; i++) {
         GXPosition3f32(0.0f, 0.0f, -10.0f);
         GXTexCoord2f32(0.0f, 0.0f);
@@ -437,34 +433,34 @@ static void bg_aur_draw_motes(BgAurMotes *motes) {
     fade = 1.0f - (motes->camera_speed - 1.0f) * 0.049999997f;
     fade = CLAMP_LOW_FIRST(fade, 0.8f, 1.0f);
 
-    gx_cache_load_tex_obj(motes->texture, 0);
-    gx_cache_set_blend_mode(1, 1, 1, 0);
-    gx_cache_set_z_mode(1, 3, 0);
+    gx_cache_load_tex_obj(motes->texture, GX_TEXMAP0);
+    gx_cache_set_blend_mode(GX_BM_BLEND, GX_BL_ONE, GX_BL_ONE, GX_LO_CLEAR);
+    gx_cache_set_z_mode(1, GX_LEQUAL, 0);
     gxutil_set_fog_enable(0);
-    gx_cache_set_cull_mode(0);
-    gx_cache_set_tev_direct(0);
-    gx_cache_set_tex_coord_gen2(0, 1, 4, 60, 0, 125);
-    gx_cache_set_tev_order(0, 0, 0, 255);
-    gx_cache_set_tev_kcolor_sel(0, 12);
-    gx_cache_set_tev_kalpha_sel(0, 28);
-    gx_cache_set_tev_color_in(0, 15, 8, 14, 15);
-    gx_cache_set_tev_color_op(0, 0, 0, 0, 1, 0);
-    gx_cache_set_tev_alpha_in(0, 7, 4, 6, 7);
-    gx_cache_set_tev_alpha_op(0, 0, 0, 0, 1, 0);
+    gx_cache_set_cull_mode(GX_CULL_NONE);
+    gx_cache_set_tev_direct(GX_TEVSTAGE0);
+    gx_cache_set_tex_coord_gen2(GX_TEXCOORD0, GX_TG_MTX2x4, GX_TG_TEX0, GX_IDENTITY, 0, GX_PTIDENTITY);
+    gx_cache_set_tev_order(GX_TEVSTAGE0, GX_TEXCOORD0, GX_TEXMAP0, GX_COLOR_NULL);
+    gx_cache_set_tev_kcolor_sel(GX_TEVSTAGE0, GX_TEV_KCSEL_K0);
+    gx_cache_set_tev_kalpha_sel(GX_TEVSTAGE0, GX_TEV_KASEL_K0_A);
+    gx_cache_set_tev_color_in(GX_TEVSTAGE0, GX_CC_ZERO, GX_CC_TEXC, GX_CC_KONST, GX_CC_ZERO);
+    gx_cache_set_tev_color_op(GX_TEVSTAGE0, GX_TEV_ADD, GX_TB_ZERO, GX_CS_SCALE_1, 1, GX_TEVPREV);
+    gx_cache_set_tev_alpha_in(GX_TEVSTAGE0, GX_CA_ZERO, GX_CA_TEXA, GX_CA_KONST, GX_CA_ZERO);
+    gx_cache_set_tev_alpha_op(GX_TEVSTAGE0, GX_TEV_ADD, GX_TB_ZERO, GX_CS_SCALE_1, 1, GX_TEVPREV);
     gx_cache_set_num_tev_stages(1);
     gx_cache_set_num_tex_gens(1);
     gx_cache_set_num_ind_stages(0);
     gx_cache_set_num_chans(0);
     gxutil_draw_noop();
-    gxutil_set_vtx_desc_direct(0x2200);
+    gxutil_set_vtx_desc_direct(GX_VA_BIT(GX_VA_POS) | GX_VA_BIT(GX_VA_TEX0));
     mathutil_mtxA_from_identity();
-    GXLoadPosMtxImm(av_system_mathutil_data->mtxA, 0);
+    GXLoadPosMtxImm(av_system_mathutil_data->mtxA, GX_PNMTX0);
 
     color.r = 0;
     color.g = 0;
     color.b = 0;
     color.a = 255;
-    gx_cache_set_tev_kcolor(0, color);
+    gx_cache_set_tev_kcolor(GX_KCOLOR0, color);
     bg_aur_motes_flush();
 
     mathutil_mtxA_from_mtx(av_system_mathutil_data->mtxB);
@@ -554,10 +550,10 @@ static void bg_aur_draw_motes(BgAurMotes *motes) {
                     if (color.r != new_color.r || color.g != new_color.g || color.b != new_color.b) {
                         new_color.a = 255;
                         color = new_color;
-                        gx_cache_set_tev_kcolor(0, color);
+                        gx_cache_set_tev_kcolor(GX_KCOLOR0, color);
                         bg_aur_motes_flush();
                     }
-                    GXBegin(0x80, 0, 4);
+                    GXBegin(GX_QUADS, GX_VTXFMT0, 4);
                     bg_aur_mote_vertex(&quad[0], 0.0f, 0.0f);
                     bg_aur_mote_vertex(&quad[1], 1.0f, 0.0f);
                     bg_aur_mote_vertex(&quad[2], 1.0f, 1.0f);
@@ -603,7 +599,7 @@ void bg_aur_reset_elevator_motion(BgAurWork *work) {
             elev->pos = work->top_height_max;
             elev->speed = 0.0f;
             elev->arrived = 0.0f;
-            *flags |= ((u32)1 << 31);
+            *flags |= OBJECT_HIDDEN;
         }
         if (elev->is_tower_base != 0) {
             elev->pos = 0.0f;
@@ -620,7 +616,7 @@ void bg_aur_reset_elevator_motion(BgAurWork *work) {
             elev->scroll_speed[2] = 0.0f;
         }
         if (elev->is_box != 0) {
-            *flags &= 0x7FFFFFFF;
+            *flags &= ~OBJECT_HIDDEN;
         }
     }
 }
@@ -745,10 +741,10 @@ void bg_aur_update_elevators(BgAurWork *work) {
                 }
             }
             if (elev->is_top_or_colony) {
-                obj->flags &= 0x7FFFFFFF;
+                obj->flags &= ~OBJECT_HIDDEN;
             }
             if (elev->is_box) {
-                obj->flags |= 0x80000000;
+                obj->flags |= OBJECT_HIDDEN;
             }
         }
     }
@@ -774,7 +770,7 @@ void bg_aur_restore_elevator_objects(BgAurWork *work) {
 
         if (elev->is_top_or_colony != 0) {
             obj->pos.y = elev->base;
-            obj->flags |= (u32)1 << 31;
+            obj->flags |= OBJECT_HIDDEN;
         }
         if (elev->is_tower_base != 0 || elev->is_cargo != 0) {
             f32 scale = 60.0f;
@@ -785,7 +781,7 @@ void bg_aur_restore_elevator_objects(BgAurWork *work) {
             }
         }
         if (elev->is_box != 0) {
-            obj->flags &= ~((u32)1 << 31);
+            obj->flags &= ~OBJECT_HIDDEN;
         }
     }
 }
@@ -793,6 +789,20 @@ void bg_aur_restore_elevator_objects(BgAurWork *work) {
 s32 bg_aur_register_model(s32 kind, AvModelEntry *entry) {
     return 1;
 }
+
+
+/* the objects by name: indices into background_ele_entry_rules (background.c) */
+enum {
+    AUR_ENTRY_PATLAMP_A,
+    AUR_ENTRY_PATLAMP_B,
+    AUR_ENTRY_PATLAMP_C,
+    AUR_ENTRY_PATLAMP_D,
+    AUR_ENTRY_ELV_TOP,
+    AUR_ENTRY_ELV_COLONY,
+    AUR_ENTRY_ELV_TOWERBASE01_A_LOD,
+    AUR_ENTRY_ELV_CARGO01_A_LOD,
+    AUR_ENTRY_ELV_BOX01_A_LOD
+};
 
 s32 bg_aur_register_entry(s32 type, CourseObject *obj) {
     BgAurWork *work;
@@ -803,59 +813,59 @@ s32 bg_aur_register_entry(s32 type, CourseObject *obj) {
     }
     work = current_background.work;
     switch (type) {
-    case 0:
-        work->spots.lights[work->spots.count].flags |= 0x40000000;
-        work->spots.lights[work->spots.count].flags |= 0x10000000;
+    case AUR_ENTRY_PATLAMP_A:
+        work->spots.lights[work->spots.count].flags |= SPOT_ON_OBJECT;
+        work->spots.lights[work->spots.count].flags |= SPOT_BLUE;
         work->spots.lights[work->spots.count].object = obj;
         work->spots.count++;
         if (work->spots.count >= 32) {
             OSPanic("bg_aur.c", 0x542, "SPOT LIGHT OVER!");
         }
         break;
-    case 1:
-        work->spots.lights[work->spots.count].flags |= 0x40000000;
-        work->spots.lights[work->spots.count].flags |= 0x20000000;
+    case AUR_ENTRY_PATLAMP_B:
+        work->spots.lights[work->spots.count].flags |= SPOT_ON_OBJECT;
+        work->spots.lights[work->spots.count].flags |= SPOT_RED;
         work->spots.lights[work->spots.count].object = obj;
         work->spots.count++;
         if (work->spots.count >= 32) {
             OSPanic("bg_aur.c", 0x549, "SPOT LIGHT OVER!");
         }
         break;
-    case 2:
-        work->spots.lights[work->spots.count].flags |= 0x40000000;
-        work->spots.lights[work->spots.count].flags |= 0x10000000;
-        work->spots.lights[work->spots.count].flags |= 0x08000000;
+    case AUR_ENTRY_PATLAMP_C:
+        work->spots.lights[work->spots.count].flags |= SPOT_ON_OBJECT;
+        work->spots.lights[work->spots.count].flags |= SPOT_BLUE;
+        work->spots.lights[work->spots.count].flags |= SPOT_NO_FADE;
         work->spots.lights[work->spots.count].object = obj;
         work->spots.count++;
         if (work->spots.count >= 32) {
             OSPanic("bg_aur.c", 0x551, "SPOT LIGHT OVER!");
         }
         break;
-    case 3:
-        work->spots.lights[work->spots.count].flags |= 0x40000000;
-        work->spots.lights[work->spots.count].flags |= 0x20000000;
-        work->spots.lights[work->spots.count].flags |= 0x08000000;
+    case AUR_ENTRY_PATLAMP_D:
+        work->spots.lights[work->spots.count].flags |= SPOT_ON_OBJECT;
+        work->spots.lights[work->spots.count].flags |= SPOT_RED;
+        work->spots.lights[work->spots.count].flags |= SPOT_NO_FADE;
         work->spots.lights[work->spots.count].object = obj;
         work->spots.count++;
         if (work->spots.count >= 32) {
             OSPanic("bg_aur.c", 0x559, "SPOT LIGHT OVER!");
         }
         break;
-    case 4:
-    case 5:
-    case 6:
-    case 7:
-    case 8:
+    case AUR_ENTRY_ELV_TOP:
+    case AUR_ENTRY_ELV_COLONY:
+    case AUR_ENTRY_ELV_TOWERBASE01_A_LOD:
+    case AUR_ENTRY_ELV_CARGO01_A_LOD:
+    case AUR_ENTRY_ELV_BOX01_A_LOD:
         elev = &work->elevs[work->elev_count];
         obj->matrix = 0;
         elev->obj = obj;
-        if (type == 4 || type == 5) {
+        if (type == AUR_ENTRY_ELV_TOP || type == AUR_ENTRY_ELV_COLONY) {
             elev->is_top_or_colony = 1;
-        } else if (type == 6) {
+        } else if (type == AUR_ENTRY_ELV_TOWERBASE01_A_LOD) {
             elev->is_tower_base = 1;
-        } else if (type == 7) {
+        } else if (type == AUR_ENTRY_ELV_CARGO01_A_LOD) {
             elev->is_cargo = 1;
-        } else if (type == 8) {
+        } else if (type == AUR_ENTRY_ELV_BOX01_A_LOD) {
             elev->is_box = 1;
         }
         if (work->setup == 0) {

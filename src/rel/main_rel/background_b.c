@@ -7,7 +7,7 @@
 
 /* Evaluate a keyframe curve at time t; derivative != 0 returns the slope. */
 f32 bg_curve_eval_key(s32 count, BackgroundCurveKey *keys, s32 derivative, f32 t) {
-    BackgroundCurveKey *p;
+    BackgroundCurveKey *key;
     s32 i;
     f32 a, dt, d, out_tangent, u, s, u_squared, u_cubed, w, b, e;
     f64 lin;
@@ -33,45 +33,45 @@ f32 bg_curve_eval_key(s32 count, BackgroundCurveKey *keys, s32 derivative, f32 t
         }
         keys++;
     }
-    p = keys - 1;
+    key = keys - 1;
 
     if (derivative) {
-        switch (p->type) {
-        case 0:
+        switch (key->type) {
+        case BG_KEY_CONSTANT:
             return 0.0f;
-        case 1:
-            return keys->value - p->value;
+        case BG_KEY_LINEAR:
+            return keys->value - key->value;
         default:
-            a = t - p->time;
-            dt = keys->time - p->time;
-            d = p->value - keys->value;
-            out_tangent = (dt * p->tanOut);
+            a = t - key->time;
+            dt = keys->time - key->time;
+            d = key->value - keys->value;
+            out_tangent = dt * key->tanOut;
             u = a / dt;
             s = out_tangent + (dt * keys->tanIn);
             return out_tangent + (((u * u) * (((2.0f * d) + s) / 3.0f))
                          - (u * ((out_tangent + ((3.0f * d) + s)) / 2.0f)));
         }
     } else {
-        switch (p->type) {
-        case 0:
-            return p->value;
-        case 1:
-            dt = keys->time - p->time;
-            a = t - p->time;
+        switch (key->type) {
+        case BG_KEY_CONSTANT:
+            return key->value;
+        case BG_KEY_LINEAR:
+            dt = keys->time - key->time;
+            a = t - key->time;
             u = a / dt;
-            lin = p->value * (1.0 - u);
+            lin = key->value * (1.0 - u);
             return lin + (keys->value * u);
         default:
-            a = t - p->time;
-            dt = keys->time - p->time;
+            a = t - key->time;
+            dt = keys->time - key->time;
             u = a / dt;
-            u_squared = (u * u);
-            u_cubed = (u_squared * u);
+            u_squared = u * u;
+            u_cubed = u_squared * u;
             w = u_cubed - u_squared;
             e = (2.0f * w) - u_squared;
             b = u + (w - u_squared);
-            return (((1.0f + e) * p->value) - (e * keys->value))
-                   + (dt * ((p->tanOut * b) + (w * keys->tanIn)));
+            return (((1.0f + e) * key->value) - (e * keys->value))
+                   + (dt * ((key->tanOut * b) + (w * keys->tanIn)));
         }
     }
 }
@@ -202,10 +202,6 @@ store_cursor:
 #else
 f32 bg_curve_eval_key_cursor(s32 count, const BackgroundCurveKey *keys, s32 *cursor, s32 derivative, f32 t) {
     s32 idx;
-    const BackgroundCurveKey *p;
-    const BackgroundCurveKey *next;
-    f32 a, dt, d, out_tangent, u, s, u_squared, u_cubed, w, b, e;
-    f64 lin;
 
     if (count < 2 || t <= keys[0].time) {
         *cursor = 0;
@@ -233,47 +229,6 @@ f32 bg_curve_eval_key_cursor(s32 count, const BackgroundCurveKey *keys, s32 *cur
         }
     }
     *cursor = idx;
-    p = &keys[idx];
-    next = &keys[idx + 1];
-
-    if (derivative) {
-        switch (p->type) {
-        case 0:
-            return 0.0f;
-        case 1:
-            return next->value - p->value;
-        default:
-            a = t - p->time;
-            dt = next->time - p->time;
-            d = p->value - next->value;
-            out_tangent = (dt * p->tanOut);
-            u = a / dt;
-            s = out_tangent + (dt * next->tanIn);
-            return out_tangent + (((u * u) * (((2.0f * d) + s) / 3.0f))
-                         - (u * ((out_tangent + ((3.0f * d) + s)) / 2.0f)));
-        }
-    } else {
-        switch (p->type) {
-        case 0:
-            return p->value;
-        case 1:
-            dt = next->time - p->time;
-            a = t - p->time;
-            u = a / dt;
-            lin = p->value * (1.0 - u);
-            return lin + (next->value * u);
-        default:
-            a = t - p->time;
-            dt = next->time - p->time;
-            u = a / dt;
-            u_squared = (u * u);
-            u_cubed = (u_squared * u);
-            w = u_cubed - u_squared;
-            e = (2.0f * w) - u_squared;
-            b = u + (w - u_squared);
-            return (((1.0f + e) * p->value) - (e * next->value))
-                   + (dt * ((p->tanOut * b) + (w * next->tanIn)));
-        }
-    }
+    return bg_curve_eval_key(count, (BackgroundCurveKey *)keys, derivative, t);
 }
 #endif

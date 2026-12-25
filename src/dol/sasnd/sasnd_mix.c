@@ -1,10 +1,10 @@
+#include "sasnd/sasnd_modes.h"
 #include "dol/mix.h"
 #include "msl/math_functions.h"
 #include "sasnd/sasnd.h"
 #include "dolphin/os/OSInterrupt.h"
+#include "dolphin/ax.h"
 
-extern void AXFreeVoice(void *);
-extern void AXSetVoiceState(void *, u16);
 
 s32 SndCalcNoteLevel(SndNote *note, u8 bankIndex);
 
@@ -14,10 +14,10 @@ s32 SndCalcNoteLevel(SndNote *note, u8 bankIndex);
     AXFreeVoice(sndState->voice[i].obj); \
     sndState->voice[i].obj = 0; \
     AXARTRemoveSound(&sndState->voice[i].sound); \
-    if (sndState->voice[i].type != 0xFF) { \
-        sndState->voice[i].type = 0xFF; \
+    if (sndState->voice[i].type != SND_VOICE_FREE) { \
+        sndState->voice[i].type = SND_VOICE_FREE; \
         sndState->voice[i].startCommand = 0; \
-        sndState->voice[i].playState = 0; \
+        sndState->voice[i].playState = SND_PLAY_STOPPED; \
         sndState->voice[i].clearedWord = 0; \
     }
 
@@ -88,7 +88,7 @@ static inline void update_mix_levels(s32 all, s32 bankIndex) {
     s32 r;
 
     for (i = 0; i < 64; i++) {
-        if (sndState->voice[i].type == 4) {
+        if (sndState->voice[i].type == SND_VOICE_UNUSED_KIND) {
             if (all == 0x10 || bankIndex == sndState->voice[i].bank) {
                 r = SndCalcNoteLevel(sndState->voice[i].note, sndState->voice[i].bank);
                 sndState->voice[i].volArt.attenuation = (r - (sndState->voice[i].volModArt.attenuation >> 16)) << 16;
@@ -147,11 +147,11 @@ void SndKillMixVoices(u32 kind, u32 target) {
 
     for (i = 0; i < 64; i++) {
         if (kind + 0x60000000 == 0x500) {
-            if (sndState->voice[i].type == 4) {
+            if (sndState->voice[i].type == SND_VOICE_UNUSED_KIND) {
                 stop_voice(i)
             }
         } else if (kind + 0x60000000 == 0x1500) {
-            if (sndState->voice[i].type == 4) {
+            if (sndState->voice[i].type == SND_VOICE_UNUSED_KIND) {
                 if (sndState->voice[i].bank == (s32)(target & 0xF)) {
                     stop_voice(i)
                 }

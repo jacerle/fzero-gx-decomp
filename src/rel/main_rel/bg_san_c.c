@@ -1,3 +1,7 @@
+#include "game/game_camera.h"
+#include "dolphin/gx/GXEnum.h"
+#include "game/main_rel/car_flags.h"
+#include "game/course_id.h"
 #include "dol/av.h"
 #include "rel/main_rel/camera_api.h"
 #include "dolphin/gx/GXInternal.h"
@@ -80,7 +84,7 @@ void bg_por_update(void) {
     count = camera_get_view_count();
     for (index = 0; index < count; index++) {
         camera_setup_view(index);
-        if (stage_get_course_id() == 42) {
+        if (stage_get_course_id() == COURSE_STORY_6) {
             if (game_get_submode() != SMD_GAME_COURSE_VIEW) {
                 rain_update_view(&work->rain, index, 0.0f, work->view_distance[index], 30.0f);
             }
@@ -102,7 +106,7 @@ void bg_por_draw(void) {
     work = current_background.work;
     bg_por_queue_ship_trails(work, background_get_view_count_mask());
     background_draw_common();
-    if (stage_get_course_id() == 42) {
+    if (stage_get_course_id() == COURSE_STORY_6) {
         if (game_get_submode() != SMD_GAME_COURSE_VIEW) {
             rain_draw_view(
                 &work->rain,
@@ -117,34 +121,34 @@ void bg_por_noop(void) {
 }
 
 void bg_por_init_ship_trails(BgPorWork *obj) {
-    BgPorShipTrail *e = obj->ships;
+    BgPorShipTrail *trail = obj->ships;
     if (camera_get_view_count() < 2) {
         f32 one;
         f32 zero;
-        CourseObject *s;
+        CourseObject *ship;
         s32 n;
         zero = 0.0f;
         one = 1.0f;
         n = obj->ship_count;
         for (; n > 0; n--) {
             s32 i;
-            BgPorTrailPoint *p;
+            BgPorTrailPoint *point;
             /* Retail resets the ribbon of the first ship every time, not that of `e`. */
-            s = e->ship;
+            ship = trail->ship;
             obj->ships[0].ribbon.head = 0;
             obj->ships[0].ribbon.tex_t = zero;
-            for (i = 128, p = obj->ships[0].ribbon.upper; i != 0; i--, p++) {
-                p->pos = s->pos;
-                p->tex_t = zero;
+            for (i = 128, point = obj->ships[0].ribbon.upper; i != 0; i--, point++) {
+                point->pos = ship->pos;
+                point->tex_t = zero;
             }
-            for (i = 128, p = obj->ships[0].ribbon.lower; i != 0; i--, p++) {
-                p->pos = s->pos;
-                p->tex_t = zero;
+            for (i = 128, point = obj->ships[0].ribbon.lower; i != 0; i--, point++) {
+                point->pos = ship->pos;
+                point->tex_t = zero;
             }
-            e->pos = s->pos;
-            e->age = 0;
-            e->alpha = one;
-            e++;
+            trail->pos = ship->pos;
+            trail->age = 0;
+            trail->alpha = one;
+            trail++;
         }
     }
 }
@@ -263,12 +267,8 @@ Vec3 bg_por_last_car_pos[4];
 s32 bg_por_last_car = -1;
 #include "mathutil_data.h"
 
-extern CarProgress *car_get_progress(s32);
+extern CarProgress *car_get_progress(s32 index);
 
-extern u32 GXGetTexObjFmt(void *);
-extern u16 GXGetTexObjHeight(void *);
-extern u16 GXGetTexObjWidth(void *);
-extern u32 GXGetTexObjData(void *);
 void bg_por_draw_ship_trails(OrdTblNode *node) {
     Vec3 mid;
     Vec3 b;
@@ -279,7 +279,7 @@ void bg_por_draw_ship_trails(OrdTblNode *node) {
     u32 ctx;
     s32 car;
     u32 flags;
-    void *tex;
+    GXTexObj *tex;
     BgPorWork *group;
     f32 dist;
 
@@ -293,18 +293,18 @@ void bg_por_draw_ship_trails(OrdTblNode *node) {
     tex = effect_models->entries[EFFECT_MODEL_56].model->textureObjects;
 
     mathutil_mtxA_from_mtxB();
-    gxutil_load_pos_nrm_mtx(av_system_mathutil_data->mtxA, 0);
-    gx_cache_set_cull_mode(0);
-    gx_cache_set_blend_mode(1, 4, 1, 0);
-    gx_cache_load_tex_obj(tex, 0);
+    gxutil_load_pos_nrm_mtx(av_system_mathutil_data->mtxA, GX_PNMTX0);
+    gx_cache_set_cull_mode(GX_CULL_NONE);
+    gx_cache_set_blend_mode(GX_BM_BLEND, GX_BL_SRCALPHA, GX_BL_ONE, GX_LO_CLEAR);
+    gx_cache_load_tex_obj(tex, GX_TEXMAP0);
     GXInitTexObj(tex, (void *)(uintptr_t)GXGetTexObjData(tex), GXGetTexObjWidth(tex), GXGetTexObjHeight(tex),
-                 GXGetTexObjFmt(tex), 0, 1, 0);
-    gxutil_set_vtx_desc_direct(0x2A00);
-    gx_cache_set_chan_ctrl(4, 0, 1, 1, 0, 2, 2);
-    gx_cache_set_tev_direct(0);
-    gx_cache_set_tex_coord_gen2(0, 1, 4, 60, 0, 125);
-    gx_cache_set_tev_order(0, 0, 0, 4);
-    gx_cache_set_tev_op(0, 0);
+                 GXGetTexObjFmt(tex), GX_CLAMP, GX_REPEAT, 0);
+    gxutil_set_vtx_desc_direct(GX_VA_BIT(GX_VA_POS) | GX_VA_BIT(GX_VA_CLR0) | GX_VA_BIT(GX_VA_TEX0));
+    gx_cache_set_chan_ctrl(GX_COLOR0A0, 0, GX_SRC_VTX, GX_SRC_VTX, GX_LIGHT_NULL, GX_DF_CLAMP, GX_AF_NONE);
+    gx_cache_set_tev_direct(GX_TEVSTAGE0);
+    gx_cache_set_tex_coord_gen2(GX_TEXCOORD0, GX_TG_MTX2x4, GX_TG_TEX0, GX_IDENTITY, 0, GX_PTIDENTITY);
+    gx_cache_set_tev_order(GX_TEVSTAGE0, GX_TEXCOORD0, GX_TEXMAP0, GX_COLOR0A0);
+    gx_cache_set_tev_op(GX_TEVSTAGE0, GX_MODULATE);
     gx_cache_set_num_tev_stages(1);
     gx_cache_set_num_tex_gens(1);
     gx_cache_set_num_chans(1);
@@ -344,10 +344,10 @@ void bg_por_draw_ship_trails(OrdTblNode *node) {
             CarProgress *cam;
 
             car_get_pos(car, &pos);
-            if (car_get_flags(car) & 0x800) {
+            if (car_get_flags(car) & BODY_OUT_OF_COURSE) {
                 pos = bg_por_last_car_pos[camera_get_current_view()];
             } else if (camera_is_live_course_shot() != 0) {
-                if (camera_get_current_view_flags() & 0x80000000) {
+                if (camera_get_current_view_flags() & CAMERA_CUT) {
                     bg_por_last_car_pos[camera_get_current_view()] = pos;
                 } else {
                     pos = bg_por_last_car_pos[camera_get_current_view()];
@@ -388,23 +388,11 @@ extern u32 mathutil_acos(f32);
 extern s16 mathutil_acos(f32);
 #endif
 
-static inline void bg_por_vec_cross(Vec3 *a, Vec3 *b, Vec3 *out) {
-    f32 x = a->y * b->z;
-    f32 y = a->z * b->x;
-    f32 z = a->x * b->y;
-    z -= ((a->y) * b->x);
-    x -= a->z * b->y;
-    y -= a->x * b->z;
-    out->y = y;
-    out->x = x;
-    out->z = z;
-}
-
 #include "dolphin/GXVert.h"
 
 void bg_por_draw_ship_trail(BgPorShipTrail *ship_trail, u32 view_count_mask) {
     BgPorShipTrail *self = ship_trail;
-    s32 v3_r2;
+    s32 step;
     CourseObject *source;
     BgPorRibbon *trail;
     s32 i;
@@ -416,72 +404,69 @@ void bg_por_draw_ship_trail(BgPorShipTrail *ship_trail, u32 view_count_mask) {
         trail = &self->ribbon;
         source = self->ship;
         if (self->age >= 128) {
-            GXBegin(152, 0, 30);
+            GXBegin(GX_TRIANGLESTRIP, GX_VTXFMT0, 30);
             {
-            Vec3 upper_to_view, upper_segment;
-            s32 upper_index = (trail->head + 1) % 128;
-            Vec3 upper_side = { 0.5f, 0.0f, 0.0f };
-            Vec3 upper_cross, upper_offset, upper_view_pos;
-            BgPorTrailPoint *upper_point;
-            s32 next;
-            for (i = 0; i < 15; i++) {
-                upper_t = i / 14.0f;
-                camera_get_view_pos(camera_get_current_view(), &upper_view_pos);
-                next = upper_index;
-                upper_index = (upper_index + 8) % 128;
-                upper_point = &trail->upper[next];
-                psvec_sub(&upper_point->pos, &upper_view_pos, &upper_to_view);
-                psvec_sub(&upper_point->pos, &trail->upper[upper_index].pos, &upper_segment);
-                mathutil_vec_cross_prod(&upper_to_view, &upper_segment, &upper_cross);
-                if (0.0 != upper_cross.x ||
-                    0.0 != upper_cross.y ||
-                    0.0 != upper_cross.z) {
-                    mathutil_vec_set_len(0.5f, &upper_cross, &upper_side);
-                }
-                psvec_scale(&upper_side, ((2.5 * source->scale.x) * (1.0 + upper_t)), &upper_offset);
-                upper_sine = PPC_FABS(mathutil_sin(mathutil_acos(mathutil_vec_cos_between(&upper_to_view, &upper_segment))));
-                alpha = (upper_sine * (255.0f * mathutil_sin((32768.0f * upper_t))));
-                if (self->age < 248) {
-                    alpha *= (self->age - 128) / 120.0f;
-                }
-                alpha *= self->alpha;
-                {
-                GXPosition3f32(upper_point->pos.x + upper_offset.x, upper_point->pos.y + upper_offset.y, upper_point->pos.z + upper_offset.z);
-                GXColor4u8(255, 255, 255, alpha);
-                GXTexCoord2f32(0.0f, upper_point->tex_t);
-                GXPosition3f32(upper_point->pos.x - upper_offset.x, upper_point->pos.y - upper_offset.y, upper_point->pos.z - upper_offset.z);
-                GXColor4u8(255, 255, 255, alpha);
-                GXTexCoord2f32(1.0f, upper_point->tex_t);
+                Vec3 upper_to_view, upper_segment;
+                s32 upper_index = (trail->head + 1) % 128;
+                Vec3 upper_side = {0.5f, 0.0f, 0.0f};
+                Vec3 upper_cross, upper_offset, upper_view_pos;
+                BgPorTrailPoint *upper_point;
+                s32 next;
+                for (i = 0; i < 15; i++) {
+                    upper_t = i / 14.0f;
+                    camera_get_view_pos(camera_get_current_view(), &upper_view_pos);
+                    next = upper_index;
+                    upper_index = (upper_index + 8) % 128;
+                    upper_point = &trail->upper[next];
+                    psvec_sub(&upper_point->pos, &upper_view_pos, &upper_to_view);
+                    psvec_sub(&upper_point->pos, &trail->upper[upper_index].pos, &upper_segment);
+                    mathutil_vec_cross_prod(&upper_to_view, &upper_segment, &upper_cross);
+                    if (0.0 != upper_cross.x ||
+                        0.0 != upper_cross.y ||
+                        0.0 != upper_cross.z) {
+                        mathutil_vec_set_len(0.5f, &upper_cross, &upper_side);
+                    }
+                    psvec_scale(&upper_side, ((2.5 * source->scale.x) * (1.0 + upper_t)), &upper_offset);
+                    upper_sine = PPC_FABS(mathutil_sin(mathutil_acos(mathutil_vec_cos_between(&upper_to_view, &upper_segment))));
+                    alpha = upper_sine * (255.0f * mathutil_sin((32768.0f * upper_t)));
+                    if (self->age < 248) {
+                        alpha *= (self->age - 128) / 120.0f;
+                    }
+                    alpha *= self->alpha;
+                    GXPosition3f32(upper_point->pos.x + upper_offset.x, upper_point->pos.y + upper_offset.y, upper_point->pos.z + upper_offset.z);
+                    GXColor4u8(255, 255, 255, alpha);
+                    GXTexCoord2f32(0.0f, upper_point->tex_t);
+                    GXPosition3f32(upper_point->pos.x - upper_offset.x, upper_point->pos.y - upper_offset.y, upper_point->pos.z - upper_offset.z);
+                    GXColor4u8(255, 255, 255, alpha);
+                    GXTexCoord2f32(1.0f, upper_point->tex_t);
                 }
             }
-            }
-            GXBegin(152, 0, 30);
+            GXBegin(GX_TRIANGLESTRIP, GX_VTXFMT0, 30);
             {
-            Vec3 lower_to_view, lower_segment;
-            s32 lower_index = (trail->head + 1) % 128;
-            Vec3 lower_side = { 0.5f, 0.0f, 0.0f };
-            Vec3 lower_cross, lower_offset, lower_view_pos;
-            for (v3_r2 = 0; v3_r2 < 15; v3_r2++) {
-                lower_t = v3_r2 / 14.0f;
-                camera_get_view_pos(camera_get_current_view(), &lower_view_pos);
-                lower_next = lower_index;
-                lower_index = (lower_index + 8) % 128;
-                lower_point = &trail->lower[lower_next];
-                psvec_sub(&lower_point->pos, &lower_view_pos, &lower_to_view);
-                psvec_sub(&lower_point->pos, &trail->lower[lower_index].pos, &lower_segment);
-                mathutil_vec_cross_prod(&lower_to_view, &lower_segment, &lower_cross);
-                if (0.0 != lower_cross.x ||
-                    0.0 != lower_cross.y ||
-                    0.0 != lower_cross.z) {
-                    mathutil_vec_set_len(0.5f, &lower_cross, &lower_side);
-                }
-                psvec_scale(&lower_side, ((2.5 * source->scale.x) * (1.0 + lower_t)), &lower_offset);
-                lower_sine = PPC_FABS(mathutil_sin(mathutil_acos(mathutil_vec_cos_between(&lower_to_view, &lower_segment))));
-                lower_alpha = (lower_sine * (255.0f * mathutil_sin((32768.0f * lower_t))));
-                if (self->age < 248) {
-                    lower_alpha = ((u8)lower_alpha * ((self->age - 128) / 120.0f));
-                }
-                {
+                Vec3 lower_to_view, lower_segment;
+                s32 lower_index = (trail->head + 1) % 128;
+                Vec3 lower_side = {0.5f, 0.0f, 0.0f};
+                Vec3 lower_cross, lower_offset, lower_view_pos;
+                for (step = 0; step < 15; step++) {
+                    lower_t = step / 14.0f;
+                    camera_get_view_pos(camera_get_current_view(), &lower_view_pos);
+                    lower_next = lower_index;
+                    lower_index = (lower_index + 8) % 128;
+                    lower_point = &trail->lower[lower_next];
+                    psvec_sub(&lower_point->pos, &lower_view_pos, &lower_to_view);
+                    psvec_sub(&lower_point->pos, &trail->lower[lower_index].pos, &lower_segment);
+                    mathutil_vec_cross_prod(&lower_to_view, &lower_segment, &lower_cross);
+                    if (0.0 != lower_cross.x ||
+                        0.0 != lower_cross.y ||
+                        0.0 != lower_cross.z) {
+                        mathutil_vec_set_len(0.5f, &lower_cross, &lower_side);
+                    }
+                    psvec_scale(&lower_side, ((2.5 * source->scale.x) * (1.0 + lower_t)), &lower_offset);
+                    lower_sine = PPC_FABS(mathutil_sin(mathutil_acos(mathutil_vec_cos_between(&lower_to_view, &lower_segment))));
+                    lower_alpha = lower_sine * (255.0f * mathutil_sin((32768.0f * lower_t)));
+                    if (self->age < 248) {
+                        lower_alpha = (u8)lower_alpha * ((self->age - 128) / 120.0f);
+                    }
                     GXPosition3f32(lower_point->pos.x + lower_offset.x, lower_point->pos.y + lower_offset.y, lower_point->pos.z + lower_offset.z);
                     GXColor4u8(255, 255, 255, lower_alpha);
                     GXTexCoord2f32(0.0f, lower_point->tex_t);
@@ -490,24 +475,8 @@ void bg_por_draw_ship_trail(BgPorShipTrail *ship_trail, u32 view_count_mask) {
                     GXTexCoord2f32(1.0f, lower_point->tex_t);
                 }
             }
-            }
         }
     }
-}
-
-static inline f32 distance_squared(Vec3 *a, Vec3 *b) {
-    f32 dx = a->x;
-    f32 dy = a->y;
-    f32 dz = a->z;
-
-    dx -= b->x;
-    dy -= b->y;
-    dz -= b->z;
-
-    dx *= dx;
-    dx += dy * dy;
-    dx += dz * dz;
-    return dx;
 }
 
 f32 bg_por_nearest_view_dist(Vec3 *pos) {
@@ -530,11 +499,16 @@ s32 bg_por_register_model(s32 kind, AvModelEntry *entry) {
     return 0;
 }
 
+/* the objects by name: indices into background_por_entry_rules (background.c) */
+enum {
+    POR_ENTRY_S_SHIP
+};
+
 s32 bg_por_register_entry(s32 kind, CourseObject *source) {
-    BgPorWork *work = (BgPorWork *)current_background.work;
+    BgPorWork *work = current_background.work;
 
     switch (kind) {
-    case 0:
+    case POR_ENTRY_S_SHIP:
         if (work->ship_count < 20) {
             work->ships[work->ship_count].ship = source;
             work->ship_count++;

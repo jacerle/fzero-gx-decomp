@@ -15,8 +15,13 @@
 #include "rel/main_rel/task_manager.h"
 #include "rel/main_rel/objput_api.h"
 
+/* FadeWork.flags */
+#define FADE_ACTIVE 0x1
+#define FADE_IN 0x2
+#define FADE_OUT 0x4
+
 u32 alloc_pause_wait_frames[2];
-void game_get_race_state(RaceState *);
+extern void game_get_race_state(RaceState *);
 extern void fade_stop(void);
 extern f32 fade_calc_alpha(FadeWork *);
 extern void fade_set_transparent(void);
@@ -24,9 +29,6 @@ extern void fade_ctrl(void *context);
 extern void fade_ctrl_free_func(void *context, u32 reason);
 
 
-extern void **av_disp_alloc_mtx_buffers(u32 count, s32 useArena);
-extern uintptr_t av_system_extra_mem_top;
-extern uintptr_t av_system_extra_mem_bottom;
 
 typedef struct {
     int heap;
@@ -37,10 +39,6 @@ typedef struct {
 u32 alloc_pad_0 = 0;
 u32 alloc_pad_1 = 0;
 u32 alloc_prev_heap = -1;
-char alloc_str_size_is_0[] = "Alloc: warning : allocate size is 0.\n";
-char alloc_str_cannot_free[] = "Cannot free memory.";
-char alloc_str_not_enough_delay_elem[] = "Not enought [free delay elem].";
-static char alloc_str_alloc_c[] = "alloc.c";
 
 s32 alloc_main_heap;
 int alloc_system_heap;
@@ -78,7 +76,7 @@ s32 alloc_recreate_main_heap(void) {
     OSGetArenaLo();
     bitmap_free_and_reset_sprites(188);
     for (heap = alloc_system_heap + 1; heap < 8; heap++) {
-        if ((u32)OSGetHeapSize(heap) != 0xFFFFFFFF) {
+        if (OSGetHeapSize(heap) != 0xFFFFFFFF) {
             OSDestroyHeap(heap);
         }
     }
@@ -96,7 +94,7 @@ void *alloc_from_heap(int heap, s32 size, const char *file, int line) {
     void *allocation;
 
     if (size == 0) {
-        OSReport(alloc_str_size_is_0);
+        OSReport("Alloc: warning : allocate size is 0.\n");
         return NULL;
     }
     allocation = OSAllocFromHeapFileLine(heap, size, file, line);
@@ -118,7 +116,7 @@ void *alloc_zeroed_from_heap(int heap, s32 size, const char *file, int line) {
 
 void alloc_free_to_heap(int heap, void *allocation, const char *file, int line) {
     if (allocation == NULL) {
-        OSPanic(file, line, alloc_str_cannot_free);
+        OSPanic(file, line, "Cannot free memory.");
     }
     OSFreeToHeapFileLine(heap, allocation, file, line);
 }
@@ -130,16 +128,16 @@ void alloc_free_delayed(int heap, void *allocation, u32 frames, const char *file
     DelayFreeEntry *entry;
 
     if (allocation == NULL) {
-        OSPanic(file, line, alloc_str_cannot_free);
+        OSPanic(file, line, "Cannot free memory.");
     }
     if (frames == 0) {
         if (allocation == NULL) {
-            OSPanic(file, line, alloc_str_cannot_free);
+            OSPanic(file, line, "Cannot free memory.");
         }
         OSFreeToHeapFileLine(heap, allocation, file, line);
     }
 
-    entry = (((DelayFreeEntry *)&alloc_delayed_frees));
+    entry = (alloc_delayed_frees);
     remaining = 0x20;
     while (remaining > 0) {
         if (entry->ptr == NULL) {
@@ -149,27 +147,23 @@ void alloc_free_delayed(int heap, void *allocation, u32 frames, const char *file
         entry++;
     }
     if (remaining == 0) {
-        OSPanic(file, line, alloc_str_not_enough_delay_elem);
+        OSPanic(file, line, "Not enought [free delay elem].");
     }
     entry->heap = heap;
     entry->frames = frames;
     entry->ptr = allocation;
 }
 
-
 void *alloc_from_extra_mem_top(uintptr_t size, u32 align) {
     uintptr_t start;
-    start = (align * ((av_system_extra_mem_top - size) / align));
+    start = align * ((av_system_extra_mem_top - size) / align);
     if ((align * ((av_system_extra_mem_top - size) / align)) < av_system_extra_mem_bottom) {
-    start = 0;
-    return (void *)start;
+        start = 0;
+        return (void *)start;
     }
     av_system_extra_mem_top = start;
     return (void *)start;
 }
-
-
-
 
 void *alloc_from_extra_mem_bottom(u32 size, u32 align) {
     intptr_t start = av_system_extra_mem_bottom;
@@ -202,9 +196,9 @@ void alloc_update_delayed_frees(void) {
                 ptr = entry->ptr;
                 heap = entry->heap;
                 if (ptr == NULL) {
-                    OSPanic(alloc_str_alloc_c, 0x15b, alloc_str_cannot_free);
+                    OSPanic("alloc.c", 0x15b, "Cannot free memory.");
                 }
-                OSFreeToHeapFileLine(heap, ptr, alloc_str_alloc_c, 0x15b);
+                OSFreeToHeapFileLine(heap, ptr, "alloc.c", 0x15b);
                 entry->ptr = NULL;
             }
         }
@@ -223,7 +217,7 @@ void fade_begin(s32 fade_in, u8 duration, TaskManager *value) {
 
     if (data->event_id != -1) {
         fade_stop();
-        fade_work.start_alpha = (65535.0f * fade_calc_alpha(&fade_work));
+        fade_work.start_alpha = 65535.0f * fade_calc_alpha(&fade_work);
     } else if (fade_in != 0) {
         data->start_alpha = -1;
     } else {
@@ -236,21 +230,21 @@ void fade_begin(s32 fade_in, u8 duration, TaskManager *value) {
         return;
     }
     if (fade_in != 0) {
-        fade_work.flags |= 2;
+        fade_work.flags |= FADE_IN;
         if (fade_work.start_alpha < 0x100) {
             fade_set_transparent();
             fade_work.start_alpha = 0;
             return;
         }
     } else {
-        fade_work.flags |= 4;
+        fade_work.flags |= FADE_OUT;
         if (fade_work.start_alpha > 0xff00) {
             screen_fade_set_alpha(1.0f);
             fade_work.start_alpha = -1;
             return;
         }
     }
-    fade_work.flags |= 1;
+    fade_work.flags |= FADE_ACTIVE;
     fade_work.timer = 0;
     fade_work.step = 1;
     fade_work.duration = duration;
@@ -262,7 +256,7 @@ void fade_begin(s32 fade_in, u8 duration, TaskManager *value) {
 }
 
 void fade_stop(void) {
-    if (fade_work.flags & 1) {
+    if (fade_work.flags & FADE_ACTIVE) {
         TaskManager *value = event_set_manager(fade_work.event_manager);
         event_remove(fade_work.event_id);
         event_set_manager(value);
@@ -271,22 +265,22 @@ void fade_stop(void) {
 
 int fade_is_active(void) {
     u8 value = fade_work.flags;
-    return value & 1;
+    return value & FADE_ACTIVE;
 }
 
 f32 fade_get_progress(void) {
     f32 ratio;
 
-    if ((fade_work.flags & 1) == 0) {
-        return (-1.0f);
+    if ((fade_work.flags & FADE_ACTIVE) == 0) {
+        return -1.0f;
     }
 
     ratio = (f32)fade_work.timer / fade_work.duration;
     if (ratio < 0.0f) {
-        return (0.0f);
+        return 0.0f;
     }
     if (ratio > 1.0f) {
-        return (1.0f);
+        return 1.0f;
     }
     return ratio;
 }
@@ -296,7 +290,7 @@ int fade_is_fade_in(void) {
 }
 
 void fade_clear_active(void) {
-    fade_work.flags &= 0xfe;
+    fade_work.flags &= (u8)~FADE_ACTIVE;
 }
 
 void fade_set_transparent(void) {
@@ -321,7 +315,7 @@ f32 fade_calc_alpha(FadeWork *obj) {
         alpha = ((f32)obj->timer) / value;
     }
 
-    if (obj->flags & 2) {
+    if (obj->flags & FADE_IN) {
         alpha = start_ratio * (1.0f - alpha);
     } else {
         alpha_span = 1.0f - start_ratio;
@@ -335,8 +329,8 @@ void fade_ctrl_free_func(void *context, u32 reason) {
     FadeWork *obj = context;
 
     if (reason == 1) {
-        obj->flags &= 0xFE;
-        if (obj->flags & 2) {
+        obj->flags &= (u8)~FADE_ACTIVE;
+        if (obj->flags & FADE_IN) {
             fade_set_transparent();
         } else {
             screen_fade_set_alpha(1.0f);
@@ -362,15 +356,13 @@ void fade_ctrl(void *context) {
     } else {
         ratio = (f32)elapsed / max;
     }
-    if (obj->flags & 2) {
+    if (obj->flags & FADE_IN) {
         value = base * (1.0f - ratio);
     } else {
-{
-    f32 delta;
+        f32 delta;
         delta = 1.0f - base;
         delta *= ratio;
         value = base + delta;
-}
     }
     if (0.0f == value) {
         fade_set_transparent();
@@ -381,11 +373,11 @@ void fade_ctrl(void *context) {
     }
     obj->timer += obj->step;
     if (obj->timer > obj->duration) {
-        obj->flags &= 0xfe;
+        obj->flags &= (u8)~FADE_ACTIVE;
     }
-    if ((obj->flags & 1) == 0) {
+    if ((obj->flags & FADE_ACTIVE) == 0) {
         obj->event_id = -1;
-        obj->start_alpha = (65535.0f * value);
+        obj->start_alpha = 65535.0f * value;
         event_finish_current();
     }
 }
@@ -441,8 +433,8 @@ FadeWork fade_work = {
 u8 fade_str_fade_ctrl[0xA] = "fade_ctrl";
 
 typedef struct {
-    u32 head[5];
-    u8 *desc[32];
+    char for_pub[20]; /* the text of the last switch */
+    char *desc[32];
     u32 tail;
 } DipSwitchDescTable;
 
@@ -485,46 +477,40 @@ char *dip_names[32] __attribute__((aligned(4))) = {
 };
 
 DipSwitchDescTable dip_descriptions __attribute__((aligned(4))) = {
+    "\203p\203u\227pDIP\201i\224\304\227p\201j",
     {
-    0x83708375U,
-    0x97704449U,
-    0x50816994U,
-    0xC4977081U,
-    0x6A000000U,
-    },
-    {
-    (u8 *)"\203f\203o\203b\203O\202\360\227L\214\370\202\311\202\267\202\351\000\000\000",
-    (u8 *)"\203f\203o\203b\203O\225\\\216\246\202\360\215s\202\244\000",
-    (u8 *)"\203p\203t\203H\201[\203}\203\223\203X\203\202\203j\203^\217\355\202\311\225\\\216\246\000\000" "\000",
-    (u8 *)"\203p\203t\203H\201[\203}\203\223\203X\203\202\203j\203^\224\361\225\\\216\246\000",
-    (u8 *)"\203R\203\212\203W\203\207\203\223\202\360\225\\\216\246\202\267\202\351\000\000\000",
-    (u8 *)"\217\207\210\312\202\306\203^\203C\203\200\225\\\216\246\000\000\000",
-    (u8 *)"\216\324\224\324\215\206\225\\\216\246\000",
-    (u8 *)"\223G\216\324\221\226\215s\203\211\203C\203\223\202\360\216\346\223\276\000\000\000",
-    (u8 *)"\223G\216\324\221\226\215s\203\211\203C\203\223\202\360\225\\\216\246\000\000\000",
-    (u8 *)"\203\214\201[\203X\202\314\203V\201[\203P\203\223\203X\202\360\215s\202\355\202\310\202\242\000" "\000\000",
-    (u8 *)"\203\212\203^\203C\203A\202\265\202\310\202\242\000",
-    (u8 *)"\216\324\221\314\202\315\203_\203\201\201[\203W\202\360\216\363\202\257\202\310\202\242\000\000" "\000",
-    (u8 *)"1P\210\310\212O\202\314\216\324\202\360\216\251\223\256\221\200\217c\000\000\000",
-    (u8 *)"\203o\203b\203N\203O\203\211\203E\203\223\203h\224\361\225\\\216\246\000",
-    (u8 *)"\203X\203N\203\212\201[\203\223\203G\203t\203F\203N\203g\202n\202e\202e\000",
-    (u8 *)"\203G\203t\203F\203N\203g\202l\202`\202w\000\000\000",
-    (u8 *)"\202b\202o\202t \202l\202`\202w\000\000",
-    (u8 *)"\217\355\202\311\203G\203\223\203u\203\214\203\200\202\314\225\211\211\327\202\360\202\251\202" "\257\202\351\000\000\000",
-    (u8 *)"\224\274\202\306\202\244\226\276\202\314\202\335\225\\\216\246(Debug\202\314\202\335)",
-    (u8 *)"\203G\203t\203F\203N\203g\202n\202e\202e\000\000\000",
-    (u8 *)"ARAM\203t\203H\203\223\203g\224\361\225\\\216\246\000",
-    (u8 *)"\203X\203v\203\211\203C\203g\224\361\225\\\216\246\000\000\000",
-    (u8 *)"\202\255\202\351\202\334LOD\000\000",
-    (u8 *)"\202\255\202\351\202\334\224\361\225\\\216\246\000\000\000",
-    (u8 *)"\202\255\202\351\202\334\215\305\210\253\202\314\221g\215\207\202\271\202\305Load\000\000\000",
-    (u8 *)"MIPMAP\202\360\225\\\216\246\000\000\000",
-    (u8 *)"MIPMAP\215\305\217\343\210\312\202\360\203}\203X\203N\202\267\202\351\000\000\000",
-    (u8 *)"\225\250\227\235\203f\203o\203b\203O\000\000\000",
-    (u8 *)"\225\250\227\235\203I\203u\203W\203F\224\361\225\\\216\246\000",
-    (u8 *)"\212J\224\255\222\206\202\314\203Z\203\214\203N\203^\202\311\215s\202\253\202\334\202\267\000",
-    (u8 *)"CAM\203R\203\223\203g\203\215\201[\203\213 from 2P Pad",
-    (u8 *)&dip_descriptions,
+    "\203f\203o\203b\203O\202\360\227L\214\370\202\311\202\267\202\351\000\000\000",
+    "\203f\203o\203b\203O\225\\\216\246\202\360\215s\202\244\000",
+    "\203p\203t\203H\201[\203}\203\223\203X\203\202\203j\203^\217\355\202\311\225\\\216\246\000\000" "\000",
+    "\203p\203t\203H\201[\203}\203\223\203X\203\202\203j\203^\224\361\225\\\216\246\000",
+    "\203R\203\212\203W\203\207\203\223\202\360\225\\\216\246\202\267\202\351\000\000\000",
+    "\217\207\210\312\202\306\203^\203C\203\200\225\\\216\246\000\000\000",
+    "\216\324\224\324\215\206\225\\\216\246\000",
+    "\223G\216\324\221\226\215s\203\211\203C\203\223\202\360\216\346\223\276\000\000\000",
+    "\223G\216\324\221\226\215s\203\211\203C\203\223\202\360\225\\\216\246\000\000\000",
+    "\203\214\201[\203X\202\314\203V\201[\203P\203\223\203X\202\360\215s\202\355\202\310\202\242\000" "\000\000",
+    "\203\212\203^\203C\203A\202\265\202\310\202\242\000",
+    "\216\324\221\314\202\315\203_\203\201\201[\203W\202\360\216\363\202\257\202\310\202\242\000\000" "\000",
+    "1P\210\310\212O\202\314\216\324\202\360\216\251\223\256\221\200\217c\000\000\000",
+    "\203o\203b\203N\203O\203\211\203E\203\223\203h\224\361\225\\\216\246\000",
+    "\203X\203N\203\212\201[\203\223\203G\203t\203F\203N\203g\202n\202e\202e\000",
+    "\203G\203t\203F\203N\203g\202l\202`\202w\000\000\000",
+    "\202b\202o\202t \202l\202`\202w\000\000",
+    "\217\355\202\311\203G\203\223\203u\203\214\203\200\202\314\225\211\211\327\202\360\202\251\202" "\257\202\351\000\000\000",
+    "\224\274\202\306\202\244\226\276\202\314\202\335\225\\\216\246(Debug\202\314\202\335)",
+    "\203G\203t\203F\203N\203g\202n\202e\202e\000\000\000",
+    "ARAM\203t\203H\203\223\203g\224\361\225\\\216\246\000",
+    "\203X\203v\203\211\203C\203g\224\361\225\\\216\246\000\000\000",
+    "\202\255\202\351\202\334LOD\000\000",
+    "\202\255\202\351\202\334\224\361\225\\\216\246\000\000\000",
+    "\202\255\202\351\202\334\215\305\210\253\202\314\221g\215\207\202\271\202\305Load\000\000\000",
+    "MIPMAP\202\360\225\\\216\246\000\000\000",
+    "MIPMAP\215\305\217\343\210\312\202\360\203}\203X\203N\202\267\202\351\000\000\000",
+    "\225\250\227\235\203f\203o\203b\203O\000\000\000",
+    "\225\250\227\235\203I\203u\203W\203F\224\361\225\\\216\246\000",
+    "\212J\224\255\222\206\202\314\203Z\203\214\203N\203^\202\311\215s\202\253\202\334\202\267\000",
+    "CAM\203R\203\223\203g\203\215\201[\203\213 from 2P Pad",
+    dip_descriptions.for_pub,
     },
     0x00000000U
 };

@@ -1,3 +1,10 @@
+#include "game/sound_id.h"
+#include "game/sprite_flags.h"
+#include "game/race_state.h"
+#include "game/hud_flag.h"
+#include "game/image_id.h"
+#include "game/race_mode.h"
+#include "game/language.h"
 #include "game/main_rel/ax_course_record.h"
 #include "rel/main_rel/_prolog_d_api.h"
 #include "rel/main_rel/bitmap_api.h"
@@ -27,11 +34,23 @@
 #include "rel/main_rel/sprite_api.h"
 #include "rel/main_rel/ghost_api.h"
 
-/* GFZJ01 lacks one entry of the image table below 0x941E, so its ids from 0x9420 on are one lower. */
-#define BG_WIN_IMAGE(usa) VERSION_SELECT(usa, usa, (usa) - 1)
+/* how the race ended for a view */
+enum {
+    VIEW_END_ENERGY_OUT = 1,
+    VIEW_END_COURSE_OUT = 2,
+    VIEW_END_GOAL = 3,
+    VIEW_END_TIME_OVER = 4,
+};
+
+/* GameResultView.flags */
+#define VIEW_BOOST_SHOWN 0x1
+#define VIEW_FINAL_LAP_SHOWN 0x2
+#define VIEW_NO_MESSAGES 0x4  /* the machine is out of the race */
+#define VIEW_GAP_TO_LEADER 0x8  /* the time gap shown is the one to the leader */
+#define VIEW_GAP_TO_SECOND 0x10  /* the leader's lead over the second */
+
 
 #include "game/main_rel/bg_win_c_types.h"
-
 
 extern u8 game_time_over_view_mask;
 extern u8 game_energy_out_view_mask;
@@ -39,27 +58,11 @@ extern u8 game_course_out_view_mask;
 extern u8 game_goal_view_mask;
 extern u16 game_view_end_timers[4];
 
-struct GameResultGapView {
-    u8 flags;
-    u8 pad_1[7];
-    u8 laps_done;
-    u8 time_gap_timer;
-    u8 pad_A[2];
-    u32 lap_end_total_time;
-};
 typedef struct { s32 x,y,w,h; } Strip;
 
 #include "rel/main_rel/task_manager.h"
-extern void ex_time_cnt(void *context);
-extern void count_down_event(void *context);
 extern void game_result_draw_view_messages(s32);
 extern void game_result_draw_view_end(s32 index, u32 flags);
-extern u16 bitmap_get_image_height(u32);
-extern void game_result_set_view_scissor_shift_x(const FontDrawPacket *, FontVertex *);
-extern void sprite_set_cell(FontDrawPacket *, u32, s16, s16);
-extern void game_result_draw_retire(int);
-extern void game_result_draw_goal(s32, s32);
-extern void game_result_draw_time_gap(struct GameResultGapView *player);
 
 f32 game_result_viewports[4][4];
 GameResultView game_result_views[4];
@@ -77,7 +80,7 @@ void GameResultDisp(void *context) {
 
     index = camera_get_current_view();
     mask = 1 << index;
-    if ((game_race_state.flags & 0x00000800) != 0) {
+    if ((game_race_state.flags & RACE_FLAG_IS_REPLAY) != 0) {
         return;
     }
 
@@ -94,18 +97,18 @@ void GameResultDisp(void *context) {
     hit = flags & mask;
 
     if (hit != 0) {
-        hud_flags[index] &= VERSION_SELECT(0x3c2, 0x3c2, 0x3c0);
+        hud_flags[index] &= HUD_STORY_RESULTS;
     }
 
     if (hit == 0) {
         GameResultView *state = &game_result_views[index];
 
-        if ((state->flags & 0x4) == 0) {
+        if ((state->flags & VIEW_NO_MESSAGES) == 0) {
             game_result_draw_view_messages(index);
         }
     }
 
-    if ((game_race_state.flags & 0x8) != 0) {
+    if ((game_race_state.flags & RACE_FLAG_HIDE_RESULTS) != 0) {
         return;
     }
 
@@ -113,10 +116,10 @@ void GameResultDisp(void *context) {
         game_result_draw_view_end(index, mask);
     }
 
-    if ((game_race_state.flags & 0x1000) == 0) {
+    if ((game_race_state.flags & RACE_FLAG_SHOW_RESULTS) == 0) {
         return;
     }
-    if (bitmap_is_loaded(0x97) == 0) {
+    if (bitmap_is_loaded(IMAGE_GROUP_RES) == 0) {
         return;
     }
     if (game_view_end_timers[index] != 0) {
@@ -177,15 +180,15 @@ static void bg_win_c_standin_draw_constants(FontColor *color, f32 *out, f32 x) {
     out[19] = x + 8.0f;
 }
 
-#define CONVERT(p) \
-    (p).scale_x = sprite_to_viewport_width((p).scale_x); \
-    (p).scale_y = sprite_to_viewport_height((p).scale_y); \
-    (p).x = sprite_to_viewport_x((p).x); \
-    (p).y = sprite_to_viewport_y((p).y)
+static inline void bg_win_convert_to_viewport(FontDrawPacket *p) {
+    p->scale_x = sprite_to_viewport_width(p->scale_x);
+    p->scale_y = sprite_to_viewport_height(p->scale_y);
+    p->x = sprite_to_viewport_x(p->x);
+    p->y = sprite_to_viewport_y(p->y);
+}
 
 #define SET_COLOR(p, v) (p).color_add.r = (p).color_add.g = (p).color_add.b = (v)
 
-#define SET_VALUE(p, v) ((p).vertex_callback_param = (v))
 
 static inline s32 game_result_get_ordinal(s32 n) {
     s32 teen = 0;
@@ -232,31 +235,31 @@ void game_result_draw_goal(s32 end_timer, s32 view) {
     s32 otherY;
     s32 id;
 
-    if (game_race_state.flags & 0x1000) return;
-    if (game_race_state.mode == 2) start = 0;
-    else if (game_race_state.flags & 0x4000000) start = 0;
+    if (game_race_state.flags & RACE_FLAG_SHOW_RESULTS) return;
+    if (game_race_state.mode == RACE_MODE_TIME_ATTACK) start = 0;
+    else if (game_race_state.flags & RACE_FLAG_PRACTICE) start = 0;
     else start = 300;
 
-    entry = &game_race_state.players[((CarBody *)car_get_body(view))->index];
-    half_height = (bitmap_get_image_height(0x941D) >> 1) & 0x7FFF;
-    image_height = bitmap_get_image_height(0x941D);
+    entry = &game_race_state.players[car_get_body(view)->index];
+    half_height = (bitmap_get_image_height(BMP_RAC_IMPRESSIVE) >> 1) & 0x7FFF;
+    image_height = bitmap_get_image_height(BMP_RAC_IMPRESSIVE);
     ranking_get_course_records(game_race_state.course_id, &rank1.record, &rank2.record, &rank3.record);
     if (rank1.record.time > (record = entry->race_times[game_race_state.race_index]) || record < game_race_state.target_time) {
-        if (game_race_state.mode == 2 && ghost_get_result()) {
-            other = bitmap_get_image_height(BG_WIN_IMAGE(0x9420));
+        if (game_race_state.mode == RACE_MODE_TIME_ATTACK && ghost_get_result()) {
+            other = bitmap_get_image_height(BMP_RAC_LOSER);
             y = 240.0f - (half_height / 2) - (image_height / 2);
             otherY = 240.0f + (half_height / 2) + (other / 2);
         } else {
-            other = bitmap_get_image_height(0x941B);
+            other = bitmap_get_image_height(BMP_RAC_FINISH);
             y = 240.0f - (half_height / 2) - (image_height / 2);
             otherY = 240.0f + (half_height / 2) + (other / 2);
         }
     } else {
-        if (game_race_state.mode == 2 && ghost_get_result()) { y = 240; otherY = 0; }
+        if (game_race_state.mode == RACE_MODE_TIME_ATTACK && ghost_get_result()) { y = 240; otherY = 0; }
         else { y = 240; otherY = 0; }
     }
 
-    if (game_race_state.mode == 2 && ghost_get_result()) {
+    if (game_race_state.mode == RACE_MODE_TIME_ATTACK && ghost_get_result()) {
         s32 elapsed = 480 - end_timer;
 
         fade = CLAMP_LOW_FIRST(elapsed / 120.0f, 0.0f, 1.0f);
@@ -265,24 +268,24 @@ void game_result_draw_goal(s32 end_timer, s32 view) {
             f32 growth;
             p = sprite_default_packet;
             growth = 20.0f * (1.0f - amount);
-            p.image = BG_WIN_IMAGE(0x9434);
+            p.image = BMP_RAC_WINNER;
             p.x = 320.0f;
             p.y = y;
-            p.flags = 10;
+            p.flags = SPRITE_CENTER;
             p.alpha = amount;
             stretch = 1.0f + growth;
             p.scale_x *= stretch;
             p.scale_y /= stretch;
             SET_COLOR(p, ((255.0f * growth) / 10.0f));
-            CONVERT(p);
+            bg_win_convert_to_viewport(&p);
             SprToBuf(&p);
         } else {
             p = sprite_default_packet;
-            p.image = BG_WIN_IMAGE(0x9420);
+            p.image = BMP_RAC_LOSER;
             p.x = 320.0f;
             p.y = y;
-            p.flags = 10;
-            CONVERT(p);
+            p.flags = SPRITE_CENTER;
+            bg_win_convert_to_viewport(&p);
             p.alpha = fade;
             SprToBuf(&p);
         }
@@ -307,7 +310,7 @@ void game_result_draw_goal(s32 end_timer, s32 view) {
                     }
                 }
                 p = sprite_default_packet;
-                p.image = 0x941B;
+                p.image = BMP_RAC_FINISH;
                 sprite_set_image_rect(&p, p.image, strips[i].x, strips[i].y,
                            strips[i].w, strips[i].h);
                 p.x = x + strips[i].w / 2;
@@ -323,10 +326,10 @@ void game_result_draw_goal(s32 end_timer, s32 view) {
                 }
                 p.scale_x *= zoom;
                 p.scale_y *= zoom;
-                CONVERT(p);
+                bg_win_convert_to_viewport(&p);
                 p.vertex_callback = game_result_set_view_scissor_shift_x;
-                SET_VALUE(p, sprite_to_viewport_width(strips[i].h * mathutil_tan(0xAAA)) + (view * 1000000));
-                p.flags = 0x400000A;
+                (p.vertex_callback_param = (sprite_to_viewport_width(strips[i].h * mathutil_tan(0xAAA)) + (view * 1000000)));
+                p.flags = SPRITE_CALLBACK | SPRITE_CENTER;
                 SprToBuf(&p);
                 x += strips[i].w;
                 x++;
@@ -334,8 +337,8 @@ void game_result_draw_goal(s32 end_timer, s32 view) {
         }
     }
 
-    if (game_race_state.mode == 2) {
-        view_player = &game_race_state.players[((CarBody *)car_get_body(view))->index];
+    if (game_race_state.mode == RACE_MODE_TIME_ATTACK) {
+        view_player = &game_race_state.players[car_get_body(view)->index];
         bad = 0;
         sels_find_cup_course(game_race_state.course_id, &cup, &index);
         best = game_race_state.target_time;
@@ -346,16 +349,16 @@ void game_result_draw_goal(s32 end_timer, s32 view) {
         ranking_get_course_records(game_race_state.course_id, &rank4.record, &rank5.record, &rank6.record);
         if (rank4.record.time > (record2 = view_player->race_times[game_race_state.race_index])) {
             work = 1;
-            id = 0x941D;
+            id = BMP_RAC_IMPRESSIVE;
             if (game_is_sound_enabled()) {
-                if (end_timer == 420) sound_se_play(0xA9064900);
-                if (end_timer == 360) sound_se_play(0xA9064A00);
+                if (end_timer == 420) sound_se_play(SE_CALL_IMPRESSIVE_1);
+                if (end_timer == 360) sound_se_play(SE_CALL_IMPRESSIVE_2);
             }
         } else if (bad && record2 < game_race_state.target_time) {
             work = 0;
         } else if (current > record2) {
             work = 0;
-            if (game_is_sound_enabled() && end_timer == 420) sound_se_play(0xA9072A00);
+            if (game_is_sound_enabled() && end_timer == 420) sound_se_play(SE_CALL_TARGET_MISSED);
         } else {
             work = 0;
         }
@@ -364,7 +367,7 @@ void game_result_draw_goal(s32 end_timer, s32 view) {
             p.image = id;
             p.x = 320.0f;
             p.y = otherY;
-            p.flags = 0x400000A;
+            p.flags = SPRITE_CALLBACK | SPRITE_CENTER;
             clamped = CLAMP_LOW_FIRST(end_timer, 420, 480);
             fade4 = (480 - clamped) / 60.0f;
             p.alpha = fade4;
@@ -383,9 +386,9 @@ void game_result_draw_goal(s32 end_timer, s32 view) {
                 SET_COLOR(p, ((255.0f * stretch4) / 10.0f));
                 p.alpha = 1.0f - stretch4 / 20.0f;
             }
-            CONVERT(p);
+            bg_win_convert_to_viewport(&p);
             p.vertex_callback = game_result_set_view_scissor;
-            SET_VALUE(p, view);
+            (p.vertex_callback_param = view);
             SprToBuf(&p);
             if (work == 1 && p.alpha < 1.0f) {
                 p.x = 320.0f - (5120.0f * (1.0f - p.alpha));
@@ -403,7 +406,7 @@ void game_result_draw_goal(s32 end_timer, s32 view) {
         if (end_timer == start - 5) sound_play_place_se(place);
         if (place < 3) {
             p = sprite_default_packet;
-            p.image = BG_WIN_IMAGE(0x9459);
+            p.image = BMP_RAC_POS_123;
             sprite_set_cell_grid(0, 0, 112, bitmap_get_image_height(p.image), 3, 1);
             sprite_set_cell(&p, p.image, place, 0);
             p.x = 320.0f;
@@ -411,14 +414,14 @@ void game_result_draw_goal(s32 end_timer, s32 view) {
             p.scale_x *= scale;
             p.scale_y *= scale;
             p.alpha = fade5;
-            p.flags = 0x400000B;
-            CONVERT(p);
+            p.flags = SPRITE_CALLBACK | SPRITE_RIGHT;
+            bg_win_convert_to_viewport(&p);
             p.vertex_callback = game_result_set_view_scissor;
-            SET_VALUE(p, view);
+            (p.vertex_callback_param = view);
             SprToBuf(&p);
 
             p = sprite_default_packet;
-            p.image = BG_WIN_IMAGE(0x9424);
+            p.image = BMP_RAC_POS_123_TH;
             sprite_set_cell_grid(0, 0, 120, bitmap_get_image_height(p.image), 3, 1);
             sprite_set_cell(&p, p.image, suffix, 0);
             p.x = 320.0f;
@@ -426,14 +429,14 @@ void game_result_draw_goal(s32 end_timer, s32 view) {
             p.scale_x *= scale;
             p.scale_y *= scale;
             p.alpha = fade5;
-            p.flags = 0x4000005;
-            CONVERT(p);
+            p.flags = SPRITE_CALLBACK | SPRITE_TOP_LEFT;
+            bg_win_convert_to_viewport(&p);
             p.vertex_callback = game_result_set_view_scissor;
-            SET_VALUE(p, view);
+            (p.vertex_callback_param = view);
             SprToBuf(&p);
         } else if (place < 9) {
             p = sprite_default_packet;
-            p.image = BG_WIN_IMAGE(0x945A);
+            p.image = BMP_RAC_POS_IRON;
             sprite_set_cell_grid(0, 0, 112, (bitmap_get_image_height(p.image) >> 1) & 0x7FFF, 5, 2);
             sprite_set_cell(&p, p.image, number % 5, number / 5);
             p.x = 320.0f;
@@ -441,14 +444,14 @@ void game_result_draw_goal(s32 end_timer, s32 view) {
             p.scale_x *= scale;
             p.scale_y *= scale;
             p.alpha = fade5;
-            p.flags = 0x400000B;
-            CONVERT(p);
+            p.flags = SPRITE_CALLBACK | SPRITE_RIGHT;
+            bg_win_convert_to_viewport(&p);
             p.vertex_callback = game_result_set_view_scissor;
-            SET_VALUE(p, view);
+            (p.vertex_callback_param = view);
             SprToBuf(&p);
 
             p = sprite_default_packet;
-            p.image = BG_WIN_IMAGE(0x9426);
+            p.image = BMP_RAC_POS_IRON_TH;
             sprite_set_cell_grid(0, 0, 120, bitmap_get_image_height(p.image), 4, 1);
             sprite_set_cell(&p, p.image, suffix, 0);
             p.x = 320.0f;
@@ -456,14 +459,14 @@ void game_result_draw_goal(s32 end_timer, s32 view) {
             p.scale_x *= scale;
             p.scale_y *= scale;
             p.alpha = fade5;
-            p.flags = 0x4000005;
-            CONVERT(p);
+            p.flags = SPRITE_CALLBACK | SPRITE_TOP_LEFT;
+            bg_win_convert_to_viewport(&p);
             p.vertex_callback = game_result_set_view_scissor;
-            SET_VALUE(p, view);
+            (p.vertex_callback_param = view);
             SprToBuf(&p);
         } else {
             p = sprite_default_packet;
-            p.image = BG_WIN_IMAGE(0x945A);
+            p.image = BMP_RAC_POS_IRON;
             sprite_set_cell_grid(0, 0, 112, (bitmap_get_image_height(p.image) >> 1) & 0x7FFF, 5, 2);
             digit = number % 10;
             sprite_set_cell(&p, p.image, digit % 5, digit / 5);
@@ -472,14 +475,14 @@ void game_result_draw_goal(s32 end_timer, s32 view) {
             stretch5 = 0.9f * scale;
             p.scale_x *= stretch5;
             p.scale_y *= scale;
-            p.flags = 0x400000A;
-            CONVERT(p);
+            p.flags = SPRITE_CALLBACK | SPRITE_CENTER;
+            bg_win_convert_to_viewport(&p);
             p.vertex_callback = game_result_set_view_scissor;
-            SET_VALUE(p, view);
+            (p.vertex_callback_param = view);
             SprToBuf(&p);
 
             p = sprite_default_packet;
-            p.image = BG_WIN_IMAGE(0x945A);
+            p.image = BMP_RAC_POS_IRON;
             sprite_set_cell_grid(0, 0, 112, (bitmap_get_image_height(p.image) >> 1) & 0x7FFF, 5, 2);
             digit = number / 10;
             sprite_set_cell(&p, p.image, digit % 5, digit / 5);
@@ -487,14 +490,14 @@ void game_result_draw_goal(s32 end_timer, s32 view) {
             p.y = ((bitmap_get_image_height(p.image) >> 1) & 0x7FFF) / 2 + 144;
             p.scale_x *= stretch5;
             p.scale_y *= scale;
-            p.flags = 0x400000B;
-            CONVERT(p);
+            p.flags = SPRITE_CALLBACK | SPRITE_RIGHT;
+            bg_win_convert_to_viewport(&p);
             p.vertex_callback = game_result_set_view_scissor;
-            SET_VALUE(p, view);
+            (p.vertex_callback_param = view);
             SprToBuf(&p);
 
             p = sprite_default_packet;
-            p.image = BG_WIN_IMAGE(0x9426);
+            p.image = BMP_RAC_POS_IRON_TH;
             sprite_set_cell_grid(0, 0, 120, bitmap_get_image_height(p.image), 4, 1);
             sprite_set_cell(&p, p.image, suffix, 0);
             p.x = 370.0f;
@@ -502,32 +505,30 @@ void game_result_draw_goal(s32 end_timer, s32 view) {
             p.scale_x *= scale;
             p.scale_y *= scale;
             p.alpha = fade5;
-            p.flags = 0x4000005;
-            CONVERT(p);
+            p.flags = SPRITE_CALLBACK | SPRITE_TOP_LEFT;
+            bg_win_convert_to_viewport(&p);
             p.vertex_callback = game_result_set_view_scissor;
-            SET_VALUE(p, view);
+            (p.vertex_callback_param = view);
             SprToBuf(&p);
         }
     }
 }
 
-#undef CONVERT
 #undef SET_COLOR
-#undef SET_VALUE
 
 void game_result_draw_retire(int end_timer) {
     FontDrawPacket s;
 
     s = sprite_default_packet;
 
-    if (game_race_state.flags & 0x8000) {
+    if (game_race_state.flags & RACE_FLAG_NO_RETIRE) {
         return;
     }
 
     s.x = 320.0f;
     s.y = 240.0f;
-    s.image = BG_WIN_IMAGE(0x942B);
-    s.flags = 10;
+    s.image = BMP_RAC_RETIRE;
+    s.flags = SPRITE_CENTER;
 
     if (camera_get_view_count() > 1 || game_race_state.machine_stock == 0) {
         if (240.0f < end_timer) {
@@ -568,18 +569,18 @@ void game_result_draw_view_end(s32 index, u32 flags) {
 
     flags &= 0xff;
     if (game_time_over_view_mask & flags) {
-        state = 4;
+        state = VIEW_END_TIME_OVER;
     } else if (game_course_out_view_mask & flags) {
-        state = 2;
+        state = VIEW_END_COURSE_OUT;
     } else if (game_energy_out_view_mask & flags) {
-        state = 1;
+        state = VIEW_END_ENERGY_OUT;
     } else if (game_goal_view_mask & flags) {
-        state = 3;
+        state = VIEW_END_GOAL;
     } else {
         return;
     }
 
-    if (game_race_state.flags & 0x1000) {
+    if (game_race_state.flags & RACE_FLAG_SHOW_RESULTS) {
         game_result_views[index].retire_shown = 0;
     } else {
         game_result_views[index].retire_shown = 1;
@@ -589,27 +590,27 @@ void game_result_draw_view_end(s32 index, u32 flags) {
     font_reset();
     font_set_viewport_relative(1);
     font_enable_shadow();
-    font_set_align(9);
+    font_set_align(TEXT_CENTER | TEXT_MIDDLE);
 
     switch (state) {
-    case 1: {
+    case VIEW_END_ENERGY_OUT: {
         u16 v = game_view_end_timers[index];
         if (game_result_views[index].retire_shown != 0) {
             game_result_draw_retire(v);
         }
         break;
     }
-    case 2: {
+    case VIEW_END_COURSE_OUT: {
         u16 v = game_view_end_timers[index];
         if (game_result_views[index].retire_shown != 0) {
             game_result_draw_retire(v);
         }
         break;
     }
-    case 3:
+    case VIEW_END_GOAL:
         game_result_draw_goal(game_view_end_timers[index], index);
         break;
-    case 4: {
+    case VIEW_END_TIME_OVER: {
         u16 v = game_view_end_timers[index];
         if (game_result_views[index].retire_shown != 0) {
             game_result_draw_retire(v);
@@ -652,9 +653,8 @@ void ex_time_cnt(void *context) {
 // Hides the timed messages of a view.
 
 void game_result_hide_messages(s32 index) {
-    game_result_views[index].flags |= 4;
+    game_result_views[index].flags |= VIEW_NO_MESSAGES;
 }
-
 
 void game_result_reset(void) {
     s32 i;
@@ -674,11 +674,11 @@ void game_result_reset(void) {
     game_result_second_gap_requested = 0;
 }
 
-void game_result_show_leader_gap(s32 index, u32 value, void *manager) {
+void game_result_show_leader_gap(s32 index, u32 value, TaskManager *manager) {
     if (game_race_state.leader_laps_done - game_result_views[index].laps_done < 4) {
-        void *result;
+        TaskManager *result;
 
-        game_result_views[index].flags |= 8;
+        game_result_views[index].flags |= VIEW_GAP_TO_LEADER;
         game_result_views[index].lap_end_total_time = value;
         result = event_set_manager(manager);
         event_set("count_down_event", count_down_event, &game_result_views[index].time_gap_timer, 13);
@@ -714,12 +714,10 @@ void game_result_show_second_gap(void) {
         s32 count = game_race_state.leader_laps_done;
         game_result_second_gap_requested = 0;
         if (count - laps_done < 4 && index != -1) {
-            s32 offset = index * 0x34;
-            GameResultView *entry = (GameResultView *)((u8 *)game_result_views + offset);
-            entry->flags |= 0x10;
+            game_result_views[index].flags |= VIEW_GAP_TO_SECOND;
             result = event_set_manager(value);
-            event_set("count_down_event", count_down_event, &entry->time_gap_timer, 13);
-            (&game_result_views[0].time_gap_timer)[offset] = 0x3c;
+            event_set("count_down_event", count_down_event, &game_result_views[index].time_gap_timer, 13);
+            game_result_views[index].time_gap_timer = 0x3c;
             event_set_manager(result);
         }
     }
@@ -727,59 +725,52 @@ void game_result_show_second_gap(void) {
 
 // Shows the boost message, once per race.
 
-void game_result_show_boost(s32 index, void *manager) {
-    if (!(game_result_views[index].flags & 1)) {
-        void *value = event_set_manager(manager);
+void game_result_show_boost(s32 index, TaskManager *manager) {
+    if (!(game_result_views[index].flags & VIEW_BOOST_SHOWN)) {
+        TaskManager *value = event_set_manager(manager);
 
         event_set("ex_time_cnt", ex_time_cnt, &game_result_views[index].boost_timer, 13);
         game_result_views[index].boost_timer = 0xff;
         event_set_manager(value);
-        game_result_views[index].flags |= 1;
+        game_result_views[index].flags |= VIEW_BOOST_SHOWN;
     }
 }
 
 // Shows the final lap message, once per race.
 
-void game_result_show_final_lap(s32 index, void *manager) {
-    GameResultView *obj;
-    s32 offset = index * 0x34;
+void game_result_show_final_lap(s32 index, TaskManager *manager) {
+    if (!(game_result_views[index].flags & VIEW_FINAL_LAP_SHOWN)) {
+        TaskManager *value = event_set_manager(manager);
 
-    obj = (GameResultView *)((u8 *)game_result_views + offset);
-    if (!(obj->flags & 2)) {
-        void *value = event_set_manager(manager);
-
-        event_set("ex_time_cnt", ex_time_cnt, &obj->final_lap_timer, 13);
-        (&game_result_views[0].final_lap_timer)[offset] = 0xff;
+        event_set("ex_time_cnt", ex_time_cnt, &game_result_views[index].final_lap_timer, 13);
+        game_result_views[index].final_lap_timer = 0xff;
         event_set_manager(value);
-        obj->flags |= 2;
+        game_result_views[index].flags |= VIEW_FINAL_LAP_SHOWN;
     }
 }
 
-void game_result_show_lap_time(s32 index, u32 lap_time, u8 laps_done, void *manager) {
-    void *obj;
-    GameResultView *entry;
+void game_result_show_lap_time(s32 index, u32 lap_time, u8 laps_done, TaskManager *manager) {
+    TaskManager *obj;
 
     obj = event_set_manager(manager);
-    event_set("count_down_event", count_down_event, &(&game_result_views[0].flags)[index * 0x34] + 3, 13);
-    (&game_result_views[0].flags)[index * 0x34 + 3] = 0x5a;
+    event_set("count_down_event", count_down_event, &game_result_views[index].lap_time_timer, 13);
+    game_result_views[index].lap_time_timer = 0x5a;
     event_set_manager(obj);
-    entry = (GameResultView *)((u8 *)game_result_views + index * 0x34);
-    entry->lap_times[(laps_done - 1) % 8] = lap_time;
-    entry->lap_time = lap_time;
-    entry->laps_done = laps_done;
+    game_result_views[index].lap_times[(laps_done - 1) % 8] = lap_time;
+    game_result_views[index].lap_time = lap_time;
+    game_result_views[index].laps_done = laps_done;
 }
 
 // Shows the time extension message.
 
-void game_result_show_time_extension(s32 index, void *manager) {
-    void *value = event_set_manager(manager);
+void game_result_show_time_extension(s32 index, TaskManager *manager) {
+    TaskManager *value = event_set_manager(manager);
 
     event_set("ex_time_cnt", ex_time_cnt, &game_result_views[index].time_extension_timer, 13);
     game_result_views[index].time_extension_timer = 0xff;
     event_set_manager(value);
     game_result_views[index].time_extension_timer = 0xff;
 }
-
 
 /* REVIEW NOTE: game_result_init_banner, game_result_open_banner and game_result_draw_lap_time are inferred. Retail inlines them into
    game_result_draw_view_messages; their literals stay where their bodies are, ahead of game_result_draw_final_lap's and game_result_draw_time_gap's. */
@@ -789,7 +780,7 @@ static void game_result_init_banner(FontDrawPacket *packet, s32 index, u32 image
     packet->y = sprite_to_viewport_y(150.0f);
     packet->z = z;
     packet->image = image;
-    packet->flags = 0x400000A;
+    packet->flags = SPRITE_CALLBACK | SPRITE_CENTER;
     packet->vertex_callback = game_result_set_view_scissor;
     packet->vertex_callback_param = (f32)index;
 }
@@ -813,7 +804,7 @@ void game_result_draw_final_lap(GameResultView *player, s32 index) {
     u32 time;
     f32 zoom;
     f32 *uv;
-    void *flags_ptr;
+    u32 *flags_ptr;
     f32 remain;
     f32 offset_y;
     f32 sine_limit;
@@ -824,35 +815,34 @@ void game_result_draw_final_lap(GameResultView *player, s32 index) {
     f32 offset;
     FontDrawPacket packet;
     if (player->final_lap_timer == 255) {
-        if (game_is_sound_enabled() != 0) sound_se_play(0xA9061700);
+        if (game_is_sound_enabled() != 0) sound_se_play(SE_CALL_FINAL_LAP);
         player->final_lap_timer = 120;
     }
     packet = sprite_default_packet;
-    packet.image = 0x941A;
+    packet.image = BMP_RAC_FINALLAP;
     packet.x = sprite_to_viewport_x(320.0f);
     packet.y = sprite_to_viewport_y(150.0f);
-    packet.z = 0.00100000005f;
-    packet.scale_x *= camera_get_view_count() == 1 ? (1.0f) : (0.800000012f);
-    scale_y = packet.scale_y * (camera_get_view_count() == 1 ? (1.0f) : (0.800000012f));
-    packet.flags = 0x400000A;
+    packet.z = 0.001f;
+    packet.scale_x *= camera_get_view_count() == 1 ? 1.0f : 0.8f;
+    scale_y = packet.scale_y * (camera_get_view_count() == 1 ? 1.0f : 0.8f);
+    packet.flags = SPRITE_CALLBACK | SPRITE_CENTER;
     packet.scale_y = scale_y;
     packet.vertex_callback_param = (f32)index;
     packet.vertex_callback = game_result_set_view_scissor;
     if (player->final_lap_timer > 110) {
         u32 colors[4] = {15, 7, 13, 5};
         f32 uvs[16] = {0.0f, 0.0f, 0.5f, 0.5f, 0.0f, 0.5f, 0.5f, 1.0f, 0.5f, 0.0f, 1.0f, 0.5f, 0.5f, 0.5f, 1.0f, 1.0f};
+        s32 i;
 
         level = 0.5f;
         half_scale_y = scale_y * level;
         level = packet.scale_x * level;
         packet.scale_x = level;
         packet.scale_y = half_scale_y;
-{
-    s32 i;
         uv = uvs;
         flags_ptr = colors;
         for (i = 0; i < 4; i++) {
-            quad_flags = *(u32 *)flags_ptr;
+            quad_flags = *flags_ptr;
             packet.u0 = uv[0];
             packet.v0 = uv[1];
             packet.u1 = uv[2];
@@ -863,20 +853,19 @@ void game_result_draw_final_lap(GameResultView *player, s32 index) {
             offset = 350.0f * remain;
             if (i & 1) offset_y = -offset_y;
             if (i & 2) offset = -offset;
-            packet.x = sprite_to_viewport_x((320.0f) - offset);
-            packet.y = sprite_to_viewport_y((150.0f) - offset_y);
+            packet.x = sprite_to_viewport_x(320.0f - offset);
+            packet.y = sprite_to_viewport_y(150.0f - offset_y);
             SprToBuf(&packet);
             uv += 4;
-            flags_ptr = (u8 *)flags_ptr + 4;
+            flags_ptr++;
         }
-}
     } else {
         if (player->final_lap_timer < 16) {
             level = mathutil_sin((s16)((16 - player->final_lap_timer) << 11));
             sine_limit = 1.0f;
-            level = 1.39999998f * level;
+            level = 1.4f * level;
             if (level > sine_limit) level = sine_limit;
-            brightness = (255.0f) * level;
+            brightness = 255.0f * level;
             packet.color_add.b = brightness;
             packet.color_add.g = brightness;
             packet.color_add.r = brightness;
@@ -887,16 +876,15 @@ void game_result_draw_final_lap(GameResultView *player, s32 index) {
             ratio = time / 10.0f;
             packet.alpha = ratio;
             remain_sq = (unit - ratio) * (unit - ratio);
-            rise = (90.0f) * remain_sq;
+            rise = 90.0f * remain_sq;
             packet.y -= rise;
-            zoom = unit + (f32)((2.0f) * remain_sq);
-            packet.scale_x = (f32)((1.5f) * zoom) * (camera_get_view_count() == 1 ? 1.0f : 0.800000012f);
-            packet.scale_y = zoom * (camera_get_view_count() == 1 ? 1.0f : 0.800000012f);
+            zoom = unit + (2.0f * remain_sq);
+            packet.scale_x = (1.5f * zoom) * (camera_get_view_count() == 1 ? 1.0f : 0.8f);
+            packet.scale_y = zoom * (camera_get_view_count() == 1 ? 1.0f : 0.8f);
         }
         SprToBuf(&packet);
     }
 }
-
 
 static void game_result_draw_lap_time(GameResultView *player) {
     f32 fade;
@@ -914,8 +902,8 @@ static void game_result_draw_lap_time(GameResultView *player) {
         alpha = 0.5f;
         fade = 1.0f;
     }
-    font_set_type(10);
-    font_enable_flags(0x80000000);
+    font_set_type(FONT_RAC_ASC_TIME_NUM);
+    font_enable_flags(FONT_PROPORTIONAL);
     font_set_scale(fade * (camera_get_view_count() == 1 ? 1.0f : 0.8f), camera_get_view_count() == 1 ? 1.0f : 0.8f);
     font_set_alpha(alpha);
     font_set_pos(sprite_to_viewport_x(320.0f), sprite_to_viewport_y(300.0f));
@@ -939,7 +927,7 @@ static inline u32 time_difference(u32 a, u32 b) {
     return ((diff / 60000) << 20) | (((diff / 1000) % 60) << 12) | (diff % 1000);
 }
 
-void game_result_draw_time_gap(struct GameResultGapView *player) {
+void game_result_draw_time_gap(GameResultView *player) {
     u32 view_count;
     u8 time;
     f32 alpha;
@@ -965,7 +953,7 @@ void game_result_draw_time_gap(struct GameResultGapView *player) {
         alpha = 0.5f;
         fade = 1.0f;
     }
-    if (player->flags & 8) {
+    if (player->flags & VIEW_GAP_TO_LEADER) {
         lap_slot = (player->laps_done - 1) % 4;
         leader_time = game_race_state.leader_lap_end_times[lap_slot];
 #if VERSION == VERSION_JPN
@@ -994,8 +982,8 @@ void game_result_draw_time_gap(struct GameResultGapView *player) {
         font_set_color(red);
         sign_char = 58;
     }
-    font_set_type(10);
-    font_enable_flags(0x80000000);
+    font_set_type(FONT_RAC_ASC_TIME_NUM);
+    font_enable_flags(FONT_PROPORTIONAL);
     font_set_alpha(alpha);
     view_count = camera_get_view_count();
     if (view_count == 1) height_scale = 1.0f;
@@ -1017,90 +1005,101 @@ void game_result_draw_time_gap(struct GameResultGapView *player) {
 }
 
 void game_result_draw_view_messages(s32 view) {
- s32 show_others = 1;
- GameResultView *player;
- s32 index;
- u32 view_index;
- f32 width_scale,height_scale,scale_y,boost_width_scale,boost_height_scale,small_scale,scale_x;
- f32 row_blend;
- u8 extension_time,boost_time,lap_time_timer;
- s32 brightness,boost_brightness;
- f32 extension_sin,extension_cos,boost_sin;
- FontDrawPacket extension_packet;
- FontDrawPacket boost_packet;
- index = view;
- player = &game_result_views[index];
- font_reset();
- font_enable_shadow();
- font_set_align(9);
- view_index = index;
- if (hud_flags[view_index] & 4) {
- if (player->time_extension_timer != 0) {
- if (player->time_extension_timer == 255) {
- if (game_is_sound_enabled()) { sound_se_play(0xA9061A00); sound_se_play(0xA9092800); }
- player->time_extension_timer = 120;
- }
- game_result_init_banner(&extension_packet, index, BG_WIN_IMAGE(0x9431), 0.01f);
- width_scale = camera_get_view_count() == 1 ? 1.0f : 0.8f;
- extension_packet.scale_x *= width_scale;
- height_scale = camera_get_view_count() == 1 ? 1.0f : 0.8f;
- extension_time = player->time_extension_timer;
- scale_y = extension_packet.scale_y * height_scale;
- extension_packet.scale_y = scale_y;
- if (extension_time > 90) {
- extension_sin = mathutil_sin((s16)((120-extension_time)*1092));
- extension_cos = mathutil_sqrt(1.0f - (f32)(extension_sin*extension_sin));
- extension_packet.scale_y *= extension_cos;
- brightness = 255.0f * extension_sin;
- extension_packet.color_add.b = brightness; extension_packet.color_add.g = brightness; extension_packet.color_add.r = brightness;
- } else if (extension_time < 8) {
- game_result_open_banner(&extension_packet, extension_time);
- }
- SprToBuf(&extension_packet);
- show_others=0;
- }
- if (show_others) {
- if (player->final_lap_timer) { game_result_draw_final_lap(player,index); }
- else if (player->boost_timer) {
- if (player->boost_timer==255) {
- if (game_is_sound_enabled()) sound_se_play(0xA9061600);
- player->boost_timer=120;
- }
- game_result_init_banner(&boost_packet, index, 0x940B, 0.001f);
- boost_width_scale = camera_get_view_count()==1 ? 1.0f : 0.8f;
- boost_packet.scale_x *= 0.9f*boost_width_scale;
- boost_height_scale = camera_get_view_count()==1 ? 1.0f : 0.8f;
- boost_packet.scale_y *= 0.9f*boost_height_scale;
- if (camera_get_view_count()>1) {
- small_scale = 0.8f;
- scale_x = boost_packet.scale_x*small_scale;
- boost_packet.scale_x = scale_x;
- boost_packet.scale_y *= small_scale;
- }
- boost_time = player->boost_timer;
- if (boost_time>90) {
- boost_sin = mathutil_sin((s16)((120-boost_time)*1092));
- boost_brightness = 255.0f*boost_sin;
- boost_packet.color_add.b=boost_brightness; boost_packet.color_add.g=boost_brightness; boost_packet.color_add.r=boost_brightness;
- } else if (boost_time<8) {
- game_result_open_banner(&boost_packet, boost_time);
- }
- SprToBuf(&boost_packet);
- }
- }
- }
- lap_time_timer=player->lap_time_timer;
- if (lap_time_timer && (hud_flags[view_index]&0x1000000)) {
- game_result_draw_lap_time(player);
- }
- if (player->time_gap_timer && (hud_flags[view_index]&0x400000)) game_result_draw_time_gap( (struct GameResultGapView *)(void*)(player));
- else player->flags &= ~0x18;
- row_blend=player->lap_time_timer/15.0f;
- if (row_blend>1.0f) row_blend=1.0f;
- player->lap_list_rows = player->laps_done-row_blend;
- font_set_viewport_relative(0);
+    s32 show_others = 1;
+    GameResultView *player;
+    s32 index;
+    u32 view_index;
+    f32 width_scale, height_scale, scale_y, boost_width_scale, boost_height_scale, small_scale, scale_x;
+    f32 row_blend;
+    u8 extension_time, boost_time, lap_time_timer;
+    s32 brightness, boost_brightness;
+    f32 extension_sin, extension_cos, boost_sin;
+    FontDrawPacket extension_packet;
+    FontDrawPacket boost_packet;
+    index = view;
+    player = &game_result_views[index];
+    font_reset();
+    font_enable_shadow();
+    font_set_align(TEXT_CENTER | TEXT_MIDDLE);
+    view_index = index;
+    if (hud_flags[view_index] & HUD_TIME_EXTENSION) {
+        if (player->time_extension_timer != 0) {
+            if (player->time_extension_timer == 255) {
+                if (game_is_sound_enabled()) {
+                    sound_se_play(SE_CALL_TIME_EXTENSION);
+                    sound_se_play(SE_BONUS_GAINED);
+                }
+                player->time_extension_timer = 120;
+            }
+            game_result_init_banner(&extension_packet, index, BMP_RAC_TIMEEXTENSION, 0.01f);
+            width_scale = camera_get_view_count() == 1 ? 1.0f : 0.8f;
+            extension_packet.scale_x *= width_scale;
+            height_scale = camera_get_view_count() == 1 ? 1.0f : 0.8f;
+            extension_time = player->time_extension_timer;
+            scale_y = extension_packet.scale_y * height_scale;
+            extension_packet.scale_y = scale_y;
+            if (extension_time > 90) {
+                extension_sin = mathutil_sin((s16)((120 - extension_time) * 1092));
+                extension_cos = mathutil_sqrt(1.0f - (extension_sin * extension_sin));
+                extension_packet.scale_y *= extension_cos;
+                brightness = 255.0f * extension_sin;
+                extension_packet.color_add.b = brightness;
+                extension_packet.color_add.g = brightness;
+                extension_packet.color_add.r = brightness;
+            } else if (extension_time < 8) {
+                game_result_open_banner(&extension_packet, extension_time);
+            }
+            SprToBuf(&extension_packet);
+            show_others = 0;
+        }
+        if (show_others) {
+            if (player->final_lap_timer) {
+                game_result_draw_final_lap(player, index);
+            } else if (player->boost_timer) {
+                if (player->boost_timer == 255) {
+                    if (game_is_sound_enabled())
+                        sound_se_play(SE_CALL_BOOST_OK);
+                    player->boost_timer = 120;
+                }
+                game_result_init_banner(&boost_packet, index, BMP_RAC_BOOST, 0.001f);
+                boost_width_scale = camera_get_view_count() == 1 ? 1.0f : 0.8f;
+                boost_packet.scale_x *= 0.9f * boost_width_scale;
+                boost_height_scale = camera_get_view_count() == 1 ? 1.0f : 0.8f;
+                boost_packet.scale_y *= 0.9f * boost_height_scale;
+                if (camera_get_view_count() > 1) {
+                    small_scale = 0.8f;
+                    scale_x = boost_packet.scale_x * small_scale;
+                    boost_packet.scale_x = scale_x;
+                    boost_packet.scale_y *= small_scale;
+                }
+                boost_time = player->boost_timer;
+                if (boost_time > 90) {
+                    boost_sin = mathutil_sin((s16)((120 - boost_time) * 1092));
+                    boost_brightness = 255.0f * boost_sin;
+                    boost_packet.color_add.b = boost_brightness;
+                    boost_packet.color_add.g = boost_brightness;
+                    boost_packet.color_add.r = boost_brightness;
+                } else if (boost_time < 8) {
+                    game_result_open_banner(&boost_packet, boost_time);
+                }
+                SprToBuf(&boost_packet);
+            }
+        }
+    }
+    lap_time_timer = player->lap_time_timer;
+    if (lap_time_timer && (hud_flags[view_index] & HUD_LAP_TIME)) {
+        game_result_draw_lap_time(player);
+    }
+    if (player->time_gap_timer && (hud_flags[view_index] & HUD_TIME_GAP))
+        game_result_draw_time_gap(player);
+    else
+        player->flags &= ~(VIEW_GAP_TO_LEADER | VIEW_GAP_TO_SECOND);
+    row_blend = player->lap_time_timer / 15.0f;
+    if (row_blend > 1.0f)
+        row_blend = 1.0f;
+    player->lap_list_rows = player->laps_done - row_blend;
+    font_set_viewport_relative(0);
 }
-
 
 GameResultView *game_result_get_player_ptr(s32 index) {
     return &game_result_views[index];

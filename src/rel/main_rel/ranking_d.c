@@ -1,3 +1,5 @@
+#include "game/car_id.h"
+#include "game/load_command.h"
 #include "rel/main_rel/bitmap_api.h"
 #include "rel/main_rel/sel_static_disp_d_api.h"
 #include "rel/main_rel/accessory_api.h"
@@ -15,12 +17,7 @@
 
 extern void bitmap_cache_setup(int index, int flag);
 
-
 extern s16 bitmap_cache_touch(s16 value, BitmapCache *entry);
-
-extern s32 bitmap_cache_of_ctgr[0xBC];
-
-
 
 s32 bitmap_cache_of_ctgr[0xBC] __attribute__((aligned(8)));
 
@@ -69,9 +66,9 @@ void bitmap_cache_setup(int index, int flag) {
     }
 
     if (flag != 0) {
-        load_queue_file(entry->path, 6);
+        load_queue_file(entry->path, LOAD_CMD_ARCHIVE_NAMED_LOCKED);
     } else {
-        load_queue_file(entry->path, 5);
+        load_queue_file(entry->path, LOAD_CMD_ARCHIVE_NAMED);
     }
 
     for (i = 0;; i++) {
@@ -127,7 +124,6 @@ int bitmap_cache_load(int id) {
 #include "game/rand.h"
 
 #include "game/game_main.h"
-extern s32 load_unlock_file(void *object);
 
 void bitmap_cache_close(int index) {
     BitmapCache *entry;
@@ -137,10 +133,10 @@ void bitmap_cache_close(int index) {
     entry = &bitmap_caches[index];
     i = 0;
     while (entry->tail + 1 != entry->head &&
-           (entry->tail != 0xf || entry->head != 0)) {
+        (entry->tail != 0xf || entry->head != 0)) {
         bitmap_free_keep_heap(entry->queue[entry->head]);
         entry->head = entry->head + 1 > 0xf ? 0
-                      : (entry->head + 1 < 0 ? 0xf : entry->head + 1);
+                                            : (entry->head + 1 < 0 ? 0xf : entry->head + 1);
         if (++i > 0x10) {
             break;
         }
@@ -189,7 +185,6 @@ s16 bitmap_cache_touch(s16 value, BitmapCache *entry) {
     return start;
 }
 
-
 void password_set_data(s32 time_ms, u8 car, u8 body, u8 cockpit, u8 booster, u8 balance, u8 course_id, const void *name, u64 player_id, u8 use_ax_car_number) {
     s32 i;
 
@@ -212,28 +207,26 @@ void password_set_data(s32 time_ms, u8 car, u8 body, u8 cockpit, u8 booster, u8 
     password_data.time_ms = time_ms & 0x3FFFF;
     password_data.car = car;
     password_data.course_id = course_id;
-    password_data.balance = (0.0999000967f * balance);
+    password_data.balance = 0.0999001f * balance;
 
     if (car >= 0x29U) {
-        if (body < parts_get_count_of_kind(0)) {
+        if (body < parts_get_count_of_kind(PART_BODY)) {
             password_data.body = body;
         } else {
             password_data.body = 0;
         }
-        if (cockpit < parts_get_count_of_kind(1)) {
+        if (cockpit < parts_get_count_of_kind(PART_COCKPIT)) {
             password_data.cockpit = cockpit;
         } else {
             password_data.cockpit = 0;
         }
-        if (booster < parts_get_count_of_kind(2)) {
+        if (booster < parts_get_count_of_kind(PART_BOOSTER)) {
             password_data.booster = booster;
             return;
         }
         password_data.booster = 0;
     }
 }
-
-extern u32 game_rand_seed;
 
 static inline void password_seed_rand(u32 seed) {
     game_rand_seed = seed ^ 0xCAE87FB5;
@@ -253,7 +246,7 @@ void password_encode(void) {
     } else {
         ax_car_number = 0;
     }
-    if (password_data.car >= 41) {
+    if (password_data.car >= CAR_GARAGE) {
         player_id = ((u64)password_data.player_id_high << 32) | password_data.player_id_low;
         payload = password_data.time_ms + ((u64)password_data.body << 18) +
               ((u64)password_data.cockpit << 23) +
@@ -550,7 +543,6 @@ void bg_win_gx_draw(void) {
 void bg_win_gx_noop(void) {
 }
 
-
 // Set the high flag on each ranking entry managed by the singleton.
 void bg_win_gx_hide_all(void) {
     s16 i;
@@ -568,7 +560,7 @@ void bg_win_gx_show_ground(void) {
     BgWinGxWork *obj = current_background.work;
 
     for (i = 0; i < obj->ground_count; i++) {
-        obj->ground_objects[i]->flags &= 0x7fffffff;
+        obj->ground_objects[i]->flags &= ~OBJECT_HIDDEN;
     }
 }
 
@@ -577,7 +569,7 @@ void bg_win_gx_show_podium(void) {
     BgWinGxWork *obj = current_background.work;
 
     for (i = 0; i < obj->podium_count; i++) {
-        obj->podium_objects[i]->flags &= 0x7fffffff;
+        obj->podium_objects[i]->flags &= ~OBJECT_HIDDEN;
     }
 }
 
@@ -602,7 +594,7 @@ void bg_win_gx_hide_podium_spot(void) {
 s32 bg_win_gx_register_model(s32 kind, AvModelEntry *entry) {
     BgWinGxWork *obj;
 
-    obj = (BgWinGxWork *)current_background.work;
+    obj = current_background.work;
     switch (kind) {
     case 3:
         obj->models[0] = entry->model;
@@ -624,10 +616,5 @@ s32 bg_win_gx_register_model(s32 kind, AvModelEntry *entry) {
     }
     return 1;
 }
-
-
-extern PasswordData password_data;
-
-
 
 PasswordData password_data __attribute__((aligned(8)));

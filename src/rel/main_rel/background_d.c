@@ -1,3 +1,5 @@
+#include "game/main_rel/sprites.h"
+#include "dolphin/gx/GXEnum.h"
 #include "dol/mathutil_angle.h"
 #include "dol/av.h"
 #include "types.h"
@@ -19,6 +21,16 @@
 #include "dolphin/gx.h"
 #include "dolphin/GXVert.h"
 
+/* Vertex format and matrix of a quad in camera coordinates. */
+static inline void bg_begin_quad(void) {
+    gxutil_draw_noop();
+    gxutil_set_vtx_desc_direct(GX_VA_BIT(GX_VA_POS) | GX_VA_BIT(GX_VA_TEX0));
+    mathutil_mtxA_push();
+    mathutil_mtxA_from_identity();
+    GXLoadPosMtxImm(av_system_mathutil_data->mtxA, GX_PNMTX0);
+    mathutil_mtxA_pop();
+}
+
 void bg_draw_sprite_list(s32 count, BgSprite *list) {
     BgSprite *sprites;
     s32 remaining;
@@ -38,27 +50,22 @@ void bg_draw_sprite_list(s32 count, BgSprite *list) {
     for (i = count; i > 0; i--, s++) {
         if (test_sphere_in_frustum(s, s->size) != 0) {
             visible++;
-            s->flags &= ~1;
+            s->flags &= ~SPRITE3D_OUTSIDE_VIEW;
         } else {
-            s->flags |= 1;
+            s->flags |= SPRITE3D_OUTSIDE_VIEW;
         }
     }
     if (visible == 0) {
         return;
     }
 
-    gxutil_draw_noop();
-    gxutil_set_vtx_desc_direct(0x2200);
-    mathutil_mtxA_push();
-    mathutil_mtxA_from_identity();
-    GXLoadPosMtxImm(av_system_mathutil_data->mtxA, 0);
-    mathutil_mtxA_pop();
+    bg_begin_quad();
 
     sprites = list;
     remaining = count;
     while (remaining > 0) {
         while (remaining > 0) {
-            if (!(sprites->flags & 1)) {
+            if (!(sprites->flags & SPRITE3D_OUTSIDE_VIEW)) {
                 break;
             }
             remaining--;
@@ -68,8 +75,8 @@ void bg_draw_sprite_list(s32 count, BgSprite *list) {
             return;
         }
         col = sprites->color;
-        gx_cache_set_tev_kcolor(0, col);
-        GXBegin(0x90, 0, 8);
+        gx_cache_set_tev_kcolor(GX_KCOLOR0, col);
+        GXBegin(GX_TRIANGLES, GX_VTXFMT0, 8);
         start = sprites;
         remaining--;
         sprites++;
@@ -79,7 +86,7 @@ void bg_draw_sprite_list(s32 count, BgSprite *list) {
         }
         n = 1;
         while (remaining > 0) {
-            if (!(sprites->flags & 1)) {
+            if (!(sprites->flags & SPRITE3D_OUTSIDE_VIEW)) {
                 if (col.r != sprites->color.r || col.g != sprites->color.g ||
                     col.b != sprites->color.b || col.a != sprites->color.a) {
                     remaining++;
@@ -91,10 +98,10 @@ void bg_draw_sprite_list(s32 count, BgSprite *list) {
             remaining--;
             sprites++;
         }
-        GXBegin(0x80, 0, (u16)(n * 4));
+        GXBegin(GX_QUADS, GX_VTXFMT0, (u16)(n * 4));
         sprites = start;
         while (n > 0) {
-            if (!(sprites->flags & 1)) {
+            if (!(sprites->flags & SPRITE3D_OUTSIDE_VIEW)) {
                 size = sprites->size;
                 neg = -size;
                 mathutil_mtxA_push();
@@ -125,6 +132,27 @@ void bg_draw_sprite_list(s32 count, BgSprite *list) {
     }
 }
 
+/* Eight empty vertices in front of the quad (retail does this before every sprite). */
+static inline void bg_draw_empty_triangles(void) {
+    GXBegin(GX_TRIANGLES, GX_VTXFMT0, 8);
+    GXPosition3f32(0.0f, 0.0f, 0.0f);
+    GXTexCoord2f32(0.0f, 0.0f);
+    GXPosition3f32(0.0f, 0.0f, 0.0f);
+    GXTexCoord2f32(0.0f, 0.0f);
+    GXPosition3f32(0.0f, 0.0f, 0.0f);
+    GXTexCoord2f32(0.0f, 0.0f);
+    GXPosition3f32(0.0f, 0.0f, 0.0f);
+    GXTexCoord2f32(0.0f, 0.0f);
+    GXPosition3f32(0.0f, 0.0f, 0.0f);
+    GXTexCoord2f32(0.0f, 0.0f);
+    GXPosition3f32(0.0f, 0.0f, 0.0f);
+    GXTexCoord2f32(0.0f, 0.0f);
+    GXPosition3f32(0.0f, 0.0f, 0.0f);
+    GXTexCoord2f32(0.0f, 0.0f);
+    GXPosition3f32(0.0f, 0.0f, 0.0f);
+    GXTexCoord2f32(0.0f, 0.0f);
+}
+
 void bg_draw_sprite(BgSprite *sprite) {
     Vec3 v[4];
     GXColor col;
@@ -132,36 +160,15 @@ void bg_draw_sprite(BgSprite *sprite) {
     f32 size;
 
     if (test_sphere_in_frustum(sprite, sprite->size) == 0) {
-        sprite->flags |= 1;
+        sprite->flags |= SPRITE3D_OUTSIDE_VIEW;
         return;
     }
-    sprite->flags &= ~1;
-    gxutil_draw_noop();
-    gxutil_set_vtx_desc_direct(0x2200);
-    mathutil_mtxA_push();
-    mathutil_mtxA_from_identity();
-    GXLoadPosMtxImm(av_system_mathutil_data->mtxA, 0);
-    mathutil_mtxA_pop();
+    sprite->flags &= ~SPRITE3D_OUTSIDE_VIEW;
+    bg_begin_quad();
     col = sprite->color;
-    gx_cache_set_tev_kcolor(0, col);
-    GXBegin(0x90, 0, 8);
-    GXPosition3f32(0.0f, 0.0f, 0.0f);
-    GXTexCoord2f32(0.0f, 0.0f);
-    GXPosition3f32(0.0f, 0.0f, 0.0f);
-    GXTexCoord2f32(0.0f, 0.0f);
-    GXPosition3f32(0.0f, 0.0f, 0.0f);
-    GXTexCoord2f32(0.0f, 0.0f);
-    GXPosition3f32(0.0f, 0.0f, 0.0f);
-    GXTexCoord2f32(0.0f, 0.0f);
-    GXPosition3f32(0.0f, 0.0f, 0.0f);
-    GXTexCoord2f32(0.0f, 0.0f);
-    GXPosition3f32(0.0f, 0.0f, 0.0f);
-    GXTexCoord2f32(0.0f, 0.0f);
-    GXPosition3f32(0.0f, 0.0f, 0.0f);
-    GXTexCoord2f32(0.0f, 0.0f);
-    GXPosition3f32(0.0f, 0.0f, 0.0f);
-    GXTexCoord2f32(0.0f, 0.0f);
-    GXBegin(0x80, 0, 4);
+    gx_cache_set_tev_kcolor(GX_KCOLOR0, col);
+    bg_draw_empty_triangles();
+    GXBegin(GX_QUADS, GX_VTXFMT0, 4);
     size = sprite->size;
     neg = -size;
     mathutil_mtxA_push();
@@ -195,42 +202,21 @@ void bg_draw_quad(BackgroundQuad *quad) {
     pos[0] = quad->mtx[0][3];
     pos[1] = quad->mtx[1][3];
     pos[2] = quad->mtx[2][3];
-    if (quad->flags & 2) {
+    if (quad->flags & SPRITE3D_RADIUS_IS_HEIGHT) {
         radius = quad->cull_radius;
     } else {
         radius = quad->half_size;
     }
-    if (!(quad->flags & 4) && test_sphere_in_frustum(pos, radius) == 0) {
-        quad->flags |= 1;
+    if (!(quad->flags & SPRITE3D_ALWAYS_DRAWN) && test_sphere_in_frustum(pos, radius) == 0) {
+        quad->flags |= SPRITE3D_OUTSIDE_VIEW;
         return;
     }
-    quad->flags &= ~1;
-    gxutil_draw_noop();
-    gxutil_set_vtx_desc_direct(0x2200);
-    mathutil_mtxA_push();
-    mathutil_mtxA_from_identity();
-    GXLoadPosMtxImm(av_system_mathutil_data->mtxA, 0);
-    mathutil_mtxA_pop();
+    quad->flags &= ~SPRITE3D_OUTSIDE_VIEW;
+    bg_begin_quad();
     color = quad->color;
-    gx_cache_set_tev_kcolor(0, color);
-    GXBegin(0x90, 0, 8);
-    GXPosition3f32(0.0f, 0.0f, 0.0f);
-    GXTexCoord2f32(0.0f, 0.0f);
-    GXPosition3f32(0.0f, 0.0f, 0.0f);
-    GXTexCoord2f32(0.0f, 0.0f);
-    GXPosition3f32(0.0f, 0.0f, 0.0f);
-    GXTexCoord2f32(0.0f, 0.0f);
-    GXPosition3f32(0.0f, 0.0f, 0.0f);
-    GXTexCoord2f32(0.0f, 0.0f);
-    GXPosition3f32(0.0f, 0.0f, 0.0f);
-    GXTexCoord2f32(0.0f, 0.0f);
-    GXPosition3f32(0.0f, 0.0f, 0.0f);
-    GXTexCoord2f32(0.0f, 0.0f);
-    GXPosition3f32(0.0f, 0.0f, 0.0f);
-    GXTexCoord2f32(0.0f, 0.0f);
-    GXPosition3f32(0.0f, 0.0f, 0.0f);
-    GXTexCoord2f32(0.0f, 0.0f);
-    GXBegin(0x80, 0, 4);
+    gx_cache_set_tev_kcolor(GX_KCOLOR0, color);
+    bg_draw_empty_triangles();
+    GXBegin(GX_QUADS, GX_VTXFMT0, 4);
     size = quad->half_size;
     neg = -size;
     mathutil_mtxA_push();
@@ -261,35 +247,19 @@ void bg_draw_quad_nostate(BackgroundQuad *quad) {
     pos[0] = quad->mtx[0][3];
     pos[1] = quad->mtx[1][3];
     pos[2] = quad->mtx[2][3];
-    if (quad->flags & 2) {
+    if (quad->flags & SPRITE3D_RADIUS_IS_HEIGHT) {
         radius = quad->cull_radius;
     } else {
         radius = quad->half_size;
     }
-    if (!(quad->flags & 4) && test_sphere_in_frustum(pos, radius) == 0) {
-        quad->flags |= 1;
+    if (!(quad->flags & SPRITE3D_ALWAYS_DRAWN) && test_sphere_in_frustum(pos, radius) == 0) {
+        quad->flags |= SPRITE3D_OUTSIDE_VIEW;
     } else {
-        quad->flags &= ~1;
+        quad->flags &= ~SPRITE3D_OUTSIDE_VIEW;
         color = quad->color;
-        gx_cache_set_tev_kcolor(0, color);
-        GXBegin(0x90, 0, 8);
-        GXPosition3f32(0.0f, 0.0f, 0.0f);
-        GXTexCoord2f32(0.0f, 0.0f);
-        GXPosition3f32(0.0f, 0.0f, 0.0f);
-        GXTexCoord2f32(0.0f, 0.0f);
-        GXPosition3f32(0.0f, 0.0f, 0.0f);
-        GXTexCoord2f32(0.0f, 0.0f);
-        GXPosition3f32(0.0f, 0.0f, 0.0f);
-        GXTexCoord2f32(0.0f, 0.0f);
-        GXPosition3f32(0.0f, 0.0f, 0.0f);
-        GXTexCoord2f32(0.0f, 0.0f);
-        GXPosition3f32(0.0f, 0.0f, 0.0f);
-        GXTexCoord2f32(0.0f, 0.0f);
-        GXPosition3f32(0.0f, 0.0f, 0.0f);
-        GXTexCoord2f32(0.0f, 0.0f);
-        GXPosition3f32(0.0f, 0.0f, 0.0f);
-        GXTexCoord2f32(0.0f, 0.0f);
-        GXBegin(0x80, 0, 4);
+        gx_cache_set_tev_kcolor(GX_KCOLOR0, color);
+        bg_draw_empty_triangles();
+        GXBegin(GX_QUADS, GX_VTXFMT0, 4);
         size = quad->half_size;
         neg = -size;
         mathutil_mtxA_push();
@@ -317,29 +287,13 @@ void bg_draw_sprite_nostate(BgSprite *sprite) {
     f32 size;
 
     if (test_sphere_in_frustum(sprite, sprite->size) == 0) {
-        sprite->flags |= 1;
+        sprite->flags |= SPRITE3D_OUTSIDE_VIEW;
     } else {
-        sprite->flags &= ~1;
+        sprite->flags &= ~SPRITE3D_OUTSIDE_VIEW;
         col = sprite->color;
-        gx_cache_set_tev_kcolor(0, col);
-        GXBegin(0x90, 0, 8);
-        GXPosition3f32(0.0f, 0.0f, 0.0f);
-        GXTexCoord2f32(0.0f, 0.0f);
-        GXPosition3f32(0.0f, 0.0f, 0.0f);
-        GXTexCoord2f32(0.0f, 0.0f);
-        GXPosition3f32(0.0f, 0.0f, 0.0f);
-        GXTexCoord2f32(0.0f, 0.0f);
-        GXPosition3f32(0.0f, 0.0f, 0.0f);
-        GXTexCoord2f32(0.0f, 0.0f);
-        GXPosition3f32(0.0f, 0.0f, 0.0f);
-        GXTexCoord2f32(0.0f, 0.0f);
-        GXPosition3f32(0.0f, 0.0f, 0.0f);
-        GXTexCoord2f32(0.0f, 0.0f);
-        GXPosition3f32(0.0f, 0.0f, 0.0f);
-        GXTexCoord2f32(0.0f, 0.0f);
-        GXPosition3f32(0.0f, 0.0f, 0.0f);
-        GXTexCoord2f32(0.0f, 0.0f);
-        GXBegin(0x80, 0, 4);
+        gx_cache_set_tev_kcolor(GX_KCOLOR0, col);
+        bg_draw_empty_triangles();
+        GXBegin(GX_QUADS, GX_VTXFMT0, 4);
         size = sprite->size;
         neg = -size;
         mathutil_mtxA_push();

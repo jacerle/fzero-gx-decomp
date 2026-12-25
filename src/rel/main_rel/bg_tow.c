@@ -1,3 +1,4 @@
+#include "game/inline_math.h"
 #include "game/mtx34.h"
 #include "rel/main_rel/car_api.h"
 #include "game/main_rel/live_camera_types.h"
@@ -16,12 +17,9 @@
 #include "psvec.h"
 #include "game/rand.h"
 
-extern u32 game_rand_seed;
 #include "mathutil_data.h"
 #include "rel/main_rel/background_api.h"
 #include "rel/main_rel/objput_api.h"
-extern void objput_draw_model(void *model);
-extern void background_draw_object_range(void *objects, u32 first, u32 last, void *mtx);
 
 void bg_tow_init_windows(BgTowWork *work);
 void bg_tow_update_windows(BgTowWork *work);
@@ -30,10 +28,6 @@ void bg_tow_init_search(BgTowWork *work);
 void bg_tow_update_search(BgTowWork *work);
 void bg_tow_draw_search(BgTowWork *work);
 void bg_tow_draw_search_parts(BgTowWork *work, const Vec3 *offset, void *rotation, s32 all);
-
-static inline f32 bg_tow_randf(void) {
-    return (f32)rand15() / 32767.0f;
-}
 
 void bg_tow_load(void) {
 }
@@ -115,7 +109,7 @@ void bg_tow_update_windows(BgTowWork *work) {
         if (work->window_tex_t[i] <= -0.923f) {
             work->window_tex_s[i] = -0.95f;
             work->window_tex_t[i] = -0.923f;
-            work->tex_row[i] = ((work->window_tex_t[i] - 0.005f) / -0.032f);
+            work->tex_row[i] = (work->window_tex_t[i] - 0.005f) / -0.032f;
         }
 
         if (work->window_tex_t[i] == -0.923f) {
@@ -124,7 +118,7 @@ void bg_tow_update_windows(BgTowWork *work) {
                 work->window_tex2_t[i] = 0.0f;
                 work->window_tex_s[i] = 0.031f;
                 work->window_tex_t[i] = 0.005f;
-                work->tex_row[i] = ((work->window_tex_t[i] - 0.005f) / -0.032f);
+                work->tex_row[i] = (work->window_tex_t[i] - 0.005f) / -0.032f;
             }
         }
     }
@@ -141,7 +135,7 @@ void bg_tow_draw_windows(BgTowWork *work) {
         if (obj->draw_area_mask == 0xFFFFFFFF || (obj->draw_area_mask & current_background.draw_area_mask) != 0) {
             mathutil_mtxA_from_mtxB_mult_right(work->windowMtx[i]);
             mathutil_mtxA_scale(&obj->scale);
-            mathutil_mtxA_translate(&((AvModel *)work->model)->center);
+            mathutil_mtxA_translate(&work->model->center);
             gxutil_load_pos_nrm_mtxA();
             mathutil_mtx_from_identity(window_tex_mtx);
             window_tex_mtx[0][3] = work->window_tex_s[i];
@@ -166,14 +160,14 @@ void bg_tow_update_search(BgTowWork *work) {
     int count;
     int i;
     s32 car;
-    Vec3 v;
-    Vec3 d;
+    Vec3 car_pos;
+    Vec3 move;
     f32 follow_rate;
     f32 up_dist;
     f32 ahead_dist;
     f32 max_step;
     f32 len;
-    f32 s;
+    f32 move_scale;
     f32 dx;
     f32 dy;
     f32 dz;
@@ -190,7 +184,7 @@ void bg_tow_update_search(BgTowWork *work) {
         camera_setup_view(i);
         car = camera_get_current_view_car();
         if (car == -1) {
-            v = (Vec3){0.0f, 0.0f, 0.0f};
+            car_pos = (Vec3){0.0f, 0.0f, 0.0f};
             search->dir[i] = (Vec3){0.0f, 0.0f, 1.0f};
             search->up[i] = (Vec3){0.0f, 1.0f, 0.0f};
             search->road_forward[i] = (Vec3){0.0f, 0.0f, 1.0f};
@@ -199,7 +193,7 @@ void bg_tow_update_search(BgTowWork *work) {
             mathutil_mtx_from_identity(search->look_mtx[i]);
         } else {
             mathutil_mtxA_push();
-            car_get_pos(car, &v);
+            car_get_pos(car, &car_pos);
             car_get_body_mtx(car, av_system_mathutil_data->mtxA);
             mathutilData->mtxA[0][3] = 0.0f;
             mathutilData->mtxA[1][3] = 0.0f;
@@ -212,7 +206,7 @@ void bg_tow_update_search(BgTowWork *work) {
             search->up[i].z = av_system_mathutil_data->mtxA[2][1];
             mathutil_mtxA_to_mtx(search->car_mtx[i]);
             car_get_road_forward(car, &search->road_forward[i]);
-            mathutil_mtxA_from_view_look_at_up(&v, &search->up[i], &search->pos[i]);
+            mathutil_mtxA_from_view_look_at_up(&car_pos, &search->up[i], &search->pos[i]);
             mathutilData->mtxA[0][3] = 0.0f;
             mathutilData->mtxA[1][3] = 0.0f;
             mathutilData->mtxA[2][3] = 0.0f;
@@ -220,23 +214,23 @@ void bg_tow_update_search(BgTowWork *work) {
             mathutil_mtxA_to_mtx(search->look_mtx[i]);
             mathutil_mtxA_pop();
         }
-        search->target[i].x = v.x + search->road_forward[i].x * ahead_dist + search->up[i].x * up_dist;
-        search->target[i].y = v.y + search->road_forward[i].y * ahead_dist + search->up[i].y * up_dist;
-        search->target[i].z = v.z + search->road_forward[i].z * ahead_dist + search->up[i].z * up_dist;
+        search->target[i].x = car_pos.x + search->road_forward[i].x * ahead_dist + search->up[i].x * up_dist;
+        search->target[i].y = car_pos.y + search->road_forward[i].y * ahead_dist + search->up[i].y * up_dist;
+        search->target[i].z = car_pos.z + search->road_forward[i].z * ahead_dist + search->up[i].z * up_dist;
         dx = (search->target[i].x - search->pos[i].x) * follow_rate;
-        d.x = dx;
+        move.x = dx;
         dy = (search->target[i].y - search->pos[i].y) * follow_rate;
-        d.y = dy;
+        move.y = dy;
         dz = (search->target[i].z - search->pos[i].z) * follow_rate;
-        d.z = dz;
+        move.z = dz;
         len = mathutil_sqrt(mathutil_sum_of_sq_3(dx, dy, dz));
         if (len > max_step) {
-            s = max_step / len;
-            d.x *= s;
-            d.y *= s;
-            d.z *= s;
+            move_scale = max_step / len;
+            move.x *= move_scale;
+            move.y *= move_scale;
+            move.z *= move_scale;
         }
-        psvec_add(&search->pos[i].x, &d.x, &search->pos[i].x);
+        psvec_add(&search->pos[i].x, &move.x, &search->pos[i].x);
     }
 }
 
@@ -272,7 +266,7 @@ void bg_tow_draw_search_parts(BgTowWork *work, const Vec3 *offset, void *rotatio
     }
 
     parts[0] = *list->main;
-    parts[0].flags &= 0x7FFFFFFF;
+    parts[0].flags &= ~OBJECT_HIDDEN;
     psvec_add(&parts[0].pos.x, offset, &parts[0].pos.x);
     mathutil_mtxA_from_translate(&parts[0].pos);
     mathutil_mtxA_mult_right(rotation);
@@ -287,7 +281,7 @@ void bg_tow_draw_search_parts(BgTowWork *work, const Vec3 *offset, void *rotatio
         part = &parts[i + 1];
         pos = &part->pos;
         parts[i + 1] = *list->parts[i];
-        parts[i + 1].flags &= 0x7FFFFFFF;
+        parts[i + 1].flags &= ~OBJECT_HIDDEN;
         psvec_add(pos, offset, pos);
         mathutil_mtxA_from_translate(&parts[0].pos);
         mathutil_mtxA_mult_right(rotation);
@@ -302,11 +296,16 @@ void bg_tow_draw_search_parts(BgTowWork *work, const Vec3 *offset, void *rotatio
     }
 }
 
+/* the objects by name: indices into background_tow_model_rules (background.c) */
+enum {
+    TOW_MODEL_WINDOW01
+};
+
 s32 bg_tow_register_model(s32 kind, AvModelEntry *entry) {
     BgTowWork *work = current_background.work;
 
     switch (kind) {
-    case 0:
+    case TOW_MODEL_WINDOW01:
         work->model = entry->model;
         break;
     default:
@@ -316,17 +315,27 @@ s32 bg_tow_register_model(s32 kind, AvModelEntry *entry) {
     return 1;
 }
 
+/* the objects by name: indices into background_tow_entry_rules (background.c) */
+enum {
+    TOW_ENTRY_WINDOW01,
+    TOW_ENTRY_SEARCH01,
+    TOW_ENTRY_SEARCH_ARM01,
+    TOW_ENTRY_SEARCH_ARM02,
+    TOW_ENTRY_SCAMPOINT01,
+    TOW_ENTRY_FLASH01
+};
+
 s32 bg_tow_register_entry(s32 kind, CourseObject *obj) {
     BgTowWork *work = current_background.work;
     BgTowSearch *search;
 
     switch (kind) {
-    case 0:
-        obj->flags |= 0x80000000;
+    case TOW_ENTRY_WINDOW01:
+        obj->flags |= OBJECT_HIDDEN;
         work->windows[work->windowCount] = obj;
-        work->window_tex_s[work->windowCount] = -0.95f + 0.981f * bg_tow_randf();
-        work->window_tex_t[work->windowCount] = 0.005f + -0.928f * bg_tow_randf();
-        work->tex_row[work->windowCount] = ((work->window_tex_t[work->windowCount] - 0.005f) / -0.032f);
+        work->window_tex_s[work->windowCount] = -0.95f + 0.981f * rand_unit();
+        work->window_tex_t[work->windowCount] = 0.005f + -0.928f * rand_unit();
+        work->tex_row[work->windowCount] = (work->window_tex_t[work->windowCount] - 0.005f) / -0.032f;
         work->window_tex2_t[work->windowCount] = 0.0f;
         mathutil_mtxA_from_translate(&obj->pos);
         mathutil_mtxA_rotate_z(obj->rot_z);
@@ -338,17 +347,17 @@ s32 bg_tow_register_entry(s32 kind, CourseObject *obj) {
             OSPanic("bg_tow.c", 482, "WINDOW NUM OVER!");
         }
         break;
-    case 1:
-        obj->flags |= 0x80000000;
+    case TOW_ENTRY_SEARCH01:
+        obj->flags |= OBJECT_HIDDEN;
         work->search.main = obj;
         break;
-    case 2:
-    case 3:
-    case 5:
+    case TOW_ENTRY_SEARCH_ARM01:
+    case TOW_ENTRY_SEARCH_ARM02:
+    case TOW_ENTRY_FLASH01:
         search = &work->search;
-        obj->flags |= 0x80000000;
+        obj->flags |= OBJECT_HIDDEN;
         search->parts[search->partCount] = obj;
-        if (kind == 5) {
+        if (kind == TOW_ENTRY_FLASH01) {
             search->isFlash[search->partCount] = 1;
         } else {
             search->isFlash[search->partCount] = 0;
@@ -358,7 +367,7 @@ s32 bg_tow_register_entry(s32 kind, CourseObject *obj) {
             OSPanic("bg_tow.c", 510, "BG_TOW_SEARCH OTHER NUM OVER\n");
         }
         break;
-    case 4:
+    case TOW_ENTRY_SCAMPOINT01:
         search = &work->search;
         mathutil_mtxA_from_translate(&obj->pos);
         mathutil_mtxA_rotate_z(obj->rot_z);

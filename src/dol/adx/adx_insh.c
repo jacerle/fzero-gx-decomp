@@ -4,27 +4,14 @@
 #include "sofdec/adxt.h"
 
 
+extern SJ *SJRBF_Create(void *buffer, int buffer_size, int extra_size);
 
-extern s32 adxt_fs_server_step[2];
+extern SJ *SJMEM_Create(void *buffer, int buffer_size);
 
-
-
-/* --- dol/ADXT_InsertHdrSfa.c --- */
-
-typedef struct AdxSjeHandle AdxSjeHandle;
-
-SJ *SJRBF_Create(void *buffer, int buffer_size, int extra_size);
-
-SJ *SJMEM_Create(void *buffer, int buffer_size);
-
-
-
-
-extern AdxSjeHandle *ADXSJE_Create(int count, SJ **inputs, SJ *output);
 
 extern void ADXSJE_Destroy(AdxSjeHandle *encoder);
 
-extern void ADXSJE_SetConfigSfa(AdxSjeHandle *encoder, int channels, int sample_rate, int sample_count);
+extern void ADXSJE_SetConfigSfa(AdxSjeHandle *encoder, s32 channels, s32 sample_rate, s32 sample_count);
 
 extern void ADXSJE_Start(AdxSjeHandle *encoder);
 

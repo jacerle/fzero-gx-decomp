@@ -9,17 +9,11 @@
 #include <dolphin/os/OSCache.h>
 #include <dolphin/os/OSRtc.h>
 
-/* --- dol/IsCard.c --- */
-/* --- dol/CARDCheck.c --- */
-
 
 extern CARDControl __CARDBlock[2];
 
-OSSramEx *__OSLockSramEx();
+extern OSSramEx *__OSLockSramEx();
 
-
-/* --- dol/IsCard.c --- */
-extern u16 __CARDVendorID;
 
 static u32 card_sector_size_table[8] = {
     0x00002000U, 0x00004000U, 0x00008000U, 0x00010000U, 0x00020000U, 0x00040000U, 0x00000000U, 0x00000000U
@@ -57,7 +51,6 @@ BOOL IsCard(u32 id) {
     return 1;
 }
 
-/* --- dol/CARDProbeEx.c --- */
 BOOL IsCard(u32 id);
 
 AT_EXTERN u8 GameChoice AT_ADDRESS(FZGX_ADDR_GameChoice);
@@ -112,9 +105,7 @@ s32 CARDProbeEx(s32 chan, s32 *memSize, s32 *sectorSize) {
     return result;
 }
 
-/* --- dol/DoMount.c --- */
-
-OSSramEx *__OSLockSramEx();
+extern OSSramEx *__OSLockSramEx();
 
 static u32 card_latency_table[8] = {
     0x00000004U, 0x00000008U, 0x00000010U, 0x00000020U, 0x00000040U, 0x00000080U, 0x00000100U, 0x00000200U
@@ -225,8 +216,6 @@ error:
     return result;
 }
 
-/* --- dol/__CARDMountCallback.c --- */
-/* --- dol/__CARDMountCallback.c --- */
 void DoUnmount(s32 chan, s32 result);
 s32 DoMount(s32 chan);
 
@@ -267,12 +256,10 @@ void __CARDMountCallback(s32 chan, s32 result) {
     callback(chan, result);
 }
 
-/* --- dol/CARDMountAsync.c --- */
-
 s32 DoMount(s32 chan);
 
 s32 CARDMountAsync(s32 chan, void *workArea, CARDCallback detachCallback,
-                   CARDCallback attachCallback) {
+    CARDCallback attachCallback) {
     CARDControl *card;
     BOOL enabled;
     if (chan < 0 || 2 <= chan) {
@@ -315,7 +302,6 @@ s32 CARDMountAsync(s32 chan, void *workArea, CARDCallback detachCallback,
     card->unlockCallback = 0;
     return DoMount(chan);
 }
-
 
 s32 CARDMount(s32 chan, void *workArea, CARDCallback detachCallback) {
     s32 status = CARDMountAsync(chan, workArea, detachCallback, __CARDSyncCallback);

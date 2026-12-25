@@ -1,4 +1,5 @@
 /* Model display: matrix palettes, display-list drawing and model archives. */
+#include "dol/av_texture_flags.h"
 #include "game/mtx34.h"
 #include "dolphin/gx/GXInternal.h"
 #include "dol/av.h"
@@ -73,7 +74,6 @@ AvDrawCallback av_disp_draw_callback;
 
 #include "mathutil_data.h"
 
-extern void av_support_init_layer_texture(AvTexture *texture, AvTextureList *list);
 
 
 void av_disp_clear_mtx_buffers(void);
@@ -84,6 +84,7 @@ void av_disp_skin_vertices(void *skin);
 #endif
 void av_disp_draw_effective_model(AvModel *model, AvSkinList *skin, AvTexture *textures);
 void av_disp_draw_effective_model_pass(AvModel *model, AvSkinList *skin, AvTexture *textures, s32 opaque);
+/* Original assembly: paired-single copies to the FIFO, dcbt, and the FIFO address as in av_disp_call_display_list. */
 #ifdef __MWERKS__
 asm void av_disp_draw_strips_offset32(u32 attributes, void *vertices, void *list, u32 count);
 asm void av_disp_draw_strips_offset16(u32 attributes, void *vertices, void *list, u32 count);
@@ -185,7 +186,7 @@ void *av_disp_get_effective_vertices(AvModel *model) {
     u8 *data = (u8 *)model + model->materialOffset;
     u8 *result = data;
 
-    if (model->flags & 0x18) {
+    if (model->flags & AV_MODEL_CPU_VERTICES) {
         result += ((AvSkinList *)data)->vertexOffset;
     } else {
         OSReport("Warning: not effective model.\n");
@@ -197,7 +198,7 @@ void *av_disp_get_effective_vertices(AvModel *model) {
 void *av_disp_get_effective_header(AvModel *model) {
     u8 *result = (u8 *)model;
 
-    if (model->flags & 0x18) {
+    if (model->flags & AV_MODEL_CPU_VERTICES) {
         result += model->materialOffset;
     } else {
         OSReport("Warning: not effective model.\n");
@@ -233,10 +234,10 @@ static inline AvMaterial *NextMaterial(AvMaterial *material) {
         }
     }
     if (material->lists & 0xC) {
-        u32 a = ((u32 *)next)[2];
-        u32 b = ((u32 *)next)[3];
+        u32 a = ((AvExtraLists *)next)->listSize[0];
+        u32 b = ((AvExtraLists *)next)->listSize[1];
 
-        next += 32;
+        next += sizeof(AvExtraLists);
         next += a;
         next += b;
     }
@@ -251,7 +252,7 @@ static inline u32 CountVertices(AvModel *model) {
     for (i = 0; i < model->opaqueCount + model->translucentCount; i++) {
         u32 size = gxutil_get_vertex_size(material->vertexAttributes, 0);
 
-        if (model->flags & 0x18) {
+        if (model->flags & AV_MODEL_CPU_VERTICES) {
             if (material->listSize[0] != 0) {
                 total += size * material->listSize[0];
             }
@@ -294,7 +295,7 @@ u32 av_disp_calc_tex_size(AvTextureList *list) {
 
     for (i = 0; i < list->count; i++) {
         entry = &list->entries[i];
-        if ((entry->flags & 0x100) == 0) {
+        if ((entry->flags & AV_TEXTURE_EMPTY) == 0) {
             maxLod = av_load_calc_max_lod(entry->width, entry->height);
             if (maxLod == -1) {
                 maxLod = 0;
@@ -302,7 +303,7 @@ u32 av_disp_calc_tex_size(AvTextureList *list) {
             if (entry->maxLod != -1 && entry->maxLod < maxLod) {
                 maxLod = entry->maxLod;
             }
-            total += GXGetTexBufferSize(entry->width, entry->height, entry->flags & 0x1F, maxLod != 0, maxLod);
+            total += GXGetTexBufferSize(entry->width, entry->height, entry->flags & AV_TEXTURE_FORMAT, maxLod != 0, maxLod);
         }
     }
     return total;
@@ -330,15 +331,15 @@ static inline void BeginModel(AvModel *model, AvMaterial *material) {
         mode ^= 3;
     }
     av_disp_hw_cull_mode = mode;
-    if (model->flags & 4) {
+    if (model->flags & AV_MODEL_STITCHED) {
         av_disp_calc_model_mtxs(model);
-    } else if ((model->flags & 8) && !(model->flags & 0x40)) {
+    } else if ((model->flags & AV_MODEL_SKINNED) && !(model->flags & AV_MODEL_SKIN_RECORDED)) {
         av_disp_skin_vertices(material);
     }
 }
 
 static inline void EndModel(AvModel *model) {
-    model->flags &= ~0x60;
+    model->flags &= ~(AV_MODEL_RECORDS_SKIN | AV_MODEL_SKIN_RECORDED);
     av_disp_end_model((model->flags >> 2) & 1);
 }
 
@@ -349,7 +350,7 @@ void av_disp_draw_model_geometry(AvModel *model) {
 
     BeginModel(model, material);
     av_disp_skip_material = 1;
-    if (model->flags & 0x18) {
+    if (model->flags & AV_MODEL_CPU_VERTICES) {
         av_disp_draw_effective_model(model, (AvSkinList *)material, textures);
     } else {
         for (i = 0; i < model->opaqueCount + model->translucentCount; i++) {
@@ -369,7 +370,7 @@ void av_disp_draw_model(AvModel *model) {
     if (av_disp_draw_callback == 0) {
         av_material_begin_model(model, material);
     }
-    if (model->flags & 0x18) {
+    if (model->flags & AV_MODEL_CPU_VERTICES) {
         av_disp_draw_effective_model(model, (AvSkinList *)material, textures);
     } else {
         for (i = 0; i < model->opaqueCount + model->translucentCount; i++) {
@@ -388,7 +389,7 @@ void av_disp_draw_model_opaque(AvModel *model) {
     if (av_disp_draw_callback == 0) {
         av_material_begin_model(model, material);
     }
-    if (model->flags & 0x18) {
+    if (model->flags & AV_MODEL_CPU_VERTICES) {
         av_disp_draw_effective_model_pass(model, (AvSkinList *)material, textures, 1);
     } else {
         for (i = 0; i < model->opaqueCount; i++) {
@@ -407,7 +408,7 @@ void av_disp_draw_model_translucent(AvModel *model) {
     if (av_disp_draw_callback == 0) {
         av_material_begin_model(model, material);
     }
-    if (model->flags & 0x18) {
+    if (model->flags & AV_MODEL_CPU_VERTICES) {
         av_disp_draw_effective_model_pass(model, (AvSkinList *)material, textures, 0);
     } else {
         for (i = 0; i < model->opaqueCount; i++) {
@@ -435,6 +436,9 @@ static inline u8 BeginMaterial(AvMaterial *material, AvTexture *textures) {
     return 1;
 }
 
+/* Original assembly: the FIFO address is built with lis 0xcc00 and ori 0x8000. Compiled code in this game always folds it into the
+ * store (lis 0xcc01 and a displacement of -0x8000, 96 functions); among the FIFO writers only the assembly routines of this
+ * library use ori. */
 #ifdef __MWERKS__
 asm void av_disp_call_display_list(void *list, u32 size) {
     nofralloc
@@ -460,7 +464,7 @@ u8 *av_disp_draw_effective_material(AvMaterial *material, AvTexture *textures, A
     AvCullMode mode;
     void *vertices = (u8 *)skin + skin->vertexOffset;
 
-    mode = (material->flags & 2) ? AV_CULL_NONE : (AvCullMode)(av_disp_cull_flip ^ 2);
+    mode = (material->flags & AV_MAT_TWO_SIDED) ? AV_CULL_NONE : (AvCullMode)(av_disp_cull_flip ^ 2);
     gxutil_set_vtx_desc_direct(material->vertexAttributes);
     if (BeginMaterial(material, textures)) {
         WAIT_GATHER_PIPE();
@@ -469,10 +473,10 @@ u8 *av_disp_draw_effective_material(AvMaterial *material, AvTexture *textures, A
         for (i = 0; i < 2; i++) {
             if (material->lists & (1 << i)) {
                 av_disp_set_hw_cull_mode(mode);
-                if (model->flags & 0x40) {
+                if (model->flags & AV_MODEL_SKIN_RECORDED) {
                     av_disp_call_display_list(material->skinnedList[i], material->skinnedSize[i]);
                 } else {
-                    if (model->flags & 0x20) {
+                    if (model->flags & AV_MODEL_RECORDS_SKIN) {
                         material->skinnedList[i] = (void *)OSRoundUp32B(model->skinnedEnd);
                         gxutil_begin_display_list(material->skinnedList[i], 0x80000);
                         GXResetWriteGatherPipe();
@@ -484,7 +488,7 @@ u8 *av_disp_draw_effective_material(AvMaterial *material, AvTexture *textures, A
                         av_disp_draw_strips_offset32(material->vertexAttributes, vertices, list, material->listSize[i]);
                         list += material->listSize[i] * 4;
                     }
-                    if (model->flags & 0x20) {
+                    if (model->flags & AV_MODEL_RECORDS_SKIN) {
                         material->skinnedSize[i] = gxutil_end_display_list();
                         av_disp_call_display_list(material->skinnedList[i], material->skinnedSize[i]);
                         model->skinnedEnd = (u8 *)material->skinnedList[i] + material->skinnedSize[i];
@@ -500,6 +504,7 @@ u8 *av_disp_draw_effective_material(AvMaterial *material, AvTexture *textures, A
     return list;
 }
 
+/* Original assembly: paired-single loads and stores with the graphics quantization registers set by hand (mtspr). */
 #ifdef __MWERKS__
 asm void av_disp_skin_vertices(void *skin) {
     nofralloc
@@ -795,6 +800,8 @@ void av_disp_draw_strips_offset32(u32 attributes, void *vertices, void *list, u3
 }
 #endif
 
+/* Original assembly: the FIFO address as in av_disp_call_display_list, a branch hint on one of four equal tests (beq+), and
+ * scratch registers up to r12 while r0 is never used. */
 #ifdef __MWERKS__
 asm void av_disp_draw_strips_offset16(u32 attributes, void *vertices, void *list, u32 count) {
     nofralloc
@@ -875,10 +882,10 @@ AvMaterial *av_disp_draw_material(AvModel *model, AvMaterial *material, AvTextur
     u8 *next;
     s32 i;
     AvCullMode mode;
-    u8 *sizes;
+    AvExtraLists *extra;
 
-    mode = (material->flags & 2) ? AV_CULL_NONE : (AvCullMode)(av_disp_cull_flip ^ 2);
-    if (model->flags & 4) {
+    mode = (material->flags & AV_MAT_TWO_SIDED) ? AV_CULL_NONE : (AvCullMode)(av_disp_cull_flip ^ 2);
+    if (model->flags & AV_MODEL_STITCHED) {
         av_disp_load_material_mtxs(material->matrices);
     }
     gxutil_set_vtx_desc_direct(material->vertexAttributes);
@@ -902,8 +909,8 @@ AvMaterial *av_disp_draw_material(AvModel *model, AvMaterial *material, AvTextur
         }
         if (material->lists & 0xC) {
             av_disp_load_material_mtxs(next);
-            sizes = next;
-            next += 32;
+            extra = (AvExtraLists *)next;
+            next += sizeof(AvExtraLists);
             for (i = 0; i < 2; i++) {
                 WAIT_GATHER_PIPE();
                 if (i == 0) {
@@ -912,9 +919,9 @@ AvMaterial *av_disp_draw_material(AvModel *model, AvMaterial *material, AvTextur
                     av_disp_set_hw_cull_mode(av_disp_cull_flip ^ 1);
                 }
                 WAIT_GATHER_PIPE();
-                av_disp_call_display_list(next, ((u32 *)sizes)[2 + i]);
+                av_disp_call_display_list(next, extra->listSize[i]);
                 WAIT_GATHER_PIPE();
-                next += ((u32 *)sizes)[2 + i];
+                next += extra->listSize[i];
             }
         }
     } else {
@@ -950,7 +957,7 @@ void av_disp_end_model(s32 usesMtxPalette) {
     s32 mode;
 
     if (usesMtxPalette) {
-        GXSetCurrentMtx(0);
+        GXSetCurrentMtx(GX_PNMTX0);
     }
     av_material_ambient_color[3] = 1.0f;
     mode = av_disp_hw_cull_mode;
@@ -958,9 +965,10 @@ void av_disp_end_model(s32 usesMtxPalette) {
         mode ^= 3;
     }
     gx_cache->cullMode = mode;
-    gxutil_set_vtx_attr_fmt(0, 10, 0, 4, 0);
+    gxutil_set_vtx_attr_fmt(GX_VTXFMT0, GX_VA_NRM, GX_NRM_XYZ, GX_F32, 0);
 }
 
+/* Original assembly: the FIFO address as in av_disp_call_display_list, with r0 never used. */
 #ifdef __MWERKS__
 asm void av_disp_write_bp_reg(u32 value) {
     nofralloc
@@ -1044,7 +1052,7 @@ u8 *av_disp_init_model(AvModel *model, AvTextureList *list, u8 *objects, char *n
         s32 external = 0;
 
         for (i = 0; i < model->textureCount; i++) {
-            if (textures[i].flags & 0x200000) {
+            if (textures[i].flags & AV_TEX_EXTERNAL) {
                 external++;
             }
         }
@@ -1070,12 +1078,12 @@ u8 *av_disp_init_model(AvModel *model, AvTextureList *list, u8 *objects, char *n
     for (i = 0; i < model->textureCount; i++) {
         textures[i].object = (u8 *)model->textureObjects + i * 32;
         av_support_init_layer_texture(&textures[i], list);
-        if ((textures[i].flags & 0x200000) == 0 && textures[i].object == 0) {
+        if ((textures[i].flags & AV_TEX_EXTERNAL) == 0 && textures[i].object == 0) {
             OSReport("Warning: texture init : model <%s> use texno <%d> in tpl invalid.\n", name, textures[i].index);
         }
     }
     material = (AvMaterial *)((u8 *)model + model->materialOffset);
-    if (model->flags & 0x18) {
+    if (model->flags & AV_MODEL_CPU_VERTICES) {
         ((AvSkinList *)material)->flags = model->flags;
         material = (AvMaterial *)((AvSkinList *)material + 1);
     }
@@ -1083,21 +1091,21 @@ u8 *av_disp_init_model(AvModel *model, AvTextureList *list, u8 *objects, char *n
         if (reset) {
             material->textureCount = 0;
         }
-        if (model->flags & 0x18) {
+        if (model->flags & AV_MODEL_CPU_VERTICES) {
             AvMaterial *current = material++;
 
             if (current->vertexAttributes & 0x800) {
-                current->flags |= 0x100;
+                current->flags |= AV_MAT_VERTEX_COLOR;
             }
             if (current->textureCount == 0) {
-                current->flags |= 0x80;
+                current->flags |= AV_MAT_UNTEXTURED;
             }
         } else {
             if (material->vertexAttributes & 0x800) {
-                material->flags |= 0x100;
+                material->flags |= AV_MAT_VERTEX_COLOR;
             }
             if (material->textureCount == 0) {
-                material->flags |= 0x80;
+                material->flags |= AV_MAT_UNTEXTURED;
             }
             material = NextMaterial(material);
         }

@@ -2,7 +2,12 @@
 #define GAME_MACHINE_PARAMETERS_H
 
 #include "types.h"
+#include "layout_check.h"
 #include "game/vec3.h"
+
+/* MachineParameters.body_flags */
+#define MACHINE_NO_DRIFT_CAMERA 0x1
+#define MACHINE_PART_FLAG_2 0x2  /* nothing reads it */
 
 /* A machine's handling parameters. Custom parts use the same record; parts_calc_car_parameters combines three of them into one. */
 typedef struct MachineParameterRecord {
@@ -39,5 +44,19 @@ typedef struct MachineParameterTable {
 } MachineParameterTable;
 
 extern MachineParameterTable machine_parameters;
+
+/* game/cardata.lz. main_load_car_data maps it at a fixed address; on another platform CAR_DATA is the loaded block. */
+typedef struct CarData {
+    MachineParameterRecord machines[41]; /* the names below start with the last one */
+    u8 unk_1CD4[0xC];
+    char machine_names[0x224];                /* 0x1CE0: one string after the other */
+    MachineParameterRecord bodies[25];        /* 0x1F04 */
+    MachineParameterRecord cockpits[25];      /* 0x3098 */
+    MachineParameterRecord boosters[25];      /* 0x422C */
+    char parts_name[0xC40];                   /* 0x53C0: one name for all of them */
+} CarData;
+CHECK_SIZE(CarData, 0x6000);
+
+#define CAR_DATA ((CarData *)0x23800000) /* fzgx-allow: A2 fixed address of mmu_map_range */
 
 #endif

@@ -14,62 +14,12 @@
 
 typedef struct SfdTransportInterface SfdTransportInterface;
 
-
-
-
-
-
 typedef struct MwsPictureUserWork {
     u8 header[0x40];
     u8 element_buffer[0x7C0];
 } MwsPictureUserWork;
 
-extern const SfdTransportInterface SFD_tr_in_mem; /* SFD_tr_in_mem */
-extern const SfdTransportInterface SFD_tr_sd_mps; /* SFD_tr_sd_mps */
-extern const SfdTransportInterface SFD_tr_vd_mpv; /* SFD_tr_vd_mpv */
-extern const SfdTransportInterface SFD_tr_vo_manu; /* SFD_tr_vo_manu */
-extern const SfdTransportInterface SFD_tr_ad_adxt; /* SFD_tr_ad_adxt */
-extern const SfdTransportInterface SFD_tr_ao_auto_p; /* SFD_tr_ao_auto_p */
-extern const SfdTransportInterface SFD_tr_uo; /* SFD_tr_uo */
 
-extern SJ *SJMEM_Create(void *buffer, int size);                              /* SJMEM_Create */
-extern SJ *SJRBF_Create(void *buffer, int size, int extra_size);              /* SJRBF_Create */
-extern void LSC_Destroy(LSCObject *loader);                                        /* LSC_Destroy */
-extern void SFD_SetAdxtPara(SfdAdxtParameters *parameters);                      /* SFD_SetAdxtPara */
-extern int SFD_SetSupplySj(SfdHandle *sfd, SfdBufferSupply *supply);             /* SFD_SetSupplySj */
-extern int SFD_Stop(SfdHandle *sfd);                                      /* SFD_Stop */
-extern int SFD_Destroy(SfdHandle *sfd);                                      /* SFD_Destroy */
-extern SfdHandle *SFD_Create(SfdCreateConfig *create, const void *setup);           /* SFD_Create */
-extern int SFD_GetTrHn(SfdHandle *handle, int transport, void * *output);
-extern int SFD_SetCond(SfdHandle *sfd, int condition, intptr_t value);            /* SFD_SetCond */
-extern void MWSTM_Destroy(ADXStream *stream);                                  /* MWSTM_Destroy */
-extern ADXStream *MWSTM_Create(SJ *sj);                                       /* MWSTM_Create */
-extern void MWSFTAG_InitTagInf(MwsPlayer *player);                                  /* MWSFTAG_InitTagInf */
-extern int MWSFTAG_SetAinfSj(MwsPlayer *player);                                   /* MWSFTAG_SetAinfSj */
-extern void MWSFTAG_DestroyAinfSj(MwsPlayer *player);                                  /* MWSFTAG_DestroyAinfSj */
-extern SJ *MWSFTAG_CreateAinfSj(MwsPlayer *player);                                   /* MWSFTAG_CreateAinfSj */
-extern int MWSFTAG_IsUseAinfSj(const MwsCreateParams *create);                       /* MWSFTAG_IsUseAinfSj */
-extern void MWSFSFX_SetCompoMode(MwsPlayer *player, int mode);                        /* MWSFSFX_SetCompoMode */
-extern void MWSFSFX_Destroy(SFXHandle *sfx);                                     /* MWSFSFX_Destroy */
-extern SFXHandle *MWSFSFX_Create(void *buffer, int size, int width, int height); /* MWSFSFX_Create */
-extern int MWSFSFX_CalcHnWorkSiz(int width, int height);                               /* MWSFSFX_CalcHnWorkSiz */
-extern int MWSFD_GetUsePicUsr(void);                                                /* MWSFD_GetUsePicUsr */
-extern void MWSFPLY_SetFlowLimit(MwsPlayer *player);                                  /* MWSFPLY_SetFlowLimit */
-extern void MWSFSVR_SetHnSfdSvrFlg(MwsPlayer *player, int enabled);                     /* MWSFSVR_SetHnSfdSvrFlg */
-extern void MWSFSVR_SetHnMwplySvrFlg(MwsPlayer *player, int enabled);                     /* MWSFSVR_SetHnMwplySvrFlg */
-extern void MWSST_Destroy(MwsStHandle *sound);                                 /* MWSST_Destroy */
-extern void mwSfdVsync(void);
-extern int mwSfdExecSvrHndl(MwsPlayer *player);
-extern void mwSfdStartFname(MwsPlayer *player, const char *filename);
-extern void mwSfdStop(MwsPlayer *player);
-extern int mwSfdGetStat(MwsPlayer *player);
-extern void mwSfdGetTime(MwsPlayer *player, s32 *value, s32 *scale);
-extern void mwSfdSetOutVol(MwsPlayer *player, int volume);
-extern int mwSfdGetOutVol(MwsPlayer *player);
-extern void mwSfdSetOutPan(MwsPlayer *player, int channel, int pan);
-extern int mwSfdGetOutPan(MwsPlayer *player, int channel);
-extern void mwSfdStartSj(MwsPlayer *player, SJ *sj);
-extern void mwSfdStartMem(MwsPlayer *player, void *data, int size);
 
 static const SfdTransportSetup mwsfd_mps_trsetup = {{
     &SFD_tr_in_mem, &SFD_tr_sd_mps, &SFD_tr_vd_mpv, &SFD_tr_ad_adxt,
@@ -321,7 +271,7 @@ static inline void *mwsfcre_MallocWk(MwsPlayer *player, long work_size) {
     return mwsfcre_Malloc(player, size);
 }
 
-static inline void *mwsfcre_MallocX(MwsPlayer *player, int size) {
+static inline MwsPictureUserWork *mwsfcre_MallocX(MwsPlayer *player, int size) {
     return mwsfcre_Malloc(player, size);
 }
 

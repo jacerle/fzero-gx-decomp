@@ -1,9 +1,7 @@
+#include "sofdec/cft.h"
 #include "types.h"
 #include "byte_order.h"
 #include "sofdec/cft_ycc.h"
-typedef unsigned char CFTConvTable[256];
-
-typedef float CFTMtx3D[3][3];
 
 
 extern void CFT_BuildColorAdjTables(CFTConvTable luma, CFTConvTable chroma_u, CFTConvTable chroma_v);
@@ -18,20 +16,9 @@ CFTMtx3D cft_rgb_yuv_ccir601 = {
     { -0.148000002f, -0.291000009f, 0.43900001f },
     { 0.43900001f, -0.368000001f, -0.0710000023f }
 };
-extern void CFT_Mat3Mul(CFTMtx3D a, CFTMtx3D b, CFTMtx3D out);
 void CFT_MakeArgb8888ColAdjTbl(void *table);
 void CFT_MakeYcc422ColAdjTbl(void *table);
 void mwPlyCalcYccPlane(void *buffer, int width, int height, MwsYccPlane *output);
-extern CFTMtx3D cft_rgb_yuv_coeff;
-extern CFTMtx3D cft_rgb_yuv_ccir601;
-extern CFTConvTable cft_conv_y_itbl;
-extern CFTConvTable cft_conv_u_itbl;
-extern CFTConvTable cft_conv_v_itbl;
-extern float *cft_ptr_y__rgb;
-extern float *cft_ptr_cb_rgb;
-extern float *cft_ptr_cr_rgb;
-extern CFTMtx3D cft_yuv_rgb_coeff;
-extern CFTMtx3D cft_basic_ccir601;
 
 /* The functions are in reverse order because the unit is built with -inline auto,deferred, which emits them from the
  * last one to the first and lays .bss out the same way. With the objects in this order that gives retail's layout, as
@@ -44,11 +31,6 @@ float *cft_ptr_cb_rgb;
 float *cft_ptr_cr_rgb;
 CFTMtx3D cft_yuv_rgb_coeff;
 CFTMtx3D cft_basic_ccir601;
-
-
-
-/* --- rel/movie_module/CFTFX_Ycc420plnToAcbycr8888.c --- */
-
 
 static inline u32 cftPackEvenPixels(u32 luma, u16 chroma) {
     return (luma & 0xFF000000) | ((luma >> 8) & 0x0000FF00) | (((u32)chroma << 8) & 0x00FF0000) |
@@ -66,7 +48,7 @@ static inline void cftStorePixelQuad(u32 *first_output, u32 *second_output, u32 
     second_output[0] = BE32(cftPackEvenPixels(second_luma, second_chroma));
 }
 
-void CFTFX_Ycc420plnToAcbycr8888(const void *source, void *destination, s32 width, s32 height) {
+void CFTFX_Ycc420plnToAcbycr8888(const void *source, u32 *destination, s32 width, s32 height) {
     MwsYccPlane planes;
     u8 *luma_first_half;
     u8 *luma_second_half;
@@ -151,10 +133,7 @@ void CFTFX_Ycc420plnToAcbycr8888(const void *source, void *destination, s32 widt
     }
 }
 
-
-/* --- rel/movie_module/CFTFX_YToArgb8888Alpha.c --- */
 /* CFTFX_YToArgb8888Alpha, from the CC0 MK Deception decomp (cftfx.c) */
-
 
 void CFTFX_YToArgb8888Alpha(CFTYcc420Planar *source, CFTArgb8888Output *destination) {
     s32 block_y;
@@ -171,27 +150,27 @@ void CFTFX_YToArgb8888Alpha(CFTYcc420Planar *source, CFTArgb8888Output *destinat
         for (block_x = 0; block_x < width_in_blocks; block_x++) {
             pixels = BE32(*y);
             y += y_step;
-            (low) = (((pixels) << 16) & 0xFF000000) | (((pixels) & 0xFF) << 8);
-            output[0] &= BE32((((pixels) & 0xFF000000) | (((pixels) >> 8) & 0x0000FF00)) | 0x00FF00FF);
-            output[1] &= BE32((low) | 0x00FF00FF);
+            low = ((pixels << 16) & 0xFF000000) | (((pixels) & 0xFF) << 8);
+            output[0] &= BE32((((pixels) & 0xFF000000) | ((pixels >> 8) & 0x0000FF00)) | 0x00FF00FF);
+            output[1] &= BE32(low | 0x00FF00FF);
             pixels = BE32(*y);
             y += y_step;
-            (low) = (((pixels) << 16) & 0xFF000000) | (((pixels) & 0xFF) << 8);
+            low = ((pixels << 16) & 0xFF000000) | (((pixels) & 0xFF) << 8);
             (output + 2)[0] &=
-                BE32((((pixels) & 0xFF000000) | (((pixels) >> 8) & 0x0000FF00)) | 0x00FF00FF);
-            (output + 2)[1] &= BE32((low) | 0x00FF00FF);
+                BE32((((pixels) & 0xFF000000) | ((pixels >> 8) & 0x0000FF00)) | 0x00FF00FF);
+            (output + 2)[1] &= BE32(low | 0x00FF00FF);
             pixels = BE32(*y);
             y += y_step;
-            (low) = (((pixels) << 16) & 0xFF000000) | (((pixels) & 0xFF) << 8);
+            low = ((pixels << 16) & 0xFF000000) | (((pixels) & 0xFF) << 8);
             (output + 4)[0] &=
-                BE32((((pixels) & 0xFF000000) | (((pixels) >> 8) & 0x0000FF00)) | 0x00FF00FF);
-            (output + 4)[1] &= BE32((low) | 0x00FF00FF);
+                BE32((((pixels) & 0xFF000000) | ((pixels >> 8) & 0x0000FF00)) | 0x00FF00FF);
+            (output + 4)[1] &= BE32(low | 0x00FF00FF);
             pixels = BE32(*y);
             y += y_step;
-            (low) = (((pixels) << 16) & 0xFF000000) | (((pixels) & 0xFF) << 8);
+            low = ((pixels << 16) & 0xFF000000) | (((pixels) & 0xFF) << 8);
             (output + 6)[0] &=
-                BE32((((pixels) & 0xFF000000) | (((pixels) >> 8) & 0x0000FF00)) | 0x00FF00FF);
-            (output + 6)[1] &= BE32((low) | 0x00FF00FF);
+                BE32((((pixels) & 0xFF000000) | ((pixels >> 8) & 0x0000FF00)) | 0x00FF00FF);
+            (output + 6)[1] &= BE32(low | 0x00FF00FF);
             y -= y_step * 4;
             low = (uintptr_t)y + 4;
             y = (u32 *)low;
@@ -203,8 +182,6 @@ void CFTFX_YToArgb8888Alpha(CFTYcc420Planar *source, CFTArgb8888Output *destinat
     }
 }
 
-
-/* --- rel/movie_module/CFTFX_YToArgb8888AlphaTbl.c --- */
 /* CFTFX_YToArgb8888AlphaTbl, from the CC0 MK Deception decomp (cftfx.c) */
 
 u32 CFTFX_YToArgb8888AlphaTbl(CFTYcc420Planar *source, CFTArgb8888Output *destination, u8 *table) { s32 rewind;
@@ -230,31 +207,31 @@ u32 CFTFX_YToArgb8888AlphaTbl(CFTYcc420Planar *source, CFTArgb8888Output *destin
             row2 = (u8 *)(y_stride - 4);
             row3 = row2;
             row4 = row2;
-            alpha01 = (((u32)(table)[y[0] & 0xFF] & 0xFF) << 24);
-            alpha01 |= (u32)(table)[y[1] & 0xFF] << 8;
-            alpha23 = (((u32)(table)[y[2] & 0xFF] & 0xFF) << 24);
-            alpha23 |= (u32)(table)[((y) += 4)[-1] & 0xFF] << 8;
+            alpha01 = (table[y[0] & 0xFF] & 0xFF) << 24;
+            alpha01 |= table[y[1] & 0xFF] << 8;
+            alpha23 = (table[y[2] & 0xFF] & 0xFF) << 24;
+            alpha23 |= table[(y += 4)[-1] & 0xFF] << 8;
             output[0] &= BE32(alpha01 | 0x00FF00FF);
             output[1] &= BE32(alpha23 | 0x00FF00FF);
             row2 += (uintptr_t)(y + 4) - 4;
-            alpha01 = (((u32)(table)[row2[0] & 0xFF] & 0xFF) << 24);
-            alpha01 |= (u32)(table)[row2[1] & 0xFF] << 8;
-            alpha23 = (((u32)(table)[row2[2] & 0xFF] & 0xFF) << 24);
-            alpha23 |= (u32)(table)[((row2) += 4)[-1] & 0xFF] << 8;
+            alpha01 = (table[row2[0] & 0xFF] & 0xFF) << 24;
+            alpha01 |= table[row2[1] & 0xFF] << 8;
+            alpha23 = (table[row2[2] & 0xFF] & 0xFF) << 24;
+            alpha23 |= table[(row2 += 4)[-1] & 0xFF] << 8;
             (output + 2)[0] &= BE32(alpha01 | 0x00FF00FF);
             (output + 2)[1] &= BE32(alpha23 | 0x00FF00FF);
             row3 += (uintptr_t)(row2 + 4) - 4;
-            alpha01 = (((u32)(table)[row3[0] & 0xFF] & 0xFF) << 24);
-            alpha01 |= (u32)(table)[row3[1] & 0xFF] << 8;
-            alpha23 = (((u32)(table)[row3[2] & 0xFF] & 0xFF) << 24);
-            alpha23 |= (u32)(table)[((row3) += 4)[-1] & 0xFF] << 8;
+            alpha01 = (table[row3[0] & 0xFF] & 0xFF) << 24;
+            alpha01 |= table[row3[1] & 0xFF] << 8;
+            alpha23 = (table[row3[2] & 0xFF] & 0xFF) << 24;
+            alpha23 |= table[(row3 += 4)[-1] & 0xFF] << 8;
             (output + 4)[0] &= BE32(alpha01 | 0x00FF00FF);
             (output + 4)[1] &= BE32(alpha23 | 0x00FF00FF);
             row4 += (uintptr_t)(row3 + 4) - 4;
-            alpha01 = (((u32)(table)[row4[0] & 0xFF] & 0xFF) << 24);
-            alpha01 |= (u32)(table)[row4[1] & 0xFF] << 8;
-            alpha23 = (((u32)(table)[row4[2] & 0xFF] & 0xFF) << 24);
-            alpha23 |= (u32)(table)[((row4) += 4)[-1] & 0xFF] << 8;
+            alpha01 = (table[row4[0] & 0xFF] & 0xFF) << 24;
+            alpha01 |= table[row4[1] & 0xFF] << 8;
+            alpha23 = (table[row4[2] & 0xFF] & 0xFF) << 24;
+            alpha23 |= table[(row4 += 4)[-1] & 0xFF] << 8;
             (output + 6)[0] &= BE32(alpha01 | 0x00FF00FF);
             (output + 6)[1] &= BE32(alpha23 | 0x00FF00FF);
             row3 = (u8 *)(y_stride - 4);
@@ -265,17 +242,13 @@ u32 CFTFX_YToArgb8888AlphaTbl(CFTYcc420Planar *source, CFTArgb8888Output *destin
         y += y_skip;
         output = (u32 *)((u8 *)output + output_skip);
     }
-    return (u32)y_skip;
+    return y_skip;
 }
 
-
-/* --- rel/movie_module/CFTFX_NoopA.c --- */
 // CFTFX_NoopA: empty in retail (single blr).
 void CFTFX_NoopA(void) {
 }
 
-
-/* --- rel/movie_module/CFTFX_Ycc420ToRgba8Tile.c --- */
 /* Packs the luma of every 4x4 pixel block through a table of 32-bit entries: the high halves go to the first 32 bytes
  * of the GX RGBA8 tile (alpha, red) and the low halves to the second 32 bytes (green, blue). */
 void CFTFX_Ycc420plnToZ32(CFTYcc420Planar *source, CFTZOutput *destination, u32 *table) {
@@ -336,19 +309,13 @@ void CFTFX_Ycc420plnToZ32(CFTYcc420Planar *source, CFTZOutput *destination, u32 
     }
 }
 
-
-/* --- rel/movie_module/CFTFX_NoopB.c --- */
 /* Built with -use_lmw_stmw on, like every CRI unit of movie_module: retail saves 5 or more GPRs with stmw/lmw only. */
 
-/* --- rel/movie_module/CFTFX_NoopB.c --- */
 // CFTFX_NoopB: empty in retail (single blr).
 void CFTFX_NoopB(void) {
 }
 
-
-/* --- rel/movie_module/CFT_MakeYcc422ColAdjTbl.c --- */
 /* CFT_MakeYcc422ColAdjTbl, from the CC0 MK Deception decomp (cftfx.c) */
-
 
 #define CFT_CLIP255(value)    \
     if ((value) < 0.0f) {     \
@@ -357,7 +324,6 @@ void CFTFX_NoopB(void) {
     if ((value) > 255.0f) {   \
         (value) = 255.0f;     \
     }
-
 
 void CFT_MakeYcc422ColAdjTbl(void* table)
 {
@@ -401,10 +367,7 @@ void CFT_MakeYcc422ColAdjTbl(void* table)
     }
 }
 
-
-/* --- rel/movie_module/CFT_MakeArgb8888ColAdjTbl.c --- */
 /* CFT_MakeArgb8888ColAdjTbl, from the CC0 MK Deception decomp (cftfx.c) */
-
 
 void CFT_MakeArgb8888ColAdjTbl(void* buffer)
 {
@@ -430,26 +393,18 @@ void CFT_MakeArgb8888ColAdjTbl(void* buffer)
     }
 }
 
-
-/* --- rel/movie_module/CFTFX_NoopC.c --- */
 // CFTFX_NoopC: empty in retail (single blr).
 void CFTFX_NoopC(void) {
 }
 
-
-/* --- rel/movie_module/CFTFX_NoopD.c --- */
 // CFTFX_NoopD: empty in retail (single blr).
 void CFTFX_NoopD(void) {
 }
 
-
-/* --- rel/movie_module/CFTFX_NoopE.c --- */
 // CFTFX_NoopE: empty in retail (single blr).
 void CFTFX_NoopE(void) {
 }
 
-
-/* --- rel/movie_module/CFTFX_NoopF.c --- */
 // CFTFX_NoopF: empty in retail (single blr).
 void CFTFX_NoopF(void) {
 }

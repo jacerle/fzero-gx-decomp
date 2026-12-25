@@ -22,19 +22,13 @@
 /* PAL keeps the menu language in the saved progress. */
 #include "game/game_main.h"
 #endif
-extern u16 story_seen_chapters;
 
 #include "types.h"
 #include "rel/main_rel/globals.h"
 #include "rel/main_rel/light.h"
 #include "psvec.h"
 #include "rel/main_rel/spline_api.h"
-
-typedef struct {
-    u32 x;
-    u32 y;
-    u32 z;
-} SpecularDir;
+#include "dolphin/gx/GXInternal.h"
 
 
 
@@ -62,13 +56,6 @@ s32 light_diffuse_override_flags[4];
 GXColor light_diffuse_override_colors[4];
 s32 spline_c_unused_four_words[4];
 
-extern void light_load_obj(GXLightObj *, s32);
-extern void light_load_spec(SpecularDir *);
-extern void GXInitLightColor(void *lt_obj, GXColor color);
-extern void GXInitLightPos(GXLightObj *, f32, f32, f32);
-extern void GXInitLightDir(GXLightObj *, f32, f32, f32);
-extern void GXInitLightSpot(void *lt_obj, f32 cutoff, u32 spot_func);
-extern void GXInitLightDistAttn(void *lt_obj, f32 ref_dist, f32 ref_br, u32 dist_func);
 void CalcLights(CalcLightDesc **lights, s32 useOverride, s32 in_view_space, s32 unused) {
     s32 i;
     CalcLightDesc **p;
@@ -128,7 +115,7 @@ void CalcLights(CalcLightDesc **lights, s32 useOverride, s32 in_view_space, s32 
         light_load_obj(&obj, lightId++);
         if (i == 0) {
             psvec_scale(&dir, -1.0f, &dir);
-            light_load_spec((SpecularDir *)&dir);
+            light_load_spec(&dir);
         }
         p++;
     }

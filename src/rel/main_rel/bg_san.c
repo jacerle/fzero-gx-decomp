@@ -1,3 +1,8 @@
+#include "game/main_rel/sprites.h"
+#include "game/screen_effect_mode.h"
+#include "dolphin/gx/GXEnum.h"
+#include "game/float_constants.h"
+#include "game/inline_math.h"
 #include "game/main_rel/model_vertex.h"
 #include "rel/main_rel/alloc_api.h"
 #include "dol/mathutil_angle.h"
@@ -29,15 +34,16 @@
 #include "mathutil_vec_distance_sq.h"
 #include "rel/main_rel/globals.h"
 #include "rel/main_rel/bg_san.h"
+#include "rel/main_rel/phys_api.h"
 
 void bg_san_init_dust(BgSanWork *work);
 void bg_san_update_dust(BgSanWork *work);
 void bg_san_draw_dust(BgSanWork *work);
 
-void bg_san_init_flag(CourseFlag *flag, void *model);
-void bg_san_update_flag(CourseFlag *flag, void *model, s32 index);
+void bg_san_init_flag(CourseFlag *flag, AvModel *model);
+void bg_san_update_flag(CourseFlag *flag, AvModel *model, s32 index);
 void bg_san_calc_flag_normals(CourseFlag *flag);
-void bg_san_free_flag(CourseFlag *flag, void *model);
+void bg_san_free_flag(CourseFlag *flag, AvModel *model);
 extern void screen_effect_free_heap(void);
 
 #include "rel/main_rel/bg_lig.h"
@@ -56,7 +62,6 @@ extern void screen_effect_set_image(u8, u8, void *);
 extern void bg_san_init_sand_clouds(BgSanWork *obj, s32 unused);
 extern void bg_san_update_sand_clouds(BgSanWork *obj, u32 index);
 
-extern void phys_append_shadow_tev_stage(AvMaterialCall *call);
 #include "game/game_main.h"
 #include "rel/main_rel/perspective.h"
 #include "rel/main_rel/background_api.h"
@@ -66,7 +71,7 @@ void bg_san_load(void) {
     ScreenCaptureRect capture = {0, 0, 640, 300, 0, 0, 1};
     u32 result;
 
-    result = ScrefcSetMode(0x1d, &capture, 0);
+    result = ScrefcSetMode(SCREEN_EFFECT_DISTORT, &capture, 0);
     screen_effect_set_image(result, 0, boot_picture_image_ptr);
 }
 
@@ -75,7 +80,6 @@ void bg_san_load(void) {
 
 extern void bg_san_init_dust(BgSanWork *);
 extern void screen_effect_set_distort_tex(void *obj);
-extern void screen_effect_free_all(void);
 
 void bg_san_init(void) {
     BgSanWork *obj;
@@ -83,7 +87,7 @@ void bg_san_init(void) {
     s32 view_count;
 
     view_count = camera_get_view_count();
-    obj = (BgSanWork *)current_background.work;
+    obj = current_background.work;
     obj->spots.count = 0;
     background_init_common();
     obj->cloud_brightness = 0.0f;
@@ -144,8 +148,6 @@ extern void screen_effect_set_image(u32, s32, void *);
 #else
 extern void screen_effect_set_image(u8, u8, void *);
 #endif
-extern void bg_san_init_sand_clouds(BgSanWork *obj, s32 unused);
-extern void bg_san_init_sand_clouds(BgSanWork *obj, s32 unused);
 
 // Places the sand clouds of every view.
 void bg_san_start(void) {
@@ -153,7 +155,7 @@ void bg_san_start(void) {
     s32 count;
     s32 i;
 
-    obj = (BgSanWork *)current_background.work;
+    obj = current_background.work;
     count = camera_get_view_count();
     for (i = 0; i < count; i++) {
         camera_setup_view(i);
@@ -170,7 +172,7 @@ void bg_san_update(void) {
     s32 count;
     s32 i;
 
-    obj = (BgSanWork *)current_background.work;
+    obj = current_background.work;
     view_count_mask = background_get_view_count_mask();
     background_update_common();
     count = camera_get_view_count();
@@ -194,12 +196,11 @@ void bg_san_update(void) {
     current_background.material_callbacks[0] = phys_append_shadow_tev_stage;
 }
 
-
 void bg_san_exit(void) {
     CourseFlag *flag;
     BgSanWork *work;
-    void *model_a;
-    void *model_b;
+    AvModel *model_a;
+    AvModel *model_b;
 
     work = current_background.work;
     alloc_switch_to_main_heap();
@@ -223,7 +224,7 @@ void bg_san_exit(void) {
 }
 
 void bg_san_draw(void) {
-    BgSanWork *obj = (BgSanWork *)current_background.work;
+    BgSanWork *obj = current_background.work;
     u32 value = background_get_view_count_mask();
     bg_san_draw_sand_clouds(obj);
     bg_san_draw_dust(obj);
@@ -250,11 +251,9 @@ void bg_san_get_creature_prev_pos(Vec3 *dst, s16 index) {
     *dst = work->creature_prev_pos[index];
 }
 
-typedef Vec3 Vec;
 
-extern u32 game_rand_seed;
 /* one step of the executable's random generator, game_rand_seed */
-void bg_san_spawn_dust(Vec *pos, f32 scale) {
+void bg_san_spawn_dust(Vec3 *pos, f32 scale) {
     f32 size = 100.0f * scale;
     f32 speed = 3.0f * scale;
     BgSanWork *work = current_background.work;
@@ -271,7 +270,7 @@ void bg_san_spawn_dust(Vec *pos, f32 scale) {
             return;
         }
         if (rec->life <= 0) {
-            t = 0.7 + 0.3 * (rand15() / 32767.0f);
+            t = 0.7 + 0.3 * RAND01();
             rec->pos.x = pos->x;
             rec->pos.y = pos->y;
             rec->pos.z = pos->z;
@@ -280,11 +279,11 @@ void bg_san_spawn_dust(Vec *pos, f32 scale) {
             rec->color.z = 30.0f * t;
             rec->size = size;
             rec->angle = 0;
-            rec->angular_speed = 512.0 * ((rand15() / 32767.0f) - 0.5);
-            rec->life = scale * (300.0 * (0.7 + 0.3 * (rand15() / 32767.0f)));
+            rec->angular_speed = 512.0 * (RAND01() - 0.5);
+            rec->life = scale * (300.0 * (0.7 + 0.3 * RAND01()));
             rec->vel.x = 0.0f;
             rec->vel.z = speed;
-            rec->vel.y = scale * (17.0 * (0.3 + 0.7 * (rand15() / 32767.0f)));
+            rec->vel.y = scale * (17.0 * (0.3 + 0.7 * RAND01()));
             mathutil_mtxA_from_rotate_y(3276.8f * n);
             mathutil_mtxA_tf_vec(&rec->vel, &rec->vel);
             n++;
@@ -298,49 +297,46 @@ void bg_san_init_dust(BgSanWork *obj) {
 }
 
 void bg_san_update_dust(BgSanWork *obj) {
-	s32 i;
+    s32 i;
 
-	for (i = 0; i < 0x14; i++) {
-		if (obj->dust[i].life > 0) {
-			f64 t;
+    for (i = 0; i < 0x14; i++) {
+        if (obj->dust[i].life > 0) {
+            f64 t;
 
-			obj->dust[i].vel.x *= 0.98;
-			obj->dust[i].vel.y *= 0.98;
-			obj->dust[i].vel.z *= 0.98;
-			obj->dust[i].vel.y = obj->dust[i].vel.y - 0.08f;
-			obj->dust[i].pos.x = obj->dust[i].pos.x + obj->dust[i].vel.x;
-			obj->dust[i].pos.y = obj->dust[i].pos.y + obj->dust[i].vel.y;
-			obj->dust[i].pos.z = obj->dust[i].pos.z + obj->dust[i].vel.z;
-			obj->dust[i].angle = obj->dust[i].angle + obj->dust[i].angular_speed;
-			obj->dust[i].angular_speed *= 0.99;
-			t = 0.02 * (400.0f - obj->dust[i].size);
-			obj->dust[i].size = obj->dust[i].size + t;
-			if (obj->dust[i].life < 0x50) {
-				f32 t = obj->dust[i].life / 80.0f;
+            obj->dust[i].vel.x *= 0.98;
+            obj->dust[i].vel.y *= 0.98;
+            obj->dust[i].vel.z *= 0.98;
+            obj->dust[i].vel.y = obj->dust[i].vel.y - 0.08f;
+            obj->dust[i].pos.x = obj->dust[i].pos.x + obj->dust[i].vel.x;
+            obj->dust[i].pos.y = obj->dust[i].pos.y + obj->dust[i].vel.y;
+            obj->dust[i].pos.z = obj->dust[i].pos.z + obj->dust[i].vel.z;
+            obj->dust[i].angle = obj->dust[i].angle + obj->dust[i].angular_speed;
+            obj->dust[i].angular_speed *= 0.99;
+            t = 0.02 * (400.0f - obj->dust[i].size);
+            obj->dust[i].size = obj->dust[i].size + t;
+            if (obj->dust[i].life < 0x50) {
+                f32 t = obj->dust[i].life / 80.0f;
 
-				obj->dust[i].color.x = obj->dust[i].color.x * t;
-				obj->dust[i].color.y = obj->dust[i].color.y * t;
-				obj->dust[i].color.z = obj->dust[i].color.z * t;
-			}
-			if (obj->dust[i].life > 0) {
-				obj->dust[i].life--;
-			}
-		}
-	}
+                obj->dust[i].color.x = obj->dust[i].color.x * t;
+                obj->dust[i].color.y = obj->dust[i].color.y * t;
+                obj->dust[i].color.z = obj->dust[i].color.z * t;
+            }
+            if (obj->dust[i].life > 0) {
+                obj->dust[i].life--;
+            }
+        }
+    }
 }
-
 
 typedef struct {
     OrdTblNode node;
     BgSanDust *dust;
 } BgSanDustNode;
 
-
-
 void bg_san_draw_dust_particle(OrdTblNode *node);
 
 void bg_san_draw_dust(BgSanWork *work) {
-    void *data;
+    OrdTblNode *data;
     BgSanDust *entry;
     s32 i;
     BgSanDustNode *event;
@@ -364,64 +360,62 @@ void bg_san_draw_dust(BgSanWork *work) {
 
 #include "rel/main_rel/background.h"
 
-
 /* Retail emits this conversion inline at each of its three call sites: bg_san_draw_dust_particle's
    172 instructions contain no call to a scaling helper, and the symbol does not exist in
    symbols.txt. A plain `static` would emit it out of line and add 28 bytes of .text,
    which is what failed the 16-target link. */
 static inline u8 scale_to_byte(f32 value, f32 scale) {
-	return (value * scale);
+	return value * scale;
 }
 
 void bg_san_draw_dust_particle(OrdTblNode *node) {
-	BackgroundQuad obj;
-	Vec3 pos;
-	void *handle;
-	BgSanDust *src;
-	AvModel *model;
+    BackgroundQuad obj;
+    Vec3 pos;
+    void *handle;
+    BgSanDust *src;
+    AvModel *model;
 
-	src = ((BgSanDustNode *)node)->dust;
-	model = effect_models->entries[EFFECT_MODEL_46].model;
-	mathutil_mtxA_from_mtxB();
-	mathutil_mtxA_tf_point(&src->pos, &pos);
-	mathutil_mtxA_from_translate(&pos);
-	mathutil_mtxA_rotate_z((s16)src->angle);
-	memset(&obj, 0, 0x40);
-	mathutil_mtxA_to_mtx(obj.mtx);
-	obj.half_size = 0.70710677f * src->size;
-	obj.color.r = scale_to_byte((u8)src->color.x, 1.0f);
-	obj.color.g = scale_to_byte((u8)src->color.y, 1.0f);
-	obj.color.b = scale_to_byte((u8)src->color.z, 1.0f);
-	obj.color.a = 0xFF;
-	obj.flags |= 2;
-	obj.cull_radius = 2.0 * obj.half_size;
-	handle = model->textureObjects;
-	gx_cache_set_num_chans(0);
-	gx_cache_set_cull_mode(1);
-	gx_cache_load_tex_obj(handle, 0);
-	gx_cache_set_tex_coord_gen2(0, 1, 4, 0x3c, 0, 0x7d);
-	gx_cache_set_tev_order(0, 0, 0, 0xff);
-	gx_cache_set_tev_swap_mode(0, 0, 0);
-	gx_cache_set_tev_kcolor_sel(0, 0xc);
-	gx_cache_set_tev_kalpha_sel(0, 0x1c);
-	gx_cache_set_tev_direct(0);
-	gx_cache_set_tev_color_in(0, 0xf, 0xe, 8, 0xf);
-	gx_cache_set_tev_color_op(0, 0, 0, 0, 1, 0);
-	gx_cache_set_tev_alpha_in(0, 7, 6, 4, 7);
-	gx_cache_set_tev_alpha_op(0, 0, 0, 0, 1, 0);
-	gx_cache_set_num_tev_stages(1);
-	gx_cache_set_num_tex_gens(1);
-	gx_cache_set_z_mode(1, 7, 0);
-	gxutil_set_fog_enable(0);
-	gx_cache_set_blend_mode(1, 3, 1, 7);
-	gx_cache_set_z_mode(1, 3, 0);
-	mathutil_mtxA_from_identity();
-	bg_draw_quad(&obj);
+    src = ((BgSanDustNode *)node)->dust;
+    model = effect_models->entries[EFFECT_MODEL_46].model;
+    mathutil_mtxA_from_mtxB();
+    mathutil_mtxA_tf_point(&src->pos, &pos);
+    mathutil_mtxA_from_translate(&pos);
+    mathutil_mtxA_rotate_z(src->angle);
+    memset(&obj, 0, 0x40);
+    mathutil_mtxA_to_mtx(obj.mtx);
+    obj.half_size = 0.70710677f * src->size;
+    obj.color.r = scale_to_byte((u8)src->color.x, 1.0f);
+    obj.color.g = scale_to_byte((u8)src->color.y, 1.0f);
+    obj.color.b = scale_to_byte((u8)src->color.z, 1.0f);
+    obj.color.a = 0xFF;
+    obj.flags |= SPRITE3D_RADIUS_IS_HEIGHT;
+    obj.cull_radius = 2.0 * obj.half_size;
+    handle = model->textureObjects;
+    gx_cache_set_num_chans(0);
+    gx_cache_set_cull_mode(GX_CULL_FRONT);
+    gx_cache_load_tex_obj(handle, GX_TEXMAP0);
+    gx_cache_set_tex_coord_gen2(GX_TEXCOORD0, GX_TG_MTX2x4, GX_TG_TEX0, GX_IDENTITY, 0, GX_PTIDENTITY);
+    gx_cache_set_tev_order(GX_TEVSTAGE0, GX_TEXCOORD0, GX_TEXMAP0, GX_COLOR_NULL);
+    gx_cache_set_tev_swap_mode(GX_TEVSTAGE0, GX_TEV_SWAP0, GX_TEV_SWAP0);
+    gx_cache_set_tev_kcolor_sel(GX_TEVSTAGE0, GX_TEV_KCSEL_K0);
+    gx_cache_set_tev_kalpha_sel(GX_TEVSTAGE0, GX_TEV_KASEL_K0_A);
+    gx_cache_set_tev_direct(GX_TEVSTAGE0);
+    gx_cache_set_tev_color_in(GX_TEVSTAGE0, GX_CC_ZERO, GX_CC_KONST, GX_CC_TEXC, GX_CC_ZERO);
+    gx_cache_set_tev_color_op(GX_TEVSTAGE0, GX_TEV_ADD, GX_TB_ZERO, GX_CS_SCALE_1, 1, GX_TEVPREV);
+    gx_cache_set_tev_alpha_in(GX_TEVSTAGE0, GX_CA_ZERO, GX_CA_KONST, GX_CA_TEXA, GX_CA_ZERO);
+    gx_cache_set_tev_alpha_op(GX_TEVSTAGE0, GX_TEV_ADD, GX_TB_ZERO, GX_CS_SCALE_1, 1, GX_TEVPREV);
+    gx_cache_set_num_tev_stages(1);
+    gx_cache_set_num_tex_gens(1);
+    gx_cache_set_z_mode(1, GX_ALWAYS, 0);
+    gxutil_set_fog_enable(0);
+    gx_cache_set_blend_mode(GX_BM_BLEND, GX_BL_INVDSTCLR, GX_BL_ONE, GX_LO_OR);
+    gx_cache_set_z_mode(1, GX_LEQUAL, 0);
+    mathutil_mtxA_from_identity();
+    bg_draw_quad(&obj);
 }
 
 #include "rel/main_rel/bg_lig.h"
 
-extern u32 game_rand_seed;
 #include "mathutil_data.h"
 /* SMB1 mathutil_mtxA_tf_vec / mathutil_vec_normalize_len (DOL mathutil asm) */
 
@@ -443,7 +437,7 @@ static inline f32 lerp_to_zero(f32 t, f32 max) {
 }
 
 // Respawns a sand cloud at a random point in front of the camera.
-void bg_san_spawn_sand_cloud(BgSanSandCloud *e, u32 index) {
+void bg_san_spawn_sand_cloud(BgSanSandCloud *cloud, u32 index) {
     Vec3 eye;
     Vec3 prev_eye;
     Vec3 target;
@@ -451,18 +445,18 @@ void bg_san_spawn_sand_cloud(BgSanSandCloud *e, u32 index) {
     Vec3 up;
     Vec3 side;
     Vec3 pos;
-    f32 a;
-    f32 b;
-    f32 c;
-    f32 d;
+    f32 fovy;
+    f32 aspect;
+    f32 near;
+    f32 far;
     s32 car;
     f32 speed;
     f32 base;
     f32 dist;
-    f32 t;
-    f32 s;
-    f32 k;
-    s32 r;
+    f32 depth;
+    f32 offset;
+    f32 brightness;
+    s32 random;
 
     camera_get_view_pos(index, &eye);
     camera_get_view_prev_pos(index, &prev_eye);
@@ -484,36 +478,36 @@ void bg_san_spawn_sand_cloud(BgSanSandCloud *e, u32 index) {
     car_get_body_mtx(car, av_system_mathutil_data->mtxA);
     mathutil_mtxA_tf_vec(&dir, &dir);
     mathutil_vec_normalize_len(&dir);
-    get_perspective(&a, &b, &c, &d);
+    get_perspective(&fovy, &aspect, &near, &far);
     pos = eye;
-    t = 1.5f * (rand15() / 32767.0f) - 0.5f;
+    depth = 1.5f * RAND01() - 0.5f;
     base = speed / 10.0f;
-    r = rand15();
-    dist = base + (c + t * (100.0f - c));
+    random = rand15();
+    dist = base + (near + depth * (100.0f - near));
     vec3_add_scaled(&pos, &pos, &dir, dist);
-    s = (dist / 10.0f) * get_perspective_tan() * centered_randf(r);
-    r = rand15();
-    vec3_add_scaled(&pos, &pos, &up, s);
+    offset = (dist / 10.0f) * get_perspective_tan() * centered_randf(random);
+    random = rand15();
+    vec3_add_scaled(&pos, &pos, &up, offset);
     mathutil_vec_cross_prod(&dir, &up, &side);
-    s = b * (dist * get_perspective_tan()) * centered_randf(r);
-    vec3_add_scaled(&pos, &pos, &side, s);
+    offset = aspect * (dist * get_perspective_tan()) * centered_randf(random);
+    vec3_add_scaled(&pos, &pos, &side, offset);
     pos.x += 5.0f;
-    e->pos = pos;
-    k = CLAMP_LOW_FIRST(lerp_to_zero(t, 1.0f), 0.0f, 0.6f);
-    e->color.x = 170.0f * k;
-    e->color.y = 120.0f * k;
-    e->color.z = 32.0f * k;
-    e->size = (90.0f + base) * (0.6f + 0.4f * (rand15() / 32767.0f));
-    e->angle = rand15();
-    e->angular_speed = 768.0f * centered_randf(rand15());
-    e->fade = 15;
+    cloud->pos = pos;
+    brightness = CLAMP_LOW_FIRST(lerp_to_zero(depth, 1.0f), 0.0f, 0.6f);
+    cloud->color.x = 170.0f * brightness;
+    cloud->color.y = 120.0f * brightness;
+    cloud->color.z = 32.0f * brightness;
+    cloud->size = (90.0f + base) * (0.6f + 0.4f * RAND01());
+    cloud->angle = rand15();
+    cloud->angular_speed = 768.0f * centered_randf(rand15());
+    cloud->fade = 15;
 }
 
 // Spawns the sand clouds when there is a single view.
 void bg_san_init_sand_clouds(BgSanWork *obj, s32 unused) {
     s32 i;
 
-    if ((u32)camera_get_view_count() < 2) {
+    if (camera_get_view_count() < 2) {
         for (i = 0; i < 15; i++) {
             bg_san_spawn_sand_cloud(&obj->clouds[i], 0);
         }
@@ -523,15 +517,6 @@ void bg_san_init_sand_clouds(BgSanWork *obj, s32 unused) {
 #include "rel/main_rel/bg_lig.h"
 #include "rel/main_rel/bg_lig.h"
 
-
-
-
-
-/* distance between two points */
-static inline f32 vec3_dist(Vec3 *a, Vec3 *b) {
-    return mathutil_sqrt(mathutil_vec_distance_sq(a, b));
-}
-
 /* distance from a point to the nearest view */
 static inline f32 bg_san_nearest_view_dist(Vec3 *pos, Vec3 *cam) {
     f32 dist;
@@ -539,10 +524,10 @@ static inline f32 bg_san_nearest_view_dist(Vec3 *pos, Vec3 *cam) {
     u32 count = camera_get_view_count();
 
     camera_get_view_pos(0, cam);
-    dist = vec3_dist(pos, cam);
+    dist = vec3_distance(pos, cam);
     for (i = 1; i < count; i++) {
         camera_get_view_pos(i, cam);
-        dist = MIN(dist, vec3_dist(pos, cam));
+        dist = MIN(dist, vec3_distance(pos, cam));
     }
     return dist;
 }
@@ -569,7 +554,7 @@ void bg_san_update_sand_clouds(BgSanWork *obj, u32 index) {
     if (car < 0) {
         return;
     }
-    if ((u32)camera_get_view_count() >= 2) {
+    if (camera_get_view_count() >= 2) {
         return;
     }
     speed = car_get_speed(car);
@@ -627,12 +612,12 @@ typedef struct {
 
 // Queues the draw nodes of the sand clouds in view.
 void bg_san_draw_sand_clouds(BgSanWork *obj) {
-    void *owner;
+    OrdTblNode *owner;
     u8 i;
     f32 factor;
     BgSanSandCloudNode *node;
 
-    if ((u32)camera_get_view_count() >= 2) {
+    if (camera_get_view_count() >= 2) {
         return;
     }
     if (obj->cloud_brightness < 0.1f) {
@@ -656,8 +641,6 @@ void bg_san_draw_sand_clouds(BgSanWork *obj) {
 
 #include "rel/main_rel/background.h"
 
-
-
 /* Draws one sand cloud. */
 void bg_san_draw_sand_cloud(OrdTblNode *node) {
     Vec3 view_pos;
@@ -674,7 +657,7 @@ void bg_san_draw_sand_cloud(OrdTblNode *node) {
     s16 fade;
 
     env = current_background.work;
-    scene = (AvModel *)effect_models->entries[EFFECT_MODEL_46].model;
+    scene = effect_models->entries[EFFECT_MODEL_46].model;
     src = ((BgSanSandCloudNode *)node)->cloud;
 
     mathutil_mtxA_from_mtxB();
@@ -702,36 +685,36 @@ void bg_san_draw_sand_cloud(OrdTblNode *node) {
     scale = CLAMP_LOW_FIRST(dist, 0.0f, 1.0f);
     bright = env->cloud_brightness;
     packet.half_size = 0.70710677f * size;
-    packet.color.r = (bright * ((u8)src->color.x * scale));
-    packet.color.g = (bright * ((u8)src->color.y * scale));
-    packet.color.b = (bright * ((u8)src->color.z * scale));
+    packet.color.r = bright * ((u8)src->color.x * scale);
+    packet.color.g = bright * ((u8)src->color.y * scale);
+    packet.color.b = bright * ((u8)src->color.z * scale);
     packet.color.a = 0xFF;
 
     if (scale * bright < 0.1f) {
         return;
     }
 
-    packet.flags |= 2;
+    packet.flags |= SPRITE3D_RADIUS_IS_HEIGHT;
     packet.cull_radius = 2.0 * packet.half_size;
     view = scene->textureObjects;
     gx_cache_set_num_chans(0);
-    gx_cache_set_cull_mode(1);
-    gx_cache_load_tex_obj(view, 0);
-    gx_cache_set_tex_coord_gen2(0, 1, 4, 0x3C, 0, 0x7D);
-    gx_cache_set_tev_order(0, 0, 0, 0xFF);
-    gx_cache_set_tev_swap_mode(0, 0, 0);
-    gx_cache_set_tev_kcolor_sel(0, 0xC);
-    gx_cache_set_tev_kalpha_sel(0, 0x1C);
-    gx_cache_set_tev_direct(0);
-    gx_cache_set_tev_color_in(0, 0xF, 0xE, 8, 0xF);
-    gx_cache_set_tev_color_op(0, 0, 0, 0, 1, 0);
-    gx_cache_set_tev_alpha_in(0, 7, 6, 4, 7);
-    gx_cache_set_tev_alpha_op(0, 0, 0, 0, 1, 0);
+    gx_cache_set_cull_mode(GX_CULL_FRONT);
+    gx_cache_load_tex_obj(view, GX_TEXMAP0);
+    gx_cache_set_tex_coord_gen2(GX_TEXCOORD0, GX_TG_MTX2x4, GX_TG_TEX0, GX_IDENTITY, 0, GX_PTIDENTITY);
+    gx_cache_set_tev_order(GX_TEVSTAGE0, GX_TEXCOORD0, GX_TEXMAP0, GX_COLOR_NULL);
+    gx_cache_set_tev_swap_mode(GX_TEVSTAGE0, GX_TEV_SWAP0, GX_TEV_SWAP0);
+    gx_cache_set_tev_kcolor_sel(GX_TEVSTAGE0, GX_TEV_KCSEL_K0);
+    gx_cache_set_tev_kalpha_sel(GX_TEVSTAGE0, GX_TEV_KASEL_K0_A);
+    gx_cache_set_tev_direct(GX_TEVSTAGE0);
+    gx_cache_set_tev_color_in(GX_TEVSTAGE0, GX_CC_ZERO, GX_CC_KONST, GX_CC_TEXC, GX_CC_ZERO);
+    gx_cache_set_tev_color_op(GX_TEVSTAGE0, GX_TEV_ADD, GX_TB_ZERO, GX_CS_SCALE_1, 1, GX_TEVPREV);
+    gx_cache_set_tev_alpha_in(GX_TEVSTAGE0, GX_CA_ZERO, GX_CA_KONST, GX_CA_TEXA, GX_CA_ZERO);
+    gx_cache_set_tev_alpha_op(GX_TEVSTAGE0, GX_TEV_ADD, GX_TB_ZERO, GX_CS_SCALE_1, 1, GX_TEVPREV);
     gx_cache_set_num_tev_stages(1);
     gx_cache_set_num_tex_gens(1);
-    gx_cache_set_z_mode(1, 7, 0);
+    gx_cache_set_z_mode(1, GX_ALWAYS, 0);
     gxutil_set_fog_enable(0);
-    gx_cache_set_blend_mode(1, 3, 1, 7);
+    gx_cache_set_blend_mode(GX_BM_BLEND, GX_BL_INVDSTCLR, GX_BL_ONE, GX_LO_OR);
     mathutil_mtxA_from_identity();
     bg_draw_quad(&packet);
 }
@@ -761,8 +744,6 @@ void bg_san_exit_spot_lights(BgSanWork *work) {
 
 #include "rel/main_rel/bg_lig.h"
 
-
-
 void bg_san_update_spot_lights(BgSanWork *work, u32 view_count_mask) {
     s32 count = work->spots.count;
     SpotLight *light = work->spots.lights;
@@ -770,13 +751,13 @@ void bg_san_update_spot_lights(BgSanWork *work, u32 view_count_mask) {
     while (count > 0) {
         u32 flags = light->flags;
 
-        if ((flags >> 28) & 1) {
+        if ((flags / SPOT_BLUE) & 1) {
             f32 x = 0.65f;
             f32 y = 0.75f;
             light->color.x = x;
             light->color.y = y;
             light->color.z = 1.0f;
-        } else if ((flags >> 29) & 1) {
+        } else if ((flags / SPOT_RED) & 1) {
             f32 y = 0.0f;
             f32 x = 1.0f;
             light->color.x = x;
@@ -784,11 +765,11 @@ void bg_san_update_spot_lights(BgSanWork *work, u32 view_count_mask) {
             light->color.z = y;
         } else {
             light->color.x = PPC_FABS(mathutil_sin(
-                (game_frame_count * 182.04444885253906f)));
+                (game_frame_count * ANGLE_PER_DEGREE)));
             light->color.y = PPC_FABS(mathutil_sin(
-                (game_frame_count * 182.04444885253906f * 0.5)));
+                (game_frame_count * ANGLE_PER_DEGREE * 0.5)));
             light->color.z = PPC_FABS(mathutil_sin(
-                (game_frame_count * 182.04444885253906f * 2.0)));
+                (game_frame_count * ANGLE_PER_DEGREE * 2.0)));
         }
 
         spot_light_update_rot(light, view_count_mask);
@@ -809,24 +790,32 @@ void bg_san_draw_spot_lights(BgSanWork *work, u32 view_count_mask) {
     }
 }
 
+/* the objects by name: indices into background_san_model_rules (background.c) */
+enum {
+    SAN_MODEL_SAN_WAVE_PAT_M,
+    SAN_MODEL_SAN_WAVE_PAT_S,
+    SAN_MODEL_GOROFRAG_VTX,
+    SAN_MODEL_GOROFRAG2_VTX
+};
+
 s32 bg_san_register_model(s32 index, AvModelEntry *entry) {
     AvModel *data = entry->model;
-    BgSanWork *state = (BgSanWork *)current_background.work;
+    BgSanWork *state = current_background.work;
     void *value = data->textureObjects;
 
     switch (index) {
-    case 0:
+    case SAN_MODEL_SAN_WAVE_PAT_M:
         state->distort_texture = value;
         break;
-    case 1:
+    case SAN_MODEL_SAN_WAVE_PAT_S:
         state->unread_texture = value;
         break;
-    case 2:
+    case SAN_MODEL_GOROFRAG_VTX:
         if (state->flag_model_a == 0) {
             state->flag_model_a = data;
         }
         break;
-    case 3:
+    case SAN_MODEL_GOROFRAG2_VTX:
         if (state->flag_model_b == 0) {
             state->flag_model_b = data;
         }
@@ -836,42 +825,50 @@ s32 bg_san_register_model(s32 index, AvModelEntry *entry) {
     return 1;
 }
 
+/* the objects by name: indices into background_san_entry_rules (background.c) */
+enum {
+    SAN_ENTRY_PATLAMP_A,
+    SAN_ENTRY_PATLAMP_B,
+    SAN_ENTRY_PATLAMP_C,
+    SAN_ENTRY_PATLAMP_D
+};
+
 s32 bg_san_register_entry(s32 rule, CourseObject *object) {
     BgSanWork *base = current_background.work;
 
     switch (rule) {
-    case 0:
-        base->spots.lights[base->spots.count].flags |= 0x40000000;
-        base->spots.lights[base->spots.count].flags |= 0x10000000;
+    case SAN_ENTRY_PATLAMP_A:
+        base->spots.lights[base->spots.count].flags |= SPOT_ON_OBJECT;
+        base->spots.lights[base->spots.count].flags |= SPOT_BLUE;
         base->spots.lights[base->spots.count].object = object;
         base->spots.count += 1;
         if (base->spots.count >= 0x20) {
             OSPanic("bg_san.c", 0x4E7, "SPOT LIGHT OVER!");
         }
         break;
-    case 1:
-        base->spots.lights[base->spots.count].flags |= 0x40000000;
-        base->spots.lights[base->spots.count].flags |= 0x20000000;
+    case SAN_ENTRY_PATLAMP_B:
+        base->spots.lights[base->spots.count].flags |= SPOT_ON_OBJECT;
+        base->spots.lights[base->spots.count].flags |= SPOT_RED;
         base->spots.lights[base->spots.count].object = object;
         base->spots.count += 1;
         if (base->spots.count >= 0x20) {
             OSPanic("bg_san.c", 0x4EE, "SPOT LIGHT OVER!");
         }
         break;
-    case 2:
-        base->spots.lights[base->spots.count].flags |= 0x40000000;
-        base->spots.lights[base->spots.count].flags |= 0x10000000;
-        base->spots.lights[base->spots.count].flags |= 0x08000000;
+    case SAN_ENTRY_PATLAMP_C:
+        base->spots.lights[base->spots.count].flags |= SPOT_ON_OBJECT;
+        base->spots.lights[base->spots.count].flags |= SPOT_BLUE;
+        base->spots.lights[base->spots.count].flags |= SPOT_NO_FADE;
         base->spots.lights[base->spots.count].object = object;
         base->spots.count += 1;
         if (base->spots.count >= 0x20) {
             OSPanic("bg_san.c", 0x4F6, "SPOT LIGHT OVER!");
         }
         break;
-    case 3:
-        base->spots.lights[base->spots.count].flags |= 0x40000000;
-        base->spots.lights[base->spots.count].flags |= 0x20000000;
-        base->spots.lights[base->spots.count].flags |= 0x08000000;
+    case SAN_ENTRY_PATLAMP_D:
+        base->spots.lights[base->spots.count].flags |= SPOT_ON_OBJECT;
+        base->spots.lights[base->spots.count].flags |= SPOT_RED;
+        base->spots.lights[base->spots.count].flags |= SPOT_NO_FADE;
         base->spots.lights[base->spots.count].object = object;
         base->spots.count += 1;
         if (base->spots.count >= 0x20) {
@@ -882,30 +879,21 @@ s32 bg_san_register_entry(s32 rule, CourseObject *object) {
     return 1;
 }
 
-
-
-/* one 0x44-byte node of the state's node array */
-
-/* one 0xC-byte link between two nodes */
-
-
-
-
-void bg_san_init_flag(CourseFlag *flag, void *model) {
+void bg_san_init_flag(CourseFlag *flag, AvModel *model) {
     u32 *count;
     ModelVertex *verts;
     u32 i;
     u32 j;
-    u32 k;
-    u32 c;
-    CourseFlagNode *a;
-    CourseFlagNode *b;
-    CourseFlagNode *p;
+    u32 column;
+    u32 link_index;
+    CourseFlagNode *node;
+    CourseFlagNode *other;
+    CourseFlagNode *fixed_node;
     CourseFlagNode *first;
     CourseFlagNode *best;
-    f32 min;
-    f32 d;
-    f32 f;
+    f32 best_dist;
+    f32 dist;
+    f32 sag;
     Vec3 ref;
     CourseFlagNode fixed_swap_node;
     CourseFlagNode rotated_node;
@@ -932,114 +920,114 @@ void bg_san_init_flag(CourseFlag *flag, void *model) {
         for (i = 0; i < *count; i++, verts++) {
             CourseFlagNode *nodes = flag->nodes;
             u32 found = -1;
-            u32 m = flag->node_count;
-            CourseFlagNode *g = nodes;
+            u32 known_count = flag->node_count;
+            CourseFlagNode *known = nodes;
 
-            for (j = 0; j < m; j++, g++) {
-                if (mathutil_vec_distance_sq(&g->pos, (Vec3 *)&verts->pos) < 1e-05) {
+            for (j = 0; j < known_count; j++, known++) {
+                if (mathutil_vec_distance_sq(&known->pos, (Vec3 *)&verts->pos) < 1e-5) {
                     found = j;
                     break;
                 }
             }
 
             if (found != -1) {
-                g = &nodes[found];
-                g->vtx_indices[g->vtx_count] = i;
+                known = &nodes[found];
+                known->vtx_indices[known->vtx_count] = i;
                 flag->nodes[found].vtx_count++;
             } else {
-                g = &nodes[flag->node_count];
-                g->rest_pos = verts->pos;
-                g->prev_pos = g->rest_pos;
-                g->pos = g->prev_pos;
+                known = &nodes[flag->node_count];
+                known->rest_pos = verts->pos;
+                known->prev_pos = known->rest_pos;
+                known->pos = known->prev_pos;
                 {
                     Vec3 zero = {0.0f, 0.0f, 0.0f};
-                    g->vel = zero;
+                    known->vel = zero;
                 }
-                g->fixed = verts->flags;
-                mem_util_set(g->vtx_indices, 0xFF, sizeof(g->vtx_indices));
-                g->vtx_count = 1;
-                g->vtx_indices[0] = i;
-                g->cleared_byte = 0;
+                known->fixed = verts->flags;
+                mem_util_set(known->vtx_indices, 0xFF, sizeof(known->vtx_indices));
+                known->vtx_count = 1;
+                known->vtx_indices[0] = i;
+                known->cleared_byte = 0;
                 flag->node_count++;
             }
         }
 
-        p = flag->nodes;
-        for (i = 0; i < flag->node_count; i++, p++) {
-            if (p->fixed & 1) {
-                p->weight = -1.0f;
-                p->fixed = 0;
+        fixed_node = flag->nodes;
+        for (i = 0; i < flag->node_count; i++, fixed_node++) {
+            if (fixed_node->fixed & 1) {
+                fixed_node->weight = -1.0f;
+                fixed_node->fixed = 0;
             } else {
-                p->weight = 0.0f;
-                p->fixed = 1;
+                fixed_node->weight = 0.0f;
+                fixed_node->fixed = 1;
             }
         }
 
-        a = flag->nodes;
-        for (i = 0; i < flag->node_count - 1; i++, a++) {
-            b = &flag->nodes[i] + 1;
-            for (j = i + 1; j < flag->node_count; j++, b++) {
-                if (!(a->fixed & 1) && (b->fixed & 1)) {
-                    fixed_swap_node = *a;
-                    *a = *b;
-                    *b = fixed_swap_node;
+        node = flag->nodes;
+        for (i = 0; i < flag->node_count - 1; i++, node++) {
+            other = &flag->nodes[i] + 1;
+            for (j = i + 1; j < flag->node_count; j++, other++) {
+                if (!(node->fixed & 1) && (other->fixed & 1)) {
+                    fixed_swap_node = *node;
+                    *node = *other;
+                    *other = fixed_swap_node;
                 }
             }
         }
 
-        a = flag->nodes;
-        for (i = 0; i < flag->node_count - 1; i++, a++) {
-            b = &flag->nodes[i] + 1;
-            for (j = i + 1; j < flag->node_count; j++, b++) {
-                if (!(a->fixed & 1) && !(b->fixed & 1) && a->pos.x > b->pos.x) {
-                    x_swap_node = *a;
-                    *a = *b;
-                    *b = x_swap_node;
+        node = flag->nodes;
+        for (i = 0; i < flag->node_count - 1; i++, node++) {
+            other = &flag->nodes[i] + 1;
+            for (j = i + 1; j < flag->node_count; j++, other++) {
+                if (!(node->fixed & 1) && !(other->fixed & 1) && node->pos.x > other->pos.x) {
+                    x_swap_node = *node;
+                    *node = *other;
+                    *other = x_swap_node;
                 }
             }
         }
 
-        a = flag->nodes;
-        for (i = 0; i < flag->node_count; i++, a++) {
-            if (!(a->fixed & 1)) {
+        node = flag->nodes;
+        for (i = 0; i < flag->node_count; i++, node++) {
+            if (!(node->fixed & 1)) {
                 break;
             }
         }
 
-        first = a;
-        for (i = 0; i < 8; i++, a++) {
-            for (j = i + 1, b = a + 1; j < 9; j++, b++) {
-                if (a->pos.y < b->pos.y) {
-                    first_column_swap_node = *a;
-                    *a = *b;
-                    *b = first_column_swap_node;
+        first = node;
+        for (i = 0; i < 8; i++, node++) {
+            for (j = i + 1, other = node + 1; j < 9; j++, other++) {
+                if (node->pos.y < other->pos.y) {
+                    first_column_swap_node = *node;
+                    *node = *other;
+                    *other = first_column_swap_node;
                 }
             }
         }
 
-        for (k = 0, first += 9; k < 10; k++, first += 11) {
-            for (i = 0, a = first; i < 10; i++, a++) {
-                for (j = i + 1, b = a + 1; j < 11; j++, b++) {
-                    if (a->pos.y < b->pos.y) {
-                        column_swap_node = *a;
-                        *a = *b;
-                        *b = column_swap_node;
+        for (column = 0, first += 9; column < 10; column++, first += 11) {
+            for (i = 0, node = first; i < 10; i++, node++) {
+                for (j = i + 1, other = node + 1; j < 11; j++, other++) {
+                    if (node->pos.y < other->pos.y) {
+                        column_swap_node = *node;
+                        *node = *other;
+                        *other = column_swap_node;
                     }
                 }
             }
         }
 
         best = flag->nodes;
-        min = 100000.0f;
+        best_dist = 100000.0f;
         ref.x = best[33].pos.x;
         ref.y = best[42].pos.y;
-        for (i = 0, a = best; i < flag->node_count - 1; i++, a++) {
-            if (a->fixed & 1) {
+        for (i = 0, node = best; i < flag->node_count - 1; i++, node++) {
+            if (node->fixed & 1) {
                 /* Planar distance through the 3D kernel: z is a literal 0.0f, which retail squares. */
-                d = mathutil_sqrt(mathutil_sum_of_sq_3(a->pos.x - ref.x, a->pos.y - ref.y, 0.0f));
-                if (min > d) {
-                    min = d;
-                    best = a;
+                dist = mathutil_sqrt(mathutil_sum_of_sq_3(node->pos.x - ref.x, node->pos.y - ref.y, 0.0f));
+                if (best_dist > dist) {
+                    best_dist = dist;
+                    best = node;
                 }
             }
         }
@@ -1048,15 +1036,15 @@ void bg_san_init_flag(CourseFlag *flag, void *model) {
         *best = node31_swap;
 
         best = flag->nodes;
-        min = 100000.0f;
+        best_dist = 100000.0f;
         ref.x = best[41].pos.x;
         ref.y = best[52].pos.y;
-        for (i = 0, a = best; i < flag->node_count; i++, a++) {
-            if (a->fixed & 1) {
-                d = mathutil_sqrt(mathutil_sum_of_sq_3(a->pos.x - ref.x, a->pos.y - ref.y, 0.0f));
-                if (min > d) {
-                    min = d;
-                    best = a;
+        for (i = 0, node = best; i < flag->node_count; i++, node++) {
+            if (node->fixed & 1) {
+                dist = mathutil_sqrt(mathutil_sum_of_sq_3(node->pos.x - ref.x, node->pos.y - ref.y, 0.0f));
+                if (best_dist > dist) {
+                    best_dist = dist;
+                    best = node;
                 }
             }
         }
@@ -1065,54 +1053,44 @@ void bg_san_init_flag(CourseFlag *flag, void *model) {
         *best = node32_swap;
 
         rotated_node = flag->nodes[32];
-        for (i = 33, a = &flag->nodes[33]; i < 42; i++, a++) {
-            a[-1] = a[0];
+        for (i = 33, node = &flag->nodes[33]; i < 42; i++, node++) {
+            node[-1] = node[0];
         }
         flag->nodes[41] = rotated_node;
 
-        for (i = 0, a = &flag->nodes[31]; i < flag->node_count - 31; i++, a++) {
-            f = ((s32)i / 11 + 1) / 12.0f;
-            a->weight = -CLAMP_LOW_FIRST(f, 0.0f, 1.0f);
+        for (i = 0, node = &flag->nodes[31]; i < flag->node_count - 31; i++, node++) {
+            sag = ((s32)i / 11 + 1) / 12.0f;
+            node->weight = -CLAMP_LOW_FIRST(sag, 0.0f, 1.0f);
             if (i == 0 || i == 10) {
-                a->weight = 0.0f;
+                node->weight = 0.0f;
             }
         }
 
         flag->link_count = 220;
         flag->links = alloc_zeroed_from_heap(__OSCurrHeap, flag->link_count * sizeof(CourseFlagLink), "bg_san.c", 0x5C7);
 
-        c = 0;
-        for (i = 0, a = &flag->nodes[31]; i < flag->node_count - 32; i++, a++) {
+        link_index = 0;
+        for (i = 0, node = &flag->nodes[31]; i < flag->node_count - 32; i++, node++) {
             if ((i + 1) % 11 != 0) {
-                flag->links[c].a = a;
-                flag->links[c].b = a + 1;
-                flag->links[c].rest_len_sq = mathutil_sum_of_sq_3(a->pos.x - (a + 1)->pos.x, a->pos.y - (a + 1)->pos.y, a->pos.z - (a + 1)->pos.z);
-                c++;
+                flag->links[link_index].a = node;
+                flag->links[link_index].b = node + 1;
+                flag->links[link_index].rest_len_sq = mathutil_sum_of_sq_3(node->pos.x - (node + 1)->pos.x, node->pos.y - (node + 1)->pos.y, node->pos.z - (node + 1)->pos.z);
+                link_index++;
             }
         }
-        for (i = 0, a = &flag->nodes[31]; i < flag->node_count - 42; i++, a++) {
-            flag->links[c].a = a;
-            flag->links[c].b = a + 11;
-            flag->links[c].rest_len_sq = mathutil_sum_of_sq_3(a->pos.x - (a + 11)->pos.x, a->pos.y - (a + 11)->pos.y, a->pos.z - (a + 11)->pos.z);
-            c++;
+        for (i = 0, node = &flag->nodes[31]; i < flag->node_count - 42; i++, node++) {
+            flag->links[link_index].a = node;
+            flag->links[link_index].b = node + 11;
+            flag->links[link_index].rest_len_sq = mathutil_sum_of_sq_3(node->pos.x - (node + 11)->pos.x, node->pos.y - (node + 11)->pos.y, node->pos.z - (node + 11)->pos.z);
+            link_index++;
         }
     }
 }
 
-
-/* one 0x44-byte node of the state's node array */
-
-/* one 0xC-byte link between two nodes */
-
-
-
-
-extern u32 game_rand_seed;
-
 /* one step of the executable's random generator, game_rand_seed, scaled to [0, 1]; returned as f64 so the
  * callers' scale and offset are applied in double precision, as retail does */
 static inline f64 course_flag_randf(void) {
-    return rand15() / 32767.0f;
+    return RAND01();
 }
 
 /* random push added to a node's velocity */
@@ -1124,7 +1102,7 @@ static inline void course_flag_jitter_node(CourseFlagNode *node) {
 /* Steps the node and link arrays of `flag`: moves free nodes by their velocity, relaxes the links four
  * times, damps the velocities and adds a random push, then copies each node's position into the model's
  * vertices listed in the node. */
-void bg_san_update_flag(CourseFlag *flag, void *model, s32 index) {
+void bg_san_update_flag(CourseFlag *flag, AvModel *model, s32 index) {
     ModelVertex *verts;
     u32 j;
     u32 pass;
@@ -1134,14 +1112,14 @@ void bg_san_update_flag(CourseFlag *flag, void *model, s32 index) {
     u32 i;
     CourseFlagNode *node;
     f32 len;
-    Vec3 d;
-    Vec3 *dp = &d;
+    Vec3 delta;
+    Vec3 *delta_ptr = &delta;
     f32 inv;
-    f32 r;
-    f32 wa;
-    f32 wb;
-    f32 fa;
-    f32 fb;
+    f32 rest_len;
+    f32 weight_a;
+    f32 weight_b;
+    f32 share_a;
+    f32 share_b;
 
     if (flag != NULL && model != NULL) {
         verts = av_disp_get_effective_vertices(model);
@@ -1153,7 +1131,7 @@ void bg_san_update_flag(CourseFlag *flag, void *model, s32 index) {
                 node->pos.y += node->vel.y;
                 node->pos.z += node->vel.z;
                 node->pos.y -= 0.0013611111376020642;
-                node->vel.y -= 0.0027222223579883575f;
+                node->vel.y -= 0.0027222224f;
             }
         }
 
@@ -1162,28 +1140,28 @@ void bg_san_update_flag(CourseFlag *flag, void *model, s32 index) {
                 a = link->a;
                 b = link->b;
                 if (a != NULL && b != NULL) {
-                    dp->x = a->pos.x - b->pos.x;
-                    dp->y = a->pos.y - b->pos.y;
-                    dp->z = a->pos.z - b->pos.z;
-                    len = mathutil_sum_of_sq_3(dp->x, dp->y, dp->z);
+                    delta_ptr->x = a->pos.x - b->pos.x;
+                    delta_ptr->y = a->pos.y - b->pos.y;
+                    delta_ptr->z = a->pos.z - b->pos.z;
+                    len = mathutil_sum_of_sq_3(delta_ptr->x, delta_ptr->y, delta_ptr->z);
                     if (len - 0.0001f > link->rest_len_sq) {
                         inv = mathutil_rsqrt_and_sqrt(len, &len);
-                        r = mathutil_sqrt(link->rest_len_sq);
-                        len = inv * (len - r);
-                        dp->x *= len;
-                        dp->y *= len;
-                        dp->z *= len;
-                        wa = a->weight;
-                        wb = b->weight;
-                        r = 1.0f / (wa + wb);
-                        fa = wa * r;
-                        fb = wb * r;
-                        a->pos.x -= dp->x * fa;
-                        a->pos.y -= dp->y * fa;
-                        a->pos.z -= dp->z * fa;
-                        b->pos.x += dp->x * fb;
-                        b->pos.y += dp->y * fb;
-                        b->pos.z += dp->z * fb;
+                        rest_len = mathutil_sqrt(link->rest_len_sq);
+                        len = inv * (len - rest_len);
+                        delta_ptr->x *= len;
+                        delta_ptr->y *= len;
+                        delta_ptr->z *= len;
+                        weight_a = a->weight;
+                        weight_b = b->weight;
+                        rest_len = 1.0f / (weight_a + weight_b);
+                        share_a = weight_a * rest_len;
+                        share_b = weight_b * rest_len;
+                        a->pos.x -= delta_ptr->x * share_a;
+                        a->pos.y -= delta_ptr->y * share_a;
+                        a->pos.z -= delta_ptr->z * share_a;
+                        b->pos.x += delta_ptr->x * share_b;
+                        b->pos.y += delta_ptr->y * share_b;
+                        b->pos.z += delta_ptr->z * share_b;
                     }
                 }
             }
@@ -1215,12 +1193,10 @@ void bg_san_update_flag(CourseFlag *flag, void *model, s32 index) {
 #include "psvec.h"
 #include "rel/main_rel/bg_lig.h"
 
-struct VertexLocal { Vec3 position; Vec3 normal; u8 rest[40]; };
-
 /* Recomputes the normals of the flag's 11-wide grid (nodes 31 and up) and stores them in the model's vertices. */
 void bg_san_calc_flag_normals(CourseFlag *flag) {
     void *model;
-    struct VertexLocal *vertices;
+    ModelVertex *vertices;
     u32 i;
     CourseFlagNode *node;
     u32 j;
@@ -1271,16 +1247,16 @@ void bg_san_calc_flag_normals(CourseFlag *flag) {
     }
 }
 
-void bg_san_free_flag(CourseFlag *flag, void *model) {
+void bg_san_free_flag(CourseFlag *flag, AvModel *model) {
     u32 *count;
-    struct VertexLocal *vertex;
+    ModelVertex *vertex;
     u32 i;
 
     if (flag != NULL) {
         count = av_disp_get_effective_header(model);
         vertex = av_disp_get_effective_vertices(model);
         for (i = 0; i < *count; i++) {
-            vertex->position = flag->positions[i];
+            vertex->pos = flag->positions[i];
             vertex++;
         }
         if (flag->nodes != NULL) {

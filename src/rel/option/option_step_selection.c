@@ -1,3 +1,4 @@
+#include "game/sound_id.h"
 #include "types.h"
 #include "rel/main_rel/sound_se.h"
 #include "game/pad.h"
@@ -15,19 +16,19 @@ s32 option_step_selection(u32 value, u32 min, u32 max, s32 port, u32 is_horizont
     res = value;
     if (port == -1) {
         if (is_horizontal == 0) {
-            prev_pressed = PAD_BIT(pad_buttons[0].repeat.buttons, 3) || PAD_BIT(pad_buttons[0].repeat.analog, 3);
-            next_pressed = PAD_BIT(pad_buttons[0].repeat.buttons, 2) || PAD_BIT(pad_buttons[0].repeat.analog, 2);
+            prev_pressed = PAD_BIT(pad_buttons[0].repeat.buttons, PAD_UP) || PAD_BIT(pad_buttons[0].repeat.analog, PAD_STICK_UP);
+            next_pressed = PAD_BIT(pad_buttons[0].repeat.buttons, PAD_DOWN) || PAD_BIT(pad_buttons[0].repeat.analog, PAD_STICK_DOWN);
         } else {
-            prev_pressed = PAD_BIT(pad_buttons[0].repeat.buttons, 0) || PAD_BIT(pad_buttons[0].repeat.analog, 0);
-            next_pressed = PAD_BIT(pad_buttons[0].repeat.buttons, 1) || PAD_BIT(pad_buttons[0].repeat.analog, 1);
+            prev_pressed = PAD_BIT(pad_buttons[0].repeat.buttons, PAD_LEFT) || PAD_BIT(pad_buttons[0].repeat.analog, PAD_STICK_LEFT);
+            next_pressed = PAD_BIT(pad_buttons[0].repeat.buttons, PAD_RIGHT) || PAD_BIT(pad_buttons[0].repeat.analog, PAD_STICK_RIGHT);
         }
     } else {
         if (is_horizontal == 0) {
-            prev_pressed = PAD_BIT(pad_buttons[port].repeat.buttons, 3) || PAD_BIT(pad_buttons[port].repeat.analog, 3);
-            next_pressed = PAD_BIT(pad_buttons[port].repeat.buttons, 2) || PAD_BIT(pad_buttons[port].repeat.analog, 2);
+            prev_pressed = PAD_BIT(pad_buttons[port].repeat.buttons, PAD_UP) || PAD_BIT(pad_buttons[port].repeat.analog, PAD_STICK_UP);
+            next_pressed = PAD_BIT(pad_buttons[port].repeat.buttons, PAD_DOWN) || PAD_BIT(pad_buttons[port].repeat.analog, PAD_STICK_DOWN);
         } else {
-            prev_pressed = PAD_BIT(pad_buttons[port].repeat.buttons, 0) || PAD_BIT(pad_buttons[port].repeat.analog, 0);
-            next_pressed = PAD_BIT(pad_buttons[port].repeat.buttons, 1) || PAD_BIT(pad_buttons[port].repeat.analog, 1);
+            prev_pressed = PAD_BIT(pad_buttons[port].repeat.buttons, PAD_LEFT) || PAD_BIT(pad_buttons[port].repeat.analog, PAD_STICK_LEFT);
+            next_pressed = PAD_BIT(pad_buttons[port].repeat.buttons, PAD_RIGHT) || PAD_BIT(pad_buttons[port].repeat.analog, PAD_STICK_RIGHT);
         }
     }
     if (prev_pressed) n = -1;
@@ -41,6 +42,6 @@ s32 option_step_selection(u32 value, u32 min, u32 max, s32 port, u32 is_horizont
         else if (mid > max) res = min;
         else res = mid;
     }
-    if (value != res) sound_se_play(0xA9010000);
+    if (value != res) sound_se_play(SE_MENU_MOVE);
     return res;
 }

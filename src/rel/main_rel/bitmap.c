@@ -1,3 +1,5 @@
+#include "dol/av_texture_flags.h"
+#include "game/load_command.h"
 #include "dolphin/gx/GXInternal.h"
 #include "dolphin/os/OSInternal.h"
 #include "dol/av.h"
@@ -25,118 +27,128 @@ extern char bitmap_str_lz[4];
 extern const char **bitmap_image_names[188];
 extern u16 *bitmap_image_ids[188];
 
-extern void *OSAllocFromArenaLo(u32, u32);
 s32 bitmap_load_common(BitmapResource *record, s32 heap_id, s32 to_arena, s32 allocate);
 void bitmap_free_common(s32 index, s32 keep_heap);
 void bitmap_create_heap(int index);
 void bitmap_destroy_heap(s32 index);
-void *bitmap_get_image_info(u32 value);
+BitmapImageInfo *bitmap_get_image_info(u32 value);
 void bitmap_post_load_noop(void);
-
-extern u8 bitmap_lz_header[32];
-
-
 
 u8 bitmap_lz_header[32] __attribute__((aligned(32)));
 
-u8 bitmap_str_bitmap_c[0x9] = "bitmap.c";
-u8 bitmap_str_ctgr_is_wrong[0x19] = "Error! : ctgr is wrong.\n";
-u8 bitmap_str_heap_id_is_wrong[0x1A] = "Error : heap_id is wrong.";
-char bitmap_str_none[5] = "none";
 
 /* Source line of the messages after bitmap_load_common: the PAL file is six lines longer there
    (four for the fallback lookup, two for the allocate guard in bitmap_load_common). */
 #define BITMAP_LINE(usa) ((usa) + VERSION_SELECT(0, 6, 0))
 
-typedef struct { u32 flags; u32 offset; u16 width; u16 height; } BitmapImageView;
-s32 bitmap_load_common(BitmapResource *record,s32 heap_id,s32 to_arena,s32 allocate) {
- BitmapImageInfo *entry;
- LoadHandle info;
- BitmapImages *dst;
- u8 *hdr;
- void *arena;
- const char *name;
- u32 sizeA;
- u32 sizeB;
- u32 sizeC;
- u32 handle;
- u32 i;
- void *compressed_buffer;
- s32 len;
- intptr_t closed;
- av_frame_wait_draw_done();
- name=record->paths[main_language];
+s32 bitmap_load_common(BitmapResource *record, s32 heap_id, s32 to_arena, s32 allocate) {
+    BitmapImageInfo *entry;
+    LoadHandle info;
+    BitmapImages *dst;
+    u8 *hdr;
+    void *arena;
+    const char *name;
+    u32 sizeA;
+    u32 sizeB;
+    u32 sizeC;
+    u32 handle;
+    u32 i;
+    void *compressed_buffer;
+    s32 len;
+    intptr_t closed;
+    av_frame_wait_draw_done();
+    name = record->paths[main_language];
 #if VERSION == VERSION_PAL
- /* PAL falls back to the first language's file when the selected one is missing. */
- if(load_open(name,&info)==0) {
-  name=record->paths[0];
-  if(load_open(name,&info)==0) return 0;
- }
+    /* PAL falls back to the first language's file when the selected one is missing. */
+    if (load_open(name, &info) == 0) {
+        name = record->paths[0];
+        if (load_open(name, &info) == 0)
+            return 0;
+    }
 #else
- if(load_open(name,&info)==0) return 0;
+    if (load_open(name, &info) == 0)
+        return 0;
 #endif
- if(heap_id==0) bitmap_heaps[heap_id].heap=__OSCurrHeap;
- handle=bitmap_heaps[heap_id].heap;
- len=strlen(name);
- if(len>=3 && strncmp(&name[len-3],bitmap_str_lz,3)==0) {
-  if(load_read(&info,bitmap_lz_header,0x20,0)<0) return 0;
-  sizeA=(PPC_LWBRX(bitmap_lz_header,0)+0x27)&~0x1F;
-  sizeB=(PPC_LWBRX(bitmap_lz_header,4)+0x1F)&~0x1F;
-  if(allocate!=0) {
-   if(to_arena!=0) {
-    arena=OSGetArenaHi();
-    dst=OSAllocFromArenaLo(sizeB+sizeof(*dst),0x20);
-    compressed_buffer=OSAllocFromArenaHi(sizeA,0x20);
-   } else dst=alloc_from_heap(handle,sizeB+sizeof(*dst), (const char *)bitmap_str_bitmap_c,VERSION_SELECT(0x12F, 307, 0x12F));
-  } else dst=record->images;
-  hdr=(u8 *)(((uintptr_t)(dst+1)+0x1F)&~(uintptr_t)0x1F);
-  if(to_arena!=0) {
-   if(load_read(&info,compressed_buffer,sizeA,0)<0) return 0;
-   closed = load_close(&info);
-   if(closed==0) return 0;
-   som_decode_mem(compressed_buffer,hdr);
-  } else if(som_decode_file_async(name,hdr)==0) return 0;
-  DCFlushRange(hdr,sizeB);
-  if(to_arena!=0) OSSetArenaHi(arena);
- } else {
-  sizeC=(load_get_size(&info)+0x1F)&~0x1F;
-  if(allocate!=0) {
-   if(to_arena!=0) dst=OSAllocFromArenaLo(sizeC+0x20,0x20);
-   else dst=alloc_from_heap(handle,sizeC+0x20, (const char *)bitmap_str_bitmap_c,VERSION_SELECT(0x156, 346, 0x156));
-  } else dst=record->images;
-  hdr=(u8 *)(((uintptr_t)(dst+1)+0x1F)&~(uintptr_t)0x1F);
-  load_read(&info,hdr,sizeC,0);
-  load_close(&info);
- }
+    if (heap_id == 0)
+        bitmap_heaps[heap_id].heap = __OSCurrHeap;
+    handle = bitmap_heaps[heap_id].heap;
+    len = strlen(name);
+    if (len >= 3 && strncmp(&name[len - 3], bitmap_str_lz, 3) == 0) {
+        if (load_read(&info, bitmap_lz_header, 0x20, 0) < 0)
+            return 0;
+        sizeA = (PPC_LWBRX(bitmap_lz_header, 0) + 0x27) & ~0x1F;
+        sizeB = (PPC_LWBRX(bitmap_lz_header, 4) + 0x1F) & ~0x1F;
+        if (allocate != 0) {
+            if (to_arena != 0) {
+                arena = OSGetArenaHi();
+                dst = OSAllocFromArenaLo(sizeB + sizeof(*dst), 0x20);
+                compressed_buffer = OSAllocFromArenaHi(sizeA, 0x20);
+            } else
+                dst = alloc_from_heap(handle, sizeB + sizeof(*dst), "bitmap.c",
+                                      VERSION_SELECT(0x12F, 307, 0x12F));
+        } else
+            dst = record->images;
+        hdr = (u8 *)(((uintptr_t)(dst + 1) + 0x1F) & ~(uintptr_t)0x1F);
+        if (to_arena != 0) {
+            if (load_read(&info, compressed_buffer, sizeA, 0) < 0)
+                return 0;
+            closed = load_close(&info);
+            if (closed == 0)
+                return 0;
+            som_decode_mem(compressed_buffer, hdr);
+        } else if (som_decode_file_async(name, hdr) == 0)
+            return 0;
+        DCFlushRange(hdr, sizeB);
+        if (to_arena != 0)
+            OSSetArenaHi(arena);
+    } else {
+        sizeC = (load_get_size(&info) + 0x1F) & ~0x1F;
+        if (allocate != 0) {
+            if (to_arena != 0)
+                dst = OSAllocFromArenaLo(sizeC + 0x20, 0x20);
+            else
+                dst = alloc_from_heap(handle, sizeC + 0x20, "bitmap.c",
+                                      VERSION_SELECT(0x156, 346, 0x156));
+        } else
+            dst = record->images;
+        hdr = (u8 *)(((uintptr_t)(dst + 1) + 0x1F) & ~(uintptr_t)0x1F);
+        load_read(&info, hdr, sizeC, 0);
+        load_close(&info);
+    }
 #if VERSION == VERSION_PAL
- /* PAL rebuilds the texture header only when it allocated a new buffer. */
- if(allocate!=0) {
-  dst->count=*(u32 *)hdr;
-  dst->info=(BitmapImageInfo *)(hdr+4);
-  if(to_arena!=0) dst->textures=OSAllocFromArenaLo(dst->count<<5,0x20);
-  else dst->textures=alloc_from_heap(handle,dst->count<<5, (const char *)bitmap_str_bitmap_c,365);
- }
+    /* PAL rebuilds the texture header only when it allocated a new buffer. */
+    if (allocate != 0) {
+        dst->count = *(u32 *)hdr;
+        dst->info = (BitmapImageInfo *)(hdr + 4);
+        if (to_arena != 0)
+            dst->textures = OSAllocFromArenaLo(dst->count << 5, 0x20);
+        else
+            dst->textures = alloc_from_heap(handle, dst->count << 5, "bitmap.c", 365);
+    }
 #else
- dst->count=*(u32 *)hdr;
- dst->info=(BitmapImageInfo *)(hdr+4);
- if(to_arena!=0) dst->textures=OSAllocFromArenaLo(dst->count<<5,0x20);
- else dst->textures=alloc_from_heap(handle,dst->count<<5, (const char *)bitmap_str_bitmap_c,0x168);
+    dst->count = *(u32 *)hdr;
+    dst->info = (BitmapImageInfo *)(hdr + 4);
+    if (to_arena != 0)
+        dst->textures = OSAllocFromArenaLo(dst->count << 5, 0x20);
+    else
+        dst->textures = alloc_from_heap(handle, dst->count << 5, "bitmap.c", 0x168);
 #endif
- for(i=0;i<dst->count;i++) {
-  u32 flags;
-  u8 *data;
-  entry=&dst->info[i];
-  flags=entry->flags;
-  data=hdr+entry->offset;
-  if((flags&0x100)==0 && entry->width!=0 && entry->height!=0)
-   GXInitTexObj((GXTexObj *)dst->textures[i],data,entry->width,entry->height,(GXTexFmt)(flags&0x1F),GX_CLAMP,GX_CLAMP,0);
- }
- GXInvalidateTexAll();
- record->heap=heap_id;
- record->loaded=1;
- record->images=dst;
- bitmap_post_load_noop();
- return 1;
+    for (i = 0; i < dst->count; i++) {
+        u32 flags;
+        u8 *data;
+        entry = &dst->info[i];
+        flags = entry->flags;
+        data = hdr + entry->offset;
+        if ((flags & AV_TEXTURE_EMPTY) == 0 && entry->width != 0 && entry->height != 0)
+            GXInitTexObj((GXTexObj *)dst->textures[i], data, entry->width, entry->height, (GXTexFmt)(flags & AV_TEXTURE_FORMAT),
+                         GX_CLAMP, GX_CLAMP, 0);
+    }
+    GXInvalidateTexAll();
+    record->heap = heap_id;
+    record->loaded = 1;
+    record->images = dst;
+    bitmap_post_load_noop();
+    return 1;
 }
 
 void bitmap_preload(s32 index) {
@@ -148,9 +160,9 @@ void bitmap_preload(s32 index) {
         valid = index >= 0;
     }
     if (valid == 0) {
-        OSPanic((const char *)bitmap_str_bitmap_c, BITMAP_LINE(0x18c), (const char *)bitmap_str_ctgr_is_wrong);
+        OSPanic("bitmap.c", BITMAP_LINE(0x18c), "Error! : ctgr is wrong.\n");
     }
-    load_queue_file(bitmap_records[index].paths[main_language], 1);
+    load_queue_file(bitmap_records[index].paths[main_language], LOAD_CMD_FILE);
 }
 
 void bitmap_load_to_arena(s32 index) {
@@ -164,7 +176,7 @@ void bitmap_load_to_arena(s32 index) {
         valid = index >= 0;
     }
     if (valid == 0) {
-        OSPanic((const char *)bitmap_str_bitmap_c, BITMAP_LINE(0x1a8), (const char *)bitmap_str_ctgr_is_wrong);
+        OSPanic("bitmap.c", BITMAP_LINE(0x1a8), "Error! : ctgr is wrong.\n");
     }
     if (object->loaded == 0) {
         bitmap_load_common(object, 0, 1, 1);
@@ -182,7 +194,7 @@ void bitmap_load(s32 index) {
         valid = index >= 0;
     }
     if (valid == 0) {
-        OSPanic((const char *)bitmap_str_bitmap_c, BITMAP_LINE(0x1b5), (const char *)bitmap_str_ctgr_is_wrong);
+        OSPanic("bitmap.c", BITMAP_LINE(0x1b5), "Error! : ctgr is wrong.\n");
     }
     if (object->loaded == 0) {
         bitmap_load_common(object, 0, 0, 1);
@@ -200,7 +212,7 @@ void bitmap_load_to_heap(s32 index, s32 heap_id) {
         valid = index >= 0;
     }
     if (valid == 0) {
-        OSPanic((const char *)bitmap_str_bitmap_c, BITMAP_LINE(0x1c5), (const char *)bitmap_str_ctgr_is_wrong);
+        OSPanic("bitmap.c", BITMAP_LINE(0x1c5), "Error! : ctgr is wrong.\n");
     }
     if (entry->loaded == 0) {
         if (heap_id == 0) {
@@ -210,7 +222,7 @@ void bitmap_load_to_heap(s32 index, s32 heap_id) {
                 valid = index >= 0;
             }
             if (valid == 0) {
-                OSPanic((const char *)bitmap_str_bitmap_c, BITMAP_LINE(0x1b5), (const char *)bitmap_str_ctgr_is_wrong);
+                OSPanic("bitmap.c", BITMAP_LINE(0x1b5), "Error! : ctgr is wrong.\n");
             }
             if (entry->loaded == 0) {
                 bitmap_load_common(entry, 0, 0, 1);
@@ -275,7 +287,7 @@ void bitmap_free_common(s32 index, s32 keep_heap) {
             low = 1;
         }
         i = low;
-        end = (index + 1);
+        end = index + 1;
     }
 
     record = &bitmap_records[i];
@@ -284,17 +296,17 @@ void bitmap_free_common(s32 index, s32 keep_heap) {
         if (record->loaded != 0) {
             if (record->heap == 0) {
                 alloc_free_to_heap(__OSCurrHeap, record->images->textures,
-                          (char *)bitmap_str_bitmap_c, BITMAP_LINE(0x21e));
+                          "bitmap.c", BITMAP_LINE(0x21e));
                 alloc_free_to_heap(__OSCurrHeap, record->images,
-                          (char *)bitmap_str_bitmap_c, BITMAP_LINE(0x21f));
+                          "bitmap.c", BITMAP_LINE(0x21f));
                 record->loaded = 0;
             } else {
                 BitmapHeap *bitmap = &bitmap_heaps[record->heap];
 
                 alloc_free_to_heap(bitmap->heap, record->images->textures,
-                          (char *)bitmap_str_bitmap_c, BITMAP_LINE(0x223));
+                          "bitmap.c", BITMAP_LINE(0x223));
                 alloc_free_to_heap(bitmap->heap, record->images,
-                          (char *)bitmap_str_bitmap_c, BITMAP_LINE(0x224));
+                          "bitmap.c", BITMAP_LINE(0x224));
                 record->loaded = 0;
                 if (keep_heap == 0) {
                     found = 0;
@@ -332,10 +344,10 @@ void bitmap_create_heap(int index) {
         valid = index >= 0;
     }
     if (valid == 0) {
-        OSPanic((const char *)bitmap_str_bitmap_c, BITMAP_LINE(0x248), (const char *)bitmap_str_heap_id_is_wrong);
+        OSPanic("bitmap.c", BITMAP_LINE(0x248), "Error : heap_id is wrong.");
     }
     if (obj->heap == -1) {
-        obj->start = alloc_from_heap(__OSCurrHeap, obj->size, (const char *)bitmap_str_bitmap_c, BITMAP_LINE(0x250));
+        obj->start = alloc_from_heap(__OSCurrHeap, obj->size, "bitmap.c", BITMAP_LINE(0x250));
         obj->heap = OSCreateSubHeap(obj->start, (u8 *)obj->start + obj->size);
     }
 }
@@ -361,7 +373,7 @@ void bitmap_destroy_heap(s32 index) {
 
     OSDestroyHeap(bitmap_heap->heap);
     alloc_free_to_heap(__OSCurrHeap, bitmap_heap->start,
-              (char *)bitmap_str_bitmap_c, BITMAP_LINE(0x265));
+              "bitmap.c", BITMAP_LINE(0x265));
     bitmap_heap->heap = -1;
 }
 
@@ -386,13 +398,13 @@ void *bitmap_get_image_name(s32 index, s32 value) {
         entry++;
     }
 
-    strcpy((char *)bitmap_image_name_buf, bitmap_str_none);
+    strcpy((char *)bitmap_image_name_buf, "none");
     return bitmap_image_name_buf;
 }
 
 // Return the width of an image, 8 when it is not loaded.
 u16 bitmap_get_image_width(u32 image) {
-    BitmapImageView *bitmap = bitmap_get_image_info(image);
+    BitmapImageInfo *bitmap = bitmap_get_image_info(image);
 
     if (bitmap != 0) {
         return bitmap->width;
@@ -403,7 +415,7 @@ u16 bitmap_get_image_width(u32 image) {
 
 // Return the height of an image, 8 when it is not loaded.
 u16 bitmap_get_image_height(u32 value) {
-    BitmapImageView *bitmap = bitmap_get_image_info(value);
+    BitmapImageInfo *bitmap = bitmap_get_image_info(value);
 
     if (bitmap != 0) {
         return bitmap->height;
@@ -412,17 +424,17 @@ u16 bitmap_get_image_height(u32 value) {
 }
 
 // Return the bitmap entry flags for the slot identified by value.
-u32 bitmap_get_image_format(u32 value) {
-    void *bitmap = bitmap_get_image_info(value);
+s32 bitmap_get_image_format(u32 value) {
+    BitmapImageInfo *bitmap = bitmap_get_image_info(value);
 
     if (bitmap != 0) {
-        return *(u32 *)bitmap & 0x1F;
+        return bitmap->flags & AV_TEXTURE_FORMAT;
     }
     return 0;
 }
 
 // Look up the bitmap data for the table and slot encoded in value.
-void *bitmap_get_image_info(u32 value) {
+BitmapImageInfo *bitmap_get_image_info(u32 value) {
     u32 table_index = (value >> 8) & 0xffff;
     u32 slot_index = value & 0xff;
     BitmapResource *entry = &bitmap_records[table_index];

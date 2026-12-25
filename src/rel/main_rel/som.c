@@ -17,7 +17,6 @@
 
 volatile u32 som_sync_buffer_size = 0x10000;  /* fzgx-allow: S2 retail keeps the load order */
 volatile u32 som_async_buffer_size = 0x8000;  /* fzgx-allow: S2 retail keeps the load order */
-char som_str_som_c[] = "som.c";
 
 
 
@@ -48,7 +47,7 @@ typedef struct SomSource {
 // off).
 volatile SomSource som_source; /* fzgx-allow: S2 see the REVIEW NOTE above */
 
-extern u8 som_read_byte_async(void *file, void **buffers);
+extern u8 som_read_byte_async(LoadHandle *file, void **buffers);
 /* The stream reader's byte index. volatile: retail stores and reloads it with no call in between. */
 volatile u32 som_read_index; /* fzgx-allow: S2 retail reloads it after its own store */
 /* The stream reader's file position. */
@@ -79,7 +78,7 @@ typedef struct SomLzssArgs {
 
 SomResult som_decode_lzss_mem(SomLzssArgs *args);
 SomResult som_decode_lzss_stream(SomSource *source, const LoadHandle *handle);
-u8 som_read_byte_sync(void *file, u8 *buffer);
+u8 som_read_byte_sync(LoadHandle *file, u8 *buffer);
 
 // Decodes a stream from memory: fills in the decoder's arguments and returns the decoded size.
 u32 som_decode_mem(void *src, void *dst) {
@@ -100,12 +99,12 @@ u32 som_decode_mem(void *src, void *dst) {
 static void som_standin_clear_thread(void) { som_thread.stack[0] = 0; }
 
 SomResult som_decode_lzss_mem(SomLzssArgs *args) {
-    u8 c;
+    u8 byte;
     s32 k;
     u32 size;
-    s32 r;
+    s32 ring_pos;
     void (*callback)(u32 size);
-    u8 *p;
+    u8 *in;
     u8 *dst;
     u8 *out;
     s32 j;
@@ -123,45 +122,45 @@ SomResult som_decode_lzss_mem(SomLzssArgs *args) {
     if (end == 0 || size == 0) {
         return 0;
     }
-    p = src + 8;
+    in = src + 8;
     dst = out;
     for (i = 0; i < 4096 - 18; i++) {
         text_buf[i] = 0;
     }
-    r = 4096 - 18;
+    ring_pos = 4096 - 18;
     flags = 0;
     for (;;) {
         if (((flags >>= 1) & 0x100) == 0) {
-            if (p - src >= end) {
+            if (in - src >= end) {
                 break;
             }
-            flags = *p++ | 0xFF00;
+            flags = *in++ | 0xFF00;
         }
         if (flags & 1) {
-            if (p - src >= end) {
+            if (in - src >= end) {
                 break;
             }
-            c = *p++;
-            *dst++ = c;
-            text_buf[r++] = c;
-            r &= 4096 - 1;
+            byte = *in++;
+            *dst++ = byte;
+            text_buf[ring_pos++] = byte;
+            ring_pos &= 4096 - 1;
         } else {
-            if (p - src >= end) {
+            if (in - src >= end) {
                 break;
             }
-            i = p[0];
-            if (p + 1 - src >= end) {
+            i = in[0];
+            if (in + 1 - src >= end) {
                 break;
             }
-            j = p[1];
-            p += 2;
+            j = in[1];
+            in += 2;
             i |= (j & 0xF0) << 4;
             j = (j & 0x0F) + 2;
             for (k = 0; k <= j; k++) {
-                c = text_buf[(i + k) & (4096 - 1)];
-                *dst++ = c;
-                text_buf[r++] = c;
-                r &= 4096 - 1;
+                byte = text_buf[(i + k) & (4096 - 1)];
+                *dst++ = byte;
+                text_buf[ring_pos++] = byte;
+                ring_pos &= 4096 - 1;
             }
         }
     }
@@ -301,14 +300,14 @@ static inline void som_wait_for_read(void) {
     }
 }
 
-static inline void som_close_stream(void *file, void **buffers) {
+static inline void som_close_stream(LoadHandle *file, void **buffers) {
 #ifndef __MWERKS__
     /* A resident file close does not drain the next buffer's prefetch. */
     som_wait_for_read();
 #endif
     load_close(file);
-    alloc_free_to_heap(__OSCurrHeap, buffers[1], som_str_som_c, 0x277);
-    alloc_free_to_heap(__OSCurrHeap, buffers[0], som_str_som_c, 0x278);
+    alloc_free_to_heap(__OSCurrHeap, buffers[1], "som.c", 0x277);
+    alloc_free_to_heap(__OSCurrHeap, buffers[0], "som.c", 0x278);
 }
 
 /* LZSS decoder: 4 KB ring buffer, 12-bit offsets, 4-bit lengths (threshold 2). */
@@ -350,15 +349,15 @@ SomResult som_decode_lzss_stream(SomSource *source, const LoadHandle *handle) {
     }
 #endif
 
-    buffers[0] = alloc_from_heap(__OSCurrHeap, som_async_buffer_size, som_str_som_c, 0x243);
-    buffers[1] = alloc_from_heap(__OSCurrHeap, som_async_buffer_size, som_str_som_c, 0x244);
+    buffers[0] = alloc_from_heap(__OSCurrHeap, som_async_buffer_size, "som.c", 0x243);
+    buffers[1] = alloc_from_heap(__OSCurrHeap, som_async_buffer_size, "som.c", 0x244);
 #ifndef __MWERKS__
     if (buffers[0] == NULL || buffers[1] == NULL) {
         if (buffers[0] != NULL) {
-            alloc_free_to_heap(__OSCurrHeap, buffers[0], som_str_som_c, 0x278);
+            alloc_free_to_heap(__OSCurrHeap, buffers[0], "som.c", 0x278);
         }
         if (buffers[1] != NULL) {
-            alloc_free_to_heap(__OSCurrHeap, buffers[1], som_str_som_c, 0x277);
+            alloc_free_to_heap(__OSCurrHeap, buffers[1], "som.c", 0x277);
         }
         load_close(&file);
         return 0;
@@ -457,7 +456,7 @@ SomResult som_decode_lzss_stream(SomSource *source, const LoadHandle *handle) {
 
 
 
-u8 som_read_byte_sync(void *file, u8 *buffer) {
+u8 som_read_byte_sync(LoadHandle *file, u8 *buffer) {
     s32 size;
     u8 result;
     if (som_read_index == 0) {
@@ -478,10 +477,10 @@ u8 som_read_byte_sync(void *file, u8 *buffer) {
     return result;
 }
 
-extern uintptr_t load_read_async(void *a, void *buf, s32 n, u32 off, void (*cb)(uintptr_t));
+extern uintptr_t load_read_async(LoadHandle *handle, void *addr, s32 length, u32 offset, void (*callback)(uintptr_t));
 extern void som_read_callback(uintptr_t request);
 
-static inline void som_start_read(void *file, void **buffers, int n) {
+static inline void som_start_read(LoadHandle *file, void **buffers, int n) {
     uintptr_t queued;
     DCInvalidateRange(buffers[som_read_buffer_index], som_async_buffer_size);
     som_read_done = SOM_READ_PENDING;
@@ -494,7 +493,7 @@ static inline void som_start_read(void *file, void **buffers, int n) {
 #endif
 }
 
-u8 som_read_byte_async(void *file, void **buffers) {
+u8 som_read_byte_async(LoadHandle *file, void **buffers) {
     int n;
 
     if (som_file_offset == 0) {

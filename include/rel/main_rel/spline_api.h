@@ -1,11 +1,12 @@
 #ifndef REL_MAIN_REL_SPLINE_API_H
 #define REL_MAIN_REL_SPLINE_API_H
 
+#include "game/game_progress.h"
 #include "types.h"
 #include "game/quat.h"
 
 void game_progress_init(void);
-void game_progress_set_default_cars_owned(void *save);
+void game_progress_set_default_cars_owned(GameProgress *save);
 s16 game_progress_count_owned_cars(void);
 s32 game_progress_is_car_owned(s16 car);
 s32 game_progress_is_car_new(s16 car);
@@ -91,6 +92,6 @@ void game_progress_unlock_ending_movie(s32 index);
 u32 game_progress_is_ending_movie_unlocked_raw(s32 index);
 f32 spline_eval(f32 value, s32 count, f32 *times, f32 *points, f32 *coefs);
 void spline_init(u32 count, f32 *times, f32 *points, f32 *coefs);
-void spline_squad_eval(Quat *out, u32 count, f32 value, f32 *times, Quat *q);
+void spline_squad_eval(Quat *out, u32 count, f32 value, f32 *times, Quat *quats);
 
 #endif

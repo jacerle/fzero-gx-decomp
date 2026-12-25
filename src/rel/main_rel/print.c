@@ -1,3 +1,4 @@
+#include "game/sprite_flags.h"
 #include "dolphin/gx/GXStruct.h"
 #include "types.h"
 #include "font.h"
@@ -13,7 +14,7 @@
 extern void debug_print_set_font_color(u32 color_code);
 
 /* .data 0x35990..0x359D8 (string literals from debug_print_puts follow at 0x359A0..0x359D8) */
-u32 debug_print_font_types[3] = { 3, 3, 0 };
+u32 debug_print_font_types[3] = { FONT_ASC_12x12, FONT_ASC_12x12, FONT_ADVAC_CREDIT_NUM };
 s32 debug_print_enabled = 1;
 
 /* .bss 0x6F648..0x71670 (emitted in natural first-access order) */
@@ -89,11 +90,11 @@ void debug_print_draw_kind(int kind) {
     int i;
 
     font_reset();
-    font_set_type((((u32 *)&debug_print_font_types))[(u8)kind]);
+    font_set_type(((&debug_print_font_types[0]))[(u8)kind]);
     sprite_save_wide_anchor();
     sprite_clear_wide_anchor();
 
-    for (i = 0; i < (int)debug_print_entry_count; i++) {
+    for (i = 0; i < debug_print_entry_count; i++) {
         if ((u8)kind == debug_print_entries[i].kind) {
             if (((debug_print_entries[i].flags >> 1) & 1) != 0) {
                 font_set_pos_and_home_x(
@@ -106,7 +107,7 @@ void debug_print_draw_kind(int kind) {
                     debug_print_entries[i].y);
             }
             debug_print_set_font_color(debug_print_entries[i].color_code);
-            font_print( (const char *)(const u8 *)((debug_print_entries[i].name)));
+            font_print((const char *)(const u8 *)(debug_print_entries[i].name));
         }
     }
 
@@ -119,13 +120,13 @@ void debug_print_set_font_color(u32 color_code) {
     u32 g;
     u32 b;
     GXColor color;
-    r = ((color_code & 0xC0) | 63);
-    g = (((color_code << 2) & 0xC0) | 63);
-    b = (((color_code << 4) & 0xC0) | 63);
+    r = (color_code & 0xC0) | 63;
+    g = ((color_code << 2) & 0xC0) | 63;
+    b = ((color_code << 4) & 0xC0) | 63;
     color.r = r;
     color.g = g;
     color.b = b;
-    color.a = (((color_code & 0x3) << 6) | 63);
+    color.a = ((color_code & 0x3) << 6) | 63;
     font_set_color(color);
 }
 
@@ -139,14 +140,7 @@ void debug_print_set_color_code(u8 value) {
     debug_print_entry.color_code = value;
 }
 
-struct PrintEntryPos {
-    u8 pad_0[0x2];
-    u8 flags;
-    u8 pad_3[0x1];
-    u16 x;
-    u16 y;
-    u16 cursor_x;
-};
+#define DEBUG_PRINT_IN_PIXELS 0x2 /* x and y are pixels, otherwise character cells */
 
 void debug_print_set_pos_in_cells(u32 col, u32 row) {
     u8 flags;
@@ -154,7 +148,7 @@ void debug_print_set_pos_in_cells(u32 col, u32 row) {
     (*(&debug_print_entry)).x = col;
     (*(&debug_print_entry)).y = row;
     (*(&debug_print_entry)).cursor_x = 0;
-    (*(&debug_print_entry)).flags = (flags & 0xFFFFFFFD);
+    (*(&debug_print_entry)).flags = flags & ~DEBUG_PRINT_IN_PIXELS;
 }
 
 // Set the two values and mark the shared state as ready.
@@ -165,7 +159,7 @@ void debug_print_set_pos(u16 x, u16 y) {
     debug_print_entry.x = x;
     debug_print_entry.y = y;
     debug_print_entry.cursor_x = 0;
-    debug_print_entry.flags |= 2;
+    debug_print_entry.flags |= DEBUG_PRINT_IN_PIXELS;
 }
 
 

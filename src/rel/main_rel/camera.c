@@ -1,3 +1,13 @@
+#include "dol/snd_message.h"
+#include "game/sound_slot.h"
+#include "rel/main_rel/coli_api.h"
+#include "game/sound_streams.h"
+#include "game/sound_id.h"
+#include "game/main_rel/car_flags.h"
+#include "game/course_id.h"
+#include "game/replay_event_names.h"
+#include "game/inline_math.h"
+#include "game/float_check.h"
 #include "dol/av.h"
 #include "dol/render.h"
 #include "rel/main_rel/game_api.h"
@@ -33,15 +43,12 @@
 #include "mathutil_lc.h"
 #include "mathutil.h"
 #include "version.h"
+#include "rel/main_rel/camera_api.h"
 
-typedef Vec3 Vec;
 
 extern void sound_send_track_command(s32, u32, s32);
 extern s8 car_get_count(void);
 extern s8 car_get_camera_slot(s32 index);
-extern u8 free_camera_editor_open;
-extern s32 camera_get_view_kind(s32 value);
-extern f32 free_camera_ease[6];
 extern CarBody *car_get_body(s32 index);
 #include "mathutil_data.h"
 #include "game/scene_work.h"
@@ -51,7 +58,6 @@ extern u8 sound_scene_is_active;
 extern u8 sound_car_sounds_enabled;
 extern void camera_mix_car_sounds(Vec3 *pos, u8 count, u8 max);
 extern void car_get_pos(s32, Vec3 *);
-extern s32 camera_compare_car_dist(const u8 *lhs_index, const u8 *rhs_index);
 extern u32 car_get_flags(s32 index);
 extern f32 car_get_engine_speed(s32 index);
 extern void sound_calc_car_doppler_pitch(s32 index, u8 engine_pitch, u8 view, s8 *pitch, s8 *fine);
@@ -59,21 +65,12 @@ extern void sound_play_car_engine_start_se(s32 car);
 extern u32 car_get_surface_flags(s32 index);
 extern f32 car_get_speed(s32 index);
 extern void sound_play_reverse_and_lap_se(u32, u8, CarProgress *);
-extern void game_get_race_state(RaceState *);
 extern s8 sound_car_slot_count;
 extern u32 sound_prev_car_flags[4];
 extern u8 sound_prev_car_laps[4];
 extern u8 sound_cars_by_distance[];
 #include "rel/main_rel/task_manager.h"
 extern void camera_reset_view(void *, f32);
-extern void game_camera_stop_shake(s16 index);
-extern s16 camera_get_view_car(s32 value);
-extern u32 camera_get_view_flags(u32);
-extern s32 camera_get_viewport_scale(s32 view, f32 *scale_x, f32 *scale_y);
-extern void camera_update_car_sounds(void);
-extern void CameraExec(void *context);
-extern void CameraDisp(void *context);
-extern void camera_setup_view_mtx(CameraState *);
 extern u8 sound_calc_car_volume_and_pan(u32 index, s8 *, s8 *, u8 *);
 #ifdef __MWERKS__
 extern void sound_update_car_air_and_drift_sounds(u32, u32, u8, u8);
@@ -85,11 +82,8 @@ extern void sound_play_car_event_se(u32, u32);
 s16 camera_goal_move_count;
 
 /* Native .data (0x32A8..0x3314) */
-const char *camera_replay_event_names[8] = {
-    "OVERTAKE", "JUMP", "ENEMYHIT", "WALLHIT",
-    "SIDEBYSIDE", "START", "GOAL", "LAP"
-};
-void *camera_fix_view_pose = &fix_camera_pose;
+const char *camera_replay_event_names[8] = REPLAY_EVENT_NAMES;
+FixCamera *camera_fix_view_pose = &fix_camera_pose;
 u8 camera_3p_layout = 3;
 
 /* Native .bss (0xF68..0x1008) */
@@ -102,7 +96,6 @@ u8 camera_2p_split_type = 0;
 s32 camera_preset0_track_on = 0;
 s8 camera_live_car_count = 0;
 u8 camera_pad_0[136];
-
 
 void camera_manager_create(TaskManager *exec_event_manager, TaskManager *disp_event_manager) {
     LiveCamera *allocated;
@@ -117,7 +110,7 @@ void camera_manager_create(TaskManager *exec_event_manager, TaskManager *disp_ev
         OSPanic("camera.c", 0x70, "game_camera has already active. by teramoto\n");
     }
     game_camera_entries = alloc_from_heap(__OSCurrHeap, 0x7f0, "camera.c", 0x72);
-    av_copy_memset_lc((CameraManager *)game_camera_entries, 0, 0x7f0);
+    av_copy_memset_lc(game_camera_entries, 0, 0x7f0);
 
     if (live_camera != 0) {
         OSPanic("camera.c", 0x78, "live_camera has already active. by teramoto\n");
@@ -178,14 +171,7 @@ u8 camera_get_3p_layout(void) {
     return value;
 }
 
-extern void camera_setup_car_views(s8);
-extern void camera_setup_live_views(s8);
-extern void camera_setup_fix_view(s8);
 extern void GameCameraExec(void *cam);
-
-
-
-
 
 static inline void add_exec_event(CameraManager *manager, s16 id) {
     manager->exec_events[manager->exec_event_count++] = id;
@@ -196,7 +182,7 @@ s8 camera_set_type(s8 type, u32 car_index) {
     s8 old;
     u32 num = 0;
     u32 flag = 0;
-    TaskManager *t;
+    TaskManager *manager;
     GameCamera *item;
     u32 mode;
     f32 f;
@@ -204,7 +190,7 @@ s8 camera_set_type(s8 type, u32 car_index) {
     if (camera_manager == 0) {
         return -1;
     }
-    t = event_get_manager();
+    manager = event_get_manager();
     car_get_count();
     old = camera_manager->type;
     camera_manager->type = type;
@@ -222,48 +208,48 @@ s8 camera_set_type(s8 type, u32 car_index) {
     camera_manager->disp_event_count = 0;
 
     switch (type) {
-    case 0:
+    case CAMERA_TYPE_CARS:
         camera_setup_car_views(type);
         break;
-    case 1:
-    case 2:
-    case 4:
+    case CAMERA_TYPE_LIVE:
+    case CAMERA_TYPE_LIVE_AND_INSET:
+    case CAMERA_TYPE_LIVE_4:
         camera_setup_live_views(type);
         break;
-    case 3:
+    case CAMERA_TYPE_FIX:
         camera_setup_fix_view(type);
         break;
     }
 
     switch (camera_manager->mode) {
-    case 0:
+    case VIEWS_ONE:
         num = 1;
         break;
-    case 1:
-    case 2:
+    case VIEWS_TWO_STACKED:
+    case VIEWS_TWO_SIDE_BY_SIDE:
         num = 2;
         break;
-    case 3:
-    case 4:
-    case 5:
-    case 7:
+    case VIEWS_THREE_WIDE_FIRST:
+    case VIEWS_THREE_WIDE_SECOND:
+    case VIEWS_THREE_WIDE_THIRD:
+    case VIEWS_THREE:
         num = 3;
         break;
-    case 6:
+    case VIEWS_THREE_AND_LIVE:
         num = 3;
         flag = 1;
         break;
-    case 8:
+    case VIEWS_FOUR:
         num = 4;
         break;
-    case 9:
+    case VIEWS_LIVE:
         flag = 1;
         break;
-    case 10:
+    case VIEWS_LIVE_AND_INSET:
         num = 1;
         flag = 1;
         break;
-    case 11:
+    case VIEWS_FIX:
         num = 0;
         flag = 0;
         break;
@@ -271,17 +257,17 @@ s8 camera_set_type(s8 type, u32 car_index) {
     camera_manager->view_count = num + flag;
 
     for (i = 0, item = game_camera_entries; i < num;
-         i++, item++) {
+        i++, item++) {
         f = get_aspect_ratio();
         mode = (u8)(camera_manager->mode);
-        if ((s8)mode == 1 || (i == 0 && (s8)mode == 3) ||
-            (i == 1 && (s8)mode == 4) || (i == 2 && (s8)mode == 5)) {
+        if ((s8)mode == VIEWS_TWO_STACKED || (i == 0 && (s8)mode == VIEWS_THREE_WIDE_FIRST) ||
+            (i == 1 && (s8)mode == VIEWS_THREE_WIDE_SECOND) || (i == 2 && (s8)mode == VIEWS_THREE_WIDE_THIRD)) {
             f *= 2.0;
         }
-        if ((s8)mode == 2) {
+        if ((s8)mode == VIEWS_TWO_SIDE_BY_SIDE) {
             f *= 0.5;
         }
-        if ((s8)mode == 0) {
+        if ((s8)mode == VIEWS_ONE) {
             item->car_index = car_index;
         }
         camera_reset_view(item, f);
@@ -291,7 +277,7 @@ s8 camera_set_type(s8 type, u32 car_index) {
 
     if (flag) {
         f = get_aspect_ratio();
-        if (type == 4) {
+        if (type == CAMERA_TYPE_LIVE_4) {
             live_camera_init(live_camera, -1, 1, f);
         } else {
             live_camera_init(live_camera, car_index, 0, f);
@@ -300,12 +286,9 @@ s8 camera_set_type(s8 type, u32 car_index) {
         add_exec_event(camera_manager, event_set("LiveCameraExec", (TaskCallback)LiveCameraExec, live_camera, 0x14));
     }
 
-    event_set_manager(t);
+    event_set_manager(manager);
     return old;
 }
-
-
-
 
 void camera_reset_all_views(void) {
     GameCamera *entry;
@@ -316,35 +299,35 @@ void camera_reset_all_views(void) {
     f32 scale;
     reset = 0;
 
-    switch ((s8)camera_manager->mode) {
-    case 0:
+    switch (camera_manager->mode) {
+    case VIEWS_ONE:
         count = 1;
         break;
-    case 1:
-    case 2:
+    case VIEWS_TWO_STACKED:
+    case VIEWS_TWO_SIDE_BY_SIDE:
         count = 2;
         break;
-    case 3:
-    case 4:
-    case 5:
-    case 7:
+    case VIEWS_THREE_WIDE_FIRST:
+    case VIEWS_THREE_WIDE_SECOND:
+    case VIEWS_THREE_WIDE_THIRD:
+    case VIEWS_THREE:
         count = 3;
         break;
-    case 6:
+    case VIEWS_THREE_AND_LIVE:
         count = 3;
         reset = 1;
         break;
-    case 8:
+    case VIEWS_FOUR:
         count = 4;
         break;
-    case 9:
+    case VIEWS_LIVE:
         reset = 1;
         break;
-    case 10:
+    case VIEWS_LIVE_AND_INSET:
         count = 1;
         reset = 1;
         break;
-    case 11:
+    case VIEWS_FIX:
         count = 0;
         reset = 0;
         break;
@@ -354,12 +337,12 @@ void camera_reset_all_views(void) {
     for (i = 0; i < count; i++, entry++) {
         scale = get_aspect_ratio();
         mode = camera_manager->mode;
-        if (mode == 1 || (i == 0 && mode == 3) ||
-            (i == 1 && mode == 4) ||
-            (i == 2 && mode == 5)) {
+        if (mode == VIEWS_TWO_STACKED || (i == 0 && mode == VIEWS_THREE_WIDE_FIRST) ||
+            (i == 1 && mode == VIEWS_THREE_WIDE_SECOND) ||
+            (i == 2 && mode == VIEWS_THREE_WIDE_THIRD)) {
             scale *= 2.0;
         }
-        if (mode == 2) {
+        if (mode == VIEWS_TWO_SIDE_BY_SIDE) {
             scale *= 0.5;
         }
         camera_reset_view(entry, scale);
@@ -369,24 +352,23 @@ void camera_reset_all_views(void) {
     if (reset) {
         LiveCamera saved;
         LiveCamera *live;
-        LiveCamera *s = &saved;
+        LiveCamera *camera = &saved;
 
         scale = get_aspect_ratio();
         live = live_camera;
         saved = *live;
         live_camera_init(live, 0, 0, scale);
-        live_camera->mode = s->mode;
-        live_camera->type_select = s->type_select;
-        live_camera->shot = s->shot;
-        live_camera->shot_preset = s->shot_preset;
-        live_camera->car_index = s->car_index;
-        live_camera->selected_car_index = s->selected_car_index;
-        live_camera->next_shot = s->next_shot;
-        live_camera->next_shot_preset = s->next_shot_preset;
+        live_camera->mode = camera->mode;
+        live_camera->type_select = camera->type_select;
+        live_camera->shot = camera->shot;
+        live_camera->shot_preset = camera->shot_preset;
+        live_camera->car_index = camera->car_index;
+        live_camera->selected_car_index = camera->selected_car_index;
+        live_camera->next_shot = camera->next_shot;
+        live_camera->next_shot_preset = camera->next_shot_preset;
         live_camera_init_shot(live_camera);
     }
 }
-
 
 u32 camera_get_view_count(void) {
     CameraManager *obj = camera_manager;
@@ -394,10 +376,10 @@ u32 camera_get_view_count(void) {
     if (obj == 0) {
         return 0;
     }
-    if ((s8)obj->mode == 0xB) {
+    if (obj->mode == VIEWS_FIX) {
         return 1;
     }
-    if ((obj->flags & ((u32)1 << 31)) != 0) {
+    if ((obj->flags & CAMERA_MANAGER_FREE) != 0) {
         return 1;
     }
     return obj->view_count;
@@ -410,20 +392,13 @@ u32 camera_get_current_view(void) {
     if (obj == 0) {
         return 0;
     }
-    if ((obj->flags & (1u << 31)) != 0) {
+    if ((obj->flags & CAMERA_MANAGER_FREE) != 0) {
         return 0;
     }
     return obj->current_view;
 }
 
-
-
-
-
 /* camera mode byte; retail reads it as a signed char */
-#define CAM_MODE (camera_manager->mode)
-
-
 
 /* REVIEW NOTE: the two setters are inferred. camera_setup_view reads the camera work pointer again for each
  * component and addresses the scale off the passed pointer, which plain stores through the global
@@ -442,20 +417,19 @@ void camera_setup_view(u32 view) {
     f32 view_asp, view_pers;
     MtxPtr cam_old_mtx, cam_mtx;
     f32 *cam_pos;
-    void *frustum;
+    Frustum *frustum;
     f32 near_clip;
     CameraState *free_cam;
     GameCamera *entry;
-    f32 pers_check, asp_check;
     S16Vec3 angles;
 
-    if (CAM_MODE == 11) return;
+    if (camera_manager->mode == VIEWS_FIX) return;
     camera_manager->current_view = view;
-    if ((camera_manager->flags & 0x80000000) != 0) {
+    if ((camera_manager->flags & CAMERA_MANAGER_FREE) != 0) {
         mathutil_mtx_copy(av_system_mathutil_data->mtxB, game_scene_work->prev_view_mtx);
         free_cam = free_camera_get();
         camera_setup_view_mtx(free_cam);
-        mathutil_mtxA_to_euler_yxz((s16 *)&angles);
+        mathutil_mtxA_to_euler_yxz(&angles.x);
         {
             CameraState *state = free_cam;
             frustum_set_camera(&free_cam->pos, &angles, free_cam->pers, get_aspect_ratio(), 0.0f, 0.0f);
@@ -467,9 +441,11 @@ void camera_setup_view(u32 view) {
     fb_height = screen_get_xfb_height();
     switch (view) {
     case 0:
-        switch (CAM_MODE) {
-        case 0: case 9: break;
-        case 1: case 3:
+        switch (camera_manager->mode) {
+        case VIEWS_ONE:
+        case VIEWS_LIVE: break;
+        case VIEWS_TWO_STACKED:
+        case VIEWS_THREE_WIDE_FIRST:
             viewport_y = 0.0f;
             viewport_width = 1.0f;
             viewport_height = 0.5f;
@@ -478,28 +454,31 @@ void camera_setup_view(u32 view) {
             near_z = viewport_y;
             camera_manager->viewport_scale[0].y = viewport_height;
             break;
-        case 2:
+        case VIEWS_TWO_SIDE_BY_SIDE:
             viewport_y = 0.0f;
             viewport_width = 0.5f;
             viewport_height = 1.0f;
             viewport_x = viewport_y;
             near_z = viewport_y;
             break;
-        case 4:
+        case VIEWS_THREE_WIDE_SECOND:
             viewport_x = 0.0f;
             viewport_y = 0.5f;
             viewport_height = viewport_y;
             near_z = viewport_x;
             viewport_width = viewport_y;
             break;
-        case 5: case 6: case 7: case 8:
+        case VIEWS_THREE_WIDE_THIRD:
+        case VIEWS_THREE_AND_LIVE:
+        case VIEWS_THREE:
+        case VIEWS_FOUR:
             viewport_y = 0.0f;
             viewport_height = 0.5f;
             viewport_x = viewport_y;
             viewport_width = viewport_height;
             near_z = viewport_y;
             break;
-        case 10:
+        case VIEWS_LIVE_AND_INSET:
             viewport_y = 0.0f;
             viewport_height = 1.0f;
             viewport_width = viewport_height;
@@ -507,50 +486,53 @@ void camera_setup_view(u32 view) {
             viewport_x = viewport_y;
             break;
         default:
-            OSReport("loop: %d, mode: %d\n", view, CAM_MODE);
+            OSReport("loop: %d, mode: %d\n", view, camera_manager->mode);
             OSPanic("camera.c", 0x252, "camera mode is wrong. by teramoto");
             break;
         }
         far_z = 1.0f;
         break;
     case 1:
-        switch (CAM_MODE) {
-        case 1:
+        switch (camera_manager->mode) {
+        case VIEWS_TWO_STACKED:
             viewport_x = 0.0f;
             viewport_y = 0.5f;
             viewport_width = 1.0f;
             viewport_height = viewport_y;
             far_z = viewport_width;
             break;
-        case 2:
+        case VIEWS_TWO_SIDE_BY_SIDE:
             viewport_x = 0.5f;
             viewport_y = 0.0f;
             viewport_height = 1.0f;
             far_z = viewport_height;
             viewport_width = viewport_x;
             break;
-        case 3:
+        case VIEWS_THREE_WIDE_FIRST:
             viewport_x = 0.0f;
             viewport_y = 0.5f;
             far_z = 1.0f;
             viewport_height = viewport_y;
             viewport_width = viewport_y;
             break;
-        case 4:
+        case VIEWS_THREE_WIDE_SECOND:
             viewport_y = 0.0f;
             viewport_width = 1.0f;
             far_z = viewport_width;
             viewport_height = 0.5f;
             viewport_x = viewport_y;
             break;
-        case 5: case 6: case 7: case 8:
+        case VIEWS_THREE_WIDE_THIRD:
+        case VIEWS_THREE_AND_LIVE:
+        case VIEWS_THREE:
+        case VIEWS_FOUR:
             viewport_x = 0.5f;
             viewport_y = 0.0f;
             far_z = 1.0f;
             viewport_height = viewport_x;
             viewport_width = viewport_x;
             break;
-        case 10:
+        case VIEWS_LIVE_AND_INSET:
             viewport_y = 0.75f;
             viewport_height = 0.22f;
             viewport_width = viewport_height;
@@ -558,34 +540,37 @@ void camera_setup_view(u32 view) {
             viewport_x = viewport_y;
             break;
         default:
-            OSReport("loop: %d, mode: %d\n", view, CAM_MODE);
+            OSReport("loop: %d, mode: %d\n", view, camera_manager->mode);
             OSPanic("camera.c", 0x28E, "camera mode is wrong. by teramoto");
             break;
         }
         near_z = 0.0f;
         break;
     case 2:
-        switch (CAM_MODE) {
-        case 3: case 4:
+        switch (camera_manager->mode) {
+        case VIEWS_THREE_WIDE_FIRST:
+        case VIEWS_THREE_WIDE_SECOND:
             viewport_y = 0.5f;
             viewport_x = viewport_y;
             viewport_height = viewport_y;
             viewport_width = viewport_y;
             break;
-        case 5:
+        case VIEWS_THREE_WIDE_THIRD:
             viewport_x = 0.0f;
             viewport_y = 0.5f;
             viewport_width = 1.0f;
             viewport_height = viewport_y;
             break;
-        case 6: case 7: case 8:
+        case VIEWS_THREE_AND_LIVE:
+        case VIEWS_THREE:
+        case VIEWS_FOUR:
             viewport_x = 0.0f;
             viewport_y = 0.5f;
             viewport_height = viewport_y;
             viewport_width = viewport_y;
             break;
         default:
-            OSReport("loop: %d, mode: %d\n", view, CAM_MODE);
+            OSReport("loop: %d, mode: %d\n", view, camera_manager->mode);
             OSPanic("camera.c", 0x2B1, "camera mode is wrong. by teramoto ");
             break;
         }
@@ -593,15 +578,16 @@ void camera_setup_view(u32 view) {
         far_z = 1.0f;
         break;
     case 3:
-        switch (CAM_MODE) {
-        case 6: case 8:
+        switch (camera_manager->mode) {
+        case VIEWS_THREE_AND_LIVE:
+        case VIEWS_FOUR:
             viewport_y = 0.5f;
             viewport_x = viewport_y;
             viewport_height = viewport_y;
             viewport_width = viewport_y;
             break;
         default:
-            OSReport("loop: %d, mode: %d\n", view, CAM_MODE);
+            OSReport("loop: %d, mode: %d\n", view, camera_manager->mode);
             OSPanic("camera.c", 0x2C6, "caemra mode is wrong. by teramoto");
             break;
         }
@@ -609,7 +595,7 @@ void camera_setup_view(u32 view) {
         far_z = 1.0f;
         break;
     }
-    if (CAM_MODE == 0 || CAM_MODE == 9) {
+    if (camera_manager->mode == VIEWS_ONE || camera_manager->mode == VIEWS_LIVE) {
         camera_set_viewport_scale_x(camera_manager, view, 1.0f);
         camera_set_viewport_scale_y(camera_manager, view, 1.0f);
         GXSetViewport(0.0f, 0.0f, fb_width, fb_height, 0.0f, 1.0f);
@@ -624,8 +610,8 @@ void camera_setup_view(u32 view) {
         GXSetViewport(viewport_x, viewport_y, viewport_width, viewport_height, near_z, far_z);
         gx_cache_set_scissor(viewport_x, viewport_y, viewport_width, viewport_height);
     }
-    if ((view == 0 && (CAM_MODE == 9 || (u8)(CAM_MODE - 9) <= 1)) ||
-        (view == 3 && CAM_MODE == 6)) {
+    if ((view == 0 && (camera_manager->mode == VIEWS_LIVE || (u8)(camera_manager->mode - VIEWS_LIVE) <= 1)) ||
+        (view == 3 && camera_manager->mode == VIEWS_THREE_AND_LIVE)) {
         LiveCamera *lc = live_camera;
         view_pers = lc->pers;
         cam_old_mtx = lc->cam_old_mtx;
@@ -633,7 +619,7 @@ void camera_setup_view(u32 view) {
         cam_mtx = lc->cam_mtx;
         cam_pos = &lc->pos.x;
         frustum = &lc->frustum;
-    } else if (view == 1 && CAM_MODE == 10) {
+    } else if (view == 1 && camera_manager->mode == VIEWS_LIVE_AND_INSET) {
         entry = game_camera_entries;
         view_pers = entry->pers;
         cam_old_mtx = entry->cam_old_mtx;
@@ -651,10 +637,10 @@ void camera_setup_view(u32 view) {
         frustum = &entry->frustum;
     }
     if (mathutil_vec_is_nan_or_inf(cam_pos) != 0 || mathutil_mtx_is_nan_or_inf(cam_mtx) != 0 ||
-        (pers_check = view_pers, (*(u32 *)&pers_check & 0x7F800000) == 0x7F800000) ||
-        (asp_check = view_asp, (*(u32 *)&asp_check & 0x7F800000) == 0x7F800000)) {
+        float_is_nonfinite(view_pers) ||
+        float_is_nonfinite(view_asp)) {
         OSReport("camera.c: NaN check error!\n");
-        OSReport("  mode: %2d\n", CAM_MODE);
+        OSReport("  mode: %2d\n", camera_manager->mode);
         OSReport("  loop: %2d\n", view);
         OSReport("pos->x: %8.3f\n", cam_pos[0]);
         OSReport("pos->y: %8.3f\n", cam_pos[1]);
@@ -675,10 +661,10 @@ void camera_setup_view(u32 view) {
     if (view_pers < 5.0f) near_clip *= 100.0;
     else if (view_pers < 15.0f) near_clip *= 50.0;
     else if (view_pers < 30.0f) near_clip *= 10.0;
-    if ((s8)screen_is_wide() != 0) {
+    if (screen_is_wide() != 0) {
         switch (camera_wide_pers_level) {
         case 0: break;
-        case 1: view_pers *= 0.866025388f; break;
+        case 1: view_pers *= 0.8660254f; break;
         case 2: view_pers *= 0.75f; break;
         }
     }
@@ -686,13 +672,12 @@ void camera_setup_view(u32 view) {
     camera_update_car_sounds();
 }
 
-
 void camera_reset_viewport(s32 index) {
     f32 width;
     f32 height;
-    s8 mode = CAM_MODE;
+    s8 mode = camera_manager->mode;
 
-    if (mode == 11 || (camera_manager->flags & 0x80000000) || mode == 0 || mode == 9) {
+    if (mode == VIEWS_FIX || (camera_manager->flags & CAMERA_MANAGER_FREE) || mode == VIEWS_ONE || mode == VIEWS_LIVE) {
         return;
     }
     width = screen_get_fb_width();
@@ -711,7 +696,6 @@ void CameraExec(void *context) {
 void CameraDisp(void *context) {
     live_camera_draw_hud(live_camera);
 }
-
 
 // Free the live camera, the game cameras and the manager.
 void camera_manager_destroy(void) {
@@ -741,13 +725,13 @@ u32 camera_get_current_view_kind(void) {
 
     if (camera == 0) {
         status = 0;
-    } else if ((camera->flags & ((u32)1 << 31)) != 0) {
+    } else if ((camera->flags & CAMERA_MANAGER_FREE) != 0) {
         status = 0;
     } else {
         status = camera->current_view;
     }
 
-    return ((u32)camera_get_view_kind(status));
+    return camera_get_view_kind(status);
 }
 
 s32 camera_get_view_kind(s32 value) {
@@ -757,17 +741,17 @@ s32 camera_get_view_kind(s32 value) {
     if (camera == 0) {
         return -1;
     }
-    if ((camera->flags & ((u32)1 << 31)) != 0) {
+    if ((camera->flags & CAMERA_MANAGER_FREE) != 0) {
         return 0;
     }
 
     mode = camera->mode;
     switch (mode) {
-    case 9:
+    case VIEWS_LIVE:
         return 2;
-    case 10:
+    case VIEWS_LIVE_AND_INSET:
         return (value == 0) + 1;
-    case 6:
+    case VIEWS_THREE_AND_LIVE:
         return (value == 3) + 1;
     }
 
@@ -788,21 +772,14 @@ s32 camera_get_view_kind(s32 value) {
     }
 }
 
-
-extern u8 free_camera_editor_open;
-
-
-extern f32 free_camera_ease[6];
-
 s32 camera_is_free_active(void) {
     // Reports the active camera object's top-bit flag, or zero when no object is active.
     if (camera_manager != 0) {
-        return camera_manager->flags & (1u << 31);
+        return camera_manager->flags & CAMERA_MANAGER_FREE;
     }
 
     return 0;
 }
-
 
 // Dispatches to the camera update routine selected by the returned camera state.
 void free_camera_update(void) {
@@ -826,60 +803,45 @@ void camera_setup_view_mtx(CameraState *state) {
     mathutil_mtxA_to_mtxB();
 }
 
-struct SphereCenter {
-	f32 x;
-	f32 y;
-	f32 z;
-};
-
 s32 camera_is_sphere_visible(void *sphere_pos, f32 radius) {
-	struct SphereCenter v;
-	Frustum *a;
-	u32 i;
-	f32 (*sel)[4];
-	s32 ret = 0;
+    Vec3 v;
+    Frustum *a;
+    u32 i;
+    f32(*sel)[4];
+    s32 ret = 0;
 
-	if (camera_manager == 0) {
-		return 0;
-	}
-	if (sphere_pos == 0) {
-		sphere_pos = &v;
-		psvec_set(&v, mathutilData->mtxA[2][3], mathutilData->mtxA[1][3],
-				 mathutilData->mtxA[0][3]);
-	}
-	frustum_save();
-	mathutil_mtxA_push();
-	for (i = 0; i < camera_manager->view_count; i++) {
-		if ((i == 0 && (camera_manager->mode == 9
-					  || camera_manager->mode == 10))
-			|| (i == 3 && (s32)camera_manager->mode == 6)) {
-			sel = live_camera->cam_mtx;
-			a = &live_camera->frustum;
-		} else if (i == 1 && (s32)camera_manager->mode == 10) {
-			sel = game_camera_entries->cam_mtx;
-			a = &game_camera_entries->frustum;
-		} else {
-			sel = game_camera_entries[i].cam_mtx;
-			a = &game_camera_entries[i].frustum;
-		}
-		frustum_set(a);
-		mathutil_mtxA_from_mtx(sel);
-		if (test_sphere_in_frustum(sphere_pos, radius) != 0) {
-			ret = 1;
-			break;
-		}
-	}
-	mathutil_mtxA_pop();
-	frustum_restore();
-	return ret;
+    if (camera_manager == 0) {
+        return 0;
+    }
+    if (sphere_pos == 0) {
+        sphere_pos = &v;
+        psvec_set(&v, mathutilData->mtxA[2][3], mathutilData->mtxA[1][3], mathutilData->mtxA[0][3]);
+    }
+    frustum_save();
+    mathutil_mtxA_push();
+    for (i = 0; i < camera_manager->view_count; i++) {
+        if ((i == 0 && (camera_manager->mode == VIEWS_LIVE || camera_manager->mode == VIEWS_LIVE_AND_INSET)) ||
+            (i == 3 && camera_manager->mode == VIEWS_THREE_AND_LIVE)) {
+            sel = live_camera->cam_mtx;
+            a = &live_camera->frustum;
+        } else if (i == 1 && camera_manager->mode == VIEWS_LIVE_AND_INSET) {
+            sel = game_camera_entries->cam_mtx;
+            a = &game_camera_entries->frustum;
+        } else {
+            sel = game_camera_entries[i].cam_mtx;
+            a = &game_camera_entries[i].frustum;
+        }
+        frustum_set(a);
+        mathutil_mtxA_from_mtx(sel);
+        if (test_sphere_in_frustum(sphere_pos, radius) != 0) {
+            ret = 1;
+            break;
+        }
+    }
+    mathutil_mtxA_pop();
+    frustum_restore();
+    return ret;
 }
-
-
-extern u8 free_camera_editor_open;
-
-
-extern f32 free_camera_ease[6];
-
 
 void camera_get_view_pos(u8 index, Vec3 *output) {
     GameCamera *entries;
@@ -892,8 +854,8 @@ void camera_get_view_pos(u8 index, Vec3 *output) {
     mode = camera_manager->mode;
 
     switch (mode) {
-    case 9:
-    case 10:
+    case VIEWS_LIVE:
+    case VIEWS_LIVE_AND_INSET:
         *output = live_camera->pos;
         return;
     default:
@@ -902,7 +864,6 @@ void camera_get_view_pos(u8 index, Vec3 *output) {
         return;
     }
 }
-
 
 void camera_get_view_prev_pos(u8 index, Vec3 *output) {
     GameCamera *entries;
@@ -915,8 +876,8 @@ void camera_get_view_prev_pos(u8 index, Vec3 *output) {
     mode = camera_manager->mode;
 
     switch (mode) {
-    case 9:
-    case 10:
+    case VIEWS_LIVE:
+    case VIEWS_LIVE_AND_INSET:
         *output = live_camera->prev_pos;
         return;
     default:
@@ -925,7 +886,6 @@ void camera_get_view_prev_pos(u8 index, Vec3 *output) {
         return;
     }
 }
-
 
 void camera_get_view_interest(u8 index, Vec3 *output) {
     GameCamera *entries;
@@ -938,8 +898,8 @@ void camera_get_view_interest(u8 index, Vec3 *output) {
     mode = camera_manager->mode;
 
     switch (mode) {
-    case 9:
-    case 10:
+    case VIEWS_LIVE:
+    case VIEWS_LIVE_AND_INSET:
         *output = live_camera->intr;
         return;
     default:
@@ -948,7 +908,6 @@ void camera_get_view_interest(u8 index, Vec3 *output) {
         return;
     }
 }
-
 
 void camera_get_view_up(u8 index, Vec3 *output) {
     GameCamera *entries;
@@ -961,8 +920,8 @@ void camera_get_view_up(u8 index, Vec3 *output) {
     mode = camera_manager->mode;
 
     switch (mode) {
-    case 9:
-    case 10:
+    case VIEWS_LIVE:
+    case VIEWS_LIVE_AND_INSET:
         *output = live_camera->up_vec;
         return;
     default:
@@ -972,14 +931,12 @@ void camera_get_view_up(u8 index, Vec3 *output) {
     }
 }
 
-
-
 void camera_get_view_follow_mtx(u8 value, void *output) {
 
     if (camera_manager != 0) {
         switch (camera_manager->mode) {
-        case 9:
-        case 10:
+        case VIEWS_LIVE:
+        case VIEWS_LIVE_AND_INSET:
             mathutil_mtx_copy(live_camera->follow_mtx, output);
             break;
         default:
@@ -1004,7 +961,7 @@ s16 camera_get_3p_live_car(void) {
     CameraManager *state = camera_manager;
 
     // Return the camera output only when the state is active and ready.
-    if ((s8)state->mode == 6) {
+    if (state->mode == VIEWS_THREE_AND_LIVE) {
         if (camera_get_current_view() == 3) {
             return live_camera->car_index;
         }
@@ -1015,37 +972,29 @@ s16 camera_get_3p_live_car(void) {
 
 /* file-scope objects of the retail TU, in retail order: MWCC addresses them off one section base */
 
-
 s16 camera_get_view_car(s32 index) {
     CameraManager * state;
-{
-    
-    state = camera_manager;
 
-    if (state == 0) {
-        return -1;
-    }
+state = camera_manager;
 
-    if ((state->flags & ((u32)1 << 31)) != 0) {
-        return -1;
-    }
-
-    switch ((s8)(u8)state->mode) {
-    case 9:
-    case 10:
-        return live_camera->car_index;
-    case 11:
-        return -1;
-    default:
-        return game_camera_entries[index].car_index;
-}
-    }
+if (state == 0) {
+    return -1;
 }
 
+if ((state->flags & CAMERA_MANAGER_FREE) != 0) {
+    return -1;
+}
 
-
-
-
+switch ((s8)(u8)state->mode) {
+case 9:
+case 10:
+    return live_camera->car_index;
+case 11:
+    return -1;
+default:
+    return game_camera_entries[index].car_index;
+}
+}
 
 static inline void camera_step_view_car(u32 buttons, GameCamera *entries) {
     s16 old_index;
@@ -1078,7 +1027,7 @@ void camera_change_view_car(void) {
     if (state == 0) {
         return;
     }
-    if ((s8)state->mode != 0) {
+    if (state->mode != VIEWS_ONE) {
         return;
     }
     camera_step_view_car(pad_buttons[0].pressed.buttons, game_camera_entries);
@@ -1098,7 +1047,7 @@ u32 camera_get_current_view_flags(void) {
 
     if (state == 0) {
         value = 0;
-    } else if ((state->flags & ((u32)1 << 31)) != 0) {
+    } else if ((state->flags & CAMERA_MANAGER_FREE) != 0) {
         value = 0;
     } else {
         value = state->current_view;
@@ -1106,8 +1055,6 @@ u32 camera_get_current_view_flags(void) {
 
     return camera_get_view_flags(value);
 }
-
-
 
 u32 camera_get_view_flags(u32 index) {
     
@@ -1121,14 +1068,14 @@ u32 camera_get_view_flags(u32 index) {
         return 0;
     }
 
-    if (obj->flags & 0x80000000) {
+    if (obj->flags & CAMERA_MANAGER_FREE) {
         return free_camera_get()->flags;
     }
 
     mode = obj->mode;
 
     switch (mode) {
-case 9: case 10: {
+case VIEWS_LIVE: case VIEWS_LIVE_AND_INSET: {
         return live_camera->flags;
     
 } break;
@@ -1140,15 +1087,6 @@ default: {
 }
 }
 
-
-
-
-
-
-
-
-
-
 void camera_set_view_cut(u8 index) {
     
     s8 mode;
@@ -1157,19 +1095,19 @@ void camera_set_view_cut(u8 index) {
     if (camera_manager == 0) {
         OSPanic("camera.c", 0x564, "CMN is NULL in camera.c");
     }
-    if ((camera_manager->flags & ((u32)1 << 31)) != 0) {
-        free_camera_get()->flags |= ((u32)1 << 31);
+    if ((camera_manager->flags & CAMERA_MANAGER_FREE) != 0) {
+        free_camera_get()->flags |= CAMERA_CUT;
     }
     mode = camera_manager->mode;
     switch (mode) {
-    case 9:
-    case 10:
-        live_camera->flags |= ((u32)1 << 31);
+    case VIEWS_LIVE:
+    case VIEWS_LIVE_AND_INSET:
+        live_camera->flags |= CAMERA_CUT;
         break;
     default: {
         /* The entry's flag byte takes the low byte of the bit-31 flag (0): retail keeps the
          * byte read/modify/write with a zero `ori`. */
-        game_camera_entries[index].flags |= (u32)1 << 31;
+        game_camera_entries[index].flags |= CAMERA_CUT;
         break;
     }
     }
@@ -1181,13 +1119,13 @@ s32 camera_is_view_driving(u8 index) {
     if (state == 0) {
         return 0;
     }
-    if ((state->flags & ((u32)1 << 31)) != 0) {
+    if ((state->flags & CAMERA_MANAGER_FREE) != 0) {
         return 0;
     }
 
-    switch ((s8)state->mode) {
-    case 9:
-    case 10:
+    switch (state->mode) {
+    case VIEWS_LIVE:
+    case VIEWS_LIVE_AND_INSET:
         return 0;
     }
 
@@ -1201,10 +1139,10 @@ u32 camera_is_fix_mode(void) {
     if (state == 0) {
         return 0;
     }
-    if ((state->flags & ((u32)1 << 31)) != 0) {
+    if ((state->flags & CAMERA_MANAGER_FREE) != 0) {
         return 0;
     }
-    return (s8)state->mode == 0x0B;
+    return state->mode == VIEWS_FIX;
 }
 
 s32 camera_is_live_course_shot(void) {
@@ -1212,14 +1150,14 @@ s32 camera_is_live_course_shot(void) {
     if (state == 0) {
         return 0;
     }
-    if ((state->flags & ((u32)1 << 31)) != 0) {
+    if ((state->flags & CAMERA_MANAGER_FREE) != 0) {
         return 0;
     }
 
-    switch ((s8)state->mode) {
-    case 9:
-    case 10:
-        if (live_camera->shot == 4) {
+    switch (state->mode) {
+    case VIEWS_LIVE:
+    case VIEWS_LIVE_AND_INSET:
+        if (live_camera->shot == LIVE_SHOT_COURSE) {
             return 1;
         }
         return 0;
@@ -1234,14 +1172,14 @@ s32 camera_is_live_stage_shot(void) {
     if (state == 0) {
         return 0;
     }
-    if ((state->flags & ((u32)1 << 31)) != 0) {
+    if ((state->flags & CAMERA_MANAGER_FREE) != 0) {
         return 0;
     }
 
-    switch ((s8)state->mode) {
-    case 9:
-    case 10:
-        if (live_camera->shot == 5) {
+    switch (state->mode) {
+    case VIEWS_LIVE:
+    case VIEWS_LIVE_AND_INSET:
+        if (live_camera->shot == LIVE_SHOT_STAGE) {
             return 1;
         }
         return 0;
@@ -1261,9 +1199,9 @@ s32 camera_is_car_viewed(u8 car_index) {
     }
 
     for (i = 0; i < obj->view_count; i++) {
-        if ((i == 0 && ((s8)obj->mode == 9 || (s8)obj->mode == 10)) || (i == 3 && (s8)obj->mode == 6)) {
+        if ((i == 0 && (obj->mode == VIEWS_LIVE || obj->mode == VIEWS_LIVE_AND_INSET)) || (i == 3 && obj->mode == VIEWS_THREE_AND_LIVE)) {
             value = live_camera->car_index;
-        } else if (i == 1 && (s8)obj->mode == 10) {
+        } else if (i == 1 && obj->mode == VIEWS_LIVE_AND_INSET) {
             value = game_camera_entries[0].car_index;
         } else {
             value = game_camera_entries[i].car_index;
@@ -1285,13 +1223,13 @@ void camera_set_view_preset_id(u8 index, s16 value) {
     if (game_camera_entries[index].state == 0 && index < 4) {
         if (value == 0) {
             if (camera_preset0_track_on == 0) {
-                sound_send_track_command(index, 0xa5000000U, 8);
+                sound_send_track_command(index, SND_TRACK_PROGRAM, 8);
                 camera_preset0_track_on = 1;
             }
         } else if (game_camera_entries[index].view_preset == 0 &&
-                   camera_preset0_track_on != 0) {
-            sound_send_track_command(index, 0xa5000000U,
-                       sound_car_slots[index].engine_program);
+            camera_preset0_track_on != 0) {
+            sound_send_track_command(index, SND_TRACK_PROGRAM,
+                sound_car_slots[index].engine_program);
             camera_preset0_track_on = 0;
         }
     }
@@ -1309,19 +1247,15 @@ s16 camera_get_view_preset_id(u32 index) {
     return game_camera_entries[(u8)index].view_preset;
 }
 
-
-
-
 void camera_update_car_sounds(void) {
     u32 camera_index;
     
     s8 status;
     u8 car_count;
 
-    
     car_count = car_get_count();
     camera_index = camera_manager->current_view;
-    if (!(camera_manager != 0 && car_count != 0 && (sound_fade_flags & 0x20) == 0
+    if (!(camera_manager != 0 && car_count != 0 && (sound_fade_flags & SOUND_FADE_EFFECTS_OUT) == 0
         && game_is_sound_enabled() != 0 && fade_is_active() == 0 && sound_car_sounds_enabled != 0
         && sound_scene_is_active != 0)) {
         return;
@@ -1336,10 +1270,10 @@ void camera_update_car_sounds(void) {
         switch (status) {
         case 0: case 1: case 2: case 3: case 4:
         case 5: case 6: case 7: case 8: case 10:
-            camera_mix_car_sounds( &game_camera_entries[camera_index].pos, car_count, 4);
+            camera_mix_car_sounds(&game_camera_entries[camera_index].pos, car_count, 4);
             break;
         case 9:
-            camera_mix_car_sounds( &live_camera->pos, car_count, 4);
+            camera_mix_car_sounds(&live_camera->pos, car_count, 4);
             break;
         }
     }
@@ -1347,46 +1281,10 @@ void camera_update_car_sounds(void) {
 
 f32 camera_car_sound_gains[8] = { 1.0f, 1.0f, 0.8f, 0.7f, 0.4f, 0.3f, 0.2f, 0.1f };
 
-
-
-
-extern void car_get_pos(s32, Vec3 *);
-extern f32 car_get_engine_speed(s32);
-extern void sound_play_car_engine_start_se(s32);
-
-extern s8 sound_car_slot_count;
-extern u32 sound_prev_car_flags[4];
-extern u8 sound_prev_car_laps[4];
-
-
-static inline f32 dist_sq(Vec3 *a, Vec3 *b) {
-    f32 dx;
-    f32 dy;
-    f32 dz;
-
-    dx = a->x;
-    dx -= b->x;
-    dy = a->y;
-    dy -= b->y;
-    dz = a->z;
-    dz -= b->z;
-    return mathutil_sum_of_sq_3(dx, dy, dz);
-}
-
-static inline f32 CLAMP(f32 x, f32 lo, f32 hi) {
-    if (x < lo) {
-        return lo;
-    }
-    if (x > hi) {
-        return hi;
-    }
-    return x;
-}
-
 void camera_mix_car_sounds(Vec3 *pos, u8 count, u8 max) {
     s8 slot;
-    s32 id;
-    u32 me;
+    s32 view_car;
+    u32 view;
     u8 level;
     u32 flags;
     u8 prev[4];
@@ -1401,13 +1299,13 @@ void camera_mix_car_sounds(Vec3 *pos, u8 count, u8 max) {
     u8 slotB;
     f32 speed;
 #if VERSION != VERSION_JPN
-    s8 m;
+    s8 drawn_order;
 #endif
     s8 done;
     u8 gain;
     u32 n;
     s32 found;
-    s32 kk;
+    s32 old_slot;
 
     CarProgress *target;
     s8 pan;
@@ -1416,7 +1314,7 @@ void camera_mix_car_sounds(Vec3 *pos, u8 count, u8 max) {
     s8 doppler_fine;
     u8 se_volume;
 
-    Vec3 p;
+    Vec3 car_pos;
     RaceState info;
 
     mode = game_get_submode();
@@ -1424,20 +1322,20 @@ void camera_mix_car_sounds(Vec3 *pos, u8 count, u8 max) {
         return;
     }
 
-    id = camera_get_current_view_car();
-    for (kk = 0; kk < 4; kk++) {
-        prev[kk] = sound_car_slots[kk].id;
+    view_car = camera_get_current_view_car();
+    for (old_slot = 0; old_slot < 4; old_slot++) {
+        prev[old_slot] = sound_car_slots[old_slot].id;
     }
     numCams = camera_get_view_count();
-    me = camera_manager->current_view;
+    view = camera_manager->current_view;
     if (max > count) {
         max = count;
     }
 
     for (i = 0; i < count; i++) {
         sound_cars_by_distance[i] = i;
-        car_get_pos(i, &p);
-        sound_car_dists_sq[i] = dist_sq(&p, pos);
+        car_get_pos(i, &car_pos);
+        sound_car_dists_sq[i] = vec3_distance_sq(&car_pos, pos);
     }
     qsort(sound_cars_by_distance, count, 1, (int (*)(const void *, const void *))camera_compare_car_dist);
 
@@ -1465,7 +1363,7 @@ void camera_mix_car_sounds(Vec3 *pos, u8 count, u8 max) {
             others = 0;
             slot = 0;
         } else if (sound_car_slot_count < 4) {
-            if (me == 1) {
+            if (view == 1) {
                 others = 1;
                 slot = 3;
             } else {
@@ -1474,7 +1372,7 @@ void camera_mix_car_sounds(Vec3 *pos, u8 count, u8 max) {
             }
         } else {
             others = 1;
-            slot = me + 2;
+            slot = view + 2;
         }
         break;
     case 3:
@@ -1489,10 +1387,10 @@ void camera_mix_car_sounds(Vec3 *pos, u8 count, u8 max) {
     }
 
     for (j = 0; j < count; j++) {
-        if (id == sound_cars_by_distance[j]) {
-            flags = car_get_flags(id);
-            level = sound_calc_car_volume_and_pan(id, &pan, &span, &se_volume);
-            speed = car_get_engine_speed(id);
+        if (view_car == sound_cars_by_distance[j]) {
+            flags = car_get_flags(view_car);
+            level = sound_calc_car_volume_and_pan(view_car, &pan, &span, &se_volume);
+            speed = car_get_engine_speed(view_car);
             if (mode == SMD_GAME_RACE_START && game_is_rolling_start() == 0) {
                 if (numCams == 1) {
                     speed *= 5.0f;
@@ -1502,171 +1400,171 @@ void camera_mix_car_sounds(Vec3 *pos, u8 count, u8 max) {
                     speed *= 1.25f;
                 }
             }
-            speed *= 16.9333324f;
-            engine_pitch = __OSf32tou8(CLAMP(speed, 1.0f, 127.0f));
+            speed *= 16.933332f;
+            engine_pitch = __OSf32tou8(clampf(speed, 1.0f, 127.0f));
 
-            if (sound_cars_by_distance[j] != sound_car_slots[me].id) {
-                sound_car_slots[me].id = sound_cars_by_distance[j];
-                sound_car_slots[me].flags |= 3;
+            if (sound_cars_by_distance[j] != sound_car_slots[view].id) {
+                sound_car_slots[view].id = sound_cars_by_distance[j];
+                sound_car_slots[view].flags |= SOUND_SLOT_NEW_CAR | SOUND_SLOT_GLIDE_PITCH;
             } else {
-                sound_car_slots[me].flags &= ~1;
+                sound_car_slots[view].flags &= ~SOUND_SLOT_NEW_CAR;
             }
-            sound_car_slots[me].dist_sq = sound_car_dists_sq[sound_cars_by_distance[j]];
-            sound_car_slots[me].se_volume = se_volume;
-            sound_car_slots[me].pan = pan;
-            sound_car_slots[me].span = span;
-            sound_car_slots[me].volume = level;
-            if (sound_car_slots[me].flags & 2) {
-                u8 now = sound_car_slots[me].engine_pitch;
-                u8 d = now - engine_pitch;
-                if (PPC_ABS(d) > 4) {
-                    if (d > 0) {
-                        sound_car_slots[me].engine_pitch = now + 4;
+            sound_car_slots[view].dist_sq = sound_car_dists_sq[sound_cars_by_distance[j]];
+            sound_car_slots[view].se_volume = se_volume;
+            sound_car_slots[view].pan = pan;
+            sound_car_slots[view].span = span;
+            sound_car_slots[view].volume = level;
+            if (sound_car_slots[view].flags & SOUND_SLOT_GLIDE_PITCH) {
+                u8 now = sound_car_slots[view].engine_pitch;
+                u8 pitch_change = now - engine_pitch;
+                if (PPC_ABS(pitch_change) > 4) {
+                    if (pitch_change > 0) {
+                        sound_car_slots[view].engine_pitch = now + 4;
                     } else {
-                        sound_car_slots[me].engine_pitch = now - 4;
+                        sound_car_slots[view].engine_pitch = now - 4;
                     }
                 }
             } else {
-                sound_car_slots[me].flags &= ~2;
-                sound_car_slots[me].engine_pitch = engine_pitch;
+                sound_car_slots[view].flags &= ~SOUND_SLOT_GLIDE_PITCH;
+                sound_car_slots[view].engine_pitch = engine_pitch;
             }
 
-            sound_calc_car_doppler_pitch(me, engine_pitch, me, &doppler_coarse, &doppler_fine);
+            sound_calc_car_doppler_pitch(view, engine_pitch, view, &doppler_coarse, &doppler_fine);
             if (se_volume != 0) {
-                SndSendControlChange(1, 0x10, 0xb0270000, se_volume);
-                SndSendControlChange(1, 0x10, 0xb02a0000, pan);
+                SndSendControlChange(1, 0x10, SND_CONTROL_VOLUME_NEXT, se_volume);
+                SndSendControlChange(1, 0x10, SND_CONTROL_PAN_NEXT, pan);
             }
-            sound_update_car_air_and_drift_sounds(id, flags, me, level);
-            sound_play_car_event_se(id, me);
-            sound_play_car_engine_start_se(id);
+            sound_update_car_air_and_drift_sounds(view_car, flags, view, level);
+            sound_play_car_event_se(view_car, view);
+            sound_play_car_engine_start_se(view_car);
 
             if (level != 0) {
                 slotA = 0;
                 slotB = 0;
-                if (flags & 0x880) {
-                    sound_send_track_command(me, 0xa5100000, 0);
-                    sound_send_track_command(me, 0xa6000000, 0);
+                if (flags & (BODY_ENERGY_OUT | BODY_OUT_OF_COURSE)) {
+                    sound_send_track_command(view, SND_TRACK_VOLUME, 0);
+                    sound_send_track_command(view, SND_TRACK_PLAY, 0);
                 } else {
-                    sound_send_track_command(me, 0xa5100000, level);
-                    sound_send_track_command(me, 0xa5200000, pan);
-                    sound_send_track_command(me, 0xa6000000, engine_pitch);
+                    sound_send_track_command(view, SND_TRACK_VOLUME, level);
+                    sound_send_track_command(view, SND_TRACK_PAN, pan);
+                    sound_send_track_command(view, SND_TRACK_PLAY, engine_pitch);
                 }
                 for (k = 0; k < numCams; k++) {
-                    if (sound_car_slots[k].id != 0xff && !(car_get_flags(sound_car_slots[k].id) & 0x80) &&
+                    if (sound_car_slots[k].id != 0xff && !(car_get_flags(sound_car_slots[k].id) & BODY_ENERGY_OUT) &&
                         ((car_get_surface_flags(sound_car_slots[k].id) >> 29) & 1)) {
                         slotA = k;
                         break;
                     }
                 }
                 for (k = 0; k < numCams; k++) {
-                    if (sound_car_slots[k].id != 0xff && !(car_get_flags(sound_car_slots[k].id) & 0x80) &&
+                    if (sound_car_slots[k].id != 0xff && !(car_get_flags(sound_car_slots[k].id) & BODY_ENERGY_OUT) &&
                         ((car_get_surface_flags(sound_car_slots[k].id) >> 25) & 1)) {
                         slotB = k;
                         break;
                     }
                 }
-                if (slotA == me) {
-                    if (((car_get_surface_flags(id) >> 29) & 1) && !(flags & 0x80)) {
-                        sound_send_track_command(4, 0xa5100000, level);
-                        sound_send_track_command(4, 0xa6000000, engine_pitch);
+                if (slotA == view) {
+                    if (((car_get_surface_flags(view_car) / SURFACE_DIRT) & 1) && !(flags & BODY_ENERGY_OUT)) {
+                        sound_send_track_command(4, SND_TRACK_VOLUME, level);
+                        sound_send_track_command(4, SND_TRACK_PLAY, engine_pitch);
 #if VERSION == VERSION_JPN
                     } else if ((game_total_frame_count & 1) == 0) {
 #else
                     } else if (((game_total_frame_count + 1) & 7) == 0) {
 #endif
-                        sound_send_track_command(4, 0xa6000000, 0);
+                        sound_send_track_command(4, SND_TRACK_PLAY, 0);
                     }
                 }
-                if (slotB == me) {
-                    if (((car_get_surface_flags(id) >> 25) & 1) && !(flags & 0x80)) {
-                        sound_send_track_command(5, 0xa5100000, level);
-                        sound_send_track_command(5, 0xa6000000, engine_pitch);
+                if (slotB == view) {
+                    if (((car_get_surface_flags(view_car) / SURFACE_LAVA) & 1) && !(flags & BODY_ENERGY_OUT)) {
+                        sound_send_track_command(5, SND_TRACK_VOLUME, level);
+                        sound_send_track_command(5, SND_TRACK_PLAY, engine_pitch);
 #if VERSION == VERSION_JPN
                     } else if (game_total_frame_count & 1) {
 #else
                     } else if (((game_total_frame_count + 2) & 7) == 0) {
 #endif
-                        sound_send_track_command(5, 0xa6000000, 0);
+                        sound_send_track_command(5, SND_TRACK_PLAY, 0);
                     }
                 }
-                if (((car_get_surface_flags(id) >> 26) & 1) && car_get_speed(id) > 850.0f &&
-                    !(sound_car_slots[me].flags & 4)) {
-                    sound_se_play(0xa90a0700);
-                    sound_car_slots[me].flags |= 4;
+                if (((car_get_surface_flags(view_car) / SURFACE_JUMP_PLATE) & 1) && car_get_speed(view_car) > 850.0f &&
+                    !(sound_car_slots[view].flags & SOUND_SLOT_JUMP_PLATE)) {
+                    sound_se_play(SE_JUMP_PLATE);
+                    sound_car_slots[view].flags |= SOUND_SLOT_JUMP_PLATE;
                 } else {
-                    sound_car_slots[me].flags &= ~4;
+                    sound_car_slots[view].flags &= ~SOUND_SLOT_JUMP_PLATE;
                 }
                 switch (camera_manager->mode) {
-                case 9:
-                    sound_send_track_command(me, 0xa7000000, doppler_coarse);
-                    sound_send_track_command(me, 0xa7100000, doppler_fine);
+                case VIEWS_LIVE:
+                    sound_send_track_command(view, SND_TRACK_COARSE_PITCH, doppler_coarse);
+                    sound_send_track_command(view, SND_TRACK_FINE_PITCH, doppler_fine);
                     break;
                 default:
 #if VERSION == VERSION_JPN
                     if ((game_total_frame_count & 7) == 0) {
-                        sound_send_track_command(me, 0xa7000000, 0);
-                        sound_send_track_command(me, 0xa7100000, 0);
+                        sound_send_track_command(view, SND_TRACK_COARSE_PITCH, 0);
+                        sound_send_track_command(view, SND_TRACK_FINE_PITCH, 0);
                     }
 #else
                     if (((game_total_frame_count + 3) & 7) == 0) {
-                        sound_send_track_command(me, 0xa7000000, 0);
+                        sound_send_track_command(view, SND_TRACK_COARSE_PITCH, 0);
                     }
                     if (((game_total_frame_count + 4) & 7) == 0) {
-                        sound_send_track_command(me, 0xa7100000, 0);
+                        sound_send_track_command(view, SND_TRACK_FINE_PITCH, 0);
                     }
 #endif
                     break;
                 }
             }
 
-            target = car_get_body(id)->progress;
+            target = car_get_body(view_car)->progress;
             if (target != 0) {
-                sound_play_reverse_and_lap_se(id, me, target);
+                sound_play_reverse_and_lap_se(view_car, view, target);
                 if (numCams < 2 && target != 0 && target != (CarProgress *)-1) {
-                    if ((target->road.m_search & 0x1400000) && !(target->road.m_search & 1)) {
+                    if ((target->road.m_search & (ROAD_CAPSULE | ROAD_CYLINDER)) && !(target->road.m_search & ROAD_OUTSIDE)) {
                         f32 rate = target->road.road_flat_width;
                         u8 tone;
                         u8 pitch;
 
                         game_get_race_state(&info);
-                        rate *= 0.0333333351f;
+                        rate *= 0.033333335f;
                         tone = __OSf32tou8(rate);
 
                         pitch = tone + 0x39;
-                        if (info.course_id == 13) {
+                        if (info.course_id == COURSE_LONG_PIPE) {
                             pitch = tone + 0x32;
                         }
-                        SndSendControlChange(1, 0x10, 0xb02d0000, 0x3d);
-                        sound_send_track_command(0, 0xa5400000, pitch);
+                        SndSendControlChange(1, 0x10, SND_CONTROL_AUX_A_NEXT, 0x3d);
+                        sound_send_track_command(0, SND_TRACK_AUX_A, pitch);
                     } else {
 #if VERSION == VERSION_JPN
                         if ((game_total_frame_count & 1) == 0) {
-                            SndSendControlChange(1, 0x10, 0xb02d0000, 0);
-                            sound_send_track_command(0, 0xa5400000, 0);
+                            SndSendControlChange(1, 0x10, SND_CONTROL_AUX_A_NEXT, 0);
+                            sound_send_track_command(0, SND_TRACK_AUX_A, 0);
                         }
 #else
                         if (((game_total_frame_count + 5) & 7) == 0) {
-                            SndSendControlChange(1, 0x10, 0xb02d0000, 0);
+                            SndSendControlChange(1, 0x10, SND_CONTROL_AUX_A_NEXT, 0);
                         }
                         if (((game_total_frame_count + 6) & 7) == 0) {
-                            sound_send_track_command(0, 0xa5400000, 0);
+                            sound_send_track_command(0, SND_TRACK_AUX_A, 0);
                         }
 #endif
                     }
                 }
-                sound_prev_car_laps[me] = target->lap;
+                sound_prev_car_laps[view] = target->lap;
             }
-            sound_prev_car_flags[me] = flags;
+            sound_prev_car_flags[view] = flags;
         }
     }
 
 #if VERSION == VERSION_JPN
     for (done = 0, n = 0; done < others; n++)
 #else
-    for (done = 0, m = 0, n = 0; done < others; n++, m++)
+    for (done = 0, drawn_order = 0, n = 0; done < others; n++, drawn_order++)
 #endif
     {
-        if (id == sound_cars_by_distance[n]) {
+        if (view_car == sound_cars_by_distance[n]) {
             continue;
         }
         gain = camera_car_sound_gains[slot] * sound_calc_car_volume_and_pan(sound_cars_by_distance[n], &pan, &span, &se_volume);
@@ -1680,23 +1578,23 @@ void camera_mix_car_sounds(Vec3 *pos, u8 count, u8 max) {
                 speed *= 1.25f;
             }
         }
-        speed *= 16.9333324f;
-        engine_pitch = __OSf32tou8(CLAMP(speed, 1.0f, 127.0f));
+        speed *= 16.933332f;
+        engine_pitch = __OSf32tou8(clampf(speed, 1.0f, 127.0f));
 
-        if (sound_cars_by_distance[n] != sound_car_slots[me].id) {
+        if (sound_cars_by_distance[n] != sound_car_slots[view].id) {
             found = 0;
-            for (kk = 0; kk < 4; kk++) {
-                if (prev[kk] == sound_cars_by_distance[n]) {
+            for (old_slot = 0; old_slot < 4; old_slot++) {
+                if (prev[old_slot] == sound_cars_by_distance[n]) {
                     found = 1;
                 }
             }
             sound_car_slots[slot].id = sound_cars_by_distance[n];
             if (!found) {
-                sound_car_slots[slot].flags |= 3;
+                sound_car_slots[slot].flags |= SOUND_SLOT_NEW_CAR | SOUND_SLOT_GLIDE_PITCH;
                 sound_car_slots[slot].engine_program = game_total_frame_count % 3 + 1;
-                sound_send_track_command(slot, 0xa5000000, sound_car_slots[slot].engine_program);
+                sound_send_track_command(slot, SND_TRACK_PROGRAM, sound_car_slots[slot].engine_program);
             } else {
-                sound_car_slots[slot].flags &= ~1;
+                sound_car_slots[slot].flags &= ~SOUND_SLOT_NEW_CAR;
             }
         }
         sound_car_slots[slot].dist_sq = sound_car_dists_sq[sound_cars_by_distance[n]];
@@ -1704,51 +1602,51 @@ void camera_mix_car_sounds(Vec3 *pos, u8 count, u8 max) {
         sound_car_slots[slot].pan = pan;
         sound_car_slots[slot].span = span;
         sound_car_slots[slot].volume = gain;
-        if (sound_car_slots[slot].flags & 2) {
+        if (sound_car_slots[slot].flags & SOUND_SLOT_GLIDE_PITCH) {
             u8 now = sound_car_slots[slot].engine_pitch;
-            u8 d = now - engine_pitch;
-            if (PPC_ABS(d) > 4) {
-                if (d > 0) {
+            u8 pitch_change = now - engine_pitch;
+            if (PPC_ABS(pitch_change) > 4) {
+                if (pitch_change > 0) {
                     sound_car_slots[slot].engine_pitch = now + 4;
                 } else {
                     sound_car_slots[slot].engine_pitch = now - 4;
                 }
             } else {
-                sound_car_slots[slot].flags &= ~2;
+                sound_car_slots[slot].flags &= ~SOUND_SLOT_GLIDE_PITCH;
             }
         } else {
             sound_car_slots[slot].engine_pitch = engine_pitch;
         }
 
-        sound_calc_car_doppler_pitch(slot, engine_pitch, me, &doppler_coarse, &doppler_fine);
+        sound_calc_car_doppler_pitch(slot, engine_pitch, view, &doppler_coarse, &doppler_fine);
         if (se_volume != 0) {
-            SndSendControlChange(1, 0x10, 0xb0270000, se_volume);
-            SndSendControlChange(1, 0x10, 0xb02a0000, pan);
+            SndSendControlChange(1, 0x10, SND_CONTROL_VOLUME_NEXT, se_volume);
+            SndSendControlChange(1, 0x10, SND_CONTROL_PAN_NEXT, pan);
         }
         sound_play_car_event_se(sound_cars_by_distance[n], slot);
         sound_play_car_engine_start_se(sound_cars_by_distance[n]);
         flags = car_get_flags(sound_cars_by_distance[n]);
-        if (gain != 0 && !(flags & 0x880)) {
+        if (gain != 0 && !(flags & (BODY_ENERGY_OUT | BODY_OUT_OF_COURSE))) {
 #if VERSION != VERSION_JPN
-            if (((game_total_frame_count + m) & 3) == 0)
+            if (((game_total_frame_count + drawn_order) & 3) == 0)
 #endif
             {
-                sound_send_track_command(slot, 0xa5100000, gain);
-                sound_send_track_command(slot, 0xa5200000, pan);
-                sound_send_track_command(slot, 0xa7000000, doppler_coarse);
-                sound_send_track_command(slot, 0xa7100000, doppler_fine);
-                sound_send_track_command(slot, 0xa6000000, engine_pitch);
+                sound_send_track_command(slot, SND_TRACK_VOLUME, gain);
+                sound_send_track_command(slot, SND_TRACK_PAN, pan);
+                sound_send_track_command(slot, SND_TRACK_COARSE_PITCH, doppler_coarse);
+                sound_send_track_command(slot, SND_TRACK_FINE_PITCH, doppler_fine);
+                sound_send_track_command(slot, SND_TRACK_PLAY, engine_pitch);
             }
             if (((car_get_surface_flags(sound_cars_by_distance[n]) >> 26) & 1) && car_get_speed(sound_cars_by_distance[n]) > 850.0f &&
-                !(sound_car_slots[slot].flags & 4)) {
-                sound_se_play(0xa90a0700);
-                sound_car_slots[slot].flags |= 4;
+                !(sound_car_slots[slot].flags & SOUND_SLOT_JUMP_PLATE)) {
+                sound_se_play(SE_JUMP_PLATE);
+                sound_car_slots[slot].flags |= SOUND_SLOT_JUMP_PLATE;
             } else {
-                sound_car_slots[slot].flags &= ~4;
+                sound_car_slots[slot].flags &= ~SOUND_SLOT_JUMP_PLATE;
             }
         } else if (sound_car_slots[slot].id != 0xff) {
-            sound_send_track_command(slot, 0xa6000000, 0);
-            sound_send_track_command(slot, 0xa5100000, 0);
+            sound_send_track_command(slot, SND_TRACK_PLAY, 0);
+            sound_send_track_command(slot, SND_TRACK_VOLUME, 0);
             sound_car_slots[slot].id = 0xff;
         }
         sound_prev_car_flags[slot] = flags;
@@ -1756,9 +1654,6 @@ void camera_mix_car_sounds(Vec3 *pos, u8 count, u8 max) {
         slot++;
     }
 }
-
-
-
 
 s32 camera_compare_car_dist(const u8 *lhs_index, const u8 *rhs_index) {
     f32 *dists_sq = sound_car_dists_sq;
@@ -1774,7 +1669,6 @@ s32 camera_compare_car_dist(const u8 *lhs_index, const u8 *rhs_index) {
     }
     return 1;
 }
-
 
 // Initializes camera entry selections and updates the camera mode from the available entries.
 void camera_setup_car_views(s8 type) {
@@ -1799,7 +1693,7 @@ void camera_setup_car_views(s8 type) {
     } else
 #endif
     for (i = 0; i < count; i++) {
-        s8 index = ((s8)car_get_camera_slot(i));
+        s8 index = car_get_camera_slot(i);
 
         if (index != -1) {
             found++;
@@ -1812,50 +1706,44 @@ void camera_setup_car_views(s8 type) {
         OSPanic("camera.c", VERSION_SELECT(0x7d2, 0x7d2, 0x7cc), "no car camera set.");
         break;
     case 1:
-        camera_manager->mode = 0;
+        camera_manager->mode = VIEWS_ONE;
         break;
     case 2:
         switch (camera_manager->split_type_2p) {
         case 0:
-            camera_manager->mode = 1;
+            camera_manager->mode = VIEWS_TWO_STACKED;
             break;
         case 1:
-            camera_manager->mode = 2;
+            camera_manager->mode = VIEWS_TWO_SIDE_BY_SIDE;
             break;
         }
         break;
     case 3:
         switch (camera_manager->layout_3p) {
         case 0:
-            camera_manager->mode = 3;
+            camera_manager->mode = VIEWS_THREE_WIDE_FIRST;
             break;
         case 1:
-            camera_manager->mode = 4;
+            camera_manager->mode = VIEWS_THREE_WIDE_SECOND;
             break;
         case 2:
-            camera_manager->mode = 5;
+            camera_manager->mode = VIEWS_THREE_WIDE_THIRD;
             break;
         case 3:
-            camera_manager->mode = 6;
+            camera_manager->mode = VIEWS_THREE_AND_LIVE;
             break;
         case 4:
-            camera_manager->mode = 6;
+            camera_manager->mode = VIEWS_THREE_AND_LIVE;
             break;
         }
         break;
     case 4:
-        camera_manager->mode = 8;
+        camera_manager->mode = VIEWS_FOUR;
         break;
     }
 }
 
-
-
-
-
-
-
-void camera_setup_live_views(s8 mode) {
+void camera_setup_live_views(s8 type) {
     s32 i;
 
     camera_live_car_count = car_get_count();
@@ -1867,34 +1755,20 @@ void camera_setup_live_views(s8 mode) {
         }
     }
     if (live_camera->shot_changed != 0) {
-        live_camera->flags |= 0x100000;
+        live_camera->flags |= LIVE_CAMERA_SHOT_CHANGED;
     }
-    if (mode == 1) {
-        camera_manager->mode = 9;
-    } else if (mode == 2) {
-        camera_manager->mode = 10;
+    if (type == CAMERA_TYPE_LIVE) {
+        camera_manager->mode = VIEWS_LIVE;
+    } else if (type == CAMERA_TYPE_LIVE_AND_INSET) {
+        camera_manager->mode = VIEWS_LIVE_AND_INSET;
         game_camera_entries->car_index = live_camera->car_index;
-    } else if (mode == 4) {
-        camera_manager->mode = 9;
+    } else if (type == CAMERA_TYPE_LIVE_4) {
+        camera_manager->mode = VIEWS_LIVE;
     }
 }
 
-
-extern u8 free_camera_editor_open;
-
-
-extern f32 free_camera_ease[6];
-
-
-
-
-
-
-
-
-
 void camera_setup_fix_view(s8 type) {
-    camera_manager->mode = 0xb;
+    camera_manager->mode = VIEWS_FIX;
     camera_fix_view_pose = &fix_camera_pose;
     fix_camera_init(camera_fix_view_pose, get_aspect_ratio());
     event_set_manager(camera_manager->exec_event_manager);
@@ -1927,7 +1801,7 @@ s32 camera_get_current_viewport_scale(f32 *scale_x, f32 *scale_y) {
     obj = camera_manager;
     if (obj == 0) {
         view = 0;
-    } else if ((obj->flags & ((u32)1 << 31)) != 0) {
+    } else if ((obj->flags & CAMERA_MANAGER_FREE) != 0) {
         view = 0;
     } else {
         view = obj->current_view;
@@ -1954,7 +1828,7 @@ s32 camera_get_viewport_scale(s32 view, f32 *scale_x, f32 *scale_y) {
         return -1;
     }
     obj = *pp;
-    if ((obj->flags & 0x80000000) != 0) {
+    if ((obj->flags & CAMERA_MANAGER_FREE) != 0) {
         *scale_x = 1.0f;
         *scale_y = 1.0f;
         return 1;
@@ -1963,9 +1837,6 @@ s32 camera_get_viewport_scale(s32 view, f32 *scale_x, f32 *scale_y) {
     *scale_y = (*pp)->viewport_scale[view].y;
     return 1;
 }
-
-
-
 
 // Marks the camera state active, accumulates a position delta, and tracks the highest value.
 void live_camera_set_shake(s32 duration, f32 *delta) {
@@ -1987,7 +1858,6 @@ void live_camera_set_shake(s32 duration, f32 *delta) {
         state->shake_timer = duration;
     }
 }
-
 
 void live_camera_stop_shake(void) {
     LiveCamera *state;
@@ -2014,10 +1884,6 @@ void live_camera_stop_shake(void) {
     state->shake_intr_offset[1] = value;
     state->shake_intr_offset[2] = value;
 }
-
-
-
-
 
 // Updates the selected camera state with a movement delta and tracks its highest value.
 void game_camera_set_shake(s16 index, s16 car_index, s32 duration, f32 *delta) {
@@ -2051,7 +1917,6 @@ void game_camera_set_shake(s16 index, s16 car_index, s32 duration, f32 *delta) {
         camera->shake_timer = duration;
     }
 }
-
 
 void game_camera_stop_shake(s16 index) {
     GameCamera *entry;

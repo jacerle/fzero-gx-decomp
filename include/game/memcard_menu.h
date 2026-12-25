@@ -3,18 +3,34 @@
 
 #include "types.h"
 #include "layout_check.h"
+#include "game/memcard_request.h"
+
+/* MemcardFileMenu.action; options has the ones on offer */
+#define MEMCARD_ACTION_SAVE 0x1
+#define MEMCARD_ACTION_LOAD 0x2
+#define MEMCARD_ACTION_COPY 0x4
+#define MEMCARD_ACTION_DELETE 0x8
+
+/* MemcardFileMenu.state */
+#define FILE_MENU_LISTING 1  /* the card is being read */
+#define FILE_MENU_SPACE_WARNING 2
+#define FILE_MENU_READ_REPLAYS 3  /* unpacks the replay headers */
+#define FILE_MENU_CHOOSE_FILE 4
+#define FILE_MENU_CHOOSE_TARGET 5  /* of a copy */
+#define FILE_MENU_CHOOSE_ACTION 6
+#define FILE_MENU_CONFIRM_DELETE 7
 
 /* The file list screen for the two memory cards (memcard.c). The caller fills flags, options, buffer, size and
  * file_type, then runs memcard_update_file_menu until it returns a choice. */
 typedef struct MemcardFileMenu {
-    u32 flags;
+    u32 flags;               /* MEMCARD_LIST_x */
     s8 options;
     s8 listed_cards;         /* a bit per card */
     u8 pad_6[2];
     void *buffer;            /* 0x08: the file to save or load */
     u32 size;
     s32 file_type;           /* 0x10 */
-    s8 action;               /* 0x14: 1 save, 2 load, 4 copy, 8 delete */
+    s8 action;               /* 0x14 */
     u8 pad_15;
     s16 card;                /* 0x16 */
     s16 cursor;

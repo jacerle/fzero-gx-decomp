@@ -15,32 +15,11 @@
 #include "rel/main_rel/globals.h"
 #include "rel/main_rel/archive.h"
 
-extern s32 archive_enabled;
-extern s32 archive_disc_fallback;
-extern ARCHeader *archive_read(void *file, s32 compressed, s32 leave_gap);
-extern s32 ArchiveAllocARC(char *name, u32 leave_gap);
-extern void *archive_load_tpl_copy(void *path, void **out_copy, u32 *out_size);
-
-extern void ArchiveSetCurrent(intptr_t value);
-extern void archive_set_enabled(u32);
-extern void archive_change_dir(void *path);
-extern void *archive_load_tpl(void *path);
+extern ARCHeader *archive_read(LoadHandle *file, s32 compressed, s32 leave_gap);
 
 /* fzgx:begin archive_get_data */
 u32 archive_saved_heap = 0xFFFFFFFF;
 u32 archive_unused_u32_minus_one = 0xFFFFFFFF;
-char archive_str_archive_c[] = "archive.c";
-char archive_str_set_current_id_unused[] = "ArchiveSetCurrent: id is not used.\n";
-char archiveFull[] = "ArchiveAllocARC: Work is full.\n";
-char compressedExtension[] = ".lz";
-char badFormat[] = "ArchiveAllocARC: Bad archive format.\n";
-char missingFile[] = "ArchiveAllocARC: %s doesn't exist.\n";
-char headerError[] = "archive_read: Can't get .lz header.\n";
-char closeError[] = "archive_read: Can't close .lz file.\n";
-char readError[] = "archive_read: Can't read .arc file.\n";
-char archive_str_free_already_freed[] = "ArchiveFreeARC: Current work is already freed.\n";
-char archive_str_alloc_read_cant_open[] = "alloc_read : Can't open3.";
-char archive_str_open_cant_arcopen[] = "archive_open_start_addr: Can't ARCOpen.";
 
 uintptr_t archive_current_id = 0;
 s32 archive_enabled = 0;
@@ -48,7 +27,7 @@ s32 archive_disc_fallback = 0;
 ArchiveTable archive_table;
 u8 archive_lz_header[0x20] __attribute__((aligned(32)));
 
-void *archive_get_data(s32 index) {
+ARCHeader *archive_get_data(s32 index) {
     if (index == -1) {
         return 0;
     }
@@ -79,14 +58,14 @@ void ArchiveSetCurrent(intptr_t value) {
         archive_current_id = value;
     } else {
 
-        OSPanic(archive_str_archive_c, 0x5d, archive_str_set_current_id_unused);
+        OSPanic("archive.c", 0x5d, "ArchiveSetCurrent: id is not used.\n");
     }
 }
 /* fzgx:end ArchiveSetCurrent */
 
 /* fzgx:begin archive_load */
 s32 archive_load(void *path) {
-    return ArchiveAllocARC( path, 0);
+    return ArchiveAllocARC(path, 0);
 }
 /* fzgx:end archive_load */
 
@@ -97,6 +76,7 @@ s32 ArchiveAllocARC(char *name, u32 leave_gap)
     int i;
     ArchiveEntry *base = archive_table.entries;
     LoadHandle buf;
+    s32 slot;
 
     for (i = 0; i < 64; i++) {
         if (base[i].active == 0) {
@@ -104,44 +84,42 @@ s32 ArchiveAllocARC(char *name, u32 leave_gap)
             goto found; /* skip panic when a free slot exists */
         }
     }
-    OSPanic(archive_str_archive_c, 0x7f, archiveFull);
+    OSPanic("archive.c", 0x7f, "ArchiveAllocARC: Work is full.\n");
 found:
     if (load_open(name, &buf) == 1) {
         int len = strlen(name);
         u32 flag;
-        if (len >= 3 && strncmp(&name[len - 3], compressedExtension, 3) == 0) {
+        if (len >= 3 && strncmp(&name[len - 3], ".lz", 3) == 0) {
             flag = 1;
         } else {
             flag = 0;
         }
         if (ARCInitHandle(archive_read(&buf, flag, leave_gap),
                         &archive_table.entries[archive_current_id].handle) == 0) {
-            OSPanic(archive_str_archive_c, 0x94, badFormat);
+            OSPanic("archive.c", 0x94, "ArchiveAllocARC: Bad archive format.\n");
         }
     } else {
-        OSPanic(archive_str_archive_c, 0x97, missingFile);
+        OSPanic("archive.c", 0x97, "ArchiveAllocARC: %s doesn't exist.\n");
     }
-    {
-        s32 slot = (s32)archive_current_id;
-        archive_table.entries[slot].active = 1;
-        return slot;
-    }
+    slot = (s32)archive_current_id;
+    archive_table.entries[slot].active = 1;
+    return slot;
 }
 /* fzgx:end ArchiveAllocARC */
 
 /* fzgx:begin archive_read */
-ARCHeader *archive_read(void *file, s32 compressed, s32 leave_gap) {
-    void *kept_buffer;
+ARCHeader *archive_read(LoadHandle *file, s32 compressed, s32 leave_gap) {
+    ARCHeader *kept_buffer;
     u32 size;
     void *hp;
     ArchiveEntry *e;
-    void *new_buffer;
+    ARCHeader *new_buffer;
 
     if (compressed != 0) {
         u32 aligned;
 
         if (load_read(file, archive_lz_header, 0x20, 0) < 0) {
-            OSPanic(archive_str_archive_c, 0xB9, headerError);
+            OSPanic("archive.c", 0xB9, "archive_read: Can't get .lz header.\n");
         }
         /* The archive header stores two little-endian 32-bit words. */
         hp = archive_lz_header;
@@ -149,20 +127,20 @@ ARCHeader *archive_read(void *file, s32 compressed, s32 leave_gap) {
         size = PPC_LWBRX(hp, 4);
         aligned = OSRoundUp32B(size);
         if (leave_gap != 0) {
-            new_buffer = alloc_from_heap(__OSCurrHeap, aligned, archive_str_archive_c, 0xC1);
-            kept_buffer = alloc_from_heap(__OSCurrHeap, aligned, archive_str_archive_c, 0xC2);
+            new_buffer = alloc_from_heap(__OSCurrHeap, aligned, "archive.c", 0xC1);
+            kept_buffer = alloc_from_heap(__OSCurrHeap, aligned, "archive.c", 0xC2);
             e = archive_table.entries;
             e += archive_current_id;
             e->data = kept_buffer;
-            alloc_free_to_heap(__OSCurrHeap, new_buffer, archive_str_archive_c, 0xC3);
+            alloc_free_to_heap(__OSCurrHeap, new_buffer, "archive.c", 0xC3);
         } else {
-            new_buffer = alloc_from_heap(__OSCurrHeap, aligned, archive_str_archive_c, 0xC5);
+            new_buffer = alloc_from_heap(__OSCurrHeap, aligned, "archive.c", 0xC5);
             e = archive_table.entries;
             e += archive_current_id;
             e->data = new_buffer;
         }
         if (load_close(file) == 0) {
-            OSPanic(archive_str_archive_c, 0xD2, closeError);
+            OSPanic("archive.c", 0xD2, "archive_read: Can't close .lz file.\n");
             return 0;
         }
         som_decode_handle_async(file, archive_table.entries[archive_current_id].data);
@@ -171,12 +149,12 @@ ARCHeader *archive_read(void *file, s32 compressed, s32 leave_gap) {
         u32 aligned;
 
         aligned = OSRoundUp32B(load_get_size(file));
-        new_buffer = alloc_from_heap(__OSCurrHeap, OSRoundUp32B(aligned), archive_str_archive_c, 0xF2);
+        new_buffer = alloc_from_heap(__OSCurrHeap, OSRoundUp32B(aligned), "archive.c", 0xF2);
         e = archive_table.entries;
         e += archive_current_id;
         e->data = new_buffer;
         if (load_read(file, e->data, aligned, 0) < 0) {
-            OSPanic(archive_str_archive_c, 0xF5, readError);
+            OSPanic("archive.c", 0xF5, "archive_read: Can't read .arc file.\n");
         }
         load_close(file);
     }
@@ -198,10 +176,10 @@ void *archive_open_start_addr(void *path) {
 /* fzgx:begin ArchiveFreeARC */
 void ArchiveFreeARC(s32 idx) {
     if (archive_table.entries[idx].active == 1) {
-        alloc_free_to_heap(__OSCurrHeap, archive_table.entries[idx].data, archive_str_archive_c, 0x145);
+        alloc_free_to_heap(__OSCurrHeap, archive_table.entries[idx].data, "archive.c", 0x145);
         archive_table.entries[idx].active = 0;
     } else {
-        OSPanic(archive_str_archive_c, 0x149, archive_str_free_already_freed);
+        OSPanic("archive.c", 0x149, "ArchiveFreeARC: Current work is already freed.\n");
     }
 }
 /* fzgx:end ArchiveFreeARC */
@@ -238,7 +216,7 @@ s32 archive_copy_file(const char *path, void *dst, u32 size) {
 /* fzgx:end archive_copy_file */
 
 /* fzgx:begin alloc_read */
-s32 alloc_read(const char *path, void *out_data) {
+s32 alloc_read(const char *path, void **out_data) {
     void *result;
     ARCFileInfo work;
     LoadHandle info;
@@ -251,20 +229,20 @@ s32 alloc_read(const char *path, void *out_data) {
         } else {
             result = 0;
         }
-        *(void **)out_data = result;
-        if (*(void **)out_data == 0) {
+        *out_data = result;
+        if (*out_data == 0) {
             return 0;
         }
     } else {
         if (load_open(path, &info) != 0) {
             s32 aligned;
             aligned = OSRoundUp32B(load_get_size(&info));
-            *(void **)out_data = alloc_from_heap(__OSCurrHeap, aligned,
-                                       archive_str_archive_c, 0x188);
-            load_read(&info, *(void **)out_data, aligned, 0);
+            *out_data = alloc_from_heap(__OSCurrHeap, aligned,
+                                       "archive.c", 0x188);
+            load_read(&info, *out_data, aligned, 0);
             load_close(&info);
         } else {
-            OSPanic(archive_str_archive_c, 0x18C, archive_str_alloc_read_cant_open);
+            OSPanic("archive.c", 0x18C, "alloc_read : Can't open3.");
         }
     }
 
@@ -273,7 +251,7 @@ s32 alloc_read(const char *path, void *out_data) {
 /* fzgx:end alloc_read */
 
 /* fzgx:begin archive_try_alloc_read */
-s32 archive_try_alloc_read(void *path, void *out_data) {
+s32 archive_try_alloc_read(void *path, u16 **out_data) {
     void *result;
     s32 ok = 1;
     ARCFileInfo work;
@@ -282,24 +260,24 @@ s32 archive_try_alloc_read(void *path, void *out_data) {
     if (archive_enabled != 0) {
         intptr_t id = archive_current_id;
         if (ARCOpen(&archive_table.entries[id].handle,
-                        path, &work) != 0) {
+                path, &work) != 0) {
             result = ARCGetStartAddrInMem(&work);
         } else {
             result = 0;
         }
-        *(void **)out_data = result;
-        if (*(void **)out_data == 0) {
+        *out_data = result;
+        if (*out_data == 0) {
             ok = 0;
         }
     } else {
         if (load_open(path, &info) != 0) {
-{
-    s32 aligned;
-            aligned = OSRoundUp32B(load_get_size(&info));
-            *(void **)out_data = alloc_from_heap(__OSCurrHeap, aligned,
-                                       archive_str_archive_c, 0x1AC);
-            load_read(&info, *(void **)out_data, aligned, 0);
-}
+            {
+                s32 aligned;
+                aligned = OSRoundUp32B(load_get_size(&info));
+                *out_data = alloc_from_heap(__OSCurrHeap, aligned,
+                    "archive.c", 0x1AC);
+                load_read(&info, *out_data, aligned, 0);
+            }
             load_close(&info);
         } else {
             ok = 0;
@@ -317,7 +295,7 @@ u32 archive_get_file_size(void *path) {
 
     obj = &archive_table.entries[archive_current_id].handle;
     if (ARCOpen(obj, path, &file_info) == 0) {
-        OSPanic(archive_str_archive_c, 0x1BE, archive_str_open_cant_arcopen);
+        OSPanic("archive.c", 0x1BE, "archive_open_start_addr: Can't ARCOpen.");
     }
     return ARCGetLength(&file_info);
 }
@@ -342,22 +320,22 @@ void archive_change_dir(void *path) {
 // the data then lies inside the archive.
 void archive_free_file_data(void *file_data) {
     if (archive_enabled == 0) {
-        alloc_free_to_heap(__OSCurrHeap, file_data, archive_str_archive_c, 0x1e0);
+        alloc_free_to_heap(__OSCurrHeap, file_data, "archive.c", 0x1e0);
     }
 }
 /* fzgx:end archive_free_file_data */
 
 /* fzgx:begin archive_load_tpl */
-void *archive_load_tpl(void *path) {
+struct AvTextureList *archive_load_tpl(const char *path) {
     return archive_load_tpl_copy(path, 0, 0);
 }
 /* fzgx:end archive_load_tpl */
 
 /* fzgx:begin archive_load_tpl_copy */
-void *archive_load_tpl_copy(void *path, void **out_copy, u32 *out_size) {
-    void *ret;
-    void *lookup;
-    void *tpl_data;
+struct AvTextureList *archive_load_tpl_copy(const char *path, void **out_copy, u32 *out_size) {
+    struct AvTextureList *ret;
+    AvTextureFile *lookup;
+    AvTextureFile *tpl_data;
     ARCFileInfo info1;
     ARCFileInfo info2;
 
@@ -371,12 +349,12 @@ void *archive_load_tpl_copy(void *path, void **out_copy, u32 *out_size) {
         if (lookup != 0) {
             if (out_copy != 0 && out_size != 0) {
                 if (ARCOpen(&archive_table.entries[archive_current_id].handle, path, &info2) == 0) {
-                    OSPanic(archive_str_archive_c, 0x1be, archive_str_open_cant_arcopen);
+                    OSPanic("archive.c", 0x1be, "archive_open_start_addr: Can't ARCOpen.");
                 }
                 *out_size = ARCGetLength(&info2);
                 if (*out_size != 0) {
                     *out_copy = alloc_zeroed_from_heap(__OSCurrHeap, *out_size,
-                        archive_str_archive_c, 0x1fc);
+                        "archive.c", 0x1fc);
                     mem_util_copy(*out_copy, lookup, *out_size);
                     tpl_data = *out_copy;
                 }
@@ -397,13 +375,13 @@ void *archive_load_tpl_copy(void *path, void **out_copy, u32 *out_size) {
 /* fzgx:end archive_load_tpl_copy */
 
 /* fzgx:begin archive_load_gma */
-void *archive_load_gma(const char *path, void *texture) {
-    return archive_load_gma_copy(path, texture, 0, 0);
+AvModelArchive *archive_load_gma(const char *path, struct AvTextureList *textures) {
+    return archive_load_gma_copy(path, textures, 0, 0);
 }
 /* fzgx:end archive_load_gma */
 
 /* fzgx:begin archive_load_gma_copy */
-void *archive_load_gma_copy(const char *path, void *texture, void **copy, u32 *size) {
+AvModelArchive *archive_load_gma_copy(const char *path, struct AvTextureList *textures, void **copy, u32 *size) {
     ARCFileInfo file_info;
     ARCFileInfo length_info;
     void *file_data;
@@ -419,24 +397,24 @@ void *archive_load_gma_copy(const char *path, void *texture, void **copy, u32 *s
         if (file_data != 0) {
             if ((copy != 0) && (size != 0)) {
                 if (ARCOpen(&archive_table.entries[archive_current_id].handle, path, &length_info) == 0) {
-                    OSPanic(archive_str_archive_c, 0x1BE, archive_str_open_cant_arcopen);
+                    OSPanic("archive.c", 0x1BE, "archive_open_start_addr: Can't ARCOpen.");
                 }
-                *size = (u32)ARCGetLength(&length_info);
+                *size = ARCGetLength(&length_info);
                 if (*size != 0) {
-                    *copy = alloc_zeroed_from_heap(__OSCurrHeap, *size, archive_str_archive_c, 0x22A);
+                    *copy = alloc_zeroed_from_heap(__OSCurrHeap, *size, "archive.c", 0x22A);
                     mem_util_copy(*copy, file_data, *size);
                     model_data = *copy;
                 }
-                return mdlload_model_archive_from_memory(model_data, 0, texture);
+                return mdlload_model_archive_from_memory(model_data, 0, textures);
             }
-            return mdlload_model_archive_from_memory(file_data, 0, texture);
+            return mdlload_model_archive_from_memory(file_data, 0, textures);
         }
         if (archive_disc_fallback != 0) {
-            return mdlload_model_archive(path, texture);
+            return mdlload_model_archive(path, textures);
         }
         return 0;
     }
-    return mdlload_model_archive(path, texture);
+    return mdlload_model_archive(path, textures);
 }
 
 /* fzgx:end archive_load_gma_copy */

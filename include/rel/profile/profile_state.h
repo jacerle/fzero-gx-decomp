@@ -7,6 +7,30 @@
 #include "game/rob.h"
 #include "game/main_rel/car_types.h"
 
+/* ProfileState.flags */
+#define PROFILE_TAKES_INPUT 0x10000000  /* nothing sets it */
+#define PROFILE_KEEP_STATE 0x20000000  /* the scene comes back from the ending movie */
+#define PROFILE_TO_MOVIE 0x40000000
+#define PROFILE_EXIT 0x80000000
+
+/* ProfileState.anim_flags */
+/* profile_state.rob_load_state */
+enum {
+    PROFILE_ROB_NONE = 0,
+    PROFILE_ROB_LOADING = 1,
+    PROFILE_ROB_READ = 2, /* the files are in memory */
+    PROFILE_ROB_READY = 4,
+};
+
+#define PROFILE_ANIM_TAKES_INPUT 0x1
+#define PROFILE_ANIM_BIO_SCROLL 0x2000000
+#define PROFILE_ANIM_PILOT_FADE 0x4000000
+#define PROFILE_ANIM_CLOSE 0x8000000
+#define PROFILE_ANIM_OPEN 0x10000000
+#define PROFILE_ANIM_LEFT 0x20000000
+#define PROFILE_ANIM_RIGHT 0x40000000
+#define PROFILE_ANIM_ACTIVE 0x80000000
+
 /* one 0x4E8-byte record per player panel: a handle and task load_index, then the character (0x74 into the state) */
 struct ProfileSub {
     u8 *arc_path;
@@ -27,33 +51,33 @@ struct ProfileState {
     union {
         u32 motion_word;
         struct {
-            union { s16 motion; u16 motion_unsigned; };
+            s16 motion;
             u16 unused_halfword;
         };
     };
     u32 flags;
     s16 port;
-    union { s16 language; u16 language_unsigned; };
+    s16 language;
     s16 car;
-    union { s16 bio_scroll_line; u16 bio_scroll_line_unsigned; };
+    s16 bio_scroll_line;
     Vec3 eye, target;
     s16 rot_x;
     s16 rot_y;
     s32 panels_hidden;
-    union { s16 color; u16 color_unsigned; };
+    s16 color;
     u8 pad_32[2];
     Vec3 pilot_eye, pilot_target;
     u32 anim_flags;
-    union { s16 anim_step; u16 anim_step_unsigned; };
-    union { s16 anim_timer; u16 anim_timer_unsigned; };
-    union { s16 anim_duration; u16 anim_duration_unsigned; };
+    s16 anim_step;
+    s16 anim_timer;
+    s16 anim_duration;
     u8 pad_56[2];
-    union { s16 rob_load_state; u16 rob_load_state_unsigned; };
+    s16 rob_load_state;
     s16 load_call_index;
-    union { u32 rob_lod_mask; s32 rob_lod_mask_signed; };
+    u32 rob_lod_mask;
     u32 rob_color_mask;
-    union { void *(*rob_preload_callback)(void); uintptr_t rob_preload_callback_address; };
-    u32 rob_preload_callback_arg;
+    void *(*rob_preload_callback)(void);
+    void *rob_preload_callback_arg;
     struct ProfileSub pilot;       /* the selected pilot */
     struct ProfileSub partners[3]; /* the other members of a group pilot */
 };

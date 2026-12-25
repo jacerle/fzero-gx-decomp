@@ -1,3 +1,5 @@
+#include "dol/snd_message.h"
+#include "sasnd/sasnd_modes.h"
 #include "dolphin/ar.h"
 #include "msl/math_functions.h"
 #include "dol/mix.h"
@@ -15,48 +17,7 @@
 #include "dolphin/dvd.h"
 #include "dolphin/ax.h"
 
-#if VERSION == VERSION_PAL
-/* Header of a bank file: "gcax", then "DTPK" for a sound bank or "PCMD" for its wave data. 1.30
- * keeps the two in separate files, and a loaded bank keeps its header. */
-typedef struct SndFileHeader {
-    u32 magic;
-    u32 type;
-    u32 version;
-    u32 size; /* of the data after the first 0x20 bytes */
-    u8 pad_10[0x34];
-    u32 loadedId;
-    u8 pad_48;
-    u8 slotCount;
-    u8 pad_4A[2];
-    u8 bankId;
-    u8 fxBankId;
-    u8 pad_4E[2];
-    u32 copiedWordA;
-    u32 copiedWordB;
-} SndFileHeader;
-#else
-/* sound bank file header: magics "gcax" and "DTPK" at +0x0, "TBLD" at +0xA4 */
-typedef struct SndFileHeader {
-    u32 magic;
-    u32 type;
-    u32 version;
-    u8 pad_C[0x98];
-    u32 tableMagic;
-    u8 pad_A8[4];
-    u32 bankDataSize;
-    u8 pad_B0[0x10];
-    u32 bankAreaSize;
-    u32 tableLoadedId;
-    u8 pad_C8;
-    u8 slotCount;
-    u8 pad_CA[2];
-    u8 bankId;
-    u8 fxBankId;
-    u8 pad_CE[2];
-    u32 tableCopiedWordA;
-    u32 tableCopiedWordB;
-} SndFileHeader;
-
+#if VERSION != VERSION_PAL
 /* the block after the TBLD data: magic "PCMD" at +0x4 */
 typedef struct SndFileChunk {
     u32 magic;
@@ -69,19 +30,12 @@ typedef struct SndFileChunk {
 #endif
 
 extern BOOL DVDOpen(char *, DVDFileInfo *);
-extern BOOL DVDClose(DVDFileInfo *);
-extern u32 AXFXReverbHiShutdown(void *);
-extern u32 AXFXReverbStdShutdown(void *);
 #if VERSION == VERSION_PAL
-extern u32 AXFXReverbHiShutdownDpl2(void *);
 #endif
-extern s32 AXFXChorusShutdown(void *);
-extern int AXFXDelayShutdown(void *);
 #if VERSION == VERSION_PAL
 #else
 #endif
 
-extern const s16 *const snd_wave_table_ptr;
 /* The TU is built with deferred inlining, which emits functions and .bss objects from the last to the first, so
  * both stand here in the reverse of their address order. */
 SndState snd_state_storage;
@@ -125,7 +79,7 @@ s32 SndInit(u32 externalMemory, u32 bankRamSize, u32 waveRamSize, u32 bankRam, u
     sndSavedInterrupts = 0;
     sndArqBusy = 0;
     sndState = &snd_state_storage;
-    SndInitState(externalMemory,bankRamSize,waveRamSize,bankRam,aram_base,version);
+    SndInitState(externalMemory, bankRamSize, waveRamSize, bankRam, aram_base, version);
     SndInitTracks();
     if (bankRamSize == 0) return -1;
     if (waveRamSize == 0) return -2;
@@ -142,24 +96,24 @@ s32 SndInit(u32 externalMemory, u32 bankRamSize, u32 waveRamSize, u32 bankRam, u
         sndState->aramBase = ARAlloc(waveRamSize);
         sndState->silenceAddr = sndState->aramBase;
         enabled = OSDisableInterrupts();
-        sndState->bankRam = (uintptr_t)OSAllocFromHeap(__OSCurrHeap,bankRamSize);
+        sndState->bankRam = (uintptr_t)OSAllocFromHeap(__OSCurrHeap, bankRamSize);
         OSRestoreInterrupts(enabled);
     }
     aram_base = OSDisableInterrupts();
-    buffer = OSAllocFromHeap(__OSCurrHeap,0x100);
+    buffer = OSAllocFromHeap(__OSCurrHeap, 0x100);
     OSRestoreInterrupts(aram_base);
     for (i = 0; i < 64; i++) buffer[i] = 0;
     sndArqBusy = 1;
-    ARQPostRequest(&snd_init_arq_request,0,0,1,(uintptr_t)buffer,sndState->silenceAddr,0x100,SndArqFreeCallback);
+    ARQPostRequest(&snd_init_arq_request, 0, 0, 1, (uintptr_t)buffer, sndState->silenceAddr, 0x100, SndArqFreeCallback);
     while (sndArqBusy != 0) {}
     sndArqBusy = 1;
-    ARQPostRequest(&snd_init_arq_request,0,0,1,(uintptr_t)snd_wave_table_ptr,sndState->silenceAddr + 0x100,0x20e0,SndArqCallback);
+    ARQPostRequest(&snd_init_arq_request, 0, 0, 1, (uintptr_t)snd_wave_table_ptr, sndState->silenceAddr + 0x100, 0x20e0, SndArqCallback);
     while (sndArqBusy != 0) {}
     sndState->waveArea[0] = sndState->silenceAddr + 0x21e0;
     sndState->builtinWaveAddr = sndState->silenceAddr + 0x100;
     sndState->bankArea[0] = sndState->bankRam;
-    AXRegisterAuxACallback(0,0);
-    AXRegisterAuxBCallback(0,0);
+    AXRegisterAuxACallback(0, 0);
+    AXRegisterAuxBCallback(0, 0);
     return 0;
 }
 
@@ -183,11 +137,11 @@ void SndInitState(u32 externalMemory, u32 bankRamSize, u32 waveRamSize, u32 bank
     sndState->slotsInUse = 0;
     sndState->masterVolume = 0x7F;
     sndState->stereo = 1;
-    sndState->outputMode = 1;
+    sndState->outputMode = SND_OUTPUT_STEREO;
     sndState->budget = 0x40;
     sndState->busy = 0;
-    sndState->auxAFxType = 0xFF;
-    sndState->auxBFxType = 0xFF;
+    sndState->auxAFxType = SND_FX_NONE;
+    sndState->auxBFxType = SND_FX_NONE;
     sndState->curFxBankId = 0xFF;
     sndState->curFxIndex = 0xFF;
     sndState->rejectedCommand = 0;
@@ -204,11 +158,11 @@ void SndInitState(u32 externalMemory, u32 bankRamSize, u32 waveRamSize, u32 bank
     }
 
     for (i = 0; i < 64; i++) {
-        sndState->voice[i].type = 0xFF;
+        sndState->voice[i].type = SND_VOICE_FREE;
         sndState->voice[i].note = 0;
         sndState->voice[i].layer = 0;
         sndState->voice[i].obj = 0;
-        sndState->voice[i].playState = 0;
+        sndState->voice[i].playState = SND_PLAY_STOPPED;
         sndState->voice[i].link0 = 0xFF;
         sndState->voice[i].link1 = 0xFF;
     }
@@ -269,68 +223,68 @@ void SndInitState(u32 externalMemory, u32 bankRamSize, u32 waveRamSize, u32 bank
 }
 
 u32 SndExit(void) {
-	SndState *base;
-	SndState *state;
-	u32 val;
-	char buf[0x404];
+    SndState *base;
+    SndState *state;
+    u32 val;
+    char buf[0x404];
 
-	base = sndState;
-	base->command = 0xA0000110;
+    base = sndState;
+    base->command = 0xA0000110;
 
-	SndKillVoices(0xA0000100);
-	SndReleaseAllTracks();
-	SndExecMixCommand(0x10, 0xA0000500, 0);
+    SndKillVoices(0xA0000100);
+    SndReleaseAllTracks();
+    SndExecMixCommand(0x10, 0xA0000500, 0);
 
-	state = sndState;
-	if (state->externalMemory == 0) {
-		OSFreeToHeap(__OSCurrHeap, (void *)state->bankRam);
-		ARFree(&val);
-		state = sndState;
-		if (state->waveRamSize != val) {
-			sprintf(buf, snd_str_not_sound_allocation_size, val);
-			return val;
-		}
-	}
+    state = sndState;
+    if (state->externalMemory == 0) {
+        OSFreeToHeap(__OSCurrHeap, (void *)state->bankRam);
+        ARFree(&val);
+        state = sndState;
+        if (state->waveRamSize != val) {
+            sprintf(buf, snd_str_not_sound_allocation_size, val);
+            return val;
+        }
+    }
 
-	state = sndState;
-	switch (state->auxAFxType) {
-	case 0:
-		AXFXReverbStdShutdown(&snd_aux_a_reverb_std);
-		break;
-	case 1:
-		AXFXReverbHiShutdown(&snd_aux_a_reverb_hi);
-		break;
-	case 2:
-		AXFXChorusShutdown(&snd_aux_a_chorus);
-		break;
-	case 3:
-		AXFXDelayShutdown(&snd_aux_a_delay);
-		break;
+    state = sndState;
+    switch (state->auxAFxType) {
+    case SND_FX_REVERB_STD:
+        AXFXReverbStdShutdown(&snd_aux_a_reverb_std);
+        break;
+    case SND_FX_REVERB_HI:
+        AXFXReverbHiShutdown(&snd_aux_a_reverb_hi);
+        break;
+    case SND_FX_CHORUS:
+        AXFXChorusShutdown(&snd_aux_a_chorus);
+        break;
+    case SND_FX_DELAY:
+        AXFXDelayShutdown(&snd_aux_a_delay);
+        break;
 #if VERSION == VERSION_PAL
-	case 4:
-		AXFXReverbHiShutdownDpl2(&snd_aux_a_reverb_hi_dpl2);
-		break;
+    case SND_FX_REVERB_HI_DPL2:
+        AXFXReverbHiShutdownDpl2(&snd_aux_a_reverb_hi_dpl2);
+        break;
 #endif
-	}
-	AXRegisterAuxACallback(0, 0);
+    }
+    AXRegisterAuxACallback(0, 0);
 
-	state = sndState;
-	switch (state->auxBFxType) {
-	case 0:
-		AXFXReverbStdShutdown(&snd_aux_b_reverb_std);
-		break;
-	case 1:
-		AXFXReverbHiShutdown(&snd_aux_b_reverb_hi);
-		break;
-	case 2:
-		AXFXChorusShutdown(&snd_aux_b_chorus);
-		break;
-	case 3:
-		AXFXDelayShutdown(&snd_aux_b_delay);
-		break;
-	}
-	AXRegisterAuxBCallback(0, 0);
-	return 0;
+    state = sndState;
+    switch (state->auxBFxType) {
+    case SND_FX_REVERB_STD:
+        AXFXReverbStdShutdown(&snd_aux_b_reverb_std);
+        break;
+    case SND_FX_REVERB_HI:
+        AXFXReverbHiShutdown(&snd_aux_b_reverb_hi);
+        break;
+    case SND_FX_CHORUS:
+        AXFXChorusShutdown(&snd_aux_b_chorus);
+        break;
+    case SND_FX_DELAY:
+        AXFXDelayShutdown(&snd_aux_b_delay);
+        break;
+    }
+    AXRegisterAuxBCallback(0, 0);
+    return 0;
 }
 
 #if VERSION == VERSION_PAL
@@ -451,15 +405,15 @@ void SndUpdate(void) {
 
     for (i = 0; i < 0x40; i++) {
         type = sndState->voice[i].type;
-        if (type == 0xFF) {
+        if (type == SND_VOICE_FREE) {
             continue;
         }
         if (sndState->voice[i].obj->pb.state == 0) {
-            if (type != 4 || sndState->voice[i].playState != 0) {
+            if (type != SND_VOICE_UNUSED_KIND || sndState->voice[i].playState != SND_PLAY_STOPPED) {
                 SndKillVoice(i);
             }
-        } else if (sndState->voice[i].playState == 2) {
-            if (type == 3) {
+        } else if (sndState->voice[i].playState == SND_PLAY_RELEASING) {
+            if (type == SND_VOICE_TRACK) {
                 r = MIXGetInput(sndState->voice[i].obj);
                 if (sndState->voice[i].releaseCountOrStage == 0 || r <= -450) {
                     SndKillVoice(i);
@@ -471,7 +425,7 @@ void SndUpdate(void) {
             } else if (sndState->voice[i].releaseCountOrStage == 2 && sndState->voice[i].envArt.attenuation == (s32)0xFC400000) {
                 SndKillVoice(i);
             }
-        } else if (sndState->voice[i].playState == 1) {
+        } else if (sndState->voice[i].playState == SND_PLAY_PLAYING) {
             if (sndState->voice[i].releaseCountOrStage == 0 && sndState->voice[i].envArt.attenuation == 0) {
                 note = sndState->voice[i].note;
                 sndState->voice[i].envArt.delta = note->decayRate << 16;
@@ -571,28 +525,28 @@ s32 SndSendSystemCommand(u16 id, u32 command, s16 value) {
     message = (id & 0x1F) + command;
     if (command & 0x00FF0000) {
         switch (command) {
-        case 0xA0010000:
-        case 0xA0040000:
-        case 0xA0090000:
-        case 0xA00A0000:
-        case 0xA0100000:
-        case 0xA0190000:
-        case 0xA01C0000:
+        case SND_MASTER_VOLUME:
+        case SND_BANK_SELECTED_VOLUME:
+        case SND_FADE_IN_SEQUENCE:
+        case SND_FADE_OUT_SEQUENCES:
+        case SND_BANK_VOLUME:
+        case SND_SELECT_LIST:
+        case SND_BANK_NOTE_VOLUME:
             message += (value & 0x7F) << 8;
             break;
-        case 0xA0050000:
-        case 0xA0070000:
-        case 0xA0110000:
+        case SND_BANK_SELECTED_VOLUME_BIAS:
+        case SND_BANK_PITCH:
+        case SND_BANK_VOLUME_BIAS:
             message += ((value + 0x40) & 0x7F) << 8;
             break;
-        case 0xA0280000:
-        case 0xA0290000:
+        case SND_PART_CULL_WHEN_SILENT:
+        case SND_PART_KEEP_WHEN_SILENT:
             message += ((value - 1) & 0xF) << 8;
             break;
-        case 0xA0310000:
+        case SND_MASTER_LEVEL:
             sndState->pendingMasterLevel = value;
             break;
-        case 0xA0340000:
+        case SND_UNFLAGGED_SLOT_LEVEL:
             if (bank & 0x10) {
                 for (i = 0; i < 16; i++) {
                     sndState->pendingUnflaggedSlotLevel[i] = value;
@@ -601,7 +555,7 @@ s32 SndSendSystemCommand(u16 id, u32 command, s16 value) {
                 sndState->pendingUnflaggedSlotLevel[(u16)id] = value;
             }
             break;
-        case 0xA0400000:
+        case SND_FLAGGED_SLOT_LEVEL:
             if (bank & 0x10) {
                 for (i = 0; i < 16; i++) {
                     sndState->pendingFlaggedSlotLevel[i] = value;
@@ -610,8 +564,8 @@ s32 SndSendSystemCommand(u16 id, u32 command, s16 value) {
                 sndState->pendingFlaggedSlotLevel[(u16)id] = value;
             }
             break;
-        case 0xA0020000:
-        case 0xA0030000:
+        case SND_PAUSE_SEQUENCES:
+        case SND_RESUME_SEQUENCES:
             break;
         default:
             return -2;
@@ -649,19 +603,19 @@ s32 SndSendControlChange(u32 bank, u32 part, u32 command, u32 setting) {
     val = val + command;
     if (command != 0) {
         switch (command) {
-        case 0xB0780000:
+        case SND_CONTROL_SOUND_OFF:
             break;
-        case 0xB0270000:
-        case 0xB0070000:
-        case 0xB00D0000:
-        case 0xB00E0000:
-        case 0xB02D0000:
-        case 0xB02E0000:
+        case SND_CONTROL_VOLUME_NEXT:
+        case SND_CONTROL_VOLUME:
+        case SND_CONTROL_AUX_A:
+        case SND_CONTROL_AUX_B:
+        case SND_CONTROL_AUX_A_NEXT:
+        case SND_CONTROL_AUX_B_NEXT:
             val += (setting & 0x7F) << 8;
             break;
-        case 0xA0110000:
-        case 0xB00A0000:
-        case 0xB02A0000:
+        case SND_BANK_VOLUME_BIAS:
+        case SND_CONTROL_PAN:
+        case SND_CONTROL_PAN_NEXT:
             val += ((setting + 0x40) & 0x7F) << 8;
             break;
         default:
@@ -696,9 +650,9 @@ s32 SndGetBankVolume(u32 bankIndex, s32 command) {
         return -0x80;
     }
     switch (command) {
-    case (s32)0xA0040000:
+    case (s32)SND_BANK_SELECTED_VOLUME:
         return sndState->mix[bankIndex].selectedVolume;
-    case (s32)0xA0100000:
+    case (s32)SND_BANK_VOLUME:
         return sndState->mix[bankIndex].defaultVolume;
     default:
         return -0x80;
@@ -1624,15 +1578,15 @@ void SndUpdateVoices(void) {
 
     for (i = 0; i < 0x40; i++) {
         type = sndState->voice[i].type;
-        if (type == 0xFF) {
+        if (type == SND_VOICE_FREE) {
             continue;
         }
         if (sndState->voice[i].obj->pb.state == 0) {
-            if (type != 4 || sndState->voice[i].playState != 0) {
+            if (type != SND_VOICE_UNUSED_KIND || sndState->voice[i].playState != SND_PLAY_STOPPED) {
                 SndKillVoice(i);
             }
-        } else if (sndState->voice[i].playState == 2) {
-            if (type == 3) {
+        } else if (sndState->voice[i].playState == SND_PLAY_RELEASING) {
+            if (type == SND_VOICE_TRACK) {
                 r = MIXGetInput(sndState->voice[i].obj);
                 if (sndState->voice[i].releaseCountOrStage == 0 || r <= -450) {
                     SndKillVoice(i);
@@ -1644,7 +1598,7 @@ void SndUpdateVoices(void) {
             } else if (sndState->voice[i].releaseCountOrStage == 2 && sndState->voice[i].envArt.attenuation == (s32)0xFC400000) {
                 SndKillVoice(i);
             }
-        } else if (sndState->voice[i].playState == 1) {
+        } else if (sndState->voice[i].playState == SND_PLAY_PLAYING) {
             if (sndState->voice[i].releaseCountOrStage == 0 && sndState->voice[i].envArt.attenuation == 0) {
                 note = sndState->voice[i].note;
                 sndState->voice[i].envArt.delta = note->decayRate << 16;
@@ -1687,7 +1641,7 @@ s32 SndSendFxCommand(s32 command, u32 fx_word) {
     s32 status;
     u32 lab_t0;
     switch (command) {
-    case 0xA4000000:
+    case SND_FX_START:
         lab_t0 = (fx_word & 0x7F00) - 0x5B900000;
         status = QueuePush(lab_t0);
         if (status != 0) {

@@ -23,8 +23,6 @@
 #define SFMPV_DELIM_END 0x80
 #define SFMPV_DELIM_HEADERS 0xCC
 
-extern u32 SJRBF_GetFlowCnt(SJ *stream, s32 channel, s32 direction);
-extern const SfdTransportInterface SFD_tr_ad_adxt; /* SFD_tr_ad_adxt */
 
 int SFMPV_Init(SfdHandle *handle);                                         /* SFMPV_Init */
 int SFMPV_Finish(SfdHandle *handle);                                         /* SFMPV_Finish */
@@ -514,7 +512,7 @@ int sfmpv_NeedSafeDlmRefresh(SfdBufferTransfer *transfer, int current_type, cons
             memcpy(delimiter_bytes, delimiter, 4);
         }
     } else if ((uintptr_t)delimiter >= (uintptr_t)transfer->chunks[1].data &&
-               (uintptr_t)delimiter < (uintptr_t)transfer->chunks[1].data + transfer->chunks[1].len) {
+        (uintptr_t)delimiter < (uintptr_t)transfer->chunks[1].data + transfer->chunks[1].len) {
         int overflow = (int)((uintptr_t)delimiter + 4 - ((uintptr_t)transfer->chunks[1].data + transfer->chunks[1].len));
 
         if (overflow > 0) {
@@ -816,7 +814,7 @@ static inline void sfmpv_GetPicTc(MPVPictureAttributes *picture, SfdTimeCode *ti
 
 /* The time stamp of the first picture of a group, from the time stamp of the packet this picture is in */
 static inline void sfmpv_CalcPts(SfdHandle *handle, MPVPictureAttributes *picture, SfdMpvFrameWork *work,
-                                 SfdPtsEntry *entry, int changed, int *pts) {
+    SfdPtsEntry *entry, int changed, int *pts) {
     int count;
     int rate;
     int span;
@@ -933,7 +931,7 @@ static inline void sfmpv_SaveSeeInf(SfdHandle *handle, SJCK *chunk, int bit_rate
 }
 
 static inline void sfmpv_SetHdrInf(SfdPlaybackSettings *settings, MPVPictureAttributes *picture, int bit_rate,
-                                   int buffer_size) {
+    int buffer_size) {
     settings->width = picture->width;
     settings->height = picture->height;
     settings->macroblocks_per_row = picture->macroblocks_per_row;
@@ -1027,7 +1025,7 @@ int sfmpv_DecodeHeader(SfdHandle *handle, SJCK *chunk, SJ *stream, int flag) {
     MPV_SetPicUsrBuf(decoder, work->picture_user.current, work->picture_user.element_size);
     before = SJRBF_GetFlowCnt(stream, 0, 1);
     error = MPVHDEC_DecHeader(decoder, stream);
-    consumed = (int)SJRBF_GetFlowCnt(stream, 0, 1) - before;
+    consumed = SJRBF_GetFlowCnt(stream, 0, 1) - before;
     error = sfmpv_ChkDecRet(handle, error, consumed, 0xFF000F04);
     SFBUF_AddRtotSj(handle, handle->transports[2].input_buffer, consumed);
     if (error != 0) {
@@ -1224,7 +1222,7 @@ static inline int sfmpv_CalcFrameSize(int width, int height) {
 }
 
 static inline void sfmpv_SetPlane(u8 **buffer, int luma_stride, int chroma_stride, int luma_size, int chroma_size,
-                                  MPVPlaneSet *plane) {
+    MPVPlaneSet *plane) {
     plane->luma_stride = luma_stride;
     plane->chroma_stride = chroma_stride;
     plane->planes[2] = *buffer;
@@ -1361,7 +1359,7 @@ static inline int sfmpv_IsEmptyBpic(SfdHandle *handle, SJCK *chunk, int picture_
     }
     result = MPV_CheckEmptyMacroblocks(chunk->data, chunk->len,
                                        handle->playback_settings.macroblocks_per_row * handle->playback_settings.macroblock_rows);
-    if (0 != result) {
+    if (result != 0) {
         handle->playback_runtime.empty_macroblock_pictures++;
     }
     return result;

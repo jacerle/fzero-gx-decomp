@@ -91,7 +91,6 @@ fatal:
     }
 }
 
-
 void __CARDTxHandler(s32 chan, OSContext *context) {
     CARDControl *card;
     CARDCallback callback;
@@ -171,8 +170,6 @@ s32 __CARDClearStatus(s32 chan) {
 
 void TimeoutHandler(OSAlarm *alarm, OSContext *context);
 
-extern CARDControl __CARDBlock[2];
-
 void TimeoutHandler(OSAlarm *alarm, OSContext *context) {
     s32 chan;
     CARDControl *card;
@@ -194,9 +191,7 @@ void TimeoutHandler(OSAlarm *alarm, OSContext *context) {
     }
 }
 
-
 s32 Retry(s32 chan);
-
 
 void TimeoutHandler(OSAlarm *alarm, OSContext *context);
 
@@ -244,7 +239,7 @@ s32 Retry(s32 chan) {
         return 0;
     }
     if (!EXIDma(chan, card->buffer, (s32)((card->cmd[0] == 0x52) ? 512 : 128), card->mode,
-                __CARDTxHandler)) {
+            __CARDTxHandler)) {
         EXIDeselect(chan);
         EXIUnlock(chan);
         return -3;
@@ -290,8 +285,6 @@ void UnlockedCallback(s32 chan, s32 result) {
         }
     }
 }
-
-
 
 void TimeoutHandler(OSAlarm *alarm, OSContext *context);
 
@@ -571,7 +564,6 @@ s32 CARDFreeBlocks(s32 chan, s32 *byteNotUsed, s32 *filesNotUsed) {
     return __CARDPutControlBlock(card, 0);
 }
 
-
 s32 __CARDSync(s32 channel) {
     CARDControl *card;
     s32 result;
@@ -587,12 +579,10 @@ s32 __CARDSync(s32 channel) {
 
 s32 OnReset_CARDBios(u32 final) {
     u32 ready;
-    if ((s32)final == 0 && ((s32)CARDUnmount(0) == -1 || (s32)CARDUnmount(1) == -1)) {
-    ready = 0;
+    if ((s32) final == 0 && ((s32)CARDUnmount(0) == -1 || (s32)CARDUnmount(1) == -1)) {
+        ready = 0;
     } else {
-    ready = 1;
+        ready = 1;
     }
     return ready;
 }
-
-extern u16 __CARDEncode;

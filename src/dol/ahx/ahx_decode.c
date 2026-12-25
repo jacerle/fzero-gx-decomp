@@ -22,19 +22,12 @@ typedef struct AhxHeader {
     u8 revision;
 } AhxHeader;
 
-extern s32 ahxStereoBounds[3][4];
-extern s32 ahxSampleRates[2][4];
-extern s8 ahxUngroup3[];
-extern s8 ahxUngroup5[];
-extern s8 ahxUngroup9[];
-extern u32 ahxBitsReadCount;
 extern s32 ahxDecoderRefs;
 extern u32 ahx_decode_cleared_u32;
 extern u32 ahxDecoderTimes[6];
 extern u8 ahxStreamHeader[512];
 extern AhxDecoder *ahxDecoderSlots[16];
 
-extern s32 AhxGetBitAllocTable(s32, MpaAllocEntry (**)[16]);
 
 s32 AhxDecoderParseStreamHeader(u8 *, u32, u32 *, AhxHeader *);
 
@@ -179,7 +172,7 @@ void AhxDecoderReadSamples(AhxBits *bits, AhxStreamInfo *info, s32 *allocation, 
 }
 
 void AhxDecoderReadScaleFactors(AhxBits *bits, AhxStreamInfo *info,
-                 u32 allocation[][32], s32 scfsi[][32], s32 scale_factors[][3][32]) {
+    u32 allocation[][32], s32 scfsi[][32], s32 scale_factors[][3][32]) {
     s32 subband_limit;
     s32 channel_count;
     s32 subband;
@@ -231,7 +224,6 @@ void AhxDecoderReadScaleFactors(AhxBits *bits, AhxStreamInfo *info,
         }
     }
 }
-
 
 int AhxDecoderGetSamplesPerGranule(AhxDecoder *decoder) {
     return 96;

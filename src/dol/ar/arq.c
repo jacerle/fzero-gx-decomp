@@ -3,7 +3,6 @@
 #include "types.h"
 #include "dolphin/ar.h"
 
-extern void ARRegisterDMACallback(void (*)(void));
 #ifdef VERSION_GFZP01
 const char *__ARQVersion = "<< Dolphin SDK - ARQ\trelease build: Apr 17 2003 12:33:56 (0x2301) >>";
 #else
@@ -104,7 +103,7 @@ void ARQInit(void) {
     }
 }
 void ARQPostRequest(ARQRequest *request, u32 owner, u32 type, u32 priority, uintptr_t source, uintptr_t dest,
-                 u32 length, ARQCallback callback) {
+    u32 length, ARQCallback callback) {
     BOOL enabled;
     request->next = 0;
     request->owner = owner;

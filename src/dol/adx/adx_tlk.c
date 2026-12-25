@@ -1,3 +1,4 @@
+#include "sofdec/adx_status.h"
 #include "sofdec/lsc.h"
 #include "types.h"
 #include "byte_order.h"
@@ -7,12 +8,6 @@
 
 enum {
     ADXT_MAX_HANDLES = 16,
-    ADXT_STATUS_STOP = 0,
-    ADXT_STATUS_DECODING_HEADER = 1,
-    ADXT_STATUS_BUFFERING = 2,
-    ADXT_STATUS_PLAYING = 3,
-    ADXT_STATUS_DRAINING = 4,
-    ADXT_STATUS_PLAY_END = 5,
     ADXT_STREAM_TYPE_MEMORY = 2,
     ADXT_STREAM_TYPE_SJ = 3,
     ADXT_STREAM_TYPE_LINKED = 4,
@@ -44,54 +39,51 @@ extern ADXTHandle adxt_obj[16];
 extern s32 adxt_vsync_cnt;
 u32 adxt_resync_switch[2] = { 1, 0 };
 
-extern void SJ_SplitChunk(const SJCK *source, int nbyte, SJCK *first, SJCK *remainder);
 extern void ADXCRS_Lock(void);
 extern void ADXCRS_Unlock(void);
 extern void ADXSJD_ExecServer(void);
 extern void ADXRNA_ExecServer(void);
 extern s32 ADXRNA_DiscardData(AXRNAHandle *rna, s32 samples);
-extern void ADXT_ExecHndl(ADXTHandle *handle);
-extern void ADXERR_EntryErrFunc(void (*)(void *, const char *), void *);
+extern void ADXT_ExecHndl(ADXTHandle *adxt);
+extern void ADXERR_EntryErrFunc(void (*callback)(void *, const char *), void *object);
 extern void ADXERR_CallErrFunc1(const char *message);
 extern void ADXRNA_SetPlaySw(AXRNAHandle *rna, s32 enabled);
 extern void ADXRNA_SetTransSw(AXRNAHandle *rna, s32 enabled);
 extern void ADXRNA_Destroy(AXRNAHandle *rna);
 extern s32 ADXRNA_GetNumData(AXRNAHandle *rna);
-extern AXRNAHandle *ADXRNA_Create(SJ **, s32, void *);
-extern s32 ADXSJD_GetDefOutVol(AdxSjdHandle *decoder);
-extern void ADXRNA_SetOutVol(AXRNAHandle *rna, s32 vol);
+extern AXRNAHandle *ADXRNA_Create(SJ **inputs, s32 max_channels, void *work);
+extern s32 ADXSJD_GetDefOutVol(AdxSjdHandle *handle);
+extern void ADXRNA_SetOutVol(AXRNAHandle *rna, s32 volume);
 #ifdef __MWERKS__
 extern s16 ADXSJD_GetDefPan(AdxSjdHandle *decoder, s32 channel);
 #else
 extern s32 ADXSJD_GetDefPan(AdxSjdHandle *decoder, s32 channel);
 #endif
 extern void ADXRNA_SetOutPan(AXRNAHandle *rna, s32 channel, s32 pan);
-extern s32 ADXSJD_GetNumChan(AdxSjdHandle *decoder);
-extern s32 ADXSJD_GetSfreq(AdxSjdHandle *decoder);
-extern s32 ADXSJD_GetTotalNumSmpl(AdxSjdHandle *decoder);
-extern s32 ADXSJD_GetOutBps(AdxSjdHandle *decoder);
+extern s32 ADXSJD_GetNumChan(AdxSjdHandle *handle);
+extern s32 ADXSJD_GetSfreq(AdxSjdHandle *handle);
+extern s32 ADXSJD_GetTotalNumSmpl(AdxSjdHandle *handle);
+extern s32 ADXSJD_GetOutBps(AdxSjdHandle *handle);
 extern s32 ADXSJD_GetDecNumSmpl(AdxSjdHandle *handle);
-extern void ADXSJD_Stop(AdxSjdHandle *decoder);
-extern void ADXSJD_Start(AdxSjdHandle *decoder);
-extern void ADXSJD_SetInSj(AdxSjdHandle *decoder, SJ *input);
-extern void ADXSJD_Destroy(AdxSjdHandle *decoder);
-extern AdxSjdHandle *ADXSJD_Create(SJ *, s32, SJ **);
+extern void ADXSJD_Stop(AdxSjdHandle *handle);
+extern void ADXSJD_Start(AdxSjdHandle *handle);
+extern void ADXSJD_SetInSj(AdxSjdHandle *handle, SJ *input);
+extern void ADXSJD_Destroy(AdxSjdHandle *handle);
+extern AdxSjdHandle *ADXSJD_Create(SJ *input, s32 channel_count, SJ **output);
 extern void ADXSTM_ReleaseFileNw(ADXStream *stream);
 extern void ADXSTM_Destroy(ADXStream *stream);
-extern ADXStream *ADXSTM_Create(SJ *, s32);
-extern void ADXSTM_SetBufSize(ADXStream *, s32, s32);
-extern void ADXSTM_SetEos(ADXStream *stream, s32 stream_count);
-extern void ADXSTM_EntryEosFunc(ADXStream *, void (*)(void *), void *);
+extern ADXStream *ADXSTM_Create(SJ *sj, s32 priority);
+extern s32 ADXSTM_SetBufSize(ADXStream *stream, s32 minimum_size, s32 maximum_size);
+extern void ADXSTM_SetEos(ADXStream *stream, s32 sector_count);
+extern void ADXSTM_EntryEosFunc(ADXStream *, void (*)(void *), ADXTHandle *);
 extern u32 ADXSTM_Seek(ADXStream *stream, u32 position);
-extern void ADXSTM_StopNw(ADXStream *);
-extern void ADXSTM_BindFileNw(ADXStream *, const char *, void *, s32, s32);
-extern s32 ADXSTM_Start(ADXStream *);
+extern void ADXSTM_StopNw(ADXStream *stream);
+extern void ADXSTM_BindFileNw(ADXStream *stream, const char *filename, void *directory, s32 file_offset, s32 file_sectors);
+extern s32 ADXSTM_Start(ADXStream *stream);
 extern s32 ADXSTM_GetNumSctIbuf(ADXStream *stream);
-extern void LSC_Destroy(LSCObject *);
 extern void ADXAMP_Stop(ADX_AMP *amplifier);
 extern void ADXAMP_Start(ADX_AMP *amplifier);
-extern u32 ADXAMP_Destroy(ADX_AMP *);
-extern SJ *SJRBF_Create(void *, s32, s32);
+extern void ADXAMP_Destroy(ADX_AMP *amplifier);
 void ADXT_GetTime(ADXTHandle *handle, s32 *count, s32 *scale);
 void ADXT_Stop(ADXTHandle *handle);
 extern int ADXT_GetStat(ADXTHandle *adxt);
@@ -415,7 +407,7 @@ int ADXT_GetNumChan(ADXTHandle *adxt) {
         ADXERR_CallErrFunc1(adxt_get_channels_error);
         return -1;
     }
-    if (adxt->status >= 2) {
+    if (adxt->status >= ADXT_STATUS_BUFFERING) {
         return ADXSJD_GetNumChan(adxt->decoder);
     }
     return 0;
@@ -426,7 +418,7 @@ int ADXT_GetSfreq(ADXTHandle *adxt) {
         ADXERR_CallErrFunc1(adxt_get_frequency_error);
         return -1;
     }
-    if (adxt->status >= 2) {
+    if (adxt->status >= ADXT_STATUS_BUFFERING) {
         return ADXSJD_GetSfreq(adxt->decoder);
     }
     return 0;
@@ -440,7 +432,7 @@ s32 ADXT_GetNumSmpl(ADXTHandle *adxt) {
         ADXERR_CallErrFunc1("E02080817 ADXT_GetNumSmpl: parameter error");
         return -1;
     }
-    if (adxt->status >= 2) {
+    if (adxt->status >= ADXT_STATUS_BUFFERING) {
         return ADXSJD_GetTotalNumSmpl(adxt->decoder);
     }
     return 0;
@@ -471,12 +463,12 @@ static inline s32 adxt_GetNumSmplObuf(ADXTHandle *handle) {
 
 static inline void adxt_GetTimeSub(ADXTHandle *handle, s32 *count, s32 *scale) {
     s32 status = handle->status;
-    if (status == 3 || status == 4) {
+    if (status == ADXT_STATUS_PLAYING || status == ADXT_STATUS_DRAINING) {
         s32 decoded;
         *scale = ADXSJD_GetSfreq(handle->decoder);
         decoded = ADXSJD_GetDecNumSmpl(handle->decoder);
         *count = handle->linked_decoded_samples + (decoded - (ADXRNA_GetNumData(handle->rna) + adxt_GetNumSmplObuf(handle)));
-    } else if (status == 5) {
+    } else if (status == ADXT_STATUS_PLAY_END) {
         *count = ADXSJD_GetTotalNumSmpl(handle->decoder);
         *scale = ADXSJD_GetSfreq(handle->decoder);
         *count = *count * (16 / ADXSJD_GetOutBps(handle->decoder));
@@ -504,7 +496,7 @@ void ADXT_GetTime(ADXTHandle *handle, s32 *count, s32 *scale) {
     }
     adxt_time_diff = 0.0f;
     status = handle->status;
-    if (status == 3 || status == 4) {
+    if (status == ADXT_STATUS_PLAYING || status == ADXT_STATUS_DRAINING) {
         if (handle->paused == 0) {
             *count = handle->playback_time + (adxt_vsync_cnt - handle->playback_start_vsync) * 100;
         } else {
@@ -524,7 +516,7 @@ void ADXT_GetTime(ADXTHandle *handle, s32 *count, s32 *scale) {
             handle->playback_time = (adxt_time_unit * ((f32)now_count / now_scale));
             handle->playback_start_vsync = adxt_vsync_cnt;
         }
-    } else if (status == 5) {
+    } else if (status == ADXT_STATUS_PLAY_END) {
         now_count = ADXSJD_GetTotalNumSmpl(handle->decoder);
         now_scale = ADXSJD_GetSfreq(handle->decoder);
         now_count = now_count * (16 / ADXSJD_GetOutBps(handle->decoder));

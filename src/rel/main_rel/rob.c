@@ -1,3 +1,7 @@
+#include "game/load_command.h"
+#include "dolphin/gx/GXEnum.h"
+#include "game/flag_bit.h"
+#include "game/float_constants.h"
 #include "sofdec/adx_lib.h"
 #include "rel/main_rel/camera_c_api.h"
 #include "rel/winning/winning_api.h"
@@ -43,6 +47,15 @@
 #include "rel/main_rel/perspective.h"
 #include "rel/main_rel/driver_api.h"
 #include "game/chara_id.h"
+#include "rel/main_rel/camera_api.h"
+#include "rel/main_rel/motasglist_api.h"
+
+/* rob_chara_part_masks */
+#define CHARA_HAS_EYE_MOTIONS 0x8000000
+#define CHARA_HAS_LIP_MOTIONS 0x10000000
+#define CHARA_HAS_FACE_MOTIONS 0x20000000
+#define CHARA_HAS_HAND_MOTIONS 0x40000000
+#define CHARA_HAS_ACCESSORY_MOTIONS 0x4000000
 
 /* A model file a character wears or carries besides its own models. */
 typedef struct {
@@ -54,7 +67,6 @@ typedef struct {
 
 #include "game/main_rel/rob_types.h"
 CHECK_SIZE(RobMotionQueue, 0x70);
-
 
 /* A .ltt file. */
 typedef struct RobLipFile {
@@ -70,7 +82,6 @@ typedef struct RobFlame {
 
 struct ADXTHandle;
 void rob_set_motion(Rob *rob, RobSlot *slot, s32 motion); /* see game/rob_motion.h */
-extern void camera_setup_view_mtx(void *);
 extern void offset_table_relocate(void *archive);
 #ifdef __MWERKS__
 extern char *strtable_get(StringTable *table, u16 index);
@@ -78,41 +89,18 @@ extern char *strtable_get(StringTable *table, u16 index);
 extern char *strtable_get(StringTable *table, u32 index);
 #endif
 extern s32 strtable_find(StringTable *table, const char *value);
-extern MotaList *motasglist_create(void *file);
 #ifdef __MWERKS__
 extern void skl_blend_to_motion(Skeleton *skeleton, const MotionRange *range, u16 motion, s32 blend, u16 flags);
 #else
 extern void skl_blend_to_motion(Skeleton *skeleton, const MotionRange *range, u32 motion, u16 blend, u32 flags);
 #endif
 extern void skl_aim_joint_at(Skeleton *skeleton, u32 joint, Vec3 *target);
-extern void objput_queue_model(AvModel *);
-extern void objput_queue_model_at_entry(AvModel *, s32);
-extern void av_load_init_archive_textures(AvModelArchive *archive, struct AvTextureList *textures);
-extern void av_load_free_texture_list(struct AvTextureList *textures);
-extern f32 (**av_disp_get_mtx_table(void))[4];
-extern void *av_disp_reset_model_mtxs(AvModel *model, void **table);
 #include "game/pad_state.h"
-extern u32 game_rand_seed;
 #include "game/game_main.h"
 #include "mathutil_data.h"
 #include "game/game_camera.h"
 #include "minmax.h"
-void car_draw_emblem_part_common(void * car, u32 part, u32 flags, f32 alpha);
-void car_free_stock_array(void *cars);
-void car_load_array(u8 *cars, u8 *entries, s8 count);
-void car_create_update_event(void *race, void *manager, void *car_callback);
-void car_apply_wheel_input(u8 *car);
-void car_set_grid_race_state(void *value);
-void *car_get_progress(s32 index);
-void *car_get_data(s8 index);
-void car_draw_parts(void *self, void *joint_source, s8 lod, f32 value);
-void car_draw_parts_immediate(void *self, void *joint_source, s8 lod, f32 value);
-void car_init_ranking(void *race);
-CarBodyView *car_get_first_body(void);
-u32 *car_get_pos_y_ptr(void);
-u32 *car_get_pos_z_ptr(void);
-u8 *car_get_count_ptr(void);
-void car_set_cpu_control(CarBodyView *car);
+extern CarProgress *car_get_progress(s32 index);
 void rob_init(Rob *rob, s32 idx, u32 mask, u32 mask2);
 void rob_free_motions(Rob *rob);
 void rob_test_print_part(Rob *rob, RobSlot *slot, s32 is_selected);
@@ -174,175 +162,47 @@ s16 rob_wheel_angle = 0;
 u32 rob_find_acce_index = 0;
 RobMotionQueue rob_test_motion_list_data;
 /* TU B (retail rob.c) .data 209C0..27DE0, phase 1: every object in retail order */
-char rob_test_name_str_gazelle[] = "GAZELLE";
-char rob_test_name_str_jody[] = "JODY";
-char rob_test_name_str_stewart[] = "STEWART";
-char rob_chara_name_str_baba[] = "BABA";
-char rob_test_name_str_goroh[] = "GOROH";
-char rob_chara_name_str_pico[] = "PICO";
-char rob_test_name_str_falcon[] = "FALCON";
-char rob_test_name_str_octman[] = "OCTMAN";
-char rob_test_name_str_ead[] = "EAD";
-char rob_test_name_str_james[] = "JAMES";
-char rob_chara_name_str_billy[] = "BILLY";
-char rob_test_name_str_kate[] = "KATE";
-char rob_chara_name_str_zoda[] = "ZODA";
-char rob_test_name_str_jack[] = "JACK";
-char rob_test_name_str_rex[] = "REX";
-char rob_test_name_str_gordon[] = "GORDON";
-char rob_test_name_str_guster[] = "GUSTER";
-char rob_chara_name_str_beastman[] = "BEASTMAN";
-char rob_chara_name_str_leon[] = "LEON";
-char rob_test_name_str_arrow[] = "ARROW";
-char rob_test_name_str_mrs[] = "MRS";
-char rob_test_name_str_shio[] = "SHIO";
-char rob_test_name_str_neelsen[] = "NEELSEN";
-char rob_test_name_str_michael[] = "MICHAEL";
-char rob_test_name_str_blood[] = "BLOOD";
-char rob_test_name_str_tanaka[] = "TANAKA";
-char rob_chara_name_str_draq[] = "DRAQ";
-char rob_test_name_str_roger[] = "ROGER";
-char rob_test_name_str_clash[] = "CLASH";
-char rob_test_name_str_shadow[] = "SHADOW";
-char rob_test_name_str_boss[] = "BOSS";
-char rob_test_name_str_don[] = "DON";
-char rob_test_name_str_digiboy[] = "DIGIBOY";
-char rob_test_name_str_dai[] = "DAI";
-char rob_chara_name_str_spade[] = "SPADE";
-char rob_chara_name_str_daigoroh[] = "DAIGOROH";
-char rob_test_name_str_prisia[] = "PRISIA";
-char rob_chara_name_str_lily[] = "LILY";
-char rob_chara_name_str_pj[] = "PJ";
-char rob_chara_name_str_qqq[] = "QQQ";
-char rob_test_name_str_sherlock[] = "SHERLOCK";
-char rob_test_name_str_goma[] = "GOMA";
-char rob_chara_name_str_san[] = "SAN";
-char rob_chara_name_str_gen[] = "GEN";
-char rob_chara_name_str_interviewer[] = "INTERVIEWER";
-char *rob_test_chara_names[45] = { rob_test_name_str_gazelle, rob_test_name_str_jody, rob_test_name_str_stewart, rob_chara_name_str_baba, rob_test_name_str_goroh, rob_chara_name_str_pico, rob_test_name_str_falcon, rob_test_name_str_octman, rob_test_name_str_ead, rob_test_name_str_james, rob_chara_name_str_billy, rob_test_name_str_kate, rob_chara_name_str_zoda, rob_test_name_str_jack, rob_test_name_str_rex, rob_test_name_str_gordon, rob_test_name_str_guster, rob_chara_name_str_beastman, rob_chara_name_str_leon, rob_test_name_str_arrow, rob_test_name_str_mrs, rob_test_name_str_shio, rob_test_name_str_neelsen, rob_test_name_str_michael, rob_test_name_str_blood, rob_test_name_str_tanaka, rob_chara_name_str_draq, rob_test_name_str_roger, rob_test_name_str_clash, rob_test_name_str_shadow, rob_test_name_str_boss, rob_test_name_str_don, rob_test_name_str_digiboy, rob_test_name_str_dai, rob_chara_name_str_spade, rob_chara_name_str_daigoroh, rob_test_name_str_prisia, rob_chara_name_str_lily, rob_chara_name_str_pj, rob_chara_name_str_qqq, rob_test_name_str_sherlock, rob_test_name_str_goma, rob_chara_name_str_san, rob_chara_name_str_gen, rob_chara_name_str_interviewer };
-char rob_file_name_str_gazelle[] = "gazelle";
-char rob_file_name_str_jody[] = "jody";
-char rob_file_name_str_stewart[] = "stewart";
-char rob_file_name_str_baba[] = "baba";
-char rob_file_name_str_goroh[] = "goroh";
-char rob_file_name_str_pico[] = "pico";
-char rob_file_name_str_falcon[] = "falcon";
-char rob_file_name_str_octman[] = "octman";
-char rob_file_name_str_ead[] = "ead";
-char rob_file_name_str_james[] = "james";
-char rob_file_name_str_billy[] = "billy";
-char rob_file_name_str_kate[] = "kate";
-char rob_file_name_str_zoda[] = "zoda";
-char rob_file_name_str_jack[] = "jack";
-char rob_file_name_str_rex[] = "rex";
-char rob_file_name_str_gordon[] = "gordon";
-char rob_file_name_str_guster[] = "guster";
-char rob_file_name_str_beastman[] = "beastman";
-char rob_file_name_str_leon[] = "leon";
-char rob_file_name_str_arrow[] = "arrow";
-char rob_file_name_str_mrs[] = "mrs";
-char rob_file_name_str_shio[] = "shio";
-char rob_file_name_str_neelsen[] = "neelsen";
-char rob_file_name_str_michael[] = "michael";
-char rob_file_name_str_blood[] = "blood";
-char rob_file_name_str_tanaka[] = "tanaka";
-char rob_file_name_str_draq[] = "draq";
-char rob_file_name_str_roger[] = "roger";
-char rob_file_name_str_clash[] = "clash";
-char rob_file_name_str_shadow[] = "shadow";
-char rob_file_name_str_boss[] = "boss";
-char rob_file_name_str_don[] = "don";
-char rob_file_name_str_digiboy[] = "digiboy";
-char rob_file_name_str_dai[] = "dai";
-char rob_file_name_str_spade[] = "spade";
-char rob_file_name_str_daigoroh[] = "daigoroh";
-char rob_file_name_str_prisia[] = "prisia";
-char rob_file_name_str_lily[] = "lily";
-char rob_file_name_str_pj[] = "pj";
-char rob_file_name_str_qqq[] = "qqq";
-char rob_file_name_str_sherlock[] = "sherlock";
-char rob_file_name_str_goma[] = "goma";
-char rob_file_name_str_san[] = "san";
-char rob_file_name_str_gen[] = "gen";
-char rob_file_name_str_interviewer[] = "interviewer";
-char *rob_chara_file_names[45] = { rob_file_name_str_gazelle, rob_file_name_str_jody, rob_file_name_str_stewart, rob_file_name_str_baba, rob_file_name_str_goroh, rob_file_name_str_pico, rob_file_name_str_falcon, rob_file_name_str_octman, rob_file_name_str_ead, rob_file_name_str_james, rob_file_name_str_billy, rob_file_name_str_kate, rob_file_name_str_zoda, rob_file_name_str_jack, rob_file_name_str_rex, rob_file_name_str_gordon, rob_file_name_str_guster, rob_file_name_str_beastman, rob_file_name_str_leon, rob_file_name_str_arrow, rob_file_name_str_mrs, rob_file_name_str_shio, rob_file_name_str_neelsen, rob_file_name_str_michael, rob_file_name_str_blood, rob_file_name_str_tanaka, rob_file_name_str_draq, rob_file_name_str_roger, rob_file_name_str_clash, rob_file_name_str_shadow, rob_file_name_str_boss, rob_file_name_str_don, rob_file_name_str_digiboy, rob_file_name_str_dai, rob_file_name_str_spade, rob_file_name_str_daigoroh, rob_file_name_str_prisia, rob_file_name_str_lily, rob_file_name_str_pj, rob_file_name_str_qqq, rob_file_name_str_sherlock, rob_file_name_str_goma, rob_file_name_str_san, rob_file_name_str_gen, rob_file_name_str_interviewer };
-char rob_japanese_name_str_gazelle[] = "\203}\203C\203e\203B\201[ \203K\203[\203\213";
-char rob_japanese_name_str_jody[] = "\203W\203\207\203f\203B \203T\203}\201[";
-char rob_japanese_name_str_stewart[] = "\203h\203N\203^\201[ \203X\203`\203\205\203\217\201[\203g";
-char rob_japanese_name_str_baba[] = "\203o\203o";
-char rob_japanese_name_str_goroh[] = "\203T\203\200\203\211\203C \203S\203\215\201[";
-char rob_japanese_name_str_pico[] = "\203s\203R";
-char rob_japanese_name_str_falcon[] = "\203L\203\203\203v\203e\203\223 \203t\203@\203\213\203R\203\223";
-char rob_japanese_name_str_octman[] = "\203I\203N\203g\203}\203\223";
-char rob_japanese_name_str_ead[] = "\203~\203X\203^\201[ \203C\201[\201E\203G\203C\201E\203f\203B";
-char rob_japanese_name_str_james[] = "\203W\203F\201[\203\200\203Y \203}\203N\203\211\203E\203h";
-char rob_japanese_name_str_billy[] = "\203r\203\212\201[";
-char rob_japanese_name_str_kate[] = "\203P\203C\203g \203A\203\214\203\223";
-char rob_japanese_name_str_zoda[] = "\203]\201[\203_";
-char rob_japanese_name_str_jack[] = "\203W\203\203\203b\203N \203\214\203r\203\223";
-char rob_japanese_name_str_rex[] = "\203o\203C\203I \203\214\203b\203N\203X";
-char rob_japanese_name_str_gordon[] = "\203U \203X\203J\203\213";
-char rob_japanese_name_str_guster[] = "\203A\203\223\203g\203j\203I \203K\203X\203^\201[";
-char rob_japanese_name_str_beastman[] = "\203r\201[\203X\203g\203}\203\223";
-char rob_japanese_name_str_leon[] = "\203\214\203I\203\223";
-char rob_japanese_name_str_arrow[] = "\203X\201[\203p\201[ \203A\203\215\201[";
-char rob_japanese_name_str_mrs[] = "\203~\203Z\203X \203A\203\215\201[";
-char rob_japanese_name_str_shio[] = "\203S\203}\201[\201\225\203V\203I\201[";
-char rob_japanese_name_str_neelsen[] = "\203V\203\213\203o\201[ \203j\201[\203\213\203Z\203\223";
-char rob_japanese_name_str_michael[] = "\203}\203C\203P\203\213 \203`\203F\201[\203\223";
-char rob_japanese_name_str_blood[] = "\203u\203\211\203b\203h \203t\203@\203\213\203R\203\223";
-char rob_japanese_name_str_tanaka[] = "\203W\203\207\203\223 \203^\203i\203J";
-char rob_japanese_name_str_draq[] = "\203h\203\211\203N";
-char rob_japanese_name_str_roger[] = "\203\215\203W\203\203\201[ \203o\203X\203^\201[";
-char rob_japanese_name_str_clash[] = "\203h\203N\203^\201[ \203N\203\211\203b\203V\203\205";
-char rob_japanese_name_str_shadow[] = "\203u\203\211\203b\203N \203V\203\203\203h\201[";
-char rob_japanese_name_str_boss[] = "\203f\203X\203{\201[\203\223";
-char rob_japanese_name_str_don[] = "\203h\203\223 \203W\201[\203j\201[";
-char rob_japanese_name_str_digiboy[] = "\203f\203W \203{\201[\203C";
-char rob_japanese_name_str_dai[] = "\203_\203C\201E\203T\203\223\201E\203Q\203\223";
-char rob_japanese_name_str_spade[] = "\203X\203y\201[\203h";
-char rob_japanese_name_str_daigoroh[] = "\203_\203C\203S\203\215\201[";
-char rob_japanese_name_str_prisia[] = "\203v\203\212\203\223\203V\203A";
-char rob_japanese_name_str_lily[] = "\203\212\203\212\201[";
-char rob_japanese_name_str_pj[] = "\203s\201[\203W\203F\203C";
-char rob_japanese_name_str_qqq[] = "\203L\203\205\201[\203X\203\212\201[";
-char rob_japanese_name_str_sherlock[] = "\203t\203F\203j\203b\203N\203X";
-char rob_japanese_name_str_goma[] = "\203S\203}\201[";
-char rob_japanese_name_str_san[] = "\203T\203\223";
-char rob_japanese_name_str_gen[] = "\203Q\203\223";
-char rob_japanese_name_str_interviewer[] = "\203C\203\223\203^\203r\203\205\203\217\201[";
-char *rob_chara_names_japanese[45] = { rob_japanese_name_str_gazelle, rob_japanese_name_str_jody, rob_japanese_name_str_stewart, rob_japanese_name_str_baba, rob_japanese_name_str_goroh, rob_japanese_name_str_pico, rob_japanese_name_str_falcon, rob_japanese_name_str_octman, rob_japanese_name_str_ead, rob_japanese_name_str_james, rob_japanese_name_str_billy, rob_japanese_name_str_kate, rob_japanese_name_str_zoda, rob_japanese_name_str_jack, rob_japanese_name_str_rex, rob_japanese_name_str_gordon, rob_japanese_name_str_guster, rob_japanese_name_str_beastman, rob_japanese_name_str_leon, rob_japanese_name_str_arrow, rob_japanese_name_str_mrs, rob_japanese_name_str_shio, rob_japanese_name_str_neelsen, rob_japanese_name_str_michael, rob_japanese_name_str_blood, rob_japanese_name_str_tanaka, rob_japanese_name_str_draq, rob_japanese_name_str_roger, rob_japanese_name_str_clash, rob_japanese_name_str_shadow, rob_japanese_name_str_boss, rob_japanese_name_str_don, rob_japanese_name_str_digiboy, rob_japanese_name_str_dai, rob_japanese_name_str_spade, rob_japanese_name_str_daigoroh, rob_japanese_name_str_prisia, rob_japanese_name_str_lily, rob_japanese_name_str_pj, rob_japanese_name_str_qqq, rob_japanese_name_str_sherlock, rob_japanese_name_str_goma, rob_japanese_name_str_san, rob_japanese_name_str_gen, rob_japanese_name_str_interviewer };
-char rob_chara_name_str_mighty_gazelle[] = "MIGHTY GAZELLE";
-char rob_chara_name_str_jody_summer[] = "JODY SUMMER";
-char rob_chara_name_str_dr_stewart[] = "Dr. STEWART";
-char rob_chara_name_str_samurai_goroh[] = "SAMURAI GOROH";
-char rob_chara_name_str_captain_falcon[] = "CAPTAIN FALCON";
-char rob_chara_name_str_octoman[] = "OCTOMAN";
-char rob_chara_name_str_mr_ead[] = "Mr. EAD";
-char rob_chara_name_str_james_mccloud[] = "JAMES McCLOUD";
-char rob_chara_name_str_kate_alen[] = "KATE ALEN";
-char rob_chara_name_str_jack_levin[] = "JACK LEVIN";
-char rob_chara_name_str_bio_rex[] = "BIO REX";
-char rob_chara_name_str_the_skull[] = "THE SKULL";
-char rob_chara_name_str_antonio_guster[] = "ANTONIO GUSTER";
-char rob_chara_name_str_super_arrow[] = "SUPER ARROW";
-char rob_chara_name_str_mrs_arrow[] = "Mrs. ARROW";
-char rob_chara_name_str_gomar_shioh[] = "GOMAR & SHIOH";
-char rob_chara_name_str_silver_neelsen[] = "SILVER NEELSEN";
-char rob_chara_name_str_michael_chain[] = "MICHAEL CHAIN";
-char rob_chara_name_str_blood_falcon[] = "BLOOD FALCON";
-char rob_chara_name_str_john_tanaka[] = "JOHN TANAKA";
-char rob_chara_name_str_roger_buster[] = "ROGER BUSTER";
-char rob_chara_name_str_dr_clash[] = "Dr. CLASH";
-char rob_chara_name_str_black_shadow[] = "BLACK SHADOW";
-char rob_chara_name_str_deathborn[] = "DEATHBORN";
-char rob_chara_name_str_don_genie[] = "DON GENIE";
-char rob_chara_name_str_digi_boy[] = "DIGI-BOY";
-char rob_chara_name_str_dai_san_gen[] = "DAI SAN GEN";
-char rob_chara_name_str_princia[] = "PRINCIA";
-char rob_chara_name_str_phoenix[] = "PHOENIX";
-char rob_chara_name_str_gomar[] = "GOMAR";
-char *rob_chara_names[45] = { rob_chara_name_str_mighty_gazelle, rob_chara_name_str_jody_summer, rob_chara_name_str_dr_stewart, rob_chara_name_str_baba, rob_chara_name_str_samurai_goroh, rob_chara_name_str_pico, rob_chara_name_str_captain_falcon, rob_chara_name_str_octoman, rob_chara_name_str_mr_ead, rob_chara_name_str_james_mccloud, rob_chara_name_str_billy, rob_chara_name_str_kate_alen, rob_chara_name_str_zoda, rob_chara_name_str_jack_levin, rob_chara_name_str_bio_rex, rob_chara_name_str_the_skull, rob_chara_name_str_antonio_guster, rob_chara_name_str_beastman, rob_chara_name_str_leon, rob_chara_name_str_super_arrow, rob_chara_name_str_mrs_arrow, rob_chara_name_str_gomar_shioh, rob_chara_name_str_silver_neelsen, rob_chara_name_str_michael_chain, rob_chara_name_str_blood_falcon, rob_chara_name_str_john_tanaka, rob_chara_name_str_draq, rob_chara_name_str_roger_buster, rob_chara_name_str_dr_clash, rob_chara_name_str_black_shadow, rob_chara_name_str_deathborn, rob_chara_name_str_don_genie, rob_chara_name_str_digi_boy, rob_chara_name_str_dai_san_gen, rob_chara_name_str_spade, rob_chara_name_str_daigoroh, rob_chara_name_str_princia, rob_chara_name_str_lily, rob_chara_name_str_pj, rob_chara_name_str_qqq, rob_chara_name_str_phoenix, rob_chara_name_str_gomar, rob_chara_name_str_san, rob_chara_name_str_gen, rob_chara_name_str_interviewer };
+char *rob_test_chara_names[45] = {
+    "GAZELLE", "JODY", "STEWART", "BABA", "GOROH", "PICO", "FALCON", "OCTMAN", "EAD", "JAMES", "BILLY", "KATE",
+    "ZODA", "JACK", "REX", "GORDON", "GUSTER", "BEASTMAN", "LEON", "ARROW", "MRS", "SHIO", "NEELSEN", "MICHAEL",
+    "BLOOD", "TANAKA", "DRAQ", "ROGER", "CLASH", "SHADOW", "BOSS", "DON", "DIGIBOY", "DAI", "SPADE", "DAIGOROH",
+    "PRISIA", "LILY", "PJ", "QQQ", "SHERLOCK", "GOMA", "SAN", "GEN", "INTERVIEWER",
+};
+char *rob_chara_file_names[45] = {
+    "gazelle", "jody", "stewart", "baba", "goroh", "pico", "falcon", "octman", "ead", "james", "billy", "kate",
+    "zoda", "jack", "rex", "gordon", "guster", "beastman", "leon", "arrow", "mrs", "shio", "neelsen", "michael",
+    "blood", "tanaka", "draq", "roger", "clash", "shadow", "boss", "don", "digiboy", "dai", "spade", "daigoroh",
+    "prisia", "lily", "pj", "qqq", "sherlock", "goma", "san", "gen", "interviewer",
+};
+char *rob_chara_names_japanese[45] = {
+    "\203}\203C\203e\203B\201[ \203K\203[\203\213", "\203W\203\207\203f\203B \203T\203}\201[",
+    "\203h\203N\203^\201[ \203X\203`\203\205\203\217\201[\203g", "\203o\203o",
+    "\203T\203\200\203\211\203C \203S\203\215\201[", "\203s\203R",
+    "\203L\203\203\203v\203e\203\223 \203t\203@\203\213\203R\203\223", "\203I\203N\203g\203}\203\223",
+    "\203~\203X\203^\201[ \203C\201[\201E\203G\203C\201E\203f\203B",
+    "\203W\203F\201[\203\200\203Y \203}\203N\203\211\203E\203h", "\203r\203\212\201[",
+    "\203P\203C\203g \203A\203\214\203\223", "\203]\201[\203_", "\203W\203\203\203b\203N \203\214\203r\203\223",
+    "\203o\203C\203I \203\214\203b\203N\203X", "\203U \203X\203J\203\213",
+    "\203A\203\223\203g\203j\203I \203K\203X\203^\201[", "\203r\201[\203X\203g\203}\203\223", "\203\214\203I\203\223",
+    "\203X\201[\203p\201[ \203A\203\215\201[", "\203~\203Z\203X \203A\203\215\201[",
+    "\203S\203}\201[\201\225\203V\203I\201[", "\203V\203\213\203o\201[ \203j\201[\203\213\203Z\203\223",
+    "\203}\203C\203P\203\213 \203`\203F\201[\203\223", "\203u\203\211\203b\203h \203t\203@\203\213\203R\203\223",
+    "\203W\203\207\203\223 \203^\203i\203J", "\203h\203\211\203N", "\203\215\203W\203\203\201[ \203o\203X\203^\201[",
+    "\203h\203N\203^\201[ \203N\203\211\203b\203V\203\205", "\203u\203\211\203b\203N \203V\203\203\203h\201[",
+    "\203f\203X\203{\201[\203\223", "\203h\203\223 \203W\201[\203j\201[", "\203f\203W \203{\201[\203C",
+    "\203_\203C\201E\203T\203\223\201E\203Q\203\223", "\203X\203y\201[\203h", "\203_\203C\203S\203\215\201[",
+    "\203v\203\212\203\223\203V\203A", "\203\212\203\212\201[", "\203s\201[\203W\203F\203C",
+    "\203L\203\205\201[\203X\203\212\201[", "\203t\203F\203j\203b\203N\203X", "\203S\203}\201[", "\203T\203\223",
+    "\203Q\203\223", "\203C\203\223\203^\203r\203\205\203\217\201[",
+};
+char *rob_chara_names[45] = {
+    "MIGHTY GAZELLE", "JODY SUMMER", "Dr. STEWART", "BABA", "SAMURAI GOROH", "PICO", "CAPTAIN FALCON", "OCTOMAN",
+    "Mr. EAD", "JAMES McCLOUD", "BILLY", "KATE ALEN", "ZODA", "JACK LEVIN", "BIO REX", "THE SKULL", "ANTONIO GUSTER",
+    "BEASTMAN", "LEON", "SUPER ARROW", "Mrs. ARROW", "GOMAR & SHIOH", "SILVER NEELSEN", "MICHAEL CHAIN",
+    "BLOOD FALCON", "JOHN TANAKA", "DRAQ", "ROGER BUSTER", "Dr. CLASH", "BLACK SHADOW", "DEATHBORN", "DON GENIE",
+    "DIGI-BOY", "DAI SAN GEN", "SPADE", "DAIGOROH", "PRINCIA", "LILY", "PJ", "QQQ", "PHOENIX", "GOMAR", "SAN", "GEN",
+    "INTERVIEWER",
+};
 u8 rob_arrow_hi_body_joints[40] = { 1, 5, 6, 7, 8, 11, 12, 13, 16, 23, 24, 26, 27, 18, 19, 21, 22, 0, 0, 0, 1, 5, 6, 7, 8, 11, 12, 13, 16, 23, 24, 26, 27, 18, 19, 21, 22, 0, 0, 0 };
 u8 rob_arrow_hi_face_joints[20] = { 0, 1, 7, 8, 9, 3, 4, 5, 10, 16, 17, 18, 12, 13, 14, 29, 30, 31, 32, 33 };
 char rob_arrow_hi_face_joints_tail[] = "\"#$'(+,";
@@ -651,80 +511,242 @@ u8 rob_zoda_100_c_hara_joints[8] = { 16, 1, 12, 13, 7, 8, 5, 0 };
 u8 rob_board_joints[4] = { 1, 0, 0, 0 };
 u8 rob_kataate_joints[4] = { 12, 0, 0, 0 };
 u8 rob_kataate_l_joints[4] = { 7, 0, 0, 0 };
-char rob_str_part_body[] = "BODY";
-char rob_str_part_face[] = "FACE";
-char rob_str_part_handl[] = "HANDL";
-char rob_str_part_handr[] = "HANDR";
-char rob_str_part_kataate[] = "KATAATE";
-char rob_str_part_board[] = "_BOARD";
-CharacterPart rob_falcon_hi_parts[6] = { { 0, 0, rob_str_part_body, rob_falcon_hi_body_joints }, { 0, 5, rob_str_part_face, rob_falcon_hi_face_joints }, { 0, 10, rob_str_part_handl, rob_falcon_hi_hand_joints }, { 0, 15, rob_str_part_handr, rob_falcon_hi_hand_joints }, { 0, 0, rob_str_part_kataate, rob_kataate_joints }, { 0, 0, rob_str_part_board, rob_board_joints } };
-CharacterPart rob_boss_hi_parts[5] = { { 0, 0, rob_str_part_body, rob_boss_hi_body_joints }, { 0, 5, rob_str_part_face, rob_boss_hi_face_joints }, { 0, 10, rob_str_part_handl, rob_boss_hi_hand_joints }, { 0, 15, rob_str_part_handr, rob_boss_hi_hand_joints }, { 0, 0, rob_str_part_board, rob_board_joints } };
-CharacterPart rob_goroh_hi_parts[5] = { { 0, 0, rob_str_part_body, rob_goroh_hi_body_joints }, { 0, 5, rob_str_part_face, rob_goroh_hi_face_joints }, { 0, 10, rob_str_part_handl, rob_goroh_hi_hand_joints }, { 0, 15, rob_str_part_handr, rob_goroh_hi_hand_joints }, { 0, 0, rob_str_part_board, rob_board_joints } };
-CharacterPart rob_pico_hi_parts[5] = { { 0, 0, rob_str_part_body, rob_pico_hi_body_joints }, { 0, 5, rob_str_part_face, rob_pico_hi_face_joints }, { 0, 10, rob_str_part_handl, rob_pico_hi_hand_joints }, { 0, 15, rob_str_part_handr, rob_pico_hi_hand_joints }, { 0, 0, rob_str_part_board, rob_board_joints } };
-CharacterPart rob_stewart_hi_parts[5] = { { 0, 0, rob_str_part_body, rob_stewart_hi_body_joints }, { 0, 5, rob_str_part_face, rob_stewart_hi_face_joints }, { 0, 10, rob_str_part_handl, rob_stewart_hi_hand_joints }, { 0, 15, rob_str_part_handr, rob_stewart_hi_hand_joints }, { 0, 0, rob_str_part_board, rob_board_joints } };
-char rob_str_part_kataate_r[] = "KATAATE_R";
-char rob_str_part_kataate_l[] = "KATAATE_L";
-CharacterPart rob_jody_hi_parts[7] = { { 0, 0, rob_str_part_body, rob_jody_hi_body_joints }, { 0, 5, rob_str_part_face, rob_jody_hi_face_joints }, { 0, 10, rob_str_part_handl, rob_jody_hi_hand_joints }, { 0, 15, rob_str_part_handr, rob_jody_hi_hand_joints }, { 0, 0, rob_str_part_kataate_r, rob_kataate_joints }, { 0, 0, rob_str_part_kataate_l, rob_kataate_l_joints }, { 0, 0, rob_str_part_board, rob_board_joints } };
-CharacterPart rob_jack_hi_parts[5] = { { 0, 0, rob_str_part_body, rob_jack_hi_body_joints }, { 0, 5, rob_str_part_face, rob_jack_hi_face_joints }, { 0, 10, rob_str_part_handl, rob_jack_hi_hand_joints }, { 0, 15, rob_str_part_handr, rob_jack_hi_hand_joints }, { 0, 0, rob_str_part_board, rob_board_joints } };
-CharacterPart rob_octman_hi_parts[3] = { { 0, 0, rob_str_part_body, rob_octman_hi_body_joints }, { 0, 5, rob_str_part_face, rob_octman_hi_face_joints }, { 0, 0, rob_str_part_board, rob_board_joints } };
-CharacterPart rob_clash_hi_parts[5] = { { 0, 0, rob_str_part_body, rob_clash_hi_body_joints }, { 0, 5, rob_str_part_face, rob_clash_hi_face_joints }, { 0, 10, rob_str_part_handl, rob_clash_hi_hand_joints }, { 0, 15, rob_str_part_handr, rob_clash_hi_hand_joints }, { 0, 0, rob_str_part_board, rob_board_joints } };
-CharacterPart rob_draq_hi_parts[5] = { { 0, 0, rob_str_part_body, rob_draq_hi_body_joints }, { 0, 5, rob_str_part_face, rob_draq_hi_face_joints }, { 0, 10, rob_str_part_handl, rob_draq_hi_hand_joints }, { 0, 15, rob_str_part_handr, rob_draq_hi_hand_joints }, { 0, 0, rob_str_part_board, rob_board_joints } };
-char rob_str_part_stick[] = "_STICK";
-CharacterPart rob_neelsen_hi_parts[6] = { { 0, 0, rob_str_part_body, rob_neelsen_hi_body_joints }, { 0, 5, rob_str_part_face, rob_neelsen_hi_face_joints }, { 0, 10, rob_str_part_handl, rob_neelsen_hi_hand_joints }, { 0, 15, rob_str_part_handr, rob_neelsen_hi_hand_joints }, { 0, 0, rob_str_part_stick, rob_neelsen_stick_joints }, { 0, 0, rob_str_part_board, rob_board_joints } };
-CharacterPart rob_roger_hi_parts[5] = { { 0, 0, rob_str_part_body, rob_roger_hi_body_joints }, { 0, 5, rob_str_part_face, rob_roger_hi_face_joints }, { 0, 10, rob_str_part_handl, rob_roger_hi_hand_joints }, { 0, 15, rob_str_part_handr, rob_roger_hi_hand_joints }, { 0, 0, rob_str_part_board, rob_board_joints } };
-CharacterPart rob_beastman_hi_parts[7] = { { 0, 0, rob_str_part_body, rob_beastman_hi_body_joints }, { 0, 5, rob_str_part_face, rob_beastman_hi_face_joints }, { 0, 10, rob_str_part_handl, rob_beastman_hi_hand_joints }, { 0, 15, rob_str_part_handr, rob_beastman_hi_hand_joints }, { 0, 0, rob_str_part_kataate_r, rob_kataate_joints }, { 0, 0, rob_str_part_kataate_l, rob_kataate_l_joints }, { 0, 0, rob_str_part_board, rob_board_joints } };
-char rob_str_part_meka[] = "_MEKA";
-CharacterPart rob_tanaka_hi_parts[6] = { { 0, 0, rob_str_part_body, rob_tanaka_hi_body_joints }, { 0, 5, rob_str_part_face, rob_tanaka_hi_face_joints }, { 0, 10, rob_str_part_handl, rob_tanaka_hi_hand_joints }, { 0, 15, rob_str_part_handr, rob_tanaka_hi_hand_joints }, { 0, 0, rob_str_part_meka, rob_tanaka_meka_joints }, { 0, 0, rob_str_part_board, rob_board_joints } };
-CharacterPart rob_baba_hi_parts[7] = { { 0, 0, rob_str_part_body, rob_baba_hi_body_joints }, { 0, 5, rob_str_part_face, rob_baba_hi_face_joints }, { 0, 10, rob_str_part_handl, rob_baba_hi_hand_joints }, { 0, 15, rob_str_part_handr, rob_baba_hi_hand_joints }, { 0, 0, rob_str_part_kataate_r, rob_kataate_joints }, { 0, 0, rob_str_part_kataate_l, rob_kataate_l_joints }, { 0, 0, rob_str_part_board, rob_board_joints } };
-CharacterPart rob_kate_hi_parts[5] = { { 0, 0, rob_str_part_body, rob_kate_hi_body_joints }, { 0, 5, rob_str_part_face, rob_kate_hi_face_joints }, { 0, 10, rob_str_part_handl, rob_kate_hi_hand_joints }, { 0, 15, rob_str_part_handr, rob_kate_hi_hand_joints }, { 0, 0, rob_str_part_board, rob_board_joints } };
-char rob_str_part_owl[] = "_OWL";
-CharacterPart rob_arrow_hi_parts[6] = { { 0, 0, rob_str_part_body, rob_arrow_hi_body_joints }, { 0, 5, rob_str_part_face, rob_arrow_hi_face_joints }, { 0, 10, rob_str_part_handl, rob_arrow_hi_hand_joints }, { 0, 15, rob_str_part_handr, rob_arrow_hi_hand_joints }, { 0, 0, rob_str_part_owl, rob_arrow_owl_joints }, { 0, 0, rob_str_part_board, rob_board_joints } };
-CharacterPart rob_leon_hi_parts[5] = { { 0, 0, rob_str_part_body, rob_leon_hi_body_joints }, { 0, 5, rob_str_part_face, rob_leon_hi_face_joints }, { 0, 10, rob_str_part_handl, rob_leon_hi_hand_joints }, { 0, 15, rob_str_part_handr, rob_leon_hi_hand_joints }, { 0, 0, rob_str_part_board, rob_board_joints } };
-CharacterPart rob_gordon_hi_parts[5] = { { 0, 0, rob_str_part_body, rob_gordon_hi_body_joints }, { 0, 5, rob_str_part_face, rob_gordon_hi_face_joints }, { 0, 10, rob_str_part_handl, rob_gordon_hi_hand_joints }, { 0, 15, rob_str_part_handr, rob_gordon_hi_hand_joints }, { 0, 0, rob_str_part_board, rob_board_joints } };
-CharacterPart rob_michael_hi_parts[5] = { { 0, 0, rob_str_part_body, rob_michael_hi_body_joints }, { 0, 5, rob_str_part_face, rob_michael_hi_face_joints }, { 0, 10, rob_str_part_handl, rob_michael_hi_hand_joints }, { 0, 15, rob_str_part_handr, rob_michael_hi_hand_joints }, { 0, 0, rob_str_part_board, rob_board_joints } };
-CharacterPart rob_guster_hi_parts[5] = { { 0, 0, rob_str_part_body, rob_guster_hi_body_joints }, { 0, 5, rob_str_part_face, rob_guster_hi_face_joints }, { 0, 10, rob_str_part_handl, rob_guster_hi_hand_joints }, { 0, 15, rob_str_part_handr, rob_guster_hi_hand_joints }, { 0, 0, rob_str_part_board, rob_board_joints } };
-CharacterPart rob_james_hi_parts[5] = { { 0, 0, rob_str_part_body, rob_james_hi_body_joints }, { 0, 5, rob_str_part_face, rob_james_hi_face_joints }, { 0, 10, rob_str_part_handl, rob_james_hi_hand_joints }, { 0, 15, rob_str_part_handr, rob_james_hi_hand_joints }, { 0, 0, rob_str_part_board, rob_board_joints } };
-CharacterPart rob_blood_hi_parts[5] = { { 0, 0, rob_str_part_body, rob_blood_hi_body_joints }, { 0, 5, rob_str_part_face, rob_blood_hi_face_joints }, { 0, 10, rob_str_part_handl, rob_blood_hi_hand_joints }, { 0, 15, rob_str_part_handr, rob_blood_hi_hand_joints }, { 0, 0, rob_str_part_board, rob_board_joints } };
-CharacterPart rob_shadow_hi_parts[5] = { { 0, 0, rob_str_part_body, rob_shadow_hi_body_joints }, { 0, 5, rob_str_part_face, rob_shadow_hi_face_joints }, { 0, 10, rob_str_part_handl, rob_shadow_hi_hand_joints }, { 0, 15, rob_str_part_handr, rob_shadow_hi_hand_joints }, { 0, 0, rob_str_part_board, rob_board_joints } };
-CharacterPart rob_mrs_hi_parts[5] = { { 0, 0, rob_str_part_body, rob_mrs_hi_body_joints }, { 0, 5, rob_str_part_face, rob_mrs_hi_face_joints }, { 0, 10, rob_str_part_handl, rob_mrs_hi_hand_joints }, { 0, 15, rob_str_part_handr, rob_mrs_hi_hand_joints }, { 0, 0, rob_str_part_board, rob_board_joints } };
-CharacterPart rob_goma_hi_parts[5] = { { 0, 0, rob_str_part_body, rob_goma_hi_body_joints }, { 0, 5, rob_str_part_face, rob_goma_hi_face_joints }, { 0, 10, rob_str_part_handl, rob_goma_hi_hand_joints }, { 0, 15, rob_str_part_handr, rob_goma_hi_hand_joints }, { 0, 0, rob_str_part_board, rob_board_joints } };
-CharacterPart rob_shio_hi_parts[5] = { { 0, 0, rob_str_part_body, rob_shio_hi_body_joints }, { 0, 5, rob_str_part_face, rob_shio_hi_face_joints }, { 0, 10, rob_str_part_handl, rob_shio_hi_hand_joints }, { 0, 15, rob_str_part_handr, rob_shio_hi_hand_joints }, { 0, 0, rob_str_part_board, rob_board_joints } };
-CharacterPart rob_ead_hi_parts[5] = { { 0, 0, rob_str_part_body, rob_ead_hi_body_joints }, { 0, 5, rob_str_part_face, rob_ead_hi_face_joints }, { 0, 10, rob_str_part_handl, rob_ead_hi_hand_joints }, { 0, 15, rob_str_part_handr, rob_ead_hi_hand_joints }, { 0, 0, rob_str_part_board, rob_board_joints } };
-CharacterPart rob_zoda_hi_parts[5] = { { 0, 0, rob_str_part_body, rob_zoda_hi_body_joints }, { 0, 5, rob_str_part_face, rob_zoda_hi_face_joints }, { 0, 10, rob_str_part_handl, rob_zoda_hi_hand_joints }, { 0, 15, rob_str_part_handr, rob_zoda_hi_hand_joints }, { 0, 0, rob_str_part_board, rob_board_joints } };
-CharacterPart rob_billy_hi_parts[5] = { { 0, 0, rob_str_part_body, rob_billy_hi_body_joints }, { 0, 5, rob_str_part_face, rob_billy_hi_face_joints }, { 0, 10, rob_str_part_handl, rob_billy_hi_hand_joints }, { 0, 15, rob_str_part_handr, rob_billy_hi_hand_joints }, { 0, 0, rob_str_part_board, rob_board_joints } };
-CharacterPart rob_gazelle_hi_parts[5] = { { 0, 0, rob_str_part_body, rob_gazelle_hi_body_joints }, { 0, 5, rob_str_part_face, rob_gazelle_hi_face_joints }, { 0, 10, rob_str_part_handl, rob_gazelle_hi_hand_joints }, { 0, 15, rob_str_part_handr, rob_gazelle_hi_hand_joints }, { 0, 0, rob_str_part_board, rob_board_joints } };
-CharacterPart rob_rex_hi_parts[5] = { { 0, 0, rob_str_part_body, rob_rex_hi_body_joints }, { 0, 5, rob_str_part_face, rob_rex_hi_face_joints }, { 0, 10, rob_str_part_handl, rob_rex_hi_hand_joints }, { 0, 15, rob_str_part_handr, rob_rex_hi_hand_joints }, { 0, 0, rob_str_part_board, rob_board_joints } };
-CharacterPart rob_prisia_hi_parts[7] = { { 0, 0, rob_str_part_body, rob_prisia_hi_body_joints }, { 0, 5, rob_str_part_face, rob_prisia_hi_face_joints }, { 0, 10, rob_str_part_handl, rob_prisia_hi_hand_joints }, { 0, 15, rob_str_part_handr, rob_prisia_hi_hand_joints }, { 0, 0, rob_str_part_kataate_r, rob_kataate_joints }, { 0, 0, rob_str_part_kataate_l, rob_kataate_l_joints }, { 0, 0, rob_str_part_board, rob_board_joints } };
-char rob_str_part_katana[] = "_KATANA";
-CharacterPart rob_daigoroh_hi_parts[6] = { { 0, 0, rob_str_part_body, rob_daigoroh_hi_body_joints }, { 0, 5, rob_str_part_face, rob_daigoroh_hi_face_joints }, { 0, 10, rob_str_part_handl, rob_daigoroh_hi_hand_joints }, { 0, 15, rob_str_part_handr, rob_daigoroh_hi_hand_joints }, { 0, 0, rob_str_part_katana, rob_daigoroh_katana_joints }, { 0, 0, rob_str_part_board, rob_board_joints } };
-CharacterPart rob_qqq_hi_parts[5] = { { 0, 0, rob_str_part_body, rob_qqq_hi_body_joints }, { 0, 5, rob_str_part_face, rob_qqq_hi_face_joints }, { 0, 10, rob_str_part_handl, rob_qqq_hi_hand_joints }, { 0, 15, rob_str_part_handr, rob_qqq_hi_hand_joints }, { 0, 0, rob_str_part_board, rob_board_joints } };
-CharacterPart rob_digiboy_hi_parts[5] = { { 0, 0, rob_str_part_body, rob_digiboy_hi_body_joints }, { 0, 5, rob_str_part_face, rob_digiboy_hi_face_joints }, { 0, 10, rob_str_part_handl, rob_digiboy_hi_hand_joints }, { 0, 15, rob_str_part_handr, rob_digiboy_hi_hand_joints }, { 0, 0, rob_str_part_board, rob_board_joints } };
-CharacterPart rob_don_hi_parts[6] = { { 0, 0, rob_str_part_body, rob_don_hi_body_joints }, { 0, 5, rob_str_part_face, rob_don_hi_face_joints }, { 0, 10, rob_str_part_handl, rob_don_hi_hand_joints }, { 0, 15, rob_str_part_handr, rob_don_hi_hand_joints }, { 0, 0, rob_str_part_stick, rob_don_stick_joints }, { 0, 0, rob_str_part_board, rob_board_joints } };
-char rob_str_part_op[] = "_OP";
-CharacterPart rob_pj_hi_parts[6] = { { 0, 0, rob_str_part_body, rob_pj_hi_body_joints }, { 0, 5, rob_str_part_face, rob_pj_hi_face_joints }, { 0, 10, rob_str_part_handl, rob_pj_hi_hand_joints }, { 0, 15, rob_str_part_handr, rob_pj_hi_hand_joints }, { 0, 0, rob_str_part_op, rob_pj_op_joints }, { 0, 0, rob_str_part_board, rob_board_joints } };
-CharacterPart rob_dai_hi_parts[5] = { { 0, 0, rob_str_part_body, rob_dai_hi_body_joints }, { 0, 5, rob_str_part_face, rob_dai_hi_face_joints }, { 0, 10, rob_str_part_handl, rob_dai_hi_hand_joints }, { 0, 15, rob_str_part_handr, rob_dai_hi_hand_joints }, { 0, 0, rob_str_part_board, rob_board_joints } };
-CharacterPart rob_san_hi_parts[5] = { { 0, 0, rob_str_part_body, rob_san_hi_body_joints }, { 0, 5, rob_str_part_face, rob_san_hi_face_joints }, { 0, 10, rob_str_part_handl, rob_san_hi_hand_joints }, { 0, 15, rob_str_part_handr, rob_san_hi_hand_joints }, { 0, 0, rob_str_part_board, rob_board_joints } };
-CharacterPart rob_gen_hi_parts[5] = { { 0, 0, rob_str_part_body, rob_gen_hi_body_joints }, { 0, 5, rob_str_part_face, rob_gen_hi_face_joints }, { 0, 10, rob_str_part_handl, rob_gen_hi_hand_joints }, { 0, 15, rob_str_part_handr, rob_gen_hi_hand_joints }, { 0, 0, rob_str_part_board, rob_board_joints } };
-CharacterPart rob_lily_hi_parts[5] = { { 0, 0, rob_str_part_body, rob_lily_hi_body_joints }, { 0, 5, rob_str_part_face, rob_lily_hi_face_joints }, { 0, 10, rob_str_part_handl, rob_lily_hi_hand_joints }, { 0, 15, rob_str_part_handr, rob_lily_hi_hand_joints }, { 0, 0, rob_str_part_board, rob_board_joints } };
-char rob_str_part_card_joker01[] = "_CARD_JOKER01";
-char rob_str_part_card_joker02[] = "_CARD_JOKER02";
-char rob_str_part_card_joker03[] = "_CARD_JOKER03";
-char rob_str_part_card_joker04[] = "_CARD_JOKER04";
-char rob_str_part_card_ace01[] = "_CARD_ACE01";
-char rob_str_part_card_ace02[] = "_CARD_ACE02";
-char rob_str_part_card_ace03[] = "_CARD_ACE03";
-char rob_str_part_card_ace04[] = "_CARD_ACE04";
-char rob_str_part_ball01[] = "_BALL01";
-char rob_str_part_ball02[] = "_BALL02";
-char rob_str_part_ball03[] = "_BALL03";
-char rob_str_part_ball04[] = "_BALL04";
-char rob_str_part_ball05[] = "_BALL05";
-char rob_str_part_ball06[] = "_BALL06";
-char rob_str_part_ball07[] = "_BALL07";
-char rob_str_part_ball08[] = "_BALL08";
-CharacterPart rob_spade_hi_parts[21] = { { 0, 0, rob_str_part_body, rob_spade_hi_body_joints }, { 0, 5, rob_str_part_face, rob_spade_hi_face_joints }, { 0, 10, rob_str_part_handl, rob_spade_hi_hand_joints }, { 0, 15, rob_str_part_handr, rob_spade_hi_hand_joints }, { 0, 0, rob_str_part_card_joker01, rob_spade_card_ball_joints }, { 0, 0, rob_str_part_card_joker02, rob_spade_card_ball_joints }, { 0, 0, rob_str_part_card_joker03, rob_spade_card_ball_joints }, { 0, 0, rob_str_part_card_joker04, rob_spade_card_ball_joints }, { 0, 0, rob_str_part_card_ace01, rob_spade_card_ball_joints }, { 0, 0, rob_str_part_card_ace02, rob_spade_card_ball_joints }, { 0, 0, rob_str_part_card_ace03, rob_spade_card_ball_joints }, { 0, 0, rob_str_part_card_ace04, rob_spade_card_ball_joints }, { 0, 0, rob_str_part_ball01, rob_spade_card_ball_joints }, { 0, 0, rob_str_part_ball02, rob_spade_card_ball_joints }, { 0, 0, rob_str_part_ball03, rob_spade_card_ball_joints }, { 0, 0, rob_str_part_ball04, rob_spade_card_ball_joints }, { 0, 0, rob_str_part_ball05, rob_spade_card_ball_joints }, { 0, 0, rob_str_part_ball06, rob_spade_card_ball_joints }, { 0, 0, rob_str_part_ball07, rob_spade_card_ball_joints }, { 0, 0, rob_str_part_ball08, rob_spade_card_ball_joints }, { 0, 0, rob_str_part_board, rob_board_joints } };
-CharacterPart rob_sherlock_hi_parts[5] = { { 0, 0, rob_str_part_body, rob_sherlock_hi_body_joints }, { 0, 5, rob_str_part_face, rob_sherlock_hi_face_joints }, { 0, 10, rob_str_part_handl, rob_sherlock_hi_hand_joints }, { 0, 15, rob_str_part_handr, rob_sherlock_hi_hand_joints }, { 0, 0, rob_str_part_board, rob_board_joints } };
-CharacterPart rob_interviewer_hi_parts[5] = { { 0, 0, rob_str_part_body, rob_interviewer_hi_body_joints }, { 0, 5, rob_str_part_face, rob_interviewer_hi_face_joints }, { 0, 10, rob_str_part_handl, rob_interviewer_hi_hand_joints }, { 0, 15, rob_str_part_handr, rob_interviewer_hi_hand_joints }, { 0, 0, rob_str_part_board, rob_board_joints } };
+CharacterPart rob_falcon_hi_parts[6] = {
+    { 0, 0, "BODY", rob_falcon_hi_body_joints }, { 0, 5, "FACE", rob_falcon_hi_face_joints },
+    { 0, 10, "HANDL", rob_falcon_hi_hand_joints }, { 0, 15, "HANDR", rob_falcon_hi_hand_joints },
+    { 0, 0, "KATAATE", rob_kataate_joints }, { 0, 0, "_BOARD", rob_board_joints },
+};
+CharacterPart rob_boss_hi_parts[5] = {
+    { 0, 0, "BODY", rob_boss_hi_body_joints }, { 0, 5, "FACE", rob_boss_hi_face_joints },
+    { 0, 10, "HANDL", rob_boss_hi_hand_joints }, { 0, 15, "HANDR", rob_boss_hi_hand_joints },
+    { 0, 0, "_BOARD", rob_board_joints },
+};
+CharacterPart rob_goroh_hi_parts[5] = {
+    { 0, 0, "BODY", rob_goroh_hi_body_joints }, { 0, 5, "FACE", rob_goroh_hi_face_joints },
+    { 0, 10, "HANDL", rob_goroh_hi_hand_joints }, { 0, 15, "HANDR", rob_goroh_hi_hand_joints },
+    { 0, 0, "_BOARD", rob_board_joints },
+};
+CharacterPart rob_pico_hi_parts[5] = {
+    { 0, 0, "BODY", rob_pico_hi_body_joints }, { 0, 5, "FACE", rob_pico_hi_face_joints },
+    { 0, 10, "HANDL", rob_pico_hi_hand_joints }, { 0, 15, "HANDR", rob_pico_hi_hand_joints },
+    { 0, 0, "_BOARD", rob_board_joints },
+};
+CharacterPart rob_stewart_hi_parts[5] = {
+    { 0, 0, "BODY", rob_stewart_hi_body_joints }, { 0, 5, "FACE", rob_stewart_hi_face_joints },
+    { 0, 10, "HANDL", rob_stewart_hi_hand_joints }, { 0, 15, "HANDR", rob_stewart_hi_hand_joints },
+    { 0, 0, "_BOARD", rob_board_joints },
+};
+CharacterPart rob_jody_hi_parts[7] = {
+    { 0, 0, "BODY", rob_jody_hi_body_joints }, { 0, 5, "FACE", rob_jody_hi_face_joints },
+    { 0, 10, "HANDL", rob_jody_hi_hand_joints }, { 0, 15, "HANDR", rob_jody_hi_hand_joints },
+    { 0, 0, "KATAATE_R", rob_kataate_joints }, { 0, 0, "KATAATE_L", rob_kataate_l_joints },
+    { 0, 0, "_BOARD", rob_board_joints },
+};
+CharacterPart rob_jack_hi_parts[5] = {
+    { 0, 0, "BODY", rob_jack_hi_body_joints }, { 0, 5, "FACE", rob_jack_hi_face_joints },
+    { 0, 10, "HANDL", rob_jack_hi_hand_joints }, { 0, 15, "HANDR", rob_jack_hi_hand_joints },
+    { 0, 0, "_BOARD", rob_board_joints },
+};
+CharacterPart rob_octman_hi_parts[3] = {
+    { 0, 0, "BODY", rob_octman_hi_body_joints }, { 0, 5, "FACE", rob_octman_hi_face_joints },
+    { 0, 0, "_BOARD", rob_board_joints },
+};
+CharacterPart rob_clash_hi_parts[5] = {
+    { 0, 0, "BODY", rob_clash_hi_body_joints }, { 0, 5, "FACE", rob_clash_hi_face_joints },
+    { 0, 10, "HANDL", rob_clash_hi_hand_joints }, { 0, 15, "HANDR", rob_clash_hi_hand_joints },
+    { 0, 0, "_BOARD", rob_board_joints },
+};
+CharacterPart rob_draq_hi_parts[5] = {
+    { 0, 0, "BODY", rob_draq_hi_body_joints }, { 0, 5, "FACE", rob_draq_hi_face_joints },
+    { 0, 10, "HANDL", rob_draq_hi_hand_joints }, { 0, 15, "HANDR", rob_draq_hi_hand_joints },
+    { 0, 0, "_BOARD", rob_board_joints },
+};
+CharacterPart rob_neelsen_hi_parts[6] = {
+    { 0, 0, "BODY", rob_neelsen_hi_body_joints }, { 0, 5, "FACE", rob_neelsen_hi_face_joints },
+    { 0, 10, "HANDL", rob_neelsen_hi_hand_joints }, { 0, 15, "HANDR", rob_neelsen_hi_hand_joints },
+    { 0, 0, "_STICK", rob_neelsen_stick_joints }, { 0, 0, "_BOARD", rob_board_joints },
+};
+CharacterPart rob_roger_hi_parts[5] = {
+    { 0, 0, "BODY", rob_roger_hi_body_joints }, { 0, 5, "FACE", rob_roger_hi_face_joints },
+    { 0, 10, "HANDL", rob_roger_hi_hand_joints }, { 0, 15, "HANDR", rob_roger_hi_hand_joints },
+    { 0, 0, "_BOARD", rob_board_joints },
+};
+CharacterPart rob_beastman_hi_parts[7] = {
+    { 0, 0, "BODY", rob_beastman_hi_body_joints }, { 0, 5, "FACE", rob_beastman_hi_face_joints },
+    { 0, 10, "HANDL", rob_beastman_hi_hand_joints }, { 0, 15, "HANDR", rob_beastman_hi_hand_joints },
+    { 0, 0, "KATAATE_R", rob_kataate_joints }, { 0, 0, "KATAATE_L", rob_kataate_l_joints },
+    { 0, 0, "_BOARD", rob_board_joints },
+};
+CharacterPart rob_tanaka_hi_parts[6] = {
+    { 0, 0, "BODY", rob_tanaka_hi_body_joints }, { 0, 5, "FACE", rob_tanaka_hi_face_joints },
+    { 0, 10, "HANDL", rob_tanaka_hi_hand_joints }, { 0, 15, "HANDR", rob_tanaka_hi_hand_joints },
+    { 0, 0, "_MEKA", rob_tanaka_meka_joints }, { 0, 0, "_BOARD", rob_board_joints },
+};
+CharacterPart rob_baba_hi_parts[7] = {
+    { 0, 0, "BODY", rob_baba_hi_body_joints }, { 0, 5, "FACE", rob_baba_hi_face_joints },
+    { 0, 10, "HANDL", rob_baba_hi_hand_joints }, { 0, 15, "HANDR", rob_baba_hi_hand_joints },
+    { 0, 0, "KATAATE_R", rob_kataate_joints }, { 0, 0, "KATAATE_L", rob_kataate_l_joints },
+    { 0, 0, "_BOARD", rob_board_joints },
+};
+CharacterPart rob_kate_hi_parts[5] = {
+    { 0, 0, "BODY", rob_kate_hi_body_joints }, { 0, 5, "FACE", rob_kate_hi_face_joints },
+    { 0, 10, "HANDL", rob_kate_hi_hand_joints }, { 0, 15, "HANDR", rob_kate_hi_hand_joints },
+    { 0, 0, "_BOARD", rob_board_joints },
+};
+CharacterPart rob_arrow_hi_parts[6] = {
+    { 0, 0, "BODY", rob_arrow_hi_body_joints }, { 0, 5, "FACE", rob_arrow_hi_face_joints },
+    { 0, 10, "HANDL", rob_arrow_hi_hand_joints }, { 0, 15, "HANDR", rob_arrow_hi_hand_joints },
+    { 0, 0, "_OWL", rob_arrow_owl_joints }, { 0, 0, "_BOARD", rob_board_joints },
+};
+CharacterPart rob_leon_hi_parts[5] = {
+    { 0, 0, "BODY", rob_leon_hi_body_joints }, { 0, 5, "FACE", rob_leon_hi_face_joints },
+    { 0, 10, "HANDL", rob_leon_hi_hand_joints }, { 0, 15, "HANDR", rob_leon_hi_hand_joints },
+    { 0, 0, "_BOARD", rob_board_joints },
+};
+CharacterPart rob_gordon_hi_parts[5] = {
+    { 0, 0, "BODY", rob_gordon_hi_body_joints }, { 0, 5, "FACE", rob_gordon_hi_face_joints },
+    { 0, 10, "HANDL", rob_gordon_hi_hand_joints }, { 0, 15, "HANDR", rob_gordon_hi_hand_joints },
+    { 0, 0, "_BOARD", rob_board_joints },
+};
+CharacterPart rob_michael_hi_parts[5] = {
+    { 0, 0, "BODY", rob_michael_hi_body_joints }, { 0, 5, "FACE", rob_michael_hi_face_joints },
+    { 0, 10, "HANDL", rob_michael_hi_hand_joints }, { 0, 15, "HANDR", rob_michael_hi_hand_joints },
+    { 0, 0, "_BOARD", rob_board_joints },
+};
+CharacterPart rob_guster_hi_parts[5] = {
+    { 0, 0, "BODY", rob_guster_hi_body_joints }, { 0, 5, "FACE", rob_guster_hi_face_joints },
+    { 0, 10, "HANDL", rob_guster_hi_hand_joints }, { 0, 15, "HANDR", rob_guster_hi_hand_joints },
+    { 0, 0, "_BOARD", rob_board_joints },
+};
+CharacterPart rob_james_hi_parts[5] = {
+    { 0, 0, "BODY", rob_james_hi_body_joints }, { 0, 5, "FACE", rob_james_hi_face_joints },
+    { 0, 10, "HANDL", rob_james_hi_hand_joints }, { 0, 15, "HANDR", rob_james_hi_hand_joints },
+    { 0, 0, "_BOARD", rob_board_joints },
+};
+CharacterPart rob_blood_hi_parts[5] = {
+    { 0, 0, "BODY", rob_blood_hi_body_joints }, { 0, 5, "FACE", rob_blood_hi_face_joints },
+    { 0, 10, "HANDL", rob_blood_hi_hand_joints }, { 0, 15, "HANDR", rob_blood_hi_hand_joints },
+    { 0, 0, "_BOARD", rob_board_joints },
+};
+CharacterPart rob_shadow_hi_parts[5] = {
+    { 0, 0, "BODY", rob_shadow_hi_body_joints }, { 0, 5, "FACE", rob_shadow_hi_face_joints },
+    { 0, 10, "HANDL", rob_shadow_hi_hand_joints }, { 0, 15, "HANDR", rob_shadow_hi_hand_joints },
+    { 0, 0, "_BOARD", rob_board_joints },
+};
+CharacterPart rob_mrs_hi_parts[5] = {
+    { 0, 0, "BODY", rob_mrs_hi_body_joints }, { 0, 5, "FACE", rob_mrs_hi_face_joints },
+    { 0, 10, "HANDL", rob_mrs_hi_hand_joints }, { 0, 15, "HANDR", rob_mrs_hi_hand_joints },
+    { 0, 0, "_BOARD", rob_board_joints },
+};
+CharacterPart rob_goma_hi_parts[5] = {
+    { 0, 0, "BODY", rob_goma_hi_body_joints }, { 0, 5, "FACE", rob_goma_hi_face_joints },
+    { 0, 10, "HANDL", rob_goma_hi_hand_joints }, { 0, 15, "HANDR", rob_goma_hi_hand_joints },
+    { 0, 0, "_BOARD", rob_board_joints },
+};
+CharacterPart rob_shio_hi_parts[5] = {
+    { 0, 0, "BODY", rob_shio_hi_body_joints }, { 0, 5, "FACE", rob_shio_hi_face_joints },
+    { 0, 10, "HANDL", rob_shio_hi_hand_joints }, { 0, 15, "HANDR", rob_shio_hi_hand_joints },
+    { 0, 0, "_BOARD", rob_board_joints },
+};
+CharacterPart rob_ead_hi_parts[5] = {
+    { 0, 0, "BODY", rob_ead_hi_body_joints }, { 0, 5, "FACE", rob_ead_hi_face_joints },
+    { 0, 10, "HANDL", rob_ead_hi_hand_joints }, { 0, 15, "HANDR", rob_ead_hi_hand_joints },
+    { 0, 0, "_BOARD", rob_board_joints },
+};
+CharacterPart rob_zoda_hi_parts[5] = {
+    { 0, 0, "BODY", rob_zoda_hi_body_joints }, { 0, 5, "FACE", rob_zoda_hi_face_joints },
+    { 0, 10, "HANDL", rob_zoda_hi_hand_joints }, { 0, 15, "HANDR", rob_zoda_hi_hand_joints },
+    { 0, 0, "_BOARD", rob_board_joints },
+};
+CharacterPart rob_billy_hi_parts[5] = {
+    { 0, 0, "BODY", rob_billy_hi_body_joints }, { 0, 5, "FACE", rob_billy_hi_face_joints },
+    { 0, 10, "HANDL", rob_billy_hi_hand_joints }, { 0, 15, "HANDR", rob_billy_hi_hand_joints },
+    { 0, 0, "_BOARD", rob_board_joints },
+};
+CharacterPart rob_gazelle_hi_parts[5] = {
+    { 0, 0, "BODY", rob_gazelle_hi_body_joints }, { 0, 5, "FACE", rob_gazelle_hi_face_joints },
+    { 0, 10, "HANDL", rob_gazelle_hi_hand_joints }, { 0, 15, "HANDR", rob_gazelle_hi_hand_joints },
+    { 0, 0, "_BOARD", rob_board_joints },
+};
+CharacterPart rob_rex_hi_parts[5] = {
+    { 0, 0, "BODY", rob_rex_hi_body_joints }, { 0, 5, "FACE", rob_rex_hi_face_joints },
+    { 0, 10, "HANDL", rob_rex_hi_hand_joints }, { 0, 15, "HANDR", rob_rex_hi_hand_joints },
+    { 0, 0, "_BOARD", rob_board_joints },
+};
+CharacterPart rob_prisia_hi_parts[7] = {
+    { 0, 0, "BODY", rob_prisia_hi_body_joints }, { 0, 5, "FACE", rob_prisia_hi_face_joints },
+    { 0, 10, "HANDL", rob_prisia_hi_hand_joints }, { 0, 15, "HANDR", rob_prisia_hi_hand_joints },
+    { 0, 0, "KATAATE_R", rob_kataate_joints }, { 0, 0, "KATAATE_L", rob_kataate_l_joints },
+    { 0, 0, "_BOARD", rob_board_joints },
+};
+CharacterPart rob_daigoroh_hi_parts[6] = {
+    { 0, 0, "BODY", rob_daigoroh_hi_body_joints }, { 0, 5, "FACE", rob_daigoroh_hi_face_joints },
+    { 0, 10, "HANDL", rob_daigoroh_hi_hand_joints }, { 0, 15, "HANDR", rob_daigoroh_hi_hand_joints },
+    { 0, 0, "_KATANA", rob_daigoroh_katana_joints }, { 0, 0, "_BOARD", rob_board_joints },
+};
+CharacterPart rob_qqq_hi_parts[5] = {
+    { 0, 0, "BODY", rob_qqq_hi_body_joints }, { 0, 5, "FACE", rob_qqq_hi_face_joints },
+    { 0, 10, "HANDL", rob_qqq_hi_hand_joints }, { 0, 15, "HANDR", rob_qqq_hi_hand_joints },
+    { 0, 0, "_BOARD", rob_board_joints },
+};
+CharacterPart rob_digiboy_hi_parts[5] = {
+    { 0, 0, "BODY", rob_digiboy_hi_body_joints }, { 0, 5, "FACE", rob_digiboy_hi_face_joints },
+    { 0, 10, "HANDL", rob_digiboy_hi_hand_joints }, { 0, 15, "HANDR", rob_digiboy_hi_hand_joints },
+    { 0, 0, "_BOARD", rob_board_joints },
+};
+CharacterPart rob_don_hi_parts[6] = {
+    { 0, 0, "BODY", rob_don_hi_body_joints }, { 0, 5, "FACE", rob_don_hi_face_joints },
+    { 0, 10, "HANDL", rob_don_hi_hand_joints }, { 0, 15, "HANDR", rob_don_hi_hand_joints },
+    { 0, 0, "_STICK", rob_don_stick_joints }, { 0, 0, "_BOARD", rob_board_joints },
+};
+CharacterPart rob_pj_hi_parts[6] = {
+    { 0, 0, "BODY", rob_pj_hi_body_joints }, { 0, 5, "FACE", rob_pj_hi_face_joints },
+    { 0, 10, "HANDL", rob_pj_hi_hand_joints }, { 0, 15, "HANDR", rob_pj_hi_hand_joints },
+    { 0, 0, "_OP", rob_pj_op_joints }, { 0, 0, "_BOARD", rob_board_joints },
+};
+CharacterPart rob_dai_hi_parts[5] = {
+    { 0, 0, "BODY", rob_dai_hi_body_joints }, { 0, 5, "FACE", rob_dai_hi_face_joints },
+    { 0, 10, "HANDL", rob_dai_hi_hand_joints }, { 0, 15, "HANDR", rob_dai_hi_hand_joints },
+    { 0, 0, "_BOARD", rob_board_joints },
+};
+CharacterPart rob_san_hi_parts[5] = {
+    { 0, 0, "BODY", rob_san_hi_body_joints }, { 0, 5, "FACE", rob_san_hi_face_joints },
+    { 0, 10, "HANDL", rob_san_hi_hand_joints }, { 0, 15, "HANDR", rob_san_hi_hand_joints },
+    { 0, 0, "_BOARD", rob_board_joints },
+};
+CharacterPart rob_gen_hi_parts[5] = {
+    { 0, 0, "BODY", rob_gen_hi_body_joints }, { 0, 5, "FACE", rob_gen_hi_face_joints },
+    { 0, 10, "HANDL", rob_gen_hi_hand_joints }, { 0, 15, "HANDR", rob_gen_hi_hand_joints },
+    { 0, 0, "_BOARD", rob_board_joints },
+};
+CharacterPart rob_lily_hi_parts[5] = {
+    { 0, 0, "BODY", rob_lily_hi_body_joints }, { 0, 5, "FACE", rob_lily_hi_face_joints },
+    { 0, 10, "HANDL", rob_lily_hi_hand_joints }, { 0, 15, "HANDR", rob_lily_hi_hand_joints },
+    { 0, 0, "_BOARD", rob_board_joints },
+};
+CharacterPart rob_spade_hi_parts[21] = {
+    { 0, 0, "BODY", rob_spade_hi_body_joints }, { 0, 5, "FACE", rob_spade_hi_face_joints },
+    { 0, 10, "HANDL", rob_spade_hi_hand_joints }, { 0, 15, "HANDR", rob_spade_hi_hand_joints },
+    { 0, 0, "_CARD_JOKER01", rob_spade_card_ball_joints }, { 0, 0, "_CARD_JOKER02", rob_spade_card_ball_joints },
+    { 0, 0, "_CARD_JOKER03", rob_spade_card_ball_joints }, { 0, 0, "_CARD_JOKER04", rob_spade_card_ball_joints },
+    { 0, 0, "_CARD_ACE01", rob_spade_card_ball_joints }, { 0, 0, "_CARD_ACE02", rob_spade_card_ball_joints },
+    { 0, 0, "_CARD_ACE03", rob_spade_card_ball_joints }, { 0, 0, "_CARD_ACE04", rob_spade_card_ball_joints },
+    { 0, 0, "_BALL01", rob_spade_card_ball_joints }, { 0, 0, "_BALL02", rob_spade_card_ball_joints },
+    { 0, 0, "_BALL03", rob_spade_card_ball_joints }, { 0, 0, "_BALL04", rob_spade_card_ball_joints },
+    { 0, 0, "_BALL05", rob_spade_card_ball_joints }, { 0, 0, "_BALL06", rob_spade_card_ball_joints },
+    { 0, 0, "_BALL07", rob_spade_card_ball_joints }, { 0, 0, "_BALL08", rob_spade_card_ball_joints },
+    { 0, 0, "_BOARD", rob_board_joints },
+};
+CharacterPart rob_sherlock_hi_parts[5] = {
+    { 0, 0, "BODY", rob_sherlock_hi_body_joints }, { 0, 5, "FACE", rob_sherlock_hi_face_joints },
+    { 0, 10, "HANDL", rob_sherlock_hi_hand_joints }, { 0, 15, "HANDR", rob_sherlock_hi_hand_joints },
+    { 0, 0, "_BOARD", rob_board_joints },
+};
+CharacterPart rob_interviewer_hi_parts[5] = {
+    { 0, 0, "BODY", rob_interviewer_hi_body_joints }, { 0, 5, "FACE", rob_interviewer_hi_face_joints },
+    { 0, 10, "HANDL", rob_interviewer_hi_hand_joints }, { 0, 15, "HANDR", rob_interviewer_hi_hand_joints },
+    { 0, 0, "_BOARD", rob_board_joints },
+};
 char rob_str_part_c_hara[] = "c_hara";
 CharacterPart rob_falcon_1000_parts[1] = { { 0, 0, rob_str_part_c_hara, rob_falcon_1000_c_hara_joints } };
 CharacterPart rob_boss_1000_parts[1] = { { 0, 0, rob_str_part_c_hara, rob_boss_1000_c_hara_joints } };
@@ -736,14 +758,20 @@ CharacterPart rob_octman_1000_parts[1] = { { 0, 0, rob_str_part_c_hara, rob_octm
 CharacterPart rob_clash_1000_parts[1] = { { 0, 0, rob_str_part_c_hara, rob_clash_1000_c_hara_joints } };
 CharacterPart rob_draq_1000_parts[1] = { { 0, 0, rob_str_part_c_hara, rob_draq_1000_c_hara_joints } };
 CharacterPart rob_jack_1000_parts[1] = { { 0, 0, rob_str_part_c_hara, rob_jack_1000_c_hara_joints } };
-CharacterPart rob_neelsen_1000_parts[2] = { { 0, 0, rob_str_part_c_hara, rob_neelsen_1000_c_hara_joints }, { 0, 0, rob_str_part_stick, rob_neelsen_stick_joints } };
+CharacterPart rob_neelsen_1000_parts[2] = {
+    { 0, 0, rob_str_part_c_hara, rob_neelsen_1000_c_hara_joints }, { 0, 0, "_STICK", rob_neelsen_stick_joints },
+};
 CharacterPart rob_roger_1000_parts[1] = { { 0, 0, rob_str_part_c_hara, rob_roger_1000_c_hara_joints } };
 CharacterPart rob_beastman_1000_parts[1] = { { 0, 0, rob_str_part_c_hara, rob_beastman_1000_c_hara_joints } };
-CharacterPart rob_tanaka_1000_parts[2] = { { 0, 0, rob_str_part_c_hara, rob_tanaka_1000_c_hara_joints }, { 0, 0, rob_str_part_meka, rob_tanaka_meka_joints } };
+CharacterPart rob_tanaka_1000_parts[2] = {
+    { 0, 0, rob_str_part_c_hara, rob_tanaka_1000_c_hara_joints }, { 0, 0, "_MEKA", rob_tanaka_meka_joints },
+};
 CharacterPart rob_baba_1000_parts[1] = { { 0, 0, rob_str_part_c_hara, rob_baba_1000_c_hara_joints } };
 CharacterPart rob_kate_1000_parts[1] = { { 0, 0, rob_str_part_c_hara, rob_kate_1000_c_hara_joints } };
 CharacterPart rob_leon_1000_parts[1] = { { 0, 0, rob_str_part_c_hara, rob_leon_1000_c_hara_joints } };
-CharacterPart rob_arrow_1000_parts[2] = { { 0, 0, rob_str_part_c_hara, rob_arrow_1000_c_hara_joints }, { 0, 0, rob_str_part_owl, rob_arrow_owl_joints } };
+CharacterPart rob_arrow_1000_parts[2] = {
+    { 0, 0, rob_str_part_c_hara, rob_arrow_1000_c_hara_joints }, { 0, 0, "_OWL", rob_arrow_owl_joints },
+};
 CharacterPart rob_gordon_1000_parts[1] = { { 0, 0, rob_str_part_c_hara, rob_gordon_1000_c_hara_joints } };
 CharacterPart rob_michael_1000_parts[1] = { { 0, 0, rob_str_part_c_hara, rob_michael_1000_c_hara_joints } };
 CharacterPart rob_guster_1000_parts[1] = { { 0, 0, rob_str_part_c_hara, rob_guster_1000_c_hara_joints } };
@@ -751,24 +779,53 @@ CharacterPart rob_james_1000_parts[1] = { { 0, 0, rob_str_part_c_hara, rob_james
 CharacterPart rob_blood_1000_parts[1] = { { 0, 0, rob_str_part_c_hara, rob_blood_1000_c_hara_joints } };
 CharacterPart rob_shadow_1000_parts[1] = { { 0, 0, rob_str_part_c_hara, rob_shadow_1000_c_hara_joints } };
 CharacterPart rob_mrs_1000_parts[1] = { { 0, 0, rob_str_part_c_hara, rob_mrs_1000_c_hara_joints } };
-CharacterPart rob_goma_1000_parts[3] = { { 0, 0, rob_str_part_c_hara, rob_goma_1000_c_hara_joints }, { 0, 10, rob_str_part_handl, rob_goma_1000_hand_joints }, { 0, 15, rob_str_part_handr, rob_goma_1000_hand_joints } };
-CharacterPart rob_shio_1000_parts[3] = { { 0, 0, rob_str_part_c_hara, rob_shio_1000_c_hara_joints }, { 0, 10, rob_str_part_handl, rob_shio_1000_hand_joints }, { 0, 15, rob_str_part_handr, rob_shio_1000_hand_joints } };
+CharacterPart rob_goma_1000_parts[3] = {
+    { 0, 0, rob_str_part_c_hara, rob_goma_1000_c_hara_joints }, { 0, 10, "HANDL", rob_goma_1000_hand_joints },
+    { 0, 15, "HANDR", rob_goma_1000_hand_joints },
+};
+CharacterPart rob_shio_1000_parts[3] = {
+    { 0, 0, rob_str_part_c_hara, rob_shio_1000_c_hara_joints }, { 0, 10, "HANDL", rob_shio_1000_hand_joints },
+    { 0, 15, "HANDR", rob_shio_1000_hand_joints },
+};
 CharacterPart rob_ead_1000_parts[1] = { { 0, 0, rob_str_part_c_hara, rob_ead_1000_c_hara_joints } };
 CharacterPart rob_zoda_1000_parts[1] = { { 0, 0, rob_str_part_c_hara, rob_zoda_1000_c_hara_joints } };
 CharacterPart rob_gazelle_1000_parts[1] = { { 0, 0, rob_str_part_c_hara, rob_gazelle_1000_c_hara_joints } };
 CharacterPart rob_billy_1000_parts[1] = { { 0, 0, rob_str_part_c_hara, rob_billy_1000_c_hara_joints } };
 CharacterPart rob_rex_1000_parts[1] = { { 0, 0, rob_str_part_c_hara, rob_rex_1000_c_hara_joints } };
 CharacterPart rob_prisia_1000_parts[1] = { { 0, 0, rob_str_part_c_hara, rob_prisia_1000_c_hara_joints } };
-CharacterPart rob_daigoroh_1000_parts[2] = { { 0, 0, rob_str_part_c_hara, rob_daigoroh_1000_c_hara_joints }, { 0, 0, rob_str_part_katana, rob_daigoroh_katana_joints } };
+CharacterPart rob_daigoroh_1000_parts[2] = {
+    { 0, 0, rob_str_part_c_hara, rob_daigoroh_1000_c_hara_joints }, { 0, 0, "_KATANA", rob_daigoroh_katana_joints },
+};
 CharacterPart rob_qqq_1000_parts[1] = { { 0, 0, rob_str_part_c_hara, rob_qqq_1000_c_hara_joints } };
 CharacterPart rob_digiboy_1000_parts[1] = { { 0, 0, rob_str_part_c_hara, rob_digiboy_1000_c_hara_joints } };
-CharacterPart rob_don_1000_parts[2] = { { 0, 0, rob_str_part_c_hara, rob_don_1000_c_hara_joints }, { 0, 0, rob_str_part_stick, rob_don_stick_joints } };
-CharacterPart rob_pj_1000_parts[2] = { { 0, 0, rob_str_part_c_hara, rob_pj_1000_c_hara_joints }, { 0, 0, rob_str_part_op, rob_pj_op_joints } };
-CharacterPart rob_dai_1000_parts[3] = { { 0, 0, rob_str_part_c_hara, rob_dai_1000_c_hara_joints }, { 0, 10, rob_str_part_handl, rob_dai_1000_hand_joints }, { 0, 15, rob_str_part_handr, rob_dai_1000_hand_joints } };
-CharacterPart rob_san_1000_parts[3] = { { 0, 0, rob_str_part_c_hara, rob_san_1000_c_hara_joints }, { 0, 10, rob_str_part_handl, rob_san_1000_hand_joints }, { 0, 15, rob_str_part_handr, rob_san_1000_hand_joints } };
-CharacterPart rob_gen_1000_parts[3] = { { 0, 0, rob_str_part_c_hara, rob_gen_1000_c_hara_joints }, { 0, 10, rob_str_part_handl, rob_gen_1000_hand_joints }, { 0, 15, rob_str_part_handr, rob_gen_1000_hand_joints } };
+CharacterPart rob_don_1000_parts[2] = {
+    { 0, 0, rob_str_part_c_hara, rob_don_1000_c_hara_joints }, { 0, 0, "_STICK", rob_don_stick_joints },
+};
+CharacterPart rob_pj_1000_parts[2] = { { 0, 0, rob_str_part_c_hara, rob_pj_1000_c_hara_joints }, { 0, 0, "_OP", rob_pj_op_joints } };
+CharacterPart rob_dai_1000_parts[3] = {
+    { 0, 0, rob_str_part_c_hara, rob_dai_1000_c_hara_joints }, { 0, 10, "HANDL", rob_dai_1000_hand_joints },
+    { 0, 15, "HANDR", rob_dai_1000_hand_joints },
+};
+CharacterPart rob_san_1000_parts[3] = {
+    { 0, 0, rob_str_part_c_hara, rob_san_1000_c_hara_joints }, { 0, 10, "HANDL", rob_san_1000_hand_joints },
+    { 0, 15, "HANDR", rob_san_1000_hand_joints },
+};
+CharacterPart rob_gen_1000_parts[3] = {
+    { 0, 0, rob_str_part_c_hara, rob_gen_1000_c_hara_joints }, { 0, 10, "HANDL", rob_gen_1000_hand_joints },
+    { 0, 15, "HANDR", rob_gen_1000_hand_joints },
+};
 CharacterPart rob_lily_1000_parts[1] = { { 0, 0, rob_str_part_c_hara, rob_lily_1000_c_hara_joints } };
-CharacterPart rob_spade_1000_parts[17] = { { 0, 0, rob_str_part_c_hara, rob_spade_1000_c_hara_joints }, { 0, 0, rob_str_part_card_joker01, rob_spade_card_ball_joints }, { 0, 0, rob_str_part_card_joker02, rob_spade_card_ball_joints }, { 0, 0, rob_str_part_card_joker03, rob_spade_card_ball_joints }, { 0, 0, rob_str_part_card_joker04, rob_spade_card_ball_joints }, { 0, 0, rob_str_part_card_ace01, rob_spade_card_ball_joints }, { 0, 0, rob_str_part_card_ace02, rob_spade_card_ball_joints }, { 0, 0, rob_str_part_card_ace03, rob_spade_card_ball_joints }, { 0, 0, rob_str_part_card_ace04, rob_spade_card_ball_joints }, { 0, 0, rob_str_part_ball01, rob_spade_card_ball_joints }, { 0, 0, rob_str_part_ball02, rob_spade_card_ball_joints }, { 0, 0, rob_str_part_ball03, rob_spade_card_ball_joints }, { 0, 0, rob_str_part_ball04, rob_spade_card_ball_joints }, { 0, 0, rob_str_part_ball05, rob_spade_card_ball_joints }, { 0, 0, rob_str_part_ball06, rob_spade_card_ball_joints }, { 0, 0, rob_str_part_ball07, rob_spade_card_ball_joints }, { 0, 0, rob_str_part_ball08, rob_spade_card_ball_joints } };
+CharacterPart rob_spade_1000_parts[17] = {
+    { 0, 0, rob_str_part_c_hara, rob_spade_1000_c_hara_joints },
+    { 0, 0, "_CARD_JOKER01", rob_spade_card_ball_joints }, { 0, 0, "_CARD_JOKER02", rob_spade_card_ball_joints },
+    { 0, 0, "_CARD_JOKER03", rob_spade_card_ball_joints }, { 0, 0, "_CARD_JOKER04", rob_spade_card_ball_joints },
+    { 0, 0, "_CARD_ACE01", rob_spade_card_ball_joints }, { 0, 0, "_CARD_ACE02", rob_spade_card_ball_joints },
+    { 0, 0, "_CARD_ACE03", rob_spade_card_ball_joints }, { 0, 0, "_CARD_ACE04", rob_spade_card_ball_joints },
+    { 0, 0, "_BALL01", rob_spade_card_ball_joints }, { 0, 0, "_BALL02", rob_spade_card_ball_joints },
+    { 0, 0, "_BALL03", rob_spade_card_ball_joints }, { 0, 0, "_BALL04", rob_spade_card_ball_joints },
+    { 0, 0, "_BALL05", rob_spade_card_ball_joints }, { 0, 0, "_BALL06", rob_spade_card_ball_joints },
+    { 0, 0, "_BALL07", rob_spade_card_ball_joints }, { 0, 0, "_BALL08", rob_spade_card_ball_joints },
+};
 CharacterPart rob_sherlock_1000_parts[1] = { { 0, 0, rob_str_part_c_hara, rob_sherlock_1000_c_hara_joints } };
 CharacterPart rob_interviewer_1000_parts[1] = { { 0, 0, rob_str_part_c_hara, rob_interviewer_1000_c_hara_joints } };
 CharacterPart rob_falcon_500_parts[1] = { { 0, 0, rob_str_part_c_hara, rob_falcon_500_c_hara_joints } };
@@ -879,148 +936,42 @@ char rob_str_suffix_3000[] = "_3000";
 char rob_str_suffix_cv1[] = "_cv1";
 char rob_str_suffix_cv2[] = "_cv2";
 char rob_str_suffix_cv3[] = "_cv3";
-char rob_str_lip_a[] = "LIP_A";
-char rob_str_lip_i[] = "LIP_I";
-char rob_str_lip_u[] = "LIP_U";
-char rob_str_lip_e[] = "LIP_E";
-char rob_str_lip_o[] = "LIP_O";
-char rob_str_face_def[] = "FACE_DEF";
-char *rob_mouth_motion_names[6] = { rob_str_lip_a, rob_str_lip_i, rob_str_lip_u, rob_str_lip_e, rob_str_lip_o, rob_str_face_def };
+char *rob_mouth_motion_names[6] = { "LIP_A", "LIP_I", "LIP_U", "LIP_E", "LIP_O", "FACE_DEF" };
 f32 rob_talk_volume_max = 50.0f;
-char rob_test_talk_str_int_02[] = "int_02";
-char rob_test_talk_str_int_03[] = "int_03";
-char rob_test_talk_str_int_04[] = "int_04";
-char rob_test_talk_str_int_04_fear[] = "int_04_fear";
-char rob_test_talk_str_int_05_fear[] = "int_05_fear";
-char rob_test_talk_str_int_14[] = "int_14";
-char rob_test_talk_str_int_15[] = "int_15";
-char rob_test_talk_str_int_16[] = "int_16";
-char rob_test_talk_str_int_18[] = "int_18";
-char rob_test_talk_str_int_20[] = "int_20";
-char rob_test_talk_str_int_21[] = "int_21";
-char rob_test_talk_str_int_23[] = "int_23";
-char rob_test_talk_str_int_24[] = "int_24";
-char rob_test_talk_str_int_27[] = "int_27";
-char rob_test_talk_str_int_28[] = "int_28";
-char rob_test_talk_str_int_31[] = "int_31";
-char rob_test_talk_str_int_33[] = "int_33";
-char rob_test_talk_str_int_34[] = "int_34";
-char rob_test_talk_str_int_35[] = "int_35";
-char rob_test_talk_str_int_36[] = "int_36";
-char rob_test_talk_str_int_37[] = "int_37";
-char rob_test_talk_str_int_50[] = "int_50";
-char rob_test_talk_str_int_51[] = "int_51";
-char rob_test_talk_str_int_52[] = "int_52";
-char rob_test_talk_str_int_com_1[] = "int_com_1";
-char rob_test_talk_str_int_com_2[] = "int_com_2";
-char rob_test_talk_str_int_com_3[] = "int_com_3";
-char rob_test_talk_str_int_com_4[] = "int_com_4";
-char rob_test_talk_str_int_com_5[] = "int_com_5";
-char rob_test_talk_str_int_com_6[] = "int_com_6";
-char rob_test_talk_str_int_com_7[] = "int_com_7";
-char rob_test_talk_str_int_com_8[] = "int_com_8";
-char rob_test_talk_str_int_com_9[] = "int_com_9";
-char rob_test_talk_str_int_com_10[] = "int_com_10";
-char rob_test_talk_str_int_com2_1[] = "int_com2_1";
-char rob_test_talk_str_int_com2_2[] = "int_com2_2";
-char rob_test_talk_str_int_com2_3[] = "int_com2_3";
-char rob_test_talk_str_int_com2_4[] = "int_com2_4";
-char rob_test_talk_str_int_com2_5[] = "int_com2_5";
-char rob_test_talk_str_int_com2_6[] = "int_com2_6";
-char rob_test_talk_str_int_com2_7[] = "int_com2_7";
-char rob_test_talk_str_int_com2_8[] = "int_com2_8";
-char rob_test_talk_str_int_com2_9[] = "int_com2_9";
-char rob_test_talk_str_int_com2_10[] = "int_com2_10";
-char *rob_test_interviewer_talk_names[45] = { rob_test_talk_str_int_02, rob_test_talk_str_int_03, rob_test_talk_str_int_04, rob_test_talk_str_int_04_fear, rob_test_talk_str_int_05_fear, rob_test_talk_str_int_14, rob_test_talk_str_int_15, rob_test_talk_str_int_16, rob_test_talk_str_int_18, rob_test_talk_str_int_20, rob_test_talk_str_int_21, rob_test_talk_str_int_23, rob_test_talk_str_int_24, rob_test_talk_str_int_27, rob_test_talk_str_int_28, rob_test_talk_str_int_31, rob_test_talk_str_int_31, rob_test_talk_str_int_33, rob_test_talk_str_int_34, rob_test_talk_str_int_35, rob_test_talk_str_int_36, rob_test_talk_str_int_37, rob_test_talk_str_int_50, rob_test_talk_str_int_51, rob_test_talk_str_int_52, rob_test_talk_str_int_com_1, rob_test_talk_str_int_com_2, rob_test_talk_str_int_com_3, rob_test_talk_str_int_com_4, rob_test_talk_str_int_com_5, rob_test_talk_str_int_com_6, rob_test_talk_str_int_com_7, rob_test_talk_str_int_com_8, rob_test_talk_str_int_com_9, rob_test_talk_str_int_com_10, rob_test_talk_str_int_com2_1, rob_test_talk_str_int_com2_2, rob_test_talk_str_int_com2_3, rob_test_talk_str_int_com2_4, rob_test_talk_str_int_com2_5, rob_test_talk_str_int_com2_6, rob_test_talk_str_int_com2_7, rob_test_talk_str_int_com2_8, rob_test_talk_str_int_com2_9, rob_test_talk_str_int_com2_10 };
-char rob_acce_file_str_gazelle_board[] = "gazelle_board";
-char rob_acce_suffix_str_board[] = "BOARD";
-char rob_acce_file_str_jody_board[] = "jody_board";
-char rob_acce_file_str_stewart_board[] = "stewart_board";
-char rob_acce_file_str_baba_board[] = "baba_board";
-char rob_acce_file_str_goroh_board[] = "goroh_board";
-char rob_acce_file_str_pico_board[] = "pico_board";
-char rob_acce_file_str_falcon_board[] = "falcon_board";
-char rob_acce_file_str_octman_board[] = "octman_board";
-char rob_acce_file_str_ead_board[] = "ead_board";
-char rob_acce_file_str_james_board[] = "james_board";
-char rob_acce_file_str_billy_board[] = "billy_board";
-char rob_acce_file_str_kate_board[] = "kate_board";
-char rob_acce_file_str_zoda_board[] = "zoda_board";
-char rob_acce_file_str_jack_board[] = "jack_board";
-char rob_acce_file_str_rex_board[] = "rex_board";
-char rob_acce_file_str_gordon_board[] = "gordon_board";
-char rob_acce_file_str_guster_board[] = "guster_board";
-char rob_acce_file_str_beastman_board[] = "beastman_board";
-char rob_acce_file_str_leon_board[] = "leon_board";
-char rob_acce_file_str_arrow_board[] = "arrow_board";
-char rob_acce_file_str_mrs_board[] = "mrs_board";
-char rob_acce_file_str_shio_board[] = "shio_board";
-char rob_acce_file_str_neelsen_board[] = "neelsen_board";
-char rob_acce_file_str_michael_board[] = "michael_board";
-char rob_acce_file_str_blood_board[] = "blood_board";
-char rob_acce_file_str_tanaka_board[] = "tanaka_board";
-char rob_acce_file_str_draq_board[] = "draq_board";
-char rob_acce_file_str_roger_board[] = "roger_board";
-char rob_acce_file_str_clash_board[] = "clash_board";
-char rob_acce_file_str_shadow_board[] = "shadow_board";
-char rob_acce_file_str_boss_board[] = "boss_board";
-char rob_acce_file_str_don_board[] = "don_board";
-char rob_acce_file_str_digiboy_board[] = "digiboy_board";
-char rob_acce_file_str_dai_board[] = "dai_board";
-char rob_acce_file_str_spade_board[] = "spade_board";
-char rob_acce_file_str_daigoroh_board[] = "daigoroh_board";
-char rob_acce_file_str_prisia_board[] = "prisia_board";
-char rob_acce_file_str_lily_board[] = "lily_board";
-char rob_acce_file_str_pj_board[] = "pj_board";
-char rob_acce_file_str_qqq_board[] = "qqq_board";
-char rob_acce_file_str_sherlock_board[] = "sherlock_board";
-char rob_acce_file_str_goma_board[] = "goma_board";
-char rob_acce_file_str_san_board[] = "san_board";
-char rob_acce_file_str_gen_board[] = "gen_board";
-char rob_acce_file_str_tanaka_meka[] = "tanaka_meka";
-char rob_acce_suffix_str_meka[] = "MEKA";
-char rob_acce_file_str_arrow_owl[] = "arrow_owl";
-char rob_acce_suffix_str_owl[] = "OWL";
-char rob_acce_file_str_neelsen_stick[] = "neelsen_stick";
-char rob_acce_suffix_str_tue[] = "TUE";
-char rob_acce_file_str_daigoroh_katana[] = "daigoroh_katana";
-char rob_acce_suffix_str_katana[] = "KATANA";
-char rob_acce_file_str_don_stick[] = "don_stick";
-char rob_acce_file_str_pj_op[] = "pj_op";
-char rob_acce_suffix_str_op[] = "OP";
-char rob_acce_file_str_spade_card_ace01[] = "spade_card_ace01";
-char rob_acce_suffix_str_card_ace01[] = "CARD_ACE01";
-char rob_acce_file_str_spade_card_ace02[] = "spade_card_ace02";
-char rob_acce_suffix_str_card_ace02[] = "CARD_ACE02";
-char rob_acce_file_str_spade_card_ace03[] = "spade_card_ace03";
-char rob_acce_suffix_str_card_ace03[] = "CARD_ACE03";
-char rob_acce_file_str_spade_card_ace04[] = "spade_card_ace04";
-char rob_acce_suffix_str_card_ace04[] = "CARD_ACE04";
-char rob_acce_file_str_spade_card_joker01[] = "spade_card_joker01";
-char rob_acce_suffix_str_card_joker01[] = "CARD_JOKER01";
-char rob_acce_file_str_spade_card_joker02[] = "spade_card_joker02";
-char rob_acce_suffix_str_card_joker02[] = "CARD_JOKER02";
-char rob_acce_file_str_spade_card_joker03[] = "spade_card_joker03";
-char rob_acce_suffix_str_card_joker03[] = "CARD_JOKER03";
-char rob_acce_file_str_spade_card_joker04[] = "spade_card_joker04";
-char rob_acce_suffix_str_card_joker04[] = "CARD_JOKER04";
-char rob_acce_file_str_spade_ball01[] = "spade_ball01";
-char rob_acce_suffix_str_ball01[] = "BALL01";
-char rob_acce_file_str_spade_ball02[] = "spade_ball02";
-char rob_acce_suffix_str_ball02[] = "BALL02";
-char rob_acce_file_str_spade_ball03[] = "spade_ball03";
-char rob_acce_suffix_str_ball03[] = "BALL03";
-char rob_acce_file_str_spade_ball04[] = "spade_ball04";
-char rob_acce_suffix_str_ball04[] = "BALL04";
-char rob_acce_file_str_spade_ball05[] = "spade_ball05";
-char rob_acce_suffix_str_ball05[] = "BALL05";
-char rob_acce_file_str_spade_ball06[] = "spade_ball06";
-char rob_acce_suffix_str_ball06[] = "BALL06";
-char rob_acce_file_str_spade_ball07[] = "spade_ball07";
-char rob_acce_suffix_str_ball07[] = "BALL07";
-char rob_acce_file_str_spade_ball08[] = "spade_ball08";
-char rob_acce_suffix_str_ball08[] = "BALL08";
-PartEntry rob_acce_table[66] = { { 0x0, 0, rob_acce_file_str_gazelle_board, rob_acce_suffix_str_board }, { 0x1, 0, rob_acce_file_str_jody_board, rob_acce_suffix_str_board }, { 0x2, 0, rob_acce_file_str_stewart_board, rob_acce_suffix_str_board }, { 0x3, 0, rob_acce_file_str_baba_board, rob_acce_suffix_str_board }, { 0x4, 0, rob_acce_file_str_goroh_board, rob_acce_suffix_str_board }, { 0x5, 0, rob_acce_file_str_pico_board, rob_acce_suffix_str_board }, { 0x6, 0, rob_acce_file_str_falcon_board, rob_acce_suffix_str_board }, { 0x7, 0, rob_acce_file_str_octman_board, rob_acce_suffix_str_board }, { 0x8, 0, rob_acce_file_str_ead_board, rob_acce_suffix_str_board }, { 0x9, 0, rob_acce_file_str_james_board, rob_acce_suffix_str_board }, { 0xA, 0, rob_acce_file_str_billy_board, rob_acce_suffix_str_board }, { 0xB, 0, rob_acce_file_str_kate_board, rob_acce_suffix_str_board }, { 0xC, 0, rob_acce_file_str_zoda_board, rob_acce_suffix_str_board }, { 0xD, 0, rob_acce_file_str_jack_board, rob_acce_suffix_str_board }, { 0xE, 0, rob_acce_file_str_rex_board, rob_acce_suffix_str_board }, { 0xF, 0, rob_acce_file_str_gordon_board, rob_acce_suffix_str_board }, { 0x10, 0, rob_acce_file_str_guster_board, rob_acce_suffix_str_board }, { 0x11, 0, rob_acce_file_str_beastman_board, rob_acce_suffix_str_board }, { 0x12, 0, rob_acce_file_str_leon_board, rob_acce_suffix_str_board }, { 0x13, 0, rob_acce_file_str_arrow_board, rob_acce_suffix_str_board }, { 0x14, 0, rob_acce_file_str_mrs_board, rob_acce_suffix_str_board }, { 0x15, 0, rob_acce_file_str_shio_board, rob_acce_suffix_str_board }, { 0x16, 0, rob_acce_file_str_neelsen_board, rob_acce_suffix_str_board }, { 0x17, 0, rob_acce_file_str_michael_board, rob_acce_suffix_str_board }, { 0x18, 0, rob_acce_file_str_blood_board, rob_acce_suffix_str_board }, { 0x19, 0, rob_acce_file_str_tanaka_board, rob_acce_suffix_str_board }, { 0x1A, 0, rob_acce_file_str_draq_board, rob_acce_suffix_str_board }, { 0x1B, 0, rob_acce_file_str_roger_board, rob_acce_suffix_str_board }, { 0x1C, 0, rob_acce_file_str_clash_board, rob_acce_suffix_str_board }, { 0x1D, 0, rob_acce_file_str_shadow_board, rob_acce_suffix_str_board }, { 0x1E, 0, rob_acce_file_str_boss_board, rob_acce_suffix_str_board }, { 0x1F, 0, rob_acce_file_str_don_board, rob_acce_suffix_str_board }, { 0x20, 0, rob_acce_file_str_digiboy_board, rob_acce_suffix_str_board }, { 0x21, 0, rob_acce_file_str_dai_board, rob_acce_suffix_str_board }, { 0x22, 0, rob_acce_file_str_spade_board, rob_acce_suffix_str_board }, { 0x23, 0, rob_acce_file_str_daigoroh_board, rob_acce_suffix_str_board }, { 0x24, 0, rob_acce_file_str_prisia_board, rob_acce_suffix_str_board }, { 0x25, 0, rob_acce_file_str_lily_board, rob_acce_suffix_str_board }, { 0x26, 0, rob_acce_file_str_pj_board, rob_acce_suffix_str_board }, { 0x27, 0, rob_acce_file_str_qqq_board, rob_acce_suffix_str_board }, { 0x28, 0, rob_acce_file_str_sherlock_board, rob_acce_suffix_str_board }, { 0x29, 0, rob_acce_file_str_goma_board, rob_acce_suffix_str_board }, { 0x2A, 0, rob_acce_file_str_san_board, rob_acce_suffix_str_board }, { 0x2B, 0, rob_acce_file_str_gen_board, rob_acce_suffix_str_board }, { 0x19, 1, rob_acce_file_str_tanaka_meka, rob_acce_suffix_str_meka }, { 0x13, 1, rob_acce_file_str_arrow_owl, rob_acce_suffix_str_owl }, { 0x16, 1, rob_acce_file_str_neelsen_stick, rob_acce_suffix_str_tue }, { 0x23, 1, rob_acce_file_str_daigoroh_katana, rob_acce_suffix_str_katana }, { 0x1F, 1, rob_acce_file_str_don_stick, rob_acce_suffix_str_tue }, { 0x26, 1, rob_acce_file_str_pj_op, rob_acce_suffix_str_op }, { 0x22, 1, rob_acce_file_str_spade_card_ace01, rob_acce_suffix_str_card_ace01 }, { 0x22, 2, rob_acce_file_str_spade_card_ace02, rob_acce_suffix_str_card_ace02 }, { 0x22, 3, rob_acce_file_str_spade_card_ace03, rob_acce_suffix_str_card_ace03 }, { 0x22, 4, rob_acce_file_str_spade_card_ace04, rob_acce_suffix_str_card_ace04 }, { 0x22, 5, rob_acce_file_str_spade_card_joker01, rob_acce_suffix_str_card_joker01 }, { 0x22, 6, rob_acce_file_str_spade_card_joker02, rob_acce_suffix_str_card_joker02 }, { 0x22, 7, rob_acce_file_str_spade_card_joker03, rob_acce_suffix_str_card_joker03 }, { 0x22, 8, rob_acce_file_str_spade_card_joker04, rob_acce_suffix_str_card_joker04 }, { 0x22, 9, rob_acce_file_str_spade_ball01, rob_acce_suffix_str_ball01 }, { 0x22, 10, rob_acce_file_str_spade_ball02, rob_acce_suffix_str_ball02 }, { 0x22, 11, rob_acce_file_str_spade_ball03, rob_acce_suffix_str_ball03 }, { 0x22, 12, rob_acce_file_str_spade_ball04, rob_acce_suffix_str_ball04 }, { 0x22, 13, rob_acce_file_str_spade_ball05, rob_acce_suffix_str_ball05 }, { 0x22, 14, rob_acce_file_str_spade_ball06, rob_acce_suffix_str_ball06 }, { 0x22, 15, rob_acce_file_str_spade_ball07, rob_acce_suffix_str_ball07 }, { 0x22, 16, rob_acce_file_str_spade_ball08, rob_acce_suffix_str_ball08 } };
+char *rob_test_interviewer_talk_names[45] = {
+    "int_02", "int_03", "int_04", "int_04_fear", "int_05_fear", "int_14", "int_15", "int_16", "int_18", "int_20",
+    "int_21", "int_23", "int_24", "int_27", "int_28", "int_31", "int_31", "int_33", "int_34", "int_35", "int_36",
+    "int_37", "int_50", "int_51", "int_52", "int_com_1", "int_com_2", "int_com_3", "int_com_4", "int_com_5",
+    "int_com_6", "int_com_7", "int_com_8", "int_com_9", "int_com_10", "int_com2_1", "int_com2_2", "int_com2_3",
+    "int_com2_4", "int_com2_5", "int_com2_6", "int_com2_7", "int_com2_8", "int_com2_9", "int_com2_10",
+};
+PartEntry rob_acce_table[66] = {
+    { 0x0, 0, "gazelle_board", "BOARD" }, { 0x1, 0, "jody_board", "BOARD" }, { 0x2, 0, "stewart_board", "BOARD" },
+    { 0x3, 0, "baba_board", "BOARD" }, { 0x4, 0, "goroh_board", "BOARD" }, { 0x5, 0, "pico_board", "BOARD" },
+    { 0x6, 0, "falcon_board", "BOARD" }, { 0x7, 0, "octman_board", "BOARD" }, { 0x8, 0, "ead_board", "BOARD" },
+    { 0x9, 0, "james_board", "BOARD" }, { 0xA, 0, "billy_board", "BOARD" }, { 0xB, 0, "kate_board", "BOARD" },
+    { 0xC, 0, "zoda_board", "BOARD" }, { 0xD, 0, "jack_board", "BOARD" }, { 0xE, 0, "rex_board", "BOARD" },
+    { 0xF, 0, "gordon_board", "BOARD" }, { 0x10, 0, "guster_board", "BOARD" }, { 0x11, 0, "beastman_board", "BOARD" },
+    { 0x12, 0, "leon_board", "BOARD" }, { 0x13, 0, "arrow_board", "BOARD" }, { 0x14, 0, "mrs_board", "BOARD" },
+    { 0x15, 0, "shio_board", "BOARD" }, { 0x16, 0, "neelsen_board", "BOARD" }, { 0x17, 0, "michael_board", "BOARD" },
+    { 0x18, 0, "blood_board", "BOARD" }, { 0x19, 0, "tanaka_board", "BOARD" }, { 0x1A, 0, "draq_board", "BOARD" },
+    { 0x1B, 0, "roger_board", "BOARD" }, { 0x1C, 0, "clash_board", "BOARD" }, { 0x1D, 0, "shadow_board", "BOARD" },
+    { 0x1E, 0, "boss_board", "BOARD" }, { 0x1F, 0, "don_board", "BOARD" }, { 0x20, 0, "digiboy_board", "BOARD" },
+    { 0x21, 0, "dai_board", "BOARD" }, { 0x22, 0, "spade_board", "BOARD" }, { 0x23, 0, "daigoroh_board", "BOARD" },
+    { 0x24, 0, "prisia_board", "BOARD" }, { 0x25, 0, "lily_board", "BOARD" }, { 0x26, 0, "pj_board", "BOARD" },
+    { 0x27, 0, "qqq_board", "BOARD" }, { 0x28, 0, "sherlock_board", "BOARD" }, { 0x29, 0, "goma_board", "BOARD" },
+    { 0x2A, 0, "san_board", "BOARD" }, { 0x2B, 0, "gen_board", "BOARD" }, { 0x19, 1, "tanaka_meka", "MEKA" },
+    { 0x13, 1, "arrow_owl", "OWL" }, { 0x16, 1, "neelsen_stick", "TUE" }, { 0x23, 1, "daigoroh_katana", "KATANA" },
+    { 0x1F, 1, "don_stick", "TUE" }, { 0x26, 1, "pj_op", "OP" }, { 0x22, 1, "spade_card_ace01", "CARD_ACE01" },
+    { 0x22, 2, "spade_card_ace02", "CARD_ACE02" }, { 0x22, 3, "spade_card_ace03", "CARD_ACE03" },
+    { 0x22, 4, "spade_card_ace04", "CARD_ACE04" }, { 0x22, 5, "spade_card_joker01", "CARD_JOKER01" },
+    { 0x22, 6, "spade_card_joker02", "CARD_JOKER02" }, { 0x22, 7, "spade_card_joker03", "CARD_JOKER03" },
+    { 0x22, 8, "spade_card_joker04", "CARD_JOKER04" }, { 0x22, 9, "spade_ball01", "BALL01" },
+    { 0x22, 10, "spade_ball02", "BALL02" }, { 0x22, 11, "spade_ball03", "BALL03" },
+    { 0x22, 12, "spade_ball04", "BALL04" }, { 0x22, 13, "spade_ball05", "BALL05" },
+    { 0x22, 14, "spade_ball06", "BALL06" }, { 0x22, 15, "spade_ball07", "BALL07" },
+    { 0x22, 16, "spade_ball08", "BALL08" },
+};
 u32 rob_acce_table_num = 0x42;
 u32 rob_board_rand_seed = 0xC7382A7E;
 /* TU B .rodata 3E48: the lod and colour suffix tables */
@@ -1031,9 +982,6 @@ static const char *const sColorSuffixes[4] = { rob_str_empty, rob_str_suffix_cv1
 /* fzgx:begin rob_preload */
 /* flag masks: the top two (or three, for special ids) bits select a lod */
 
-#define FLAGS_HI2 (~0x3FFFFFFFu)
-
-#define FLAGS_HI3 (~0x1FFFFFFFu)
 
 static inline char *rob_get_acce_file_name(u32 id, u32 index) {
     u32 i;
@@ -1061,32 +1009,32 @@ void rob_preload(s32 chara_id, u32 lod_mask, u32 color_mask) {
     rob_preload_models(chara_id, lod_mask, color_mask);
     rob_preload_skeletons(chara_id, lod_mask);
 
-    if (mode_current == MD_WINNING && lod_mask == 0x10000000) {
+    if (mode_current == MD_WINNING && lod_mask == ROB_LOD_MASK(3)) {
         sprintf(buf, "%s_win.mta", name);
         rob_preload_motion_file(buf);
     } else {
         sprintf(buf, "%s_test.mta", name);
         rob_preload_motion_file(buf);
         special = rob_has_hands_at_lod2(chara_id);
-        if ((lod_mask & (special ? FLAGS_HI3 : FLAGS_HI2)) &&
-            (rob_chara_part_masks[chara_id] & 0x40000000)) {
+        if ((lod_mask & (special ? (~0x1FFFFFFFu) : (~0x3FFFFFFFu))) &&
+            (rob_chara_part_masks[chara_id] & CHARA_HAS_HAND_MOTIONS)) {
             sprintf(buf, "%s_hand.mta", name);
             rob_preload_motion_file(buf);
         }
-        hi = lod_mask & FLAGS_HI2;
-        if (hi && (rob_chara_part_masks[chara_id] & 0x20000000)) {
+        hi = lod_mask & (~0x3FFFFFFFu);
+        if (hi && (rob_chara_part_masks[chara_id] & CHARA_HAS_FACE_MOTIONS)) {
             sprintf(buf, "%s_face.mta", name);
             rob_preload_motion_file(buf);
         }
-        if (hi && (rob_chara_part_masks[chara_id] & 0x10000000)) {
+        if (hi && (rob_chara_part_masks[chara_id] & CHARA_HAS_LIP_MOTIONS)) {
             sprintf(buf, "%s_lip.mta", name);
             rob_preload_motion_file(buf);
         }
-        if (hi && (rob_chara_part_masks[chara_id] & 0x08000000)) {
+        if (hi && (rob_chara_part_masks[chara_id] & CHARA_HAS_EYE_MOTIONS)) {
             sprintf(buf, "%s_eye.mta", name);
             rob_preload_motion_file(buf);
         }
-        if ((lod_mask & FLAGS_HI3) && (rob_chara_part_masks[chara_id] & 0x04000000)) {
+        if ((lod_mask & (~0x1FFFFFFFu)) && (rob_chara_part_masks[chara_id] & CHARA_HAS_ACCESSORY_MOTIONS)) {
             for (i = 0; i < 20; i++) {
                 sprintf(buf, "%s.mta", rob_get_acce_file_name(chara_id, i));
                 if (strcmp(buf, ".mta")) {
@@ -1106,8 +1054,7 @@ void rob_set_color(Rob *rob, u8 idx) {
 
     if (rob != 0) {
         idx %= 4;
-        /* MWCC intrinsic __rlwnm: no C form emits retail's rlwnm (measured; owner 2026-12-04). */
-        if ((PPC_RLWNM(rob->color_mask, ((idx + 1) & 31), 31, 31) != 0)) {
+        if ((BIT_TEST_MSB(rob->color_mask, idx) != 0)) {
             for (i = 0; i < 5; i++) {
                 AvModelArchive *archive = rob->models[i];
                 struct AvTextureList *texture_list = rob->textures[i][idx];
@@ -1119,8 +1066,6 @@ void rob_set_color(Rob *rob, u8 idx) {
         }
     }
 }
-#undef FLAGS_HI2
-#undef FLAGS_HI3
 /* fzgx:end rob_set_color */
 
 /* fzgx:begin rob_init */
@@ -1137,6 +1082,13 @@ static inline s32 rob_get_first_arc(s32 *slots) {
         }
     }
     return value;
+}
+
+/* Sets the motion of a part if the model has it. */
+static inline void rob_set_slot_motion(Rob *rob, s32 k, s32 id) {
+    if (rob->slots[k].skeleton != NULL && rob->slots[k].motions != NULL) {
+        rob_set_motion(rob, &rob->slots[k], id);
+    }
 }
 
 void rob_init(Rob *rob, s32 chara_id, u32 mask, u32 mask2) {
@@ -1159,7 +1111,7 @@ void rob_init(Rob *rob, s32 chara_id, u32 mask, u32 mask2) {
         archive_set_enabled(0);
     }
     if (mask == 0) {
-        mask = 0x80000000;
+        mask = ROB_LOD_MASK(0);
     }
     rob->motion_list = 0;
     rob->motion_list_file = 0;
@@ -1179,7 +1131,7 @@ void rob_init(Rob *rob, s32 chara_id, u32 mask, u32 mask2) {
         rob->lod = 4;
     } else {
         rob->lod = 0;
-        mask = 0x80000000;
+        mask = ROB_LOD_MASK(0);
     }
     rob->lod_mask = mask;
     if (mask2 >> 31) {
@@ -1192,7 +1144,7 @@ void rob_init(Rob *rob, s32 chara_id, u32 mask, u32 mask2) {
         rob->color = 3;
     } else {
         rob->color = 0;
-        mask2 = 0x80000000;
+        mask2 = ROB_COLOR_MASK(0);
     }
     rob->color_mask = mask2;
     rob->prev_lod = rob->lod;
@@ -1269,14 +1221,14 @@ void rob_init(Rob *rob, s32 chara_id, u32 mask, u32 mask2) {
         rob->accessories[k] = slot;
     }
     rob_load_skeletons(rob);
-    if (mode_current == MD_WINNING && mask == 0x10000000) {
+    if (mode_current == MD_WINNING && mask == ROB_LOD_MASK(3)) {
         sprintf(buf, "%s_win.mta", name);
     } else {
         sprintf(buf, "%s_test.mta", name);
     }
     rob_load_motion_table(&rob->slots[ROB_BODY], buf);
     special = chara_id == CHARA_SHIO || chara_id == CHARA_GOMA || chara_id == CHARA_DAI || chara_id == CHARA_SAN || chara_id == CHARA_GEN;
-    if ((mask & (special ? (1U << 31) | (1U << 30) | (1U << 29) : (1U << 31) | (1U << 30))) && (rob_chara_part_masks[chara_id] & 0x40000000)) {
+    if ((mask & (special ? (1U << 31) | (1U << 30) | (1U << 29) : (1U << 31) | (1U << 30))) && (rob_chara_part_masks[chara_id] & CHARA_HAS_HAND_MOTIONS)) {
         sprintf(buf, "%s_hand.mta", name);
         rob_load_motion_table(&rob->slots[ROB_HAND_R], buf);
         rob->slots[ROB_HAND_L].motions = rob->slots[ROB_HAND_R].motions;
@@ -1285,19 +1237,19 @@ void rob_init(Rob *rob, s32 chara_id, u32 mask, u32 mask2) {
         }
     }
     face = mask & ((1U << 31) | (1U << 30));
-    if (face && (rob_chara_part_masks[chara_id] & 0x20000000)) {
+    if (face && (rob_chara_part_masks[chara_id] & CHARA_HAS_FACE_MOTIONS)) {
         sprintf(buf, "%s_face.mta", name);
         rob_load_motion_table(&rob->slots[ROB_FACE], buf);
     }
-    if (face && (rob_chara_part_masks[chara_id] & 0x10000000)) {
+    if (face && (rob_chara_part_masks[chara_id] & CHARA_HAS_LIP_MOTIONS)) {
         sprintf(buf, "%s_lip.mta", name);
         rob_load_motion_table(&rob->slots[ROB_LIP], buf);
     }
-    if (face && (rob_chara_part_masks[chara_id] & 0x08000000)) {
+    if (face && (rob_chara_part_masks[chara_id] & CHARA_HAS_EYE_MOTIONS)) {
         sprintf(buf, "%s_eye.mta", name);
         rob_load_motion_table(&rob->slots[ROB_EYE], buf);
     }
-    if ((mask & ((1U << 31) | (1U << 30) | (1U << 29))) && (rob_chara_part_masks[chara_id] & 0x04000000)) {
+    if ((mask & ((1U << 31) | (1U << 30) | (1U << 29))) && (rob_chara_part_masks[chara_id] & CHARA_HAS_ACCESSORY_MOTIONS)) {
         for (j = 0; j < 20; j++) {
             if (rob->accessories[j].skeleton != NULL) {
                 sprintf(buf, "%s.mta", rob_get_acce_file_name(rob->character, j));
@@ -1309,9 +1261,7 @@ void rob_init(Rob *rob, s32 chara_id, u32 mask, u32 mask2) {
     }
     sprintf(buf, "%s_common.mal", name);
     rob_load_motasglist(rob, buf);
-    if (rob->slots[ROB_BODY].skeleton != NULL && rob->slots[ROB_BODY].motions != NULL) {
-        rob_set_motion(rob, &rob->slots[ROB_BODY], 0);
-    }
+    rob_set_slot_motion(rob, ROB_BODY, 0);
     if (rob->slots[ROB_HAND_R].skeleton != NULL && rob->slots[ROB_HAND_R].motions != NULL) {
         rob_set_motion_by_name(rob, &rob->slots[ROB_HAND_R], "TE_R");
     }
@@ -1319,7 +1269,7 @@ void rob_init(Rob *rob, s32 chara_id, u32 mask, u32 mask2) {
         rob_set_motion_by_name(rob, &rob->slots[ROB_HAND_L], "TE_RM");
     }
     if (rob->slots[ROB_FACE].skeleton != NULL && rob->slots[ROB_FACE].motions != NULL) {
-        rob_set_motion_by_name(rob, &rob->slots[ROB_FACE], rob_str_part_face);
+        rob_set_motion_by_name(rob, &rob->slots[ROB_FACE], "FACE");
     }
     if (rob->slots[ROB_LIP].skeleton != NULL && rob->slots[ROB_LIP].motions != NULL) {
         rob_set_motion_by_name(rob, &rob->slots[ROB_LIP], "LIP");
@@ -1358,10 +1308,10 @@ void rob_load(Rob *rob, s32 chara_id, u32 lod_mask, u32 color_mask) {
 
     name = rob_chara_file_names[chara_id];
     if (lod_mask == 0) {
-        lod_mask = 0x80000000;
+        lod_mask = ROB_LOD_MASK(0);
     }
     if (color_mask == 0) {
-        color_mask = 0x80000000;
+        color_mask = ROB_COLOR_MASK(0);
     }
     rob->archives[0] = -1;
     rob->archives[1] = -1;
@@ -1370,8 +1320,7 @@ void rob_load(Rob *rob, s32 chara_id, u32 lod_mask, u32 color_mask) {
     rob->archives[4] = -1;
 
     for (i = 0; i < 5; i++) {
-        /* MWCC intrinsic __rlwnm: no C form emits retail's rlwnm (measured; owner 2026-12-04). */
-        if (!PPC_RLWNM(lod_mask, (i + 1) & 0x1F, 31, 31)) {
+        if (!BIT_TEST_MSB(lod_mask, i)) {
             continue;
         }
         if (chara_id == CHARA_INTERVIEWER || i == 4) {
@@ -1399,7 +1348,7 @@ void rob_load(Rob *rob, s32 chara_id, u32 lod_mask, u32 color_mask) {
         if (rob->archives[i] == -1) {
             continue;
         }
-        if (color_mask == 0x80000000 || color_mask == 0x40000000 || color_mask == 0x20000000 || color_mask == 0x10000000) {
+        if (color_mask == ROB_COLOR_MASK(0) || color_mask == ROB_COLOR_MASK(1) || color_mask == ROB_COLOR_MASK(2) || color_mask == ROB_COLOR_MASK(3)) {
             archive_set_enabled(1);
             ArchiveSetCurrent(rob->archives[i]);
             archive_change_dir("chara");
@@ -1411,8 +1360,7 @@ void rob_load(Rob *rob, s32 chara_id, u32 lod_mask, u32 color_mask) {
                 sprintf(buf, "%s%s%s.tpl", name, sTexLodSuffixes[i], sColorSuffixes[j]);
                 src = archive_open_start_addr(buf);
                 size = archive_get_file_size(buf);
-                /* MWCC intrinsic __rlwnm: no C form emits retail's rlwnm (measured; owner 2026-12-04). */
-                if (!PPC_RLWNM(color_mask, (j + 1) & 0x1F, 31, 31)) {
+                if (!BIT_TEST_MSB(color_mask, j)) {
                     total -= size;
                 } else {
                     if (dst != src) {
@@ -1514,7 +1462,7 @@ static void rob_blend_lip(Rob *rob) {
 
 /* Static helper. MWCC inlines it into RobExec. The retail link removed its out-of-line copy (strip_allow.txt). */
 static void rob_set_blink_wait(Rob *rob) {
-    rob->blink_wait = (s32)(180.0f * (rand15() / 32767.0f));
+    rob->blink_wait = (s32)(180.0f * RAND01());
 }
 
 static inline void rob_update_part(Rob *rob, RobSlot *slot, u32 index) {
@@ -1534,7 +1482,7 @@ static inline void rob_update_part(Rob *rob, RobSlot *slot, u32 index) {
         rob_set_motion(rob, slot, result.next_motion != 0 ? (u16)(result.next_motion - 1) : 0);
         slot->key = result;
     }
-    if (slot->key.flags & 2) {
+    if (slot->key.flags & MOTA_KEY_FREE_RUNNING) {
         skl_update(slot->skeleton);
     } else {
         skl_update_lerp_frames(slot->skeleton, 0, 100, result.value);
@@ -1551,16 +1499,14 @@ void RobExec(void *context) {
     if (rob == NULL) {
         return;
     }
-    if (rob->flags & (1U << 31)) {
+    if (rob->flags & ROB_STOPPED) {
         return;
     }
-    if (rob->slots[ROB_BODY].skeleton->motion.flags & 4) {
+    if (rob->slots[ROB_BODY].skeleton->motion.flags & MOTION_RESTARTED) {
         rob_apply_root_motion(rob);
     }
     for (i = 0; i < 20; i++) {
-        if (rob->accessories[i].skeleton != NULL && rob->accessories[i].motions != NULL
-            && (strstr(strtable_get(&rob->accessories[i].motions->names, rob->accessories[i].motion),
-                           strtable_get(&rob->slots[ROB_BODY].motions->names, rob->slots[ROB_BODY].motion))) != NULL) {
+        if (rob->accessories[i].skeleton != NULL && rob->accessories[i].motions != NULL && (strstr(strtable_get(&rob->accessories[i].motions->names, rob->accessories[i].motion), strtable_get(&rob->slots[ROB_BODY].motions->names, rob->slots[ROB_BODY].motion))) != NULL) {
             match[i] = 1;
         } else {
             match[i] = 0;
@@ -1573,7 +1519,7 @@ void RobExec(void *context) {
     }
     if (rob->slots[ROB_BODY].skeleton != NULL && rob->slots[ROB_BODY].motions != NULL) {
         motasglist_update(rob->motion_list);
-        if (rob->flags & 0x10000000) {
+        if (rob->flags & ROB_TURN_MODEL) {
             object = rob->motion_list->skeleton;
             mathutil_mtxA_push();
             mathutil_mtxA_from_identity();
@@ -1608,9 +1554,7 @@ void RobExec(void *context) {
             skl_update(rob->accessories[i].skeleton);
         }
     }
-    if (rob->speech.active != 0
-        && (rob->slots[ROB_LIP].skeleton == NULL || rob->slots[ROB_LIP].motions == NULL
-            || (rob->speech.active != 0 && rob->speech.index >= rob->speech.frame_count - 1))) {
+    if (rob->speech.active != 0 && (rob->slots[ROB_LIP].skeleton == NULL || rob->slots[ROB_LIP].motions == NULL || (rob->speech.active != 0 && rob->speech.index >= rob->speech.frame_count - 1))) {
         rob_stop_talk(rob);
     }
     if (rob->speech.active != 0) {
@@ -1637,12 +1581,12 @@ void RobExec(void *context) {
             } else {
                 skl_update_lerp_frames(rob->slots[ROB_EYE].skeleton, rob->slots[ROB_EYE].skeleton->motion.start, rob->slots[ROB_EYE].skeleton->motion.end, 0.0f);
             }
-            if (rob->slots[ROB_EYE].skeleton->motion.flags & 4) {
+            if (rob->slots[ROB_EYE].skeleton->motion.flags & MOTION_RESTARTED) {
                 rob_set_blink_wait(rob);
             }
         }
     }
-    if (!(rob->flags & 0x20000000)) {
+    if (!(rob->flags & ROB_NO_ACCESSORY_UPDATE)) {
         accessory_update_for_rob(rob);
     }
     rob->prev_lod = rob->lod;
@@ -1766,7 +1710,7 @@ void rob_test_exec(Rob *rob) {
     if (rob_test_is_part_info_on != 0) {
         lines = 0x22;
     }
-    if (rob->slots[ROB_LIP].skeleton != NULL && rob->slots[ROB_LIP].motions != NULL && ((pad_buttons[0].pressed.buttons >> 10) & 1)) {
+    if (rob->slots[ROB_LIP].skeleton != NULL && rob->slots[ROB_LIP].motions != NULL && ((pad_buttons[0].pressed.buttons >> PAD_X) & 1)) {
         strcpy(buf, rob_str_empty);
         if (rob->character != CHARA_INTERVIEWER) {
             sprintf(buf, "%s_%d", rob_chara_file_names[rob_test_chara_id % 45], rob_test_talk_index % 16 + 1);
@@ -1775,19 +1719,19 @@ void rob_test_exec(Rob *rob) {
         }
         rob_start_talk(rob, buf);
     }
-    if (rob_test_is_view_on != 0 && PAD_BIT(pad_any_buttons.pressed.buttons, 9)) {
+    if (rob_test_is_view_on != 0 && PAD_BIT(pad_any_buttons.pressed.buttons, PAD_B)) {
         rob_test_cursor = 0;
         rob_test_is_view_on = 0;
     }
-    if (rob_test_is_view_on == 0 && PAD_BIT(pad_any_buttons.pressed.buttons, 8)) {
+    if (rob_test_is_view_on == 0 && PAD_BIT(pad_any_buttons.pressed.buttons, PAD_A)) {
         rob_test_cursor = 0;
         rob_test_is_view_on = 1;
     }
     if (rob_test_is_view_on == 0) {
         dir = 0;
-    } else if (PAD_BIT(pad_any_buttons.repeat.buttons, 3)) {
+    } else if (PAD_BIT(pad_any_buttons.repeat.buttons, PAD_UP)) {
         dir = -1;
-    } else if (PAD_BIT(pad_any_buttons.repeat.buttons, 2)) {
+    } else if (PAD_BIT(pad_any_buttons.repeat.buttons, PAD_DOWN)) {
         dir = 1;
     } else {
         dir = 0;
@@ -1841,18 +1785,18 @@ void rob_test_exec(Rob *rob) {
     }
     step = 0;
     if (rob_test_is_view_on) {
-        if (PAD_BIT(pad_any_buttons.repeat.buttons, 1)) {
+        if (PAD_BIT(pad_any_buttons.repeat.buttons, PAD_RIGHT)) {
             step = 1;
-        } else if (PAD_BIT(pad_any_buttons.repeat.buttons, 0)) {
+        } else if (PAD_BIT(pad_any_buttons.repeat.buttons, PAD_LEFT)) {
             step = -1;
         }
     } else {
-        if (PAD_BIT(pad_any_buttons.repeat.buttons, 2)) {
+        if (PAD_BIT(pad_any_buttons.repeat.buttons, PAD_DOWN)) {
             step = 1;
-        } else if (PAD_BIT(pad_any_buttons.repeat.buttons, 3)) {
+        } else if (PAD_BIT(pad_any_buttons.repeat.buttons, PAD_UP)) {
             step = -1;
         }
-        if (PAD_BIT(pad_any_buttons.repeat.buttons, 1) || PAD_BIT(pad_any_buttons.repeat.buttons, 0)) {
+        if (PAD_BIT(pad_any_buttons.repeat.buttons, PAD_RIGHT) || PAD_BIT(pad_any_buttons.repeat.buttons, PAD_LEFT)) {
             rob_test_is_list_play ^= 1;
         }
     }
@@ -2001,26 +1945,14 @@ void rob_test_exec(Rob *rob) {
             }
         }
         rob_free(rob);
-        rob_load(rob, rob_test_chara_id, 0xF8000000, 0xF0000000);
+        rob_load(rob, rob_test_chara_id, ROB_ALL_LODS, ROB_ALL_COLORS);
         if (same) {
-            if (rob->slots[ROB_BODY].skeleton != NULL && rob->slots[ROB_BODY].motions != NULL) {
-                rob_set_motion(rob, &rob->slots[ROB_BODY], id148);
-            }
-            if (rob->slots[ROB_HAND_R].skeleton != NULL && rob->slots[ROB_HAND_R].motions != NULL) {
-                rob_set_motion(rob, &rob->slots[ROB_HAND_R], id168);
-            }
-            if (rob->slots[ROB_HAND_L].skeleton != NULL && rob->slots[ROB_HAND_L].motions != NULL) {
-                rob_set_motion(rob, &rob->slots[ROB_HAND_L], id188);
-            }
-            if (rob->slots[ROB_FACE].skeleton != NULL && rob->slots[ROB_FACE].motions != NULL) {
-                rob_set_motion(rob, &rob->slots[ROB_FACE], part3_motion_id);
-            }
-            if (rob->slots[ROB_LIP].skeleton != NULL && rob->slots[ROB_LIP].motions != NULL) {
-                rob_set_motion(rob, &rob->slots[ROB_LIP], part4_motion_id);
-            }
-            if (rob->slots[ROB_EYE].skeleton != NULL && rob->slots[ROB_EYE].motions != NULL) {
-                rob_set_motion(rob, &rob->slots[ROB_EYE], part5_motion_id);
-            }
+            rob_set_slot_motion(rob, ROB_BODY, id148);
+            rob_set_slot_motion(rob, ROB_HAND_R, id168);
+            rob_set_slot_motion(rob, ROB_HAND_L, id188);
+            rob_set_slot_motion(rob, ROB_FACE, part3_motion_id);
+            rob_set_slot_motion(rob, ROB_LIP, part4_motion_id);
+            rob_set_slot_motion(rob, ROB_EYE, part5_motion_id);
             for (i = 0; i < 20; i++) {
                 if (rob->accessories[i].skeleton != NULL && rob->accessories[i].motions != NULL) {
                     rob_set_motion(rob, &rob->accessories[i], ids[i]);
@@ -2087,7 +2019,7 @@ void rob_test_exec(Rob *rob) {
     rob->pos.x = 0.0f;
     rob->pos.y = 0.0f;
     rob->pos.z = 0.0f;
-    if (PAD_BIT(pad_any_buttons.held.buttons, 11)) {
+    if (PAD_BIT(pad_any_buttons.held.buttons, PAD_Y)) {
         rob_test_focus_camera(rob);
     }
 }
@@ -2125,7 +2057,7 @@ void rob_test_exec_list_play(Rob *rob) {
         count = 6;
     }
 
-    if (rob->slots[ROB_LIP].skeleton != NULL && rob->slots[ROB_LIP].motions != NULL && ((pad_buttons[0].pressed.buttons >> 10) & 1)) {
+    if (rob->slots[ROB_LIP].skeleton != NULL && rob->slots[ROB_LIP].motions != NULL && ((pad_buttons[0].pressed.buttons >> PAD_X) & 1)) {
         strcpy(buf, rob_str_empty);
         if (rob->character != CHARA_INTERVIEWER) {
             sprintf(buf, "%s_%d", rob_chara_file_names[rob_test_chara_id % 45],
@@ -2136,25 +2068,25 @@ void rob_test_exec_list_play(Rob *rob) {
         rob_start_talk(rob, buf);
     }
 
-    if (rob_test_is_view_on != 0 && PAD_BIT(pad_any_buttons.pressed.buttons, 9) && rob_test_motion_list->count == 0) {
+    if (rob_test_is_view_on != 0 && PAD_BIT(pad_any_buttons.pressed.buttons, PAD_B) && rob_test_motion_list->count == 0) {
         rob_test_cursor = 0;
         rob_test_is_view_on = 0;
-    } else if (rob_test_is_view_on != 0 && PAD_BIT(pad_any_buttons.pressed.buttons, 9) && rob_test_motion_list->count != 0) {
+    } else if (rob_test_is_view_on != 0 && PAD_BIT(pad_any_buttons.pressed.buttons, PAD_B) && rob_test_motion_list->count != 0) {
         rob_test_motion_list->motions[rob_test_motion_list->count - 1] = 0;
         rob_test_motion_list->blend[rob_test_motion_list->count - 1] = 0.0f;
         rob_test_motion_list->length[rob_test_motion_list->count - 1] = 0.0f;
         rob_test_motion_list->count--;
     }
-    if (rob_test_is_view_on == 0 && PAD_BIT(pad_any_buttons.pressed.buttons, 8)) {
+    if (rob_test_is_view_on == 0 && PAD_BIT(pad_any_buttons.pressed.buttons, PAD_A)) {
         rob_test_cursor = 0;
         rob_test_is_view_on = 1;
     }
 
     if (rob_test_is_view_on == 0) {
         move = 0;
-    } else if (PAD_BIT(pad_any_buttons.repeat.buttons, 3)) {
+    } else if (PAD_BIT(pad_any_buttons.repeat.buttons, PAD_UP)) {
         move = -1;
-    } else if (PAD_BIT(pad_any_buttons.repeat.buttons, 2)) {
+    } else if (PAD_BIT(pad_any_buttons.repeat.buttons, PAD_DOWN)) {
         move = 1;
     } else {
         move = 0;
@@ -2163,15 +2095,15 @@ void rob_test_exec_list_play(Rob *rob) {
 
     step = 0;
     if (rob_test_is_view_on != 0) {
-        if (PAD_BIT(pad_any_buttons.repeat.buttons, 1)) {
+        if (PAD_BIT(pad_any_buttons.repeat.buttons, PAD_RIGHT)) {
             step = 1;
-        } else if (PAD_BIT(pad_any_buttons.repeat.buttons, 0)) {
+        } else if (PAD_BIT(pad_any_buttons.repeat.buttons, PAD_LEFT)) {
             step = -1;
         }
     } else {
-        if (PAD_BIT(pad_any_buttons.repeat.buttons, 2)) {
+        if (PAD_BIT(pad_any_buttons.repeat.buttons, PAD_DOWN)) {
             step = 1;
-        } else if (PAD_BIT(pad_any_buttons.repeat.buttons, 3)) {
+        } else if (PAD_BIT(pad_any_buttons.repeat.buttons, PAD_UP)) {
             step = -1;
         }
     }
@@ -2258,26 +2190,14 @@ void rob_test_exec_list_play(Rob *rob) {
             }
         }
         rob_free(rob);
-        rob_load(rob, rob_test_chara_id, 0xF8000000, 0xF0000000);
+        rob_load(rob, rob_test_chara_id, ROB_ALL_LODS, ROB_ALL_COLORS);
         if (same_character) {
-            if (rob->slots[ROB_BODY].skeleton != NULL && rob->slots[ROB_BODY].motions != NULL) {
-                rob_set_motion(rob, &rob->slots[ROB_BODY], id148);
-            }
-            if (rob->slots[ROB_HAND_R].skeleton != NULL && rob->slots[ROB_HAND_R].motions != NULL) {
-                rob_set_motion(rob, &rob->slots[ROB_HAND_R], id168);
-            }
-            if (rob->slots[ROB_HAND_L].skeleton != NULL && rob->slots[ROB_HAND_L].motions != NULL) {
-                rob_set_motion(rob, &rob->slots[ROB_HAND_L], id188);
-            }
-            if (rob->slots[ROB_FACE].skeleton != NULL && rob->slots[ROB_FACE].motions != NULL) {
-                rob_set_motion(rob, &rob->slots[ROB_FACE], part3_motion_id);
-            }
-            if (rob->slots[ROB_LIP].skeleton != NULL && rob->slots[ROB_LIP].motions != NULL) {
-                rob_set_motion(rob, &rob->slots[ROB_LIP], part4_motion_id);
-            }
-            if (rob->slots[ROB_EYE].skeleton != NULL && rob->slots[ROB_EYE].motions != NULL) {
-                rob_set_motion(rob, &rob->slots[ROB_EYE], part5_motion_id);
-            }
+            rob_set_slot_motion(rob, ROB_BODY, id148);
+            rob_set_slot_motion(rob, ROB_HAND_R, id168);
+            rob_set_slot_motion(rob, ROB_HAND_L, id188);
+            rob_set_slot_motion(rob, ROB_FACE, part3_motion_id);
+            rob_set_slot_motion(rob, ROB_LIP, part4_motion_id);
+            rob_set_slot_motion(rob, ROB_EYE, part5_motion_id);
             for (i = 0; i < 20; i++) {
                 if (rob->accessories[i].skeleton != NULL && rob->accessories[i].motions != NULL) {
                     rob_set_motion(rob, &rob->accessories[i], ids[i]);
@@ -2323,24 +2243,24 @@ void rob_test_exec_list_play(Rob *rob) {
 
     for (i = 0; i < rob_test_motion_list->count; i++) {
         if (rob_test_cursor == i * 2 + 6) {
-            if (PAD_BIT(pad_any_buttons.repeat.buttons, 0)) {
+            if (PAD_BIT(pad_any_buttons.repeat.buttons, PAD_LEFT)) {
                 total = rob->slots[ROB_BODY].motions->names.count & 0x7FFFFFFF;
                 rob_test_motion_list->motions[i] = (rob_test_motion_list->motions[i] - 1 + total) % total;
-            } else if (PAD_BIT(pad_any_buttons.repeat.buttons, 1)) {
+            } else if (PAD_BIT(pad_any_buttons.repeat.buttons, PAD_RIGHT)) {
                 total = rob->slots[ROB_BODY].motions->names.count & 0x7FFFFFFF;
                 rob_test_motion_list->motions[i] = (rob_test_motion_list->motions[i] + 1 + total) % total;
             }
-            if (PAD_BIT(pad_any_buttons.repeat.buttons, 0) || PAD_BIT(pad_any_buttons.repeat.buttons, 1)) {
+            if (PAD_BIT(pad_any_buttons.repeat.buttons, PAD_LEFT) || PAD_BIT(pad_any_buttons.repeat.buttons, PAD_RIGHT)) {
                 rob_test_motion_list->frame = 0.0f;
                 rob_test_motion_list->total = 0.0f;
                 rob_set_motion(rob, &rob->slots[ROB_BODY], rob_test_motion_list->motions[i]);
             }
         } else if (rob_test_cursor == i * 2 + 7) {
-            if (PAD_BIT(pad_any_buttons.repeat.buttons, 0)) {
+            if (PAD_BIT(pad_any_buttons.repeat.buttons, PAD_LEFT)) {
                 if (rob_test_motion_list->blend[i] > 0.0f) {
                     rob_test_motion_list->blend[i] -= 1.0f;
                 }
-            } else if (PAD_BIT(pad_any_buttons.repeat.buttons, 1)) {
+            } else if (PAD_BIT(pad_any_buttons.repeat.buttons, PAD_RIGHT)) {
                 if (rob_test_motion_list->blend[i] < 1000.0f) {
                     rob_test_motion_list->blend[i] += 1.0f;
                 }
@@ -2358,22 +2278,22 @@ void rob_test_exec_list_play(Rob *rob) {
 
     if (rob_test_cursor == rob_test_motion_list->count * 2 + 6) {
         max = 0xFFFF;
-        if (PAD_BIT(pad_any_buttons.pressed.buttons, 8)) {
+        if (PAD_BIT(pad_any_buttons.pressed.buttons, PAD_A)) {
             max = rob->slots[ROB_BODY].motions->names.count;
             if (rob_test_motion_list->count < 10 &&
                 max != rob_test_motion_list->motions[rob_test_motion_list->count]) {
                 rob_test_motion_list->count++;
             }
-        } else if (PAD_BIT(pad_any_buttons.repeat.buttons, 0)) {
+        } else if (PAD_BIT(pad_any_buttons.repeat.buttons, PAD_LEFT)) {
             max = rob->slots[ROB_BODY].motions->names.count;
             rob_test_motion_list->motions[rob_test_motion_list->count] =
                 (rob_test_motion_list->motions[rob_test_motion_list->count] - 1 + (max + 1)) % (max + 1);
-        } else if (PAD_BIT(pad_any_buttons.repeat.buttons, 1)) {
+        } else if (PAD_BIT(pad_any_buttons.repeat.buttons, PAD_RIGHT)) {
             max = rob->slots[ROB_BODY].motions->names.count;
             rob_test_motion_list->motions[rob_test_motion_list->count] =
                 (rob_test_motion_list->motions[rob_test_motion_list->count] + 1 + (max + 1)) % (max + 1);
         }
-        if (PAD_BIT(pad_any_buttons.repeat.buttons, 0) || PAD_BIT(pad_any_buttons.repeat.buttons, 1)) {
+        if (PAD_BIT(pad_any_buttons.repeat.buttons, PAD_LEFT) || PAD_BIT(pad_any_buttons.repeat.buttons, PAD_RIGHT)) {
             if (max != rob_test_motion_list->motions[rob_test_motion_list->count]) {
                 rob_set_motion(rob, &rob->slots[ROB_BODY], rob_test_motion_list->motions[rob_test_motion_list->count]);
             }
@@ -2412,7 +2332,7 @@ void rob_test_exec_list_play(Rob *rob) {
     rob->pos.x = 0.0f;
     rob->pos.y = 0.0f;
     rob->pos.z = 0.0f;
-    if (PAD_BIT(pad_any_buttons.held.buttons, 11)) {
+    if (PAD_BIT(pad_any_buttons.held.buttons, PAD_Y)) {
         rob_test_focus_camera(rob);
     }
 }
@@ -2445,14 +2365,6 @@ void RobDispClip(void *rob) {
 f32 rob_wheel_prev_z_pos_x[2] = {0};
 f32 rob_wheel_prev_z_neg_x[2] = {0};
 
-/* the skl_file a slot points at: its data block at unk_8 */
-
-/* one 0x20-byte skl_file slot of the rob object */
-
-/* one 0x24-byte part record */
-
-/* one 0x20-byte item of a node */
-
 static inline void rob_calc_mtxA_world(Rob *rob) {
     mathutil_mtxA_from_mtxB();
     mathutil_mtxA_translate_xyz(rob->pos.x, rob->pos.y + rob->height, rob->pos.z);
@@ -2468,7 +2380,7 @@ static inline void rob_scroll_board_tex_mtxs(AvModel *node, Rob *rob) {
     f32 t;
 
     for (e = 0, item = (AvTexture *)(node + 1); e < node->textureCount; item++, e++) {
-        if (item->flags & 0x20000) {
+        if (item->flags & AV_TEX_MATRIX) {
             u16 w = item->blend;
             u32 m = (w >> 8) & 3;
 
@@ -2484,7 +2396,7 @@ static inline void rob_scroll_board_tex_mtxs(AvModel *node, Rob *rob) {
 }
 
 void rob_draw_common(Rob *rob, s32 is_clip) {
-    f32 (**o)[4];
+    Mtx **o;
     s32 i;
     s32 j;
     s32 k;
@@ -2495,8 +2407,8 @@ void rob_draw_common(Rob *rob, s32 is_clip) {
     Skeleton *skeleton;
     Skeleton *lip;
     Skeleton *eye;
-    f32 (**out)[4];
-    SkeletonJoint *p;
+    Mtx **out;
+    SkeletonJoint *joint;
     f32 *mtx;
     SkeletonJoint *base;
     s32 slot_part;
@@ -2514,7 +2426,7 @@ void rob_draw_common(Rob *rob, s32 is_clip) {
 
     zero = 0.0f;
     objput_set_add_color(zero, zero, zero, zero);
-    if (rob->flags & 0x40000000) {
+    if (rob->flags & ROB_HIDDEN) {
         return;
     }
     out = av_disp_get_mtx_table();
@@ -2523,21 +2435,21 @@ void rob_draw_common(Rob *rob, s32 is_clip) {
         part = &rob->parts[rob->lod][i];
         slot_part = 1;
         is_small_part = 0;
-        if (strcmp(part->model_name, rob_str_part_stick) == 0 ||
-            strcmp(part->model_name, rob_str_part_meka) == 0 ||
-            strcmp(part->model_name, rob_str_part_owl) == 0 ||
-            strcmp(part->model_name, rob_str_part_katana) == 0 ||
-            strcmp(part->model_name, rob_str_part_op) == 0 || strstr(part->model_name, "_CARD_JOKER") != NULL ||
+        if (strcmp(part->model_name, "_STICK") == 0 ||
+            strcmp(part->model_name, "_MEKA") == 0 ||
+            strcmp(part->model_name, "_OWL") == 0 ||
+            strcmp(part->model_name, "_KATANA") == 0 ||
+            strcmp(part->model_name, "_OP") == 0 || strstr(part->model_name, "_CARD_JOKER") != NULL ||
             strstr(part->model_name, "_CARD_ACE") != NULL || strstr(part->model_name, "_BALL") != NULL) {
             is_small_part = 1;
         }
-        if (is_small_part == 0 && strstr(part->model_name, rob_str_part_board) == NULL) {
+        if (is_small_part == 0 && strstr(part->model_name, "_BOARD") == NULL) {
             slot_part = 0;
         }
         found = 0;
         for (j = 0; j < 20; j++) {
             if (rob->accessories[j].skeleton != NULL && rob->accessories[j].motions != NULL && slot_part != 0) {
-                if (strcmp(part->model_name, rob_str_part_stick) == 0) {
+                if (strcmp(part->model_name, "_STICK") == 0) {
                     sprintf(buf, "%s_TUE", strtable_get(&rob->slots[ROB_BODY].motions->names, rob->slots[ROB_BODY].motion));
                 } else {
                     sprintf(buf, "%s%s", strtable_get(&rob->slots[ROB_BODY].motions->names, rob->slots[ROB_BODY].motion), part->model_name);
@@ -2546,7 +2458,7 @@ void rob_draw_common(Rob *rob, s32 is_clip) {
                     found = 1;
                 }
                 if (strncmp(strtable_get(&rob->slots[ROB_BODY].motions->names, rob->slots[ROB_BODY].motion), "INT_", 4) == 0 &&
-                    strstr(part->model_name, rob_str_part_katana) != NULL) {
+                    strstr(part->model_name, "_KATANA") != NULL) {
                     found = 1;
                 }
             }
@@ -2584,10 +2496,10 @@ void rob_draw_common(Rob *rob, s32 is_clip) {
             mathutil_mtxA_pop();
         }
         mathutil_mtxA_translate(&part->pos);
-        mathutil_mtxA_rotate_z(182.04445f * part->rot_z);
-        mathutil_mtxA_rotate_y(182.04445f * part->rot_y);
-        mathutil_mtxA_rotate_x(182.04445f * part->rot_x);
-        if (strstr(part->model_name, rob_acce_suffix_str_katana) != NULL &&
+        mathutil_mtxA_rotate_z(ANGLE_PER_DEGREE * part->rot_z);
+        mathutil_mtxA_rotate_y(ANGLE_PER_DEGREE * part->rot_y);
+        mathutil_mtxA_rotate_x(ANGLE_PER_DEGREE * part->rot_x);
+        if (strstr(part->model_name, "KATANA") != NULL &&
             (strstr(strtable_get(&rob->slots[ROB_BODY].motions->names, rob->slots[ROB_BODY].motion), "INT_")) != NULL) {
             av_disp_reset_model_mtxs(node, 0);
             mathutil_mtxA_mult_right(rob->slots[ROB_BODY].skeleton->joints[1].mtx);
@@ -2595,16 +2507,16 @@ void rob_draw_common(Rob *rob, s32 is_clip) {
             mathutil_mtxA_rotate_z(-0x8000);
             mathutil_mtxA_rotate_y(0x560B);
             mathutil_mtxA_rotate_x(0x8000);
-        } else if ((node->flags & 0xC) && part->joints != NULL) {
-            if (strstr(part->model_name, rob_str_part_body) != NULL ||
+        } else if ((node->flags & (AV_MODEL_STITCHED | AV_MODEL_SKINNED)) && part->joints != NULL) {
+            if (strstr(part->model_name, "BODY") != NULL ||
                 strstr(part->model_name, rob_str_part_c_hara) != NULL) {
                 skeleton = rob->slots[ROB_BODY].skeleton;
-            } else if (strstr(part->model_name, rob_str_part_handl) != NULL) {
+            } else if (strstr(part->model_name, "HANDL") != NULL) {
                 skeleton = rob->slots[ROB_HAND_L].skeleton;
-            } else if (strstr(part->model_name, rob_str_part_handr) != NULL) {
+            } else if (strstr(part->model_name, "HANDR") != NULL) {
                 skeleton = rob->slots[ROB_HAND_R].skeleton;
             } else if (slot_part != 0) {
-                if (strcmp(part->model_name, rob_str_part_stick) == 0) {
+                if (strcmp(part->model_name, "_STICK") == 0) {
                     sprintf(accessory_motion_name, "%s_TUE", strtable_get(&rob->slots[ROB_BODY].motions->names, rob->slots[ROB_BODY].motion));
                 } else {
                     sprintf(accessory_motion_name, "%s%s", strtable_get(&rob->slots[ROB_BODY].motions->names, rob->slots[ROB_BODY].motion), part->model_name);
@@ -2631,26 +2543,26 @@ void rob_draw_common(Rob *rob, s32 is_clip) {
             }
             for (k = 0, o = out; k < node->matrixCount; k++, o++) {
                 if (lip != NULL && skeleton == rob->slots[ROB_FACE].skeleton && part->joints[k] >= 1 && part->joints[k] <= 18) {
-                    p = &lip->joints[part->joints[k]];
+                    joint = &lip->joints[part->joints[k]];
                 } else if (eye != NULL && skeleton == rob->slots[ROB_FACE].skeleton && part->joints[k] >= 28 &&
-                           part->joints[k] <= 48) {
-                    p = &eye->joints[part->joints[k]] - 27;
+                    part->joints[k] <= 48) {
+                    joint = &eye->joints[part->joints[k]] - 27;
                 } else {
-                    p = &skeleton->joints[part->joints[k]];
+                    joint = &skeleton->joints[part->joints[k]];
                 }
-                *o = p->mtx;
+                *o = &joint->mtx;
             }
-        } else if (node->flags & 0xC) {
+        } else if (node->flags & (AV_MODEL_STITCHED | AV_MODEL_SKINNED)) {
             av_disp_reset_model_mtxs(node, 0);
         }
-        if (strstr(part->model_name, rob_str_part_kataate) != NULL) {
+        if (strstr(part->model_name, "KATAATE") != NULL) {
             continue;
         }
         if (is_clip != 0 && visible == 0) {
             continue;
         }
         gxutil_load_pos_nrm_mtxA();
-        if (strcmp(part->model_name, rob_str_part_board) == 0 && !(rob->flags & 0x08000000)) {
+        if (strcmp(part->model_name, "_BOARD") == 0 && !(rob->flags & ROB_CLOSEUP)) {
             rob_board_rand_seed = rob_board_rand_seed * 0x676A4B6B + 0x33CB;
             objput_load_or_clear_tex_mtxs(0);
             rob_scroll_board_tex_mtxs(node, rob);
@@ -2660,10 +2572,10 @@ void rob_draw_common(Rob *rob, s32 is_clip) {
         } else {
             objput_draw_model_immediate(node);
         }
-        if (rob->flags & 0x08000000) {
+        if (rob->flags & ROB_CLOSEUP) {
             av_disp_reset_model_mtxs(node, 0);
         }
-        if (rob->character == CHARA_TANAKA && strcmp(part->model_name, rob_str_part_meka) == 0) {
+        if (rob->character == CHARA_TANAKA && strcmp(part->model_name, "_MEKA") == 0) {
             rob_draw_meka_fire(rob, skeleton);
         }
     }
@@ -2734,7 +2646,7 @@ void rob_draw_common(Rob *rob, s32 is_clip) {
         Vec3 rb[2] = {{-0.004585f, -0.05806f, -0.072865f}, {-0.004585f, -0.05806f, 0.02932f}};
 
         if (rob->lod == 0 || rob->lod == 1) {
-            p = rob->slots[ROB_BODY].skeleton->joints;
+            joint = rob->slots[ROB_BODY].skeleton->joints;
             nodes2 = rob->models[rob->lod];
             {
                 Vec3 *r;
@@ -2742,9 +2654,9 @@ void rob_draw_common(Rob *rob, s32 is_clip) {
                 s32 w;
 
                 for (r = ra, prev = rob_wheel_prev_z_pos_x, w = 0, mtx = &mathutilData->mtxA[0][0];
-                     w < 2; w++, r++, prev++) {
+                    w < 2; w++, r++, prev++) {
                     mathutil_mtxA_from_mtxB_translate(&rob->pos);
-                    mathutil_mtxA_mult_right(p[21].mtx);
+                    mathutil_mtxA_mult_right(joint[21].mtx);
                     mathutil_mtxA_get_translate_vec(mtx, &v);
                     mathutil_mtxA_translate(r);
                     mathutil_mtxA_rotate_x(rob_wheel_angle);
@@ -2755,16 +2667,16 @@ void rob_draw_common(Rob *rob, s32 is_clip) {
                     objput_draw_model_immediate(av_load_find_model(nodes2, "SYARIN_R_F"));
                 }
             }
-            p = rob->slots[ROB_BODY].skeleton->joints;
+            joint = rob->slots[ROB_BODY].skeleton->joints;
             {
                 Vec3 *r;
                 f32 *prev;
                 s32 w;
 
                 for (r = rb, prev = rob_wheel_prev_z_neg_x, w = 0, mtx = &mathutilData->mtxA[0][0];
-                     w < 2; w++, r++, prev++) {
+                    w < 2; w++, r++, prev++) {
                     mathutil_mtxA_from_mtxB_translate(&rob->pos);
-                    mathutil_mtxA_mult_right(p[26].mtx);
+                    mathutil_mtxA_mult_right(joint[26].mtx);
                     mathutil_mtxA_get_translate_vec(mtx, &v);
                     mathutil_mtxA_translate(r);
                     mathutil_mtxA_rotate_x(rob_wheel_angle);
@@ -2779,6 +2691,68 @@ void rob_draw_common(Rob *rob, s32 is_clip) {
     }
 }
 /* fzgx:end rob_draw_common */
+
+/* Starts motion on a slot; the body also moves the motion list to it and starts the matching motion of every other slot. */
+static inline void rob_start_motion(Rob *rob, RobSlot *slot, u32 motion) {
+    MotaList *list;
+    s32 value;
+    MotaGroup *group;
+
+    if (slot == &rob->slots[ROB_BODY]) {
+        list = rob->motion_list;
+        rob_apply_root_motion(rob);
+        if (list != 0) {
+            value = rob_find_motasglist_item(list, 0, strtable_get(&slot->skeleton->motions->names, motion & 0xffff));
+            if (value < 0) {
+                value = 0;
+            }
+            list->group = 0;
+            if ((s32)list->group_count > 0) {
+                group = list->groups;
+            } else {
+                group = list->extra_groups + -list->extra_group_base;
+            }
+            group->current = (u16)value;
+        }
+        rob_set_part_motions(rob, strtable_get(&slot->motions->names, motion & 0xffff));
+    }
+    skl_set_motion(slot->skeleton, 0, motion & 0xffff);
+    slot->motion = motion;
+}
+
+/* The same, blending from the current motion over blend frames. */
+static inline void rob_start_blend(Rob *rob, RobSlot *slot, u32 motion, f32 blend) {
+    MotaList *list;
+    s32 value;
+    MotaGroup *group;
+    u16 flags;
+
+    flags = 0;
+    if (slot == &rob->slots[ROB_BODY]) {
+        list = rob->motion_list;
+        if (list != 0) {
+            value = rob_find_motasglist_item(list, 0, strtable_get(&slot->skeleton->motions->names, motion & 0xffff));
+            if (value < 0) {
+                value = 0;
+            }
+            list->group = 0;
+            if ((s32)list->group_count > 0) {
+                group = list->groups;
+            } else {
+                group = list->extra_groups + -list->extra_group_base;
+            }
+            group->current = (u16)value;
+        }
+        rob_blend_part_motions(rob, strtable_get(&slot->motions->names, motion & 0xffff), blend);
+    }
+    if (blend > 50.0f) {
+        flags |= BLEND_LOCAL | BLEND_EASE_IN_OUT;
+    } else {
+        flags |= BLEND_LOCAL | BLEND_EASE_OUT;
+    }
+    skl_blend_to_motion(slot->skeleton, 0, motion, blend, flags);
+    slot->motion = motion;
+}
 
 /* fzgx:begin rob_set_motion */
 void rob_set_motion(Rob *rob, RobSlot *slot, s32 motion) {
@@ -2811,35 +2785,12 @@ void rob_set_motion(Rob *rob, RobSlot *slot, s32 motion) {
 
 /* fzgx:begin rob_set_motion_by_name */
 void rob_set_motion_by_name(Rob *rob, RobSlot *slot, const char *name) {
-    s32 value;
-    MotaList *list;
-    s32 result;
-    MotaGroup *group;
+    u32 id = strtable_find(&slot->skeleton->motions->names, name);
 
-    result = strtable_find(&slot->skeleton->motions->names, name);
-    if (result + 0x10000u == 0xffff) {
-        result = 0;
+    if (id == -1) {
+        id = 0;
     }
-    if (slot == &rob->slots[ROB_BODY]) {
-        list = rob->motion_list;
-        rob_apply_root_motion(rob);
-        if (list != 0) {
-            value = rob_find_motasglist_item(list, 0, strtable_get(&slot->skeleton->motions->names, result & 0xffff));
-            if (value < 0) {
-                value = 0;
-            }
-            list->group = 0;
-            if ((s32)list->group_count > 0) {
-                group = list->groups;
-            } else {
-                group = list->extra_groups + -list->extra_group_base;
-            }
-            group->current = (u16)value;
-        }
-        rob_set_part_motions(rob, strtable_get(&slot->motions->names, result & 0xffff));
-    }
-    skl_set_motion(slot->skeleton, 0, result & 0xffff);
-    slot->motion = (u16)result;
+    rob_start_motion(rob, slot, id);
 }
 /* fzgx:end rob_set_motion_by_name */
 
@@ -2847,48 +2798,12 @@ void rob_set_motion_by_name(Rob *rob, RobSlot *slot, const char *name) {
 // Starts the named motion on a slot, blending from the current one over the given number of frames.
 
 void rob_blend_to_motion_by_name(Rob *rob, RobSlot *slot, const char *name, f32 blend) {
-    u16 flags;
-    u32 id;
-    u16 short_value;
-    MotaList *list;
-    MotaGroup *group;
-    s32 value;
+    u32 id = strtable_find(&slot->skeleton->motions->names, name);
 
-    id = strtable_find(&slot->skeleton->motions->names, name);
-    if (id + 0x10000 == 0xffff) {
+    if (id == -1) {
         id = 0;
     }
-
-    flags = 0;
-    if (slot == &rob->slots[ROB_BODY]) {
-        list = rob->motion_list;
-        if (list != 0) {
-            value = rob_find_motasglist_item(list, 0, strtable_get(&slot->skeleton->motions->names, id));
-            if (value < 0) {
-                value = 0;
-            }
-
-            short_value = value;
-            list->group = 0;
-            if ((s32)list->group_count > 0) {
-                group = list->groups;
-            } else {
-                group = list->extra_groups + -list->extra_group_base;
-            }
-            group->current = short_value;
-        }
-
-        rob_blend_part_motions(rob, strtable_get(&slot->motions->names, id), blend);
-    }
-
-    if (blend > 50.0f) {
-        flags |= 0xc0;
-    } else {
-        flags |= 0x60;
-    }
-
-    skl_blend_to_motion(slot->skeleton, 0, id, blend, flags);
-    slot->motion = id;
+    rob_start_blend(rob, slot, id, blend);
 }
 /* fzgx:end rob_blend_to_motion_by_name */
 
@@ -2903,113 +2818,91 @@ static inline char *rob_get_acce_motion_suffix(PartEntry *tbl, u32 n, u32 chara_
     return 0;
 }
 
-/* Sets motion ID on a part; the body part also moves the motasglist to it. */
 
-#define APPLY(S, ID, F) \
-    do { \
-        if (S == &rob->slots[ROB_BODY]) { \
-            MotaList *list = rob->motion_list; s32 value; MotaGroup *group; \
-            rob_apply_root_motion(rob); \
-            if (list != 0) { \
-                value = rob_find_motasglist_item(list, 0, strtable_get(&S->skeleton->motions->names, (ID) & 0xffff)); \
-                if (value < 0) { \
-                    value = 0; \
-                } \
-                list->group = 0; \
-                if ((s32)list->group_count > 0) { \
-                    group = list->groups; \
-                } else { \
-                    group = list->extra_groups + -list->extra_group_base; \
-                } \
-                group->current = (u16)value; \
-            } \
-            rob_set_part_motions(rob, strtable_get(&S->motions->names, (ID) & 0xffff)); \
-        } \
-        skl_set_motion(S->skeleton, 0, (ID) & 0xffff); \
-        S->motion = ID; \
-        S->own_motion = F; \
-    } while (0)
+/* Starts the motion of that name, or the first motion of the part if it has none. */
+static inline void rob_start_named_motion(Rob *rob, RobSlot *s, const char *buf) {
+    u32 id;
+
+    id = strtable_find(&s->skeleton->motions->names, buf);
+    if (id != -1) {
+        rob_start_motion(rob, s, id);
+        s->own_motion = 1;
+    } else {
+        rob_start_motion(rob, s, 0);
+        s->own_motion = 0;
+    }
+}
 
 void rob_set_part_motions(Rob *rob, const char *name) {
     char buf[0x40];
     u8 suffix_copy[0x40];
-    u32 id;
-    RobSlot *sa;
-    RobSlot *sc;
-    RobSlot *sd;
-    RobSlot *se;
+    u32 motion;
+    RobSlot *hand_l;
+    RobSlot *face;
+    RobSlot *lip;
+    RobSlot *eye;
     RobSlot *slot;
-    RobSlot *sb;
+    RobSlot *hand_r;
     u32 i;
-    sa = &rob->slots[ROB_HAND_L];
-    if (sa->skeleton != 0 && sa->motions != 0) {
+    hand_l = &rob->slots[ROB_HAND_L];
+    if (hand_l->skeleton != 0 && hand_l->motions != 0) {
         sprintf(buf, "%s_TE_RM", name);
-        id = strtable_find(&sa->skeleton->motions->names, buf);
-        if (id != -1) {
-            APPLY(sa, id, 1);
+        motion = strtable_find(&hand_l->skeleton->motions->names, buf);
+        if (motion != -1) {
+            rob_start_motion(rob, hand_l, motion);
+            hand_l->own_motion = 1;
         } else {
             strcpy(buf, "TE_RM");
-            id = strtable_find(&sa->skeleton->motions->names, buf);
-            if (id == -1) {
-                APPLY(sa, 0, 0);
+            motion = strtable_find(&hand_l->skeleton->motions->names, buf);
+            if (motion == -1) {
+                rob_start_motion(rob, hand_l, 0);
+                hand_l->own_motion = 0;
             } else {
-                APPLY(sa, id, 1);
+                rob_start_motion(rob, hand_l, motion);
+                hand_l->own_motion = 1;
             }
         }
     }
 
-    sb = &rob->slots[ROB_HAND_R];
-    if (sb->skeleton != 0 && sb->motions != 0) {
+    hand_r = &rob->slots[ROB_HAND_R];
+    if (hand_r->skeleton != 0 && hand_r->motions != 0) {
         sprintf(buf, "%s_TE_R", name);
-        id = strtable_find(&sb->skeleton->motions->names, buf);
-        if (id != -1) {
-            APPLY(sb, id, 1);
+        motion = strtable_find(&hand_r->skeleton->motions->names, buf);
+        if (motion != -1) {
+            rob_start_motion(rob, hand_r, motion);
+            hand_r->own_motion = 1;
         } else {
             strcpy(buf, "TE_R");
-            id = strtable_find(&sb->skeleton->motions->names, buf);
-            if (id == -1) {
-                id = 0;
+            motion = strtable_find(&hand_r->skeleton->motions->names, buf);
+            if (motion == -1) {
+                motion = 0;
             }
-            APPLY(sb, id, 0);
+            rob_start_motion(rob, hand_r, motion);
+            hand_r->own_motion = 0;
         }
     }
 
-    sc = &rob->slots[ROB_FACE];
-    if (sc->skeleton != 0 && sc->motions != 0) {
+    face = &rob->slots[ROB_FACE];
+    if (face->skeleton != 0 && face->motions != 0) {
         sprintf(buf, "%s_FACE", name);
         if (strstr(name, "INT") != 0 && rob->character != CHARA_INTERVIEWER) {
-            if ((u32)strtable_find(&sc->skeleton->motions->names, buf) == -1) {
+            if ((u32)strtable_find(&face->skeleton->motions->names, buf) == -1) {
                 sprintf(buf, "INT_FACE_TEST", rob_str_empty);
             }
         }
-        id = strtable_find(&sc->skeleton->motions->names, buf);
-        if (id != -1) {
-            APPLY(sc, id, 1);
-        } else {
-            APPLY(sc, 0, 0);
-        }
+        rob_start_named_motion(rob, face, buf);
     }
 
-    sd = &rob->slots[ROB_LIP];
-    if (sd->skeleton != 0 && sd->motions != 0) {
+    lip = &rob->slots[ROB_LIP];
+    if (lip->skeleton != 0 && lip->motions != 0) {
         sprintf(buf, "%s_LIP", name);
-        id = strtable_find(&sd->skeleton->motions->names, buf);
-        if (id != -1) {
-            APPLY(sd, id, 1);
-        } else {
-            APPLY(sd, 0, 0);
-        }
+        rob_start_named_motion(rob, lip, buf);
     }
 
-    se = &rob->slots[ROB_EYE];
-    if (se->skeleton != 0 && se->motions != 0) {
+    eye = &rob->slots[ROB_EYE];
+    if (eye->skeleton != 0 && eye->motions != 0) {
         sprintf(buf, "%s_EYE", name);
-        id = strtable_find(&se->skeleton->motions->names, buf);
-        if (id != -1) {
-            APPLY(se, id, 1);
-        } else {
-            APPLY(se, 0, 0);
-        }
+        rob_start_named_motion(rob, eye, buf);
     }
 
     for (i = 0; i < 20; i++) {
@@ -3018,152 +2911,84 @@ void rob_set_part_motions(Rob *rob, const char *name) {
             strcpy((char *)suffix_copy, rob_get_acce_motion_suffix(rob_acce_table, rob_acce_table_num, rob->character, i));
             if (suffix_copy[0] != 0) {
                 sprintf(buf, "%s_%s", name, suffix_copy);
-                id = strtable_find(&slot->skeleton->motions->names, buf);
-                if (id != -1) {
-                    APPLY(slot, id, 1);
-                } else {
-                    APPLY(slot, 0, 0);
-                }
+                rob_start_named_motion(rob, slot, buf);
             }
         }
     }
 }
-#undef APPLY
 /* fzgx:end rob_set_part_motions */
 
 /* fzgx:begin rob_blend_part_motions */
-/* Sets motion ID on a part; the body part also moves the motasglist to it. */
 
-#define APPLY(S, ID, F) \
-    do { \
-        if (S == &rob->slots[ROB_BODY]) { \
-            MotaList *list = rob->motion_list; s32 value; MotaGroup *group; \
-            rob_apply_root_motion(rob); \
-            if (list != 0) { \
-                value = rob_find_motasglist_item(list, 0, strtable_get(&S->skeleton->motions->names, (ID) & 0xffff)); \
-                if (value < 0) { \
-                    value = 0; \
-                } \
-                list->group = 0; \
-                if ((s32)list->group_count > 0) { \
-                    group = list->groups; \
-                } else { \
-                    group = list->extra_groups + -list->extra_group_base; \
-                } \
-                group->current = (u16)value; \
-            } \
-            rob_set_part_motions(rob, strtable_get(&S->motions->names, (ID) & 0xffff)); \
-        } \
-        skl_set_motion(S->skeleton, 0, (ID) & 0xffff); \
-        S->motion = ID; \
-        S->own_motion = F; \
-    } while (0)
-
-#define APPLYF(S, ID, F) \
-    do { flags = 0; \
-        if (S == &rob->slots[ROB_BODY]) { \
-            MotaList *list = rob->motion_list; s32 value; MotaGroup *group; \
-            if (list != 0) { \
-                value = rob_find_motasglist_item(list, 0, strtable_get(&S->skeleton->motions->names, (ID) & 0xffff)); \
-                if (value < 0) { \
-                    value = 0; \
-                } \
-                list->group = 0; \
-                if ((s32)list->group_count > 0) { \
-                    group = list->groups; \
-                } else { \
-                    group = list->extra_groups + -list->extra_group_base; \
-                } \
-                group->current = (u16)value; \
-            } \
-            rob_blend_part_motions(rob, strtable_get(&S->motions->names, (ID) & 0xffff), blend); \
-        } \
-        if (blend > 50.0f) flags |= 0xc0; else flags |= 0x60; \
-        skl_blend_to_motion(S->skeleton, 0, ID, blend, flags); \
-        S->motion = ID; \
-        S->own_motion = F; \
-    } while (0)
 
 void rob_blend_part_motions(Rob *rob, const char *name, f32 blend) {
     char buf[0x40];
     u8 suffix_copy[0x40];
-    u16 flags;
-    u32 id;
-    RobSlot *sc;
-    RobSlot *sd;
-    RobSlot *se;
+    u32 motion;
+    RobSlot *face;
+    RobSlot *lip;
+    RobSlot *eye;
     RobSlot *slot;
-    RobSlot *sa;
-    RobSlot *sb;
+    RobSlot *hand_l;
+    RobSlot *hand_r;
     u32 i;
-    sa = &rob->slots[ROB_HAND_L];
-    if (sa->skeleton != 0 && sa->motions != 0) {
+    hand_l = &rob->slots[ROB_HAND_L];
+    if (hand_l->skeleton != 0 && hand_l->motions != 0) {
         sprintf(buf, "%s_TE_RM", name);
-        id = strtable_find(&sa->skeleton->motions->names, buf);
-        if (id != -1) {
-            APPLYF(sa, id, 1);
+        motion = strtable_find(&hand_l->skeleton->motions->names, buf);
+        if (motion != -1) {
+            rob_start_blend(rob, hand_l, motion, blend);
+            hand_l->own_motion = 1;
         } else {
             u32 fallback;
             strcpy(buf, "TE_RM");
-            fallback = strtable_find(&sa->skeleton->motions->names, buf);
+            fallback = strtable_find(&hand_l->skeleton->motions->names, buf);
             if (fallback == -1) fallback = 0;
-            APPLYF(sa, fallback, 0);
+            rob_start_blend(rob, hand_l, fallback, blend);
+            hand_l->own_motion = 0;
         }
     }
 
-    sb = &rob->slots[ROB_HAND_R];
-    if (sb->skeleton != 0 && sb->motions != 0) {
+    hand_r = &rob->slots[ROB_HAND_R];
+    if (hand_r->skeleton != 0 && hand_r->motions != 0) {
         sprintf(buf, "%s_TE_R", name);
-        id = strtable_find(&sb->skeleton->motions->names, buf);
-        if (id != -1) {
-            APPLYF(sb, id, 1);
+        motion = strtable_find(&hand_r->skeleton->motions->names, buf);
+        if (motion != -1) {
+            rob_start_blend(rob, hand_r, motion, blend);
+            hand_r->own_motion = 1;
         } else {
             u32 fallback;
             strcpy(buf, "TE_R");
-            fallback = strtable_find(&sb->skeleton->motions->names, buf);
+            fallback = strtable_find(&hand_r->skeleton->motions->names, buf);
             if (fallback == -1) {
                 fallback = 0;
             }
-            APPLYF(sb, fallback, 0);
+            rob_start_blend(rob, hand_r, fallback, blend);
+            hand_r->own_motion = 0;
         }
     }
 
-    sc = &rob->slots[ROB_FACE];
-    if (sc->skeleton != 0 && sc->motions != 0) {
+    face = &rob->slots[ROB_FACE];
+    if (face->skeleton != 0 && face->motions != 0) {
         sprintf(buf, "%s_FACE", name);
         if (strstr(name, "INT") != 0 && rob->character != CHARA_INTERVIEWER) {
-            if ((u32)strtable_find(&sc->skeleton->motions->names, buf) == -1) {
+            if ((u32)strtable_find(&face->skeleton->motions->names, buf) == -1) {
                 sprintf(buf, "INT_FACE_TEST", rob_str_empty);
             }
         }
-        id = strtable_find(&sc->skeleton->motions->names, buf);
-        if (id != -1) {
-            APPLY(sc, id, 1);
-        } else {
-            APPLY(sc, 0, 0);
-        }
+        rob_start_named_motion(rob, face, buf);
     }
 
-    sd = &rob->slots[ROB_LIP];
-    if (sd->skeleton != 0 && sd->motions != 0) {
+    lip = &rob->slots[ROB_LIP];
+    if (lip->skeleton != 0 && lip->motions != 0) {
         sprintf(buf, "%s_LIP", name);
-        id = strtable_find(&sd->skeleton->motions->names, buf);
-        if (id != -1) {
-            APPLY(sd, id, 1);
-        } else {
-            APPLY(sd, 0, 0);
-        }
+        rob_start_named_motion(rob, lip, buf);
     }
 
-    se = &rob->slots[ROB_EYE];
-    if (se->skeleton != 0 && se->motions != 0) {
+    eye = &rob->slots[ROB_EYE];
+    if (eye->skeleton != 0 && eye->motions != 0) {
         sprintf(buf, "%s_EYE", name);
-        id = strtable_find(&se->skeleton->motions->names, buf);
-        if (id != -1) {
-            APPLY(se, id, 1);
-        } else {
-            APPLY(se, 0, 0);
-        }
+        rob_start_named_motion(rob, eye, buf);
     }
 
     for (i = 0; i < 20; i++) {
@@ -3172,18 +2997,11 @@ void rob_blend_part_motions(Rob *rob, const char *name, f32 blend) {
             strcpy((char *)suffix_copy, rob_get_acce_motion_suffix(rob_acce_table, rob_acce_table_num, rob->character, i));
             if (suffix_copy[0] != 0) {
                 sprintf(buf, "%s_%s", name, suffix_copy);
-                id = strtable_find(&slot->skeleton->motions->names, buf);
-                if (id != -1) {
-                    APPLY(slot, id, 1);
-                } else {
-                    APPLY(slot, 0, 0);
-                }
+                rob_start_named_motion(rob, slot, buf);
             }
         }
     }
 }
-#undef APPLY
-#undef APPLYF
 /* fzgx:end rob_blend_part_motions */
 
 /* fzgx:begin rob_get_motion_name */
@@ -3305,56 +3123,54 @@ void rob_test_play_motion_list(Rob *rob, RobMotionQueue *queue) {
     f32 value;
     u16 flags;
     u16 id;
+    u32 i;
 
     value = queue->frame;
-    {
-        u32 i;
-        for (i = 0; i < queue->count; i++) {
-            MotaList *list;
-            f32 blend;
+    for (i = 0; i < queue->count; i++) {
+        MotaList *list;
+        f32 blend;
 
-            value -= queue->length[i];
-            if (value < 0.0f) {
+        value -= queue->length[i];
+        if (value < 0.0f) {
 
-                if (queue->current == i) {
-                    break;
-                }
-                if (i != 0) {
-                    rob->slots[ROB_BODY].skeleton->blend_frame = 0.0f;
-                    rob->slots[ROB_BODY].skeleton->blend_length = queue->blend[i - 1];
-                }
-                list = rob->motion_list;
-                blend = rob->slots[ROB_BODY].skeleton->blend_length;
-                id = queue->motions[i];
-                flags = 0;
-                if (list != 0) {
-                    MotaGroup *group;
-                    s32 result;
-
-                    result = rob_find_motasglist_item(list, 0, strtable_get(&rob->slots[ROB_BODY].skeleton->motions->names, id));
-                    if (result < 0) {
-                        result = 0;
-                    }
-                    list->group = 0;
-                    track_count = list->group_count;
-                    if (track_count > 0) {
-                        group = list->groups;
-                    } else {
-                        group = list->extra_groups + -list->extra_group_base;
-                    }
-                    group->current = (u16)result;
-                }
-                rob_blend_part_motions(rob, strtable_get(&rob->slots[ROB_BODY].motions->names, id), blend);
-                if (blend > 50.0f) {
-                    flags |= 0xc0;
-                } else {
-                    flags |= 0x60;
-                }
-                skl_blend_to_motion(rob->slots[ROB_BODY].skeleton, 0, id, blend, flags);
-                rob->slots[ROB_BODY].motion = id;
-                queue->current = i;
+            if (queue->current == i) {
                 break;
             }
+            if (i != 0) {
+                rob->slots[ROB_BODY].skeleton->blend_frame = 0.0f;
+                rob->slots[ROB_BODY].skeleton->blend_length = queue->blend[i - 1];
+            }
+            list = rob->motion_list;
+            blend = rob->slots[ROB_BODY].skeleton->blend_length;
+            id = queue->motions[i];
+            flags = 0;
+            if (list != 0) {
+                MotaGroup *group;
+                s32 result;
+
+                result = rob_find_motasglist_item(list, 0, strtable_get(&rob->slots[ROB_BODY].skeleton->motions->names, id));
+                if (result < 0) {
+                    result = 0;
+                }
+                list->group = 0;
+                track_count = list->group_count;
+                if (track_count > 0) {
+                    group = list->groups;
+                } else {
+                    group = list->extra_groups + -list->extra_group_base;
+                }
+                group->current = (u16)result;
+            }
+            rob_blend_part_motions(rob, strtable_get(&rob->slots[ROB_BODY].motions->names, id), blend);
+            if (blend > 50.0f) {
+                flags |= BLEND_LOCAL | BLEND_EASE_IN_OUT;
+            } else {
+                flags |= BLEND_LOCAL | BLEND_EASE_OUT;
+            }
+            skl_blend_to_motion(rob->slots[ROB_BODY].skeleton, 0, id, blend, flags);
+            rob->slots[ROB_BODY].motion = id;
+            queue->current = i;
+            break;
         }
     }
 }
@@ -3381,34 +3197,34 @@ void rob_preload_skeletons(s32 id, u32 mask) {
     name = rob_chara_file_names[id];
     archive_change_dir("motion");
     sprintf(buf, "%s.skl", name);
-    load_queue_file(buf, 1);
+    load_queue_file(buf, LOAD_CMD_FILE);
 
     special = rob_has_hands_at_lod2(id);
     if ((mask & (special ? (7u << 29) : (3u << 30))) &&
-        (rob_chara_part_masks[id] & 0x40000000)) {
+        (rob_chara_part_masks[id] & CHARA_HAS_HAND_MOTIONS)) {
         sprintf(buf, "%s_handr.skl", name);
-        load_queue_file(buf, 1);
+        load_queue_file(buf, LOAD_CMD_FILE);
         sprintf(buf, "%s_handl.skl", name);
-        load_queue_file(buf, 1);
+        load_queue_file(buf, LOAD_CMD_FILE);
     }
     hi = mask & (3u << 30);
-    if (hi && (rob_chara_part_masks[id] & 0x20000000)) {
+    if (hi && (rob_chara_part_masks[id] & CHARA_HAS_FACE_MOTIONS)) {
         sprintf(buf, "%s_face.skl", name);
-        load_queue_file(buf, 1);
+        load_queue_file(buf, LOAD_CMD_FILE);
     }
-    if (hi && (rob_chara_part_masks[id] & 0x10000000)) {
+    if (hi && (rob_chara_part_masks[id] & CHARA_HAS_LIP_MOTIONS)) {
         sprintf(buf, "%s_lip.skl", name);
-        load_queue_file(buf, 1);
+        load_queue_file(buf, LOAD_CMD_FILE);
     }
-    if (hi && (rob_chara_part_masks[id] & 0x08000000)) {
+    if (hi && (rob_chara_part_masks[id] & CHARA_HAS_EYE_MOTIONS)) {
         sprintf(buf, "%s_eye.skl", name);
-        load_queue_file(buf, 1);
+        load_queue_file(buf, LOAD_CMD_FILE);
     }
-    if ((mask & (7u << 29)) && (rob_chara_part_masks[id] & 0x04000000)) {
+    if ((mask & (7u << 29)) && (rob_chara_part_masks[id] & CHARA_HAS_ACCESSORY_MOTIONS)) {
         for (i = 0; i < 20; i++) {
             sprintf(buf, "%s.skl", rob_get_acce_file_name(id, i));
             if (strcmp(buf, ".skl")) {
-                load_queue_file(buf, 1);
+                load_queue_file(buf, LOAD_CMD_FILE);
             }
         }
     }
@@ -3435,55 +3251,55 @@ void rob_load_skeletons(Rob *rob) {
     chara_name = names[rob->character];
     archive_change_dir("motion");
     sprintf(path, "%s.skl", chara_name);
-    alloc_read(path, &rob->slots[ROB_BODY].skeleton_file);
+    alloc_read(path, (void **)&rob->slots[ROB_BODY].skeleton_file);
     rob->slots[ROB_BODY].skeleton = alloc_zeroed_from_heap(__OSCurrHeap, *rob->slots[ROB_BODY].skeleton_file * sizeof(SkeletonJoint) + sizeof(Skeleton), "rob.c", 0xae0);
     skl_file = rob->slots[ROB_BODY].skeleton;
     skl_init(skl_file, (SkeletonJoint *)(skl_file + 1), rob->slots[ROB_BODY].skeleton_file);
     special = rob->character == CHARA_SHIO || rob->character == CHARA_GOMA || rob->character == CHARA_DAI || rob->character == CHARA_SAN || rob->character == CHARA_GEN;
     mask = special ? ~0x1fffffffU : ~0x3fffffffU;
-    if ((lod_mask & mask) && (rob_chara_part_masks[rob->character] & 0x40000000)) {
+    if ((lod_mask & mask) && (rob_chara_part_masks[rob->character] & CHARA_HAS_HAND_MOTIONS)) {
         sprintf(path, "%s_handr.skl", chara_name);
-        if (alloc_read(path, &rob->slots[ROB_HAND_R].skeleton_file)) {
+        if (alloc_read(path, (void **)&rob->slots[ROB_HAND_R].skeleton_file)) {
             rob->slots[ROB_HAND_R].skeleton = alloc_zeroed_from_heap(__OSCurrHeap, *rob->slots[ROB_HAND_R].skeleton_file * sizeof(SkeletonJoint) + sizeof(Skeleton), "rob.c", 0xaef);
             skl_file = rob->slots[ROB_HAND_R].skeleton;
             skl_init(skl_file, (SkeletonJoint *)(skl_file + 1), rob->slots[ROB_HAND_R].skeleton_file);
         }
         sprintf(path, "%s_handl.skl", chara_name);
-        if (alloc_read(path, &rob->slots[ROB_HAND_L].skeleton_file)) {
+        if (alloc_read(path, (void **)&rob->slots[ROB_HAND_L].skeleton_file)) {
             rob->slots[ROB_HAND_L].skeleton = alloc_zeroed_from_heap(__OSCurrHeap, *rob->slots[ROB_HAND_L].skeleton_file * sizeof(SkeletonJoint) + sizeof(Skeleton), "rob.c", 0xaf6);
             skl_file = rob->slots[ROB_HAND_L].skeleton;
             skl_init(skl_file, (SkeletonJoint *)(skl_file + 1), rob->slots[ROB_HAND_L].skeleton_file);
             skl_set_mirror_table(rob->slots[ROB_HAND_L].skeleton, rob_handl_mirror_table);
             skl_file = rob->slots[ROB_HAND_L].skeleton;
-            skl_file->flags |= 2;
+            skl_file->flags |= SKELETON_MIRRORED;
         }
     }
     face_lod_mask = lod_mask & ~0x3fffffffU;
-    if (face_lod_mask && (rob_chara_part_masks[rob->character] & 0x20000000)) {
+    if (face_lod_mask && (rob_chara_part_masks[rob->character] & CHARA_HAS_FACE_MOTIONS)) {
         sprintf(path, "%s_face.skl", chara_name);
-        if (alloc_read(path, &rob->slots[ROB_FACE].skeleton_file)) {
+        if (alloc_read(path, (void **)&rob->slots[ROB_FACE].skeleton_file)) {
             rob->slots[ROB_FACE].skeleton = alloc_zeroed_from_heap(__OSCurrHeap, *rob->slots[ROB_FACE].skeleton_file * sizeof(SkeletonJoint) + sizeof(Skeleton), "rob.c", 0xb03);
             skl_file = rob->slots[ROB_FACE].skeleton;
             skl_init(skl_file, (SkeletonJoint *)(skl_file + 1), rob->slots[ROB_FACE].skeleton_file);
         }
     }
-    if (face_lod_mask && (rob_chara_part_masks[rob->character] & 0x10000000)) {
+    if (face_lod_mask && (rob_chara_part_masks[rob->character] & CHARA_HAS_LIP_MOTIONS)) {
         sprintf(path, "%s_lip.skl", chara_name);
-        if (alloc_read(path, &rob->slots[ROB_LIP].skeleton_file)) {
+        if (alloc_read(path, (void **)&rob->slots[ROB_LIP].skeleton_file)) {
             rob->slots[ROB_LIP].skeleton = alloc_zeroed_from_heap(__OSCurrHeap, *rob->slots[ROB_LIP].skeleton_file * sizeof(SkeletonJoint) + sizeof(Skeleton), "rob.c", 0xb0d);
             skl_file = rob->slots[ROB_LIP].skeleton;
             skl_init(skl_file, (SkeletonJoint *)(skl_file + 1), rob->slots[ROB_LIP].skeleton_file);
         }
     }
-    if (face_lod_mask && (rob_chara_part_masks[rob->character] & 0x8000000)) {
+    if (face_lod_mask && (rob_chara_part_masks[rob->character] & CHARA_HAS_EYE_MOTIONS)) {
         sprintf(path, "%s_eye.skl", chara_name);
-        if (alloc_read(path, &rob->slots[ROB_EYE].skeleton_file)) {
+        if (alloc_read(path, (void **)&rob->slots[ROB_EYE].skeleton_file)) {
             rob->slots[ROB_EYE].skeleton = alloc_zeroed_from_heap(__OSCurrHeap, *rob->slots[ROB_EYE].skeleton_file * sizeof(SkeletonJoint) + sizeof(Skeleton), "rob.c", 0xb17);
             skl_file = rob->slots[ROB_EYE].skeleton;
             skl_init(skl_file, (SkeletonJoint *)(skl_file + 1), rob->slots[ROB_EYE].skeleton_file);
         }
     }
-    if ((lod_mask & ~0x1fffffffU) && (rob_chara_part_masks[rob->character] & 0x4000000)) {
+    if ((lod_mask & ~0x1fffffffU) && (rob_chara_part_masks[rob->character] & CHARA_HAS_ACCESSORY_MOTIONS)) {
         race_setup = &race_select;
         for (i = 0; i < 20; i++) {
             RobSlot *slot = &rob->accessories[i];
@@ -3538,7 +3354,7 @@ void rob_free_skeletons(Rob *rob) {
 /* fzgx:begin rob_preload_motion_file */
 void rob_preload_motion_file(const char *path) {
     archive_change_dir("motion");
-    load_queue_file(path, 1);
+    load_queue_file(path, LOAD_CMD_FILE);
     archive_change_dir("..");
 }
 /* fzgx:end rob_preload_motion_file */
@@ -3547,7 +3363,7 @@ void rob_preload_motion_file(const char *path) {
 /* Loads the motions of a slot. */
 void rob_load_motion_table(RobSlot *slot, const char *path) {
     archive_change_dir("motion");
-    if (alloc_read(path, &slot->motions) != 0) {
+    if (alloc_read(path, (void **)&slot->motions) != 0) {
         offset_table_relocate(slot->motions);
         skl_set_motion_table(slot->skeleton, slot->motions);
     }
@@ -3567,9 +3383,6 @@ void rob_free_motion_table(RobSlot *slot) {
 /* fzgx:begin rob_load_or_preload_models */
 /* bit n of a mask counted from the most significant bit */
 
-/* MWCC intrinsic __rlwnm: no C form emits retail's rlwnm (measured; owner 2026-12-04). */
-#define MASK_BIT(mask, n) PPC_RLWNM((mask), ((n) + 1) & 0x1F, 31, 31)
-
 void rob_load_or_preload_models(Rob *rob, s32 idx, u32 lod_mask, u32 color_mask, s32 is_preload) {
     char buf[0x40];
     s32 ok[5][4];
@@ -3585,16 +3398,16 @@ void rob_load_or_preload_models(Rob *rob, s32 idx, u32 lod_mask, u32 color_mask,
     }
     name = rob_chara_file_names[idx];
     for (i = 0; i < 5; i++) {
-        if (!MASK_BIT(lod_mask, i)) {
+        if (!BIT_TEST_MSB(lod_mask, i)) {
             continue;
         }
         for (j = 0; j < 4; j++) {
-            if (!MASK_BIT(color_mask, j)) {
+            if (!BIT_TEST_MSB(color_mask, j)) {
                 continue;
             }
             if (is_preload == 0 && rob->archives[i] != -1 &&
-                (color_mask == 0x80000000 || color_mask == 0x40000000 || color_mask == 0x20000000 ||
-                 color_mask == 0x10000000)) {
+                (color_mask == ROB_COLOR_MASK(0) || color_mask == ROB_COLOR_MASK(1) || color_mask == ROB_COLOR_MASK(2) ||
+                 color_mask == ROB_COLOR_MASK(3))) {
                 sprintf(buf, "%s%s%s.tpl", name, sTexLodSuffixes[i], sColorSuffixes[0]);
             } else {
                 sprintf(buf, "%s%s%s.tpl", name, sTexLodSuffixes[i], sColorSuffixes[j]);
@@ -3646,7 +3459,7 @@ void rob_load_or_preload_models(Rob *rob, s32 idx, u32 lod_mask, u32 color_mask,
                 sprintf(buf, "%s%s.gma", name, sModelLodSuffixes[i]);
                 if (is_preload) {
                     archive_change_dir("chara");
-                    load_queue_file(buf, 1);
+                    load_queue_file(buf, LOAD_CMD_FILE);
                     archive_change_dir("..");
                 } else {
                     if (rob->archives[i] != -1) {
@@ -3678,7 +3491,7 @@ void rob_load_or_preload_models(Rob *rob, s32 idx, u32 lod_mask, u32 color_mask,
 
 /* fzgx:begin rob_load_models */
 /* Retail .data 27C50..27C87 holds these five formats right after rob_load_or_preload_models's strings and no retail function
-   reads them: a static loader of the lod models that the retail link removed (strip.txt). Its body is a
+   reads them: a static loader of the lod models that the retail link removed strip.txt. Its body is a
    reconstruction from its strings only. */
 static void rob_format_lod_model_names(char *buf, char *name) {
     sprintf(buf, "%s_100.gma", name);
@@ -3736,7 +3549,7 @@ void rob_load_motasglist(Rob *rob, const char *path) {
     u32 i;
 
     archive_change_dir("motion");
-    alloc_read(path, &rob->motion_list_file);
+    alloc_read(path, (void **)&rob->motion_list_file);
     rob->motion_list = motasglist_create(rob->motion_list_file);
     rob->motion_list->skeleton_file = rob->slots[ROB_BODY].skeleton_file;
     rob->motion_list->skeleton = rob->slots[ROB_BODY].skeleton;
@@ -3778,7 +3591,7 @@ u16 rob_find_hand_motion_id(void *context, const char *name) {
 
     if (rob->slots[ROB_HAND_R].skeleton != 0 && rob->slots[ROB_HAND_R].motions != 0) {
         rob->hand_motion = strtable_find(&rob->slots[ROB_HAND_R].motions->names, "TE_R");
-        return (strtable_find(&rob->slots[ROB_HAND_R].motions->names, name) + 1);
+        return strtable_find(&rob->slots[ROB_HAND_R].motions->names, name) + 1;
     }
 
     rob->hand_motion = 0;
@@ -3792,8 +3605,8 @@ u16 rob_find_face_motion_id(void *context, const char *name) {
     Rob *rob = context;
 
     if (rob->slots[ROB_FACE].skeleton != 0 && rob->slots[ROB_FACE].motions != 0) {
-        rob->face_motion = strtable_find(&rob->slots[ROB_FACE].motions->names, rob_str_part_face);
-        return (strtable_find(&rob->slots[ROB_FACE].motions->names, name) + 1);
+        rob->face_motion = strtable_find(&rob->slots[ROB_FACE].motions->names, "FACE");
+        return strtable_find(&rob->slots[ROB_FACE].motions->names, name) + 1;
     }
 
     rob->face_motion = 0;
@@ -3808,7 +3621,7 @@ u16 rob_find_eye_motion_id(void *context, const char *name) {
 
     if (rob->slots[ROB_EYE].skeleton != 0 && rob->slots[ROB_EYE].motions != 0) {
         rob->eye_motion = strtable_find(&rob->slots[ROB_EYE].motions->names, "EYE");
-        return (strtable_find(&rob->slots[ROB_EYE].motions->names, name) + 1);
+        return strtable_find(&rob->slots[ROB_EYE].motions->names, name) + 1;
     }
 
     rob->eye_motion = 0;
@@ -3826,7 +3639,7 @@ u16 rob_find_acce_motion_id(void *context, const char *name) {
 u16 rob_find_acce_motion_id_by_index(Rob *rob, const char *name, s32 index) {
     if (rob->accessories[index].skeleton != 0 && rob->accessories[index].motions != 0) {
         rob->accessory_motions[index] = strtable_find(&rob->accessories[index].motions->names, "ACCE");
-        return (strtable_find(&rob->accessories[index].motions->names, name) + 1);
+        return strtable_find(&rob->accessories[index].motions->names, name) + 1;
     }
 
     rob->accessory_motions[index] = 0;
@@ -3841,7 +3654,7 @@ u16 rob_find_lip_motion_id(void *context, const char *name) {
 
     if (rob->slots[ROB_LIP].skeleton != 0 && rob->slots[ROB_LIP].motions != 0) {
         rob->lip_motion = strtable_find(&rob->slots[ROB_LIP].motions->names, "LIP");
-        return (strtable_find(&rob->slots[ROB_LIP].motions->names, name) + 1);
+        return strtable_find(&rob->slots[ROB_LIP].motions->names, name) + 1;
     }
 
     rob->lip_motion = 0;
@@ -3858,43 +3671,43 @@ void rob_draw_floor_grid(Rob *rob) {
     GXColor grid_mat_color = {0x40, 0x40, 0x60, 0x80};
     GXColor grid_amb_color = {0x00, 0x00, 0x00, 0x00};
     s32 pass;
-    s32 i;
-    s32 j;
-    s32 cx;
-    s32 cz;
+    s32 column;
+    s32 row;
+    s32 center_x;
+    s32 center_z;
     f32 x0;
     f32 x1;
     f32 z0;
     f32 z1;
 
     mathutil_mtxA_from_mtxB();
-    GXLoadPosMtxImm(av_system_mathutil_data->mtxA, 0);
-    cx = (s32)rob->pos.x;
-    cz = (s32)rob->pos.z;
+    GXLoadPosMtxImm(av_system_mathutil_data->mtxA, GX_PNMTX0);
+    center_x = (s32)rob->pos.x;
+    center_z = (s32)rob->pos.z;
     gxutil_draw_noop();
-    gxutil_set_vtx_desc_direct(0x2200);
+    gxutil_set_vtx_desc_direct(GX_VA_BIT(GX_VA_POS) | GX_VA_BIT(GX_VA_TEX0));
     gx_cache_set_num_chans(1);
     gxutil_set_mat_color0(grid_mat_color);
     gxutil_set_amb_color0(grid_amb_color);
-    gx_cache_set_chan_ctrl(4, 0, 0, 0, 0, 0, 2);
+    gx_cache_set_chan_ctrl(GX_COLOR0A0, 0, GX_SRC_REG, GX_SRC_REG, GX_LIGHT_NULL, GX_DF_NONE, GX_AF_NONE);
     gx_cache_set_num_tex_gens(0);
     gx_cache_set_num_tev_stages(1);
-    gx_cache_set_tev_direct(0);
-    gx_cache_set_tev_swap_mode(0, 0, 0);
-    gx_cache_set_tev_order(0, 255, 255, 4);
-    gx_cache_set_tev_op(0, 4);
-    gx_cache_set_cull_mode(0);
+    gx_cache_set_tev_direct(GX_TEVSTAGE0);
+    gx_cache_set_tev_swap_mode(GX_TEVSTAGE0, GX_TEV_SWAP0, GX_TEV_SWAP0);
+    gx_cache_set_tev_order(GX_TEVSTAGE0, GX_TEXCOORD_NULL, GX_TEXMAP_NULL, GX_COLOR0A0);
+    gx_cache_set_tev_op(GX_TEVSTAGE0, GX_PASSCLR);
+    gx_cache_set_cull_mode(GX_CULL_NONE);
     for (pass = 0; pass < 2; pass++) {
-        for (i = -10; i <= 10; i++) {
-            x0 = (cx + i) - 0.5f;
-            x1 = 0.5f + (cx + i);
-            for (j = -10; j <= 10; j++) {
-                if ((u32)pass == ((i + j) & 1)) {
+        for (column = -10; column <= 10; column++) {
+            x0 = (center_x + column) - 0.5f;
+            x1 = 0.5f + (center_x + column);
+            for (row = -10; row <= 10; row++) {
+                if ((u32)pass == ((column + row) & 1)) {
                     continue;
                 }
-                z0 = (cz + j) - 0.5f;
-                z1 = 0.5f + (cz + j);
-                GXBegin(0x80, 7, 4);
+                z0 = (center_z + row) - 0.5f;
+                z1 = 0.5f + (center_z + row);
+                GXBegin(GX_QUADS, GX_VTXFMT7, 4);
                 GXPosition3f32(x0, 0.0f, z0);
                 GXTexCoord2f32(0.0f, 0.0f);
                 GXPosition3f32(x1, 0.0f, z0);
@@ -3905,11 +3718,7 @@ void rob_draw_floor_grid(Rob *rob) {
                 GXTexCoord2f32(0.0f, 1.0f);
             }
         }
-        {
-            GXColor restore_mat_color = {0x00, 0x20, 0x40, 0x80};
-
-            gxutil_set_mat_color0(restore_mat_color);
-        }
+        gxutil_set_mat_color0((GXColor){0x00, 0x20, 0x40, 0x80});
     }
 }
 
@@ -3932,13 +3741,13 @@ void rob_test_focus_camera(Rob *rob) {
     f32 fovy;
     f32 far;
     AvModel *head;
-    void *cam;
+    CameraState *cam;
     SkeletonJoint *joint;
     f32 f31_val;
     f32 mtx_x, mtx_y, mtx_z;
 
     cam = free_camera_get();
-    head = av_load_find_model(rob->models[rob->lod], rob_str_part_body);
+    head = av_load_find_model(rob->models[rob->lod], "BODY");
     if (!head) {
         head = av_load_find_model(rob->models[rob->lod], rob_str_part_c_hara);
     }
@@ -3950,7 +3759,7 @@ void rob_test_focus_camera(Rob *rob) {
     mathutil_mtxA_tf_vec_xyz(&up, 0.0f, 1.0f, 0.0f);
     get_perspective(&fovy, 0, 0, &far);
 
-    f31_val = mathutil_tan(0.5f * fovy * 182.04445f);
+    f31_val = mathutil_tan(0.5f * fovy * ANGLE_PER_DEGREE);
 
     mathutil_mtxA_push();
     joint = rob->slots[ROB_BODY].skeleton->joints;
@@ -4044,10 +3853,10 @@ void rob_update_talk(Rob *rob) {
         ADXT_Stop(sound_streams->voice);
         if (strstr(rob->speech.name, "int_")) {
             sprintf(path, "snd/ahx/%s.ahx", rob->speech.name);
-        } else if (strstr(rob->speech.name, rob_file_name_str_goma) || strstr(rob->speech.name, rob_file_name_str_shio)) {
+        } else if (strstr(rob->speech.name, "goma") || strstr(rob->speech.name, "shio")) {
             sprintf(path, "snd/ahx/gomar_shioh_%s.ahx", rob->speech.name + 5);
-        } else if (strstr(rob->speech.name, "dai_") || strstr(rob->speech.name, rob_file_name_str_san) ||
-                   strstr(rob->speech.name, rob_file_name_str_gen)) {
+        } else if (strstr(rob->speech.name, "dai_") || strstr(rob->speech.name, "san") ||
+                   strstr(rob->speech.name, "gen")) {
             sprintf(path, "snd/ahx/daisangen_%s.ahx", rob->speech.name + 4);
         } else {
             sprintf(path, "snd/ahx/%s.ahx", rob->speech.name);
@@ -4107,7 +3916,7 @@ void rob_update_talk(Rob *rob) {
         if (rob->speech.blend <= 0.0f) {
             skl_set_motion(rob->slots[ROB_LIP].skeleton, &current, rob->slots[ROB_LIP].motion = id);
         } else {
-            skl_blend_to_motion(rob->slots[ROB_LIP].skeleton, &current, rob->slots[ROB_LIP].motion = id, 100, 84);
+            skl_blend_to_motion(rob->slots[ROB_LIP].skeleton, &current, rob->slots[ROB_LIP].motion = id, 100, BLEND_LOCAL | BLEND_SNAP_ROOT_X | BLEND_SNAP_ROOT_Z);
         }
         if (rob->slots[ROB_FACE].skeleton != NULL && rob->slots[ROB_FACE].motions != NULL) {
             rate = 100.0f * rob->speech.volume;
@@ -4150,10 +3959,10 @@ static inline void rob_set_fire_tex_mtx(AvModel *model) {
     f32 offset;
     u32 j;
     f32 matrix[3][4];
-        offset = 0.5f * (rand15() / 32767.0f);
+        offset = 0.5f * RAND01();
         material = (AvTexture *)(model + 1);
         for (j = 0; j < model->textureCount; material++, j++) {
-            if (material->flags & 0x20000) {
+            if (material->flags & AV_TEX_MATRIX) {
                 objput_load_or_clear_tex_mtxs(1);
                 mathutil_mtx_from_identity(matrix);
                 matrix[1][3] = offset;
@@ -4205,12 +4014,12 @@ void rob_draw_meka_fire(Rob *rob, Skeleton *skeleton) {
     for (i = 0; i < 8; i++) {
         order[i] = i;
         {
-        Vec3 pos = { 0.0f, 0.0f, 0.0f };
-        rob_calc_mtxA_joint(rob, joint);
-        mathutil_mtxA_translate(&parts[i].pos);
-        gxutil_load_pos_nrm_mtxA();
-        mathutil_mtxA_tf_point(&pos, &pos);
-        depth[i] = pos.z;
+            Vec3 pos = {0.0f, 0.0f, 0.0f};
+            rob_calc_mtxA_joint(rob, joint);
+            mathutil_mtxA_translate(&parts[i].pos);
+            gxutil_load_pos_nrm_mtxA();
+            mathutil_mtxA_tf_point(&pos, &pos);
+            depth[i] = pos.z;
         }
     }
     for (i = 0; i < 8; i++) {
@@ -4226,8 +4035,7 @@ void rob_draw_meka_fire(Rob *rob, Skeleton *skeleton) {
         }
     }
     for (draw_i = 0; draw_i < 8; draw_i++) {
-{
-    AvModel *model;
+        AvModel *model;
         model = av_load_find_model(model_set, rob_meka_fire_points[order[draw_i]].name);
         rob_set_fire_tex_mtx(model);
         rob_calc_mtxA_joint(rob, joint);
@@ -4236,12 +4044,11 @@ void rob_draw_meka_fire(Rob *rob, Skeleton *skeleton) {
             mathutil_mtxA_translate(&p[order[draw_i]].pos);
         }
         mathutil_mtxA_set_3x3_identity();
-        mathutil_mtxA_scale_xyz(scale * (2.5f + (f32)(0.4f * (rand15() / 32767.0f))),
-                    scale * (1.4f + (f32)(0.5f * (rand15() / 32767.0f))), 1.0f);
+        mathutil_mtxA_scale_xyz(scale * (2.5f + (0.4f * RAND01())),
+            scale * (1.4f + (0.5f * RAND01())), 1.0f);
         gxutil_load_pos_nrm_mtxA();
         if (draw_i == 0) index = ord_tbl_get_entry_index(ord_tbl_get_entry_for_pos(&model->center));
         if (index + draw_i < 0x1000) objput_queue_model_at_entry(model, index + draw_i);
-}
     }
 }
 /* fzgx:end rob_draw_meka_fire */
@@ -4290,7 +4097,7 @@ u8 rob_load_talk(Rob *rob, const char *name) {
     ArchiveSetCurrent(rob->speech.archive);
     archive_set_enabled(1);
     archive_change_dir("lip/");
-    if (alloc_read(path, &file) == 0) {
+    if (alloc_read(path, (void **)&file) == 0) {
         return 0;
     }
 

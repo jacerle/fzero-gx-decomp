@@ -1,3 +1,7 @@
+#include "game/game_camera.h"
+#include "dolphin/gx/GXEnum.h"
+#include "game/main_rel/car_flags.h"
+#include "game/flag_bit.h"
 #include "dol/av.h"
 #include "dol/gx_state_cache.h"
 #include "dol/mtx.h"
@@ -27,18 +31,12 @@
 #include "rel/main_rel/avline_api.h"
 #include "game/car_id.h"
 
-/* One entry of the selection table that emb_projection_set_customize_selection installs (8 bytes). */
-typedef struct {
-    u8 index;
-    u8 pad_1[7];
-} EmbProjectionPart;
-
 /* State of the emblem projection: retail places these `= 0` objects first in .bss. */
 u32 emb_projection_unused_u32 = 0;
 u8 emb_projection_customize_show_all = 0;
 u8 emb_projection_customize_category = 0;
 u8 emb_projection_draw_disabled = 0;
-EmbProjectionPart *emb_projection_customize_parts = 0;
+MachinePart *emb_projection_customize_parts = 0;
 MachineParts *emb_projection_customize_table = 0;
 u32 emb_projection_cleared_u32 = 0;
 f32 emb_projection_near;
@@ -55,20 +53,11 @@ u8 emb_projection_view_counts[4] = {0};
 extern u32 GXGetTexBufferSize(u16, u16, u32, u8, u8);
 extern void GXInitTexObj(void *, void *, u16, u16, u32, u32, u32, u8);
 extern void GXInitTexObjLOD(void *obj, u32 min_filt, u32 mag_filt, f32 min_lod, f32 max_lod, f32 lod_bias, u8 bias_clamp, u8 do_edge_lod, u32 max_aniso);
-extern void PSMTXScale(void *, f32, f32, f32);
+extern void PSMTXScale(Mtx m, f32 x, f32 y, f32 z);
 extern void GXCopyTex(void *, u8);
 extern void GXSetTevColor(s32 id, GXColor color);
 extern void gxutil_set_projectionv(void *);
 #include "mathutil_data.h"
-extern void objput_draw_model(void *value);
-#ifdef __MWERKS__
-extern void car_draw_body_emblem(void *, f32);
-#else
-extern void car_draw_body_emblem(void *);
-#define car_draw_body_emblem(obj, alpha) (car_draw_body_emblem)(obj)
-#endif
-extern f32 car_get_alpha(void *);
-extern void car_draw_main_model(void *car, s8, f32);
 
 void emb_projection_init_textures(void);
 void emb_projection_init_depth_ramp(void);
@@ -82,10 +71,10 @@ void emb_projection_init(EmbProjection *projectors, int count) {
 
     emb_projection_near = 2.0f;
     emb_projection_far = 8.0f;
-    size = GXGetTexBufferSize(0x10, 0x10, 1, 0, 0);
+    size = GXGetTexBufferSize(0x10, 0x10, GX_TF_I8, 0, 0);
     mem_util_set(emb_projection_depth_ramp, 0, size);
     mem_util_set(emb_projection_facing_mask, 0, 0x20);
-    emb_projection_depth_map_size = GXGetTexBufferSize(0x80, 0x80, 1, 0, 0);
+    emb_projection_depth_map_size = GXGetTexBufferSize(0x80, 0x80, GX_TF_I8, 0, 0);
     emb_projection_clear_work(projectors, count);
     emb_projection_cleared_u32 = 0;
     emb_projection_init_textures();
@@ -120,8 +109,8 @@ void emb_projection_init_textures(void) {
     mem_util_copy(emb_projection_facing_mask + 0x18, emb_projection_facing_mask, 8);
     DCFlushRange(emb_projection_facing_mask, 0x20);
 
-    GXInitTexObj(&emb_projection_facing_mask_tex, emb_projection_facing_mask, 8, 4, 1, 0, 0, 0);
-    GXInitTexObjLOD(&emb_projection_facing_mask_tex, 1, 1, 0.0f, 0.0f, 0.0f, 0, 0, 0);
+    GXInitTexObj(&emb_projection_facing_mask_tex, emb_projection_facing_mask, 8, 4, GX_TF_I8, GX_CLAMP, GX_CLAMP, 0);
+    GXInitTexObjLOD(&emb_projection_facing_mask_tex, GX_LINEAR, GX_LINEAR, 0.0f, 0.0f, 0.0f, 0, 0, GX_ANISO_1);
 }
 
 void emb_projection_init_depth_ramp(void) {
@@ -130,7 +119,7 @@ void emb_projection_init_depth_ramp(void) {
     u32 size;
     u32 i;
 
-    size = GXGetTexBufferSize(0x10, 0x10, 1, 0, 0);
+    size = GXGetTexBufferSize(0x10, 0x10, GX_TF_I8, 0, 0);
     tex = &emb_projection_depth_ramp_tex;
     buf = emb_projection_depth_ramp;
 
@@ -143,8 +132,8 @@ void emb_projection_init_depth_ramp(void) {
         }
     }
 
-    GXInitTexObj(tex, buf, 0x10, 0x10, 1, 0, 1, 0);
-    GXInitTexObjLOD(tex, 0, 0, 0.0f, 0.0f, 0.0f, 0, 0, 0);
+    GXInitTexObj(tex, buf, 0x10, 0x10, GX_TF_I8, GX_CLAMP, GX_REPEAT, 0);
+    GXInitTexObjLOD(tex, GX_NEAR, GX_NEAR, 0.0f, 0.0f, 0.0f, 0, 0, GX_ANISO_1);
     DCFlushRange(buf, size);
 }
 
@@ -170,7 +159,7 @@ void emb_projection_draw_depth_map(EmbProjection *projector, EmbProjectionView *
     near = emb_projection_near;
     far = emb_projection_far;
     range = far - near;
-    PSMTXScale(&depth_mtx, 0.0f, 0.0f, 0.0f);
+    PSMTXScale(depth_mtx.m, 0.0f, 0.0f, 0.0f);
     ratio = far / range;
     depth_mtx.m[0][2] = ratio;
     depth_mtx.m[0][3] = (far * near) / range;
@@ -181,11 +170,11 @@ void emb_projection_draw_depth_map(EmbProjection *projector, EmbProjectionView *
     mathutil_mtx_mult(light_mtx.m, view->view_mtx.m, view->proj_tex_mtx.m);
     mathutil_mtx_mult(depth_mtx.m, view->view_mtx.m, view->depth_mtx.m);
     C_MTXFrustum(frustum_mtx, view->size_y, -view->size_y, -view->size_x, view->size_x, emb_projection_near, emb_projection_far);
-    gx_cache_set_projection(frustum_mtx, 0);
+    gx_cache_set_projection(frustum_mtx, GX_PERSPECTIVE);
     GXSetViewport(0.0f, 0.0f, 128.0f, 128.0f, 0.0f, 1.0f);
     gx_cache_set_scissor(0, 0, 128, 128);
     gx_cache_set_tex_copy_src(0, 0, 128, 128);
-    gx_cache_set_tex_copy_dst(128, 128, 17, 0);
+    gx_cache_set_tex_copy_dst(128, 128, GX_TF_Z8, 0);
     {
         GXColor black = {0, 0, 0, 0};
         clear_color = black;
@@ -197,41 +186,40 @@ void emb_projection_draw_depth_map(EmbProjection *projector, EmbProjectionView *
     projector->render(projector, view);
     DCInvalidateRange(view->depth_map, emb_projection_depth_map_size);
     GXCopyTex(view->depth_map, 1);
-    GXInitTexObj(view, view->depth_map, 128, 128, 1, 0, 0, 0);
-    GXInitTexObjLOD(view, 1, 1, 0.0f, 0.0f, 0.0f, 0, 0, 0);
+    GXInitTexObj(view, view->depth_map, 128, 128, GX_TF_I8, GX_CLAMP, GX_CLAMP, 0);
+    GXInitTexObjLOD(view, GX_LINEAR, GX_LINEAR, 0.0f, 0.0f, 0.0f, 0, 0, GX_ANISO_1);
     GXInvalidateTexAll();
     GXSetViewport(viewport[0], viewport[1], viewport[2], viewport[3], viewport[4], viewport[5]);
     gx_cache_set_scissor(scissor_x, scissor_y, scissor_width, scissor_height);
     gxutil_set_projectionv(proj_params);
 }
 
-#define CAS_VIEW (emb_projection_current_view[0])
 
 void emb_projection_setup_tev(void) {
     GXColor color = {0xFF, 0xFF, 0xFF, 0xFF};
     u16 j;
     s32 i;
 
-    gx_cache_set_tev_kcolor(0, color);
+    gx_cache_set_tev_kcolor(GX_KCOLOR0, color);
 
     for (i = 0; (u16)i < 4; i++) {
         j = i;
-        gx_cache_set_tev_kcolor_sel(j, 12);
-        gx_cache_set_tev_kalpha_sel(j, 28);
+        gx_cache_set_tev_kcolor_sel(j, GX_TEV_KCSEL_K0);
+        gx_cache_set_tev_kalpha_sel(j, GX_TEV_KASEL_K0_A);
     }
 
-    gx_cache_load_tex_obj(&emb_projection_depth_ramp_tex, 0);
-    gx_cache_load_tex_obj(&CAS_VIEW->depth_tex, 1);
-    gx_cache_load_tex_obj(&CAS_VIEW->emblem_tex, 2);
-    gx_cache_load_tex_obj(&emb_projection_facing_mask_tex, 3);
+    gx_cache_load_tex_obj(&emb_projection_depth_ramp_tex, GX_TEXMAP0);
+    gx_cache_load_tex_obj(&emb_projection_current_view[0]->depth_tex, GX_TEXMAP1);
+    gx_cache_load_tex_obj(&emb_projection_current_view[0]->emblem_tex, GX_TEXMAP2);
+    gx_cache_load_tex_obj(&emb_projection_facing_mask_tex, GX_TEXMAP3);
 
-    GXLoadTexMtxImm(&CAS_VIEW->depth_mtx, 30, 0);
-    GXLoadTexMtxImm(&CAS_VIEW->proj_tex_mtx, 33, 0);
+    GXLoadTexMtxImm(&emb_projection_current_view[0]->depth_mtx, GX_TEXMTX0, GX_MTX3x4);
+    GXLoadTexMtxImm(&emb_projection_current_view[0]->proj_tex_mtx, GX_TEXMTX1, GX_MTX3x4);
 
     mathutil_mtxA_push();
     {
         Vec3 trans = {0.0f, 0.0f, 0.0f};
-        mathutil_mtxA_from_mtx(CAS_VIEW->view_mtx.m);
+        mathutil_mtxA_from_mtx(emb_projection_current_view[0]->view_mtx.m);
         mathutil_mtxA_scale_uniform(-1.0f);
 
         mathutilData->mtxA[0][3] = trans.x;
@@ -239,61 +227,61 @@ void emb_projection_setup_tev(void) {
         mathutilData->mtxA[2][3] = trans.z;
     }
 
-    GXLoadTexMtxImm(av_system_mathutil_data->mtxA, 0x24, 0);
+    GXLoadTexMtxImm(av_system_mathutil_data->mtxA, GX_TEXMTX2, GX_MTX3x4);
     mathutil_mtxA_from_identity();
 
     av_system_mathutil_data->mtxA[0][0] = 0.0f;
-    if (CAS_VIEW->emblem->facing_mask_scale < 0.5f || CAS_VIEW->emblem->facing_mask_scale >= 1.0f) {
-        CAS_VIEW->emblem->facing_mask_scale = 0.5f;
+    if (emb_projection_current_view[0]->emblem->facing_mask_scale < 0.5f || emb_projection_current_view[0]->emblem->facing_mask_scale >= 1.0f) {
+        emb_projection_current_view[0]->emblem->facing_mask_scale = 0.5f;
     }
-    if (CAS_VIEW->emblem->facing_mask_offset <= 0.0f || CAS_VIEW->emblem->facing_mask_offset > 0.5f) {
-        CAS_VIEW->emblem->facing_mask_offset = 0.5f;
+    if (emb_projection_current_view[0]->emblem->facing_mask_offset <= 0.0f || emb_projection_current_view[0]->emblem->facing_mask_offset > 0.5f) {
+        emb_projection_current_view[0]->emblem->facing_mask_offset = 0.5f;
     }
 
-    av_system_mathutil_data->mtxA[0][2] = CAS_VIEW->emblem->facing_mask_scale;
-    av_system_mathutil_data->mtxA[0][3] = CAS_VIEW->emblem->facing_mask_offset;
+    av_system_mathutil_data->mtxA[0][2] = emb_projection_current_view[0]->emblem->facing_mask_scale;
+    av_system_mathutil_data->mtxA[0][3] = emb_projection_current_view[0]->emblem->facing_mask_offset;
     av_system_mathutil_data->mtxA[1][1] = 0.0f;
     av_system_mathutil_data->mtxA[2][2] = 0.0f;
     av_system_mathutil_data->mtxA[2][3] = 1.0f;
 
-    GXLoadTexMtxImm(av_system_mathutil_data->mtxA, 0x46, 0);
+    GXLoadTexMtxImm(av_system_mathutil_data->mtxA, GX_PTTEXMTX2, GX_MTX3x4);
     mathutil_mtxA_pop();
 
     gx_cache_set_num_tex_gens(4);
-    gx_cache_set_tex_coord_gen2(0, 0, 0, 30, 0, 125);
-    gx_cache_set_tex_coord_gen2(1, 0, 0, 33, 0, 125);
-    gx_cache_set_tex_coord_gen2(2, 0, 0, 33, 0, 125);
+    gx_cache_set_tex_coord_gen2(GX_TEXCOORD0, GX_TG_MTX3x4, GX_TG_POS, GX_TEXMTX0, 0, GX_PTIDENTITY);
+    gx_cache_set_tex_coord_gen2(GX_TEXCOORD1, GX_TG_MTX3x4, GX_TG_POS, GX_TEXMTX1, 0, GX_PTIDENTITY);
+    gx_cache_set_tex_coord_gen2(GX_TEXCOORD2, GX_TG_MTX3x4, GX_TG_POS, GX_TEXMTX1, 0, GX_PTIDENTITY);
     gx_cache_set_num_tev_stages(4);
     gx_cache_set_num_ind_stages(0);
-    gx_cache_set_tev_direct(0);
-    gx_cache_set_tev_swap_mode(0, 0, 0);
-    gx_cache_set_tev_order(0, 0, 0, 0xFF);
-    gx_cache_set_tev_color_in(0, 0xF, 0xF, 0xF, 0xF);
-    gx_cache_set_tev_color_op(0, 0, 0, 0, 1, 0);
-    gx_cache_set_tev_alpha_in(0, 7, 7, 7, 4);
-    gx_cache_set_tev_alpha_op(0, 0, 0, 0, 1, 0);
-    gx_cache_set_tev_direct(1);
-    gx_cache_set_tev_swap_mode(1, 0, 0);
-    gx_cache_set_tev_order(1, 1, 1, 0xFF);
-    gx_cache_set_tev_color_in(1, 0xF, 0xF, 0xF, 0xF);
-    gx_cache_set_tev_color_op(1, 0, 0, 0, 1, 0);
-    gx_cache_set_tev_alpha_in(1, 4, 0, 6, 7);
-    gx_cache_set_tev_alpha_op(1, 14, 0, 0, 0, 0);
-    gx_cache_set_tev_direct(2);
-    gx_cache_set_tev_swap_mode(2, 0, 0);
-    gx_cache_set_tev_order(2, 2, 2, 4);
-    gx_cache_set_tev_color_in(2, 0xF, 0xF, 0xF, 8);
-    gx_cache_set_tev_color_op(2, 0, 0, 0, 1, 0);
-    gx_cache_set_tev_alpha_in(2, 7, 0, 4, 7);
-    gx_cache_set_tev_alpha_op(2, 0, 0, 1, 1, 0);
-    gx_cache_set_tev_direct(3);
-    gx_cache_set_tev_swap_mode(3, 0, 0);
-    gx_cache_set_tex_coord_gen2(3, 0, 1, 36, 1, 70);
-    gx_cache_set_tev_order(3, 3, 3, 4);
-    gx_cache_set_tev_color_in(3, 0xF, 0xF, 0xF, 0);
-    gx_cache_set_tev_color_op(3, 0, 0, 0, 1, 0);
-    gx_cache_set_tev_alpha_in(3, 7, 4, 0, 7);
-    gx_cache_set_tev_alpha_op(3, 0, 0, 0, 1, 0);
+    gx_cache_set_tev_direct(GX_TEVSTAGE0);
+    gx_cache_set_tev_swap_mode(GX_TEVSTAGE0, GX_TEV_SWAP0, GX_TEV_SWAP0);
+    gx_cache_set_tev_order(GX_TEVSTAGE0, GX_TEXCOORD0, GX_TEXMAP0, GX_COLOR_NULL);
+    gx_cache_set_tev_color_in(GX_TEVSTAGE0, GX_CC_ZERO, GX_CC_ZERO, GX_CC_ZERO, GX_CC_ZERO);
+    gx_cache_set_tev_color_op(GX_TEVSTAGE0, GX_TEV_ADD, GX_TB_ZERO, GX_CS_SCALE_1, 1, GX_TEVPREV);
+    gx_cache_set_tev_alpha_in(GX_TEVSTAGE0, GX_CA_ZERO, GX_CA_ZERO, GX_CA_ZERO, GX_CA_TEXA);
+    gx_cache_set_tev_alpha_op(GX_TEVSTAGE0, GX_TEV_ADD, GX_TB_ZERO, GX_CS_SCALE_1, 1, GX_TEVPREV);
+    gx_cache_set_tev_direct(GX_TEVSTAGE1);
+    gx_cache_set_tev_swap_mode(GX_TEVSTAGE1, GX_TEV_SWAP0, GX_TEV_SWAP0);
+    gx_cache_set_tev_order(GX_TEVSTAGE1, GX_TEXCOORD1, GX_TEXMAP1, GX_COLOR_NULL);
+    gx_cache_set_tev_color_in(GX_TEVSTAGE1, GX_CC_ZERO, GX_CC_ZERO, GX_CC_ZERO, GX_CC_ZERO);
+    gx_cache_set_tev_color_op(GX_TEVSTAGE1, GX_TEV_ADD, GX_TB_ZERO, GX_CS_SCALE_1, 1, GX_TEVPREV);
+    gx_cache_set_tev_alpha_in(GX_TEVSTAGE1, GX_CA_TEXA, GX_CA_APREV, GX_CA_KONST, GX_CA_ZERO);
+    gx_cache_set_tev_alpha_op(GX_TEVSTAGE1, GX_TEV_COMP_RGB8_GT, GX_TB_ZERO, GX_CS_SCALE_1, 0, GX_TEVPREV);
+    gx_cache_set_tev_direct(GX_TEVSTAGE2);
+    gx_cache_set_tev_swap_mode(GX_TEVSTAGE2, GX_TEV_SWAP0, GX_TEV_SWAP0);
+    gx_cache_set_tev_order(GX_TEVSTAGE2, GX_TEXCOORD2, GX_TEXMAP2, GX_COLOR0A0);
+    gx_cache_set_tev_color_in(GX_TEVSTAGE2, GX_CC_ZERO, GX_CC_ZERO, GX_CC_ZERO, GX_CC_TEXC);
+    gx_cache_set_tev_color_op(GX_TEVSTAGE2, GX_TEV_ADD, GX_TB_ZERO, GX_CS_SCALE_1, 1, GX_TEVPREV);
+    gx_cache_set_tev_alpha_in(GX_TEVSTAGE2, GX_CA_ZERO, GX_CA_APREV, GX_CA_TEXA, GX_CA_ZERO);
+    gx_cache_set_tev_alpha_op(GX_TEVSTAGE2, GX_TEV_ADD, GX_TB_ZERO, GX_CS_SCALE_2, 1, GX_TEVPREV);
+    gx_cache_set_tev_direct(GX_TEVSTAGE3);
+    gx_cache_set_tev_swap_mode(GX_TEVSTAGE3, GX_TEV_SWAP0, GX_TEV_SWAP0);
+    gx_cache_set_tex_coord_gen2(GX_TEXCOORD3, GX_TG_MTX3x4, GX_TG_NRM, GX_TEXMTX2, 1, GX_PTTEXMTX2);
+    gx_cache_set_tev_order(GX_TEVSTAGE3, GX_TEXCOORD3, GX_TEXMAP3, GX_COLOR0A0);
+    gx_cache_set_tev_color_in(GX_TEVSTAGE3, GX_CC_ZERO, GX_CC_ZERO, GX_CC_ZERO, GX_CC_CPREV);
+    gx_cache_set_tev_color_op(GX_TEVSTAGE3, GX_TEV_ADD, GX_TB_ZERO, GX_CS_SCALE_1, 1, GX_TEVPREV);
+    gx_cache_set_tev_alpha_in(GX_TEVSTAGE3, GX_CA_ZERO, GX_CA_TEXA, GX_CA_APREV, GX_CA_ZERO);
+    gx_cache_set_tev_alpha_op(GX_TEVSTAGE3, GX_TEV_ADD, GX_TB_ZERO, GX_CS_SCALE_1, 1, GX_TEVPREV);
 }
 
 s32 emb_projection_draw_callback(AvDrawCall *call) {
@@ -306,7 +294,7 @@ void emb_projection_reset_view_counts(void) {
 }
 
 
-void EmbProjectionDummyObjPutMain(EmbProjection *m) {
+void EmbProjectionDummyObjPutMain(EmbProjection *projection) {
     s32 live_car;
     s32 (*should_skip_func)(void);
     s32 (*can_draw_func)(EmbProjection *);
@@ -314,33 +302,33 @@ void EmbProjectionDummyObjPutMain(EmbProjection *m) {
     u32 status;
     u8 state;
     u8 lim;
-    Car *p;
+    Car *car;
     u8 ok;
     GXColor c;
     s32 i;
 
-    if (m == 0) {
+    if (projection == 0) {
         return;
     }
-    should_skip_func = m->should_skip;
+    should_skip_func = projection->should_skip;
     if (should_skip_func != 0 && should_skip_func() != 0) {
         return;
     }
     if (emb_projection_draw_disabled != 0) {
         return;
     }
-    if ((m->flags & 0x40000000) != 0) {
-        p = m->car;
+    if ((projection->flags & PROJECTION_OWN_VIEW) != 0) {
+        car = projection->car;
         status = camera_get_current_view_kind();
         state = camera_get_mode();
         lim = (u8)game_get_player_count();
-        if (p == 0) {
+        if (car == 0) {
             ok = 0;
         } else {
-            cur = emb_projection_view_counts[p->index];
-            if ((s16)status == 2 && state == 6) {
+            cur = emb_projection_view_counts[car->index];
+            if ((s16)status == 2 && state == VIEWS_THREE_AND_LIVE) {
                 live_car = camera_get_3p_live_car();
-                if (!(live_car == p->index)) {
+                if (!(live_car == car->index)) {
                     ok = 0;
                 } else {
                     goto allowed; /* fzgx-allow: S1 shared success block matches retail control flow */
@@ -348,10 +336,10 @@ void EmbProjectionDummyObjPutMain(EmbProjection *m) {
             } else if ((s16)status == 2) {
                 goto allowed; /* fzgx-allow: S1 shared success block matches retail control flow */
             } else {
-                if (++emb_projection_view_counts[p->index] >= lim) {
-                    emb_projection_view_counts[p->index] = 0;
+                if (++emb_projection_view_counts[car->index] >= lim) {
+                    emb_projection_view_counts[car->index] = 0;
                 }
-                if (!(cur == p->index)) {
+                if (!(cur == car->index)) {
                     ok = 0;
                 } else {
                     goto allowed; /* fzgx-allow: S1 shared success block matches retail control flow */
@@ -359,7 +347,7 @@ void EmbProjectionDummyObjPutMain(EmbProjection *m) {
             }
         }
     } else {
-        if (!((m->flags & 0x80000000) == 0)) {
+        if (!((projection->flags & PROJECTION_NOT_DRAWN) == 0)) {
             ok = 0;
         } else {
 allowed:
@@ -369,36 +357,36 @@ allowed:
     if (ok == 0) {
         return;
     }
-    can_draw_func = m->can_draw;
-    if (can_draw_func != 0 && can_draw_func(m) == 0) {
+    can_draw_func = projection->can_draw;
+    if (can_draw_func != 0 && can_draw_func(projection) == 0) {
         return;
     }
     gxutil_draw_noop();
-    gxutil_set_vtx_desc_direct(0x2200);
+    gxutil_set_vtx_desc_direct(GX_VA_BIT(GX_VA_POS) | GX_VA_BIT(GX_VA_TEX0));
     {
         /* REVIEW NOTE: the initial value is inferred from the unread colour at .rodata 0x7638; emb_projection_set_white overwrites it. */
         GXColor white = {0xFF, 0xFF, 0xFF, 0xFF};
 
         emb_projection_set_white(&white);
         gx_cache_set_num_chans(1);
-        gx_cache_set_chan_ctrl(4, 0, 0, 0, 0, 2, 2);
+        gx_cache_set_chan_ctrl(GX_COLOR0A0, 0, GX_SRC_REG, GX_SRC_REG, GX_LIGHT_NULL, GX_DF_CLAMP, GX_AF_NONE);
         c = white;
     }
-    GXSetTevColor(0, c);
-    gx_cache_set_z_mode(1, 7, 0);
+    GXSetTevColor(GX_TEVPREV, c);
+    gx_cache_set_z_mode(1, GX_ALWAYS, 0);
     gxutil_set_fog_enable(0);
-    gx_cache_set_cull_mode(2);
-    for (i = 0; (s16)i < m->count; i++) {
-        if (m->views[i].emblem != 0) {
-            emb_projection_current_view[0] = &m->views[i];
-            m->draw(m, &m->views[i]);
+    gx_cache_set_cull_mode(GX_CULL_BACK);
+    for (i = 0; (s16)i < projection->count; i++) {
+        if (projection->views[i].emblem != 0) {
+            emb_projection_current_view[0] = &projection->views[i];
+            projection->draw(projection, &projection->views[i]);
         }
     }
 }
 
 void emb_projection_draw_part_at_origin(EmbProjection *projector, EmbProjectionView *view) {
     EmbProjectionView *persistent;
-    void *value;
+    Car *value;
     AvDrawCallback result;
     s16 part;
     Mtx local;
@@ -406,7 +394,7 @@ void emb_projection_draw_part_at_origin(EmbProjection *projector, EmbProjectionV
     persistent = view;
     value = projector->car;
     mathutil_mtxA_to_mtx(local);
-    if (persistent->emblem != 0 && (persistent->emblem->flags & ~0x7fffffffU) != 0) {
+    if (persistent->emblem != 0 && (persistent->emblem->flags & EMBLEM_IN_USE) != 0) {
         result = objput_set_draw_callback(emb_projection_draw_callback);
         part = persistent->emblem->part;
         if (part == 0) {
@@ -421,7 +409,7 @@ void emb_projection_draw_part_at_origin(EmbProjection *projector, EmbProjectionV
 
 void emb_projection_draw_part_placed(EmbProjection *projector, EmbProjectionView *view) {
     EmbProjectionView *persistent;
-    void *value;
+    Car *value;
     AvDrawCallback result;
     s16 part;
     Mtx local;
@@ -429,7 +417,7 @@ void emb_projection_draw_part_placed(EmbProjection *projector, EmbProjectionView
     persistent = view;
     value = projector->car;
     mathutil_mtxA_to_mtx(local);
-    if (persistent->emblem != 0 && (persistent->emblem->flags & ~0x7fffffffU) != 0) {
+    if (persistent->emblem != 0 && (persistent->emblem->flags & EMBLEM_IN_USE) != 0) {
         result = objput_set_draw_callback(emb_projection_draw_callback);
         part = persistent->emblem->part;
         if (part == 0) {
@@ -443,19 +431,19 @@ void emb_projection_draw_part_placed(EmbProjection *projector, EmbProjectionView
 }
 
 s32 emb_projection_can_draw_model(EmbProjection *projector) {
-    Car *p;
+    Car *car;
 
     if (projector == 0) {
         return 0;
     }
-    p = projector->car;
-    if (p == 0) {
+    car = projector->car;
+    if (car == 0) {
         return 0;
     }
-    if ((PPC_RLWNM(p->flags, 6, 31, 31) != 0 && p->parts == 0)) {
+    if ((BIT_TEST_MSB(car->flags, 5) != 0 && car->parts == 0)) {
         return 0;
     }
-    if (p->emblem_models == 0) {
+    if (car->emblem_models == 0) {
         return 0;
     }
     return 1;
@@ -496,45 +484,78 @@ void emb_projection_draw_preview_quad(MachineEmblem *emblem, f32 draw_scale) {
     f32 top;
     Mtx34 inv_mtx, quad_mtx, light_mtx;
     GXColor color;
+    f32 x0;
+    f32 y0;
+    f32 x1;
+    f32 y1;
 
     size_x = emblem->size_x;
     size_y = emblem->size_y;
-    right = size_x * draw_scale; left = (-size_x) * draw_scale; bottom = (-size_y) * draw_scale; top = size_y * draw_scale;
+    right = size_x * draw_scale;
+    left = (-size_x) * draw_scale;
+    bottom = (-size_y) * draw_scale;
+    top = size_y * draw_scale;
     gxutil_load_pos_nrm_mtxA();
     mathutil_mtxA_to_mtx(av_system_mathutil_data->scratchMtx);
-    mathutil_mtxA_invert(); mathutil_mtxA_to_mtx(inv_mtx.m); mathutil_mtxA_from_mtxB(); mathutil_mtxA_mult_right(inv_mtx.m);
-    gxutil_load_pos_nrm_mtxA(); avline_set_blend(1, 1, 1, 0);
+    mathutil_mtxA_invert();
+    mathutil_mtxA_to_mtx(inv_mtx.m);
+    mathutil_mtxA_from_mtxB();
+    mathutil_mtxA_mult_right(inv_mtx.m);
+    gxutil_load_pos_nrm_mtxA();
+    avline_set_blend(1, 1, 1, 0);
     depth_scale = emb_projection_lerp_depth(0.0f);
     mathutil_mtxA_from_mtx(inv_mtx.m);
     mathutil_mtxA_translate_z(-depth_scale);
-    mathutil_mtxA_to_mtx(quad_mtx.m); mathutil_mtxA_from_mtxB(); mathutil_mtxA_mult_right(quad_mtx.m); gxutil_load_pos_nrm_mtxA();
-    { f32 h = 0.5f; C_MTXLightFrustum(light_mtx.m, bottom, top, left, right, emb_projection_near, h, h, h, h); }
-    mathutil_mtxA_from_mtx(light_mtx.m); mathutil_mtxA_mult_right(av_system_mathutil_data->scratchMtx);
-    mathutil_mtxA_translate_z(5.0f - depth_scale);
-    GXInitTexObj(&emb_projection_current_view[0]->emblem_tex, emblem->image, 64, 64, 5, 0, 0, 0);
-    GXInitTexObjLOD(&emb_projection_current_view[0]->emblem_tex, 1, 1, 0.0f, 0.0f, 0.0f, 0, 0, 0);
-    gxutil_draw_noop(); gxutil_set_vtx_desc_direct(0x2200);
-    set_grey(&color);
-    gx_cache_set_num_chans(1); gx_cache_set_chan_ctrl(4, 0, 0, 0, 0, 2, 2); GXSetTevColor(1, color);
-    gx_cache_set_z_mode(1, 7, 0); gx_cache_set_blend_mode(1, 4, 5, 0); gxutil_set_fog_enable(0); gx_cache_set_cull_mode(2);
-    gx_cache_load_tex_obj(&emb_projection_current_view[0]->emblem_tex, 0);
-    GXLoadTexMtxImm(av_system_mathutil_data->mtxA, 30, 0);
-    gx_cache_set_num_tex_gens(1); gx_cache_set_tex_coord_gen2(0, 0, 0, 30, 0, 125); gx_cache_set_num_tev_stages(1); gx_cache_set_num_ind_stages(0); gx_cache_set_tev_direct(0);
-    gx_cache_set_tev_swap_mode(0, 0, 0); gx_cache_set_tev_order(0, 0, 0, 4); gx_cache_set_tev_color_in(0, 2, 8, 3, 15);
-    gx_cache_set_tev_color_op(0, 0, 0, 0, 1, 0); gx_cache_set_tev_alpha_in(0, 7, 4, 1, 7); gx_cache_set_tev_alpha_op(0, 0, 0, 0, 1, 0);
-    depth_scale = emb_projection_lerp_depth(depth_scale) / emb_projection_near;
-    GXBegin(128, 0, 4);
+    mathutil_mtxA_to_mtx(quad_mtx.m);
+    mathutil_mtxA_from_mtxB();
+    mathutil_mtxA_mult_right(quad_mtx.m);
+    gxutil_load_pos_nrm_mtxA();
     {
-        f32 a = depth_scale * left; f32 c = depth_scale * top; f32 d = depth_scale * right; f32 b = depth_scale * bottom;
-        GXPosition3f32(a, b, 0.0f);
-        GXTexCoord2f32(0.0f, 0.0f);
-        GXPosition3f32(a, c, 0.0f);
-        GXTexCoord2f32(0.0f, 1.0f);
-        GXPosition3f32(d, c, 0.0f);
-        GXTexCoord2f32(1.0f, 1.0f);
-        GXPosition3f32(d, b, 0.0f);
-        GXTexCoord2f32(1.0f, 0.0f);
+        f32 h = 0.5f;
+        C_MTXLightFrustum(light_mtx.m, bottom, top, left, right, emb_projection_near, h, h, h, h);
     }
+    mathutil_mtxA_from_mtx(light_mtx.m);
+    mathutil_mtxA_mult_right(av_system_mathutil_data->scratchMtx);
+    mathutil_mtxA_translate_z(5.0f - depth_scale);
+    GXInitTexObj(&emb_projection_current_view[0]->emblem_tex, emblem->image, 64, 64, GX_TF_RGB5A3, GX_CLAMP, GX_CLAMP, 0);
+    GXInitTexObjLOD(&emb_projection_current_view[0]->emblem_tex, GX_LINEAR, GX_LINEAR, 0.0f, 0.0f, 0.0f, 0, 0, GX_ANISO_1);
+    gxutil_draw_noop();
+    gxutil_set_vtx_desc_direct(GX_VA_BIT(GX_VA_POS) | GX_VA_BIT(GX_VA_TEX0));
+    set_grey(&color);
+    gx_cache_set_num_chans(1);
+    gx_cache_set_chan_ctrl(GX_COLOR0A0, 0, GX_SRC_REG, GX_SRC_REG, GX_LIGHT_NULL, GX_DF_CLAMP, GX_AF_NONE);
+    GXSetTevColor(GX_TEVREG0, color);
+    gx_cache_set_z_mode(1, GX_ALWAYS, 0);
+    gx_cache_set_blend_mode(GX_BM_BLEND, GX_BL_SRCALPHA, GX_BL_INVSRCALPHA, GX_LO_CLEAR);
+    gxutil_set_fog_enable(0);
+    gx_cache_set_cull_mode(GX_CULL_BACK);
+    gx_cache_load_tex_obj(&emb_projection_current_view[0]->emblem_tex, GX_TEXMAP0);
+    GXLoadTexMtxImm(av_system_mathutil_data->mtxA, GX_TEXMTX0, GX_MTX3x4);
+    gx_cache_set_num_tex_gens(1);
+    gx_cache_set_tex_coord_gen2(GX_TEXCOORD0, GX_TG_MTX3x4, GX_TG_POS, GX_TEXMTX0, 0, GX_PTIDENTITY);
+    gx_cache_set_num_tev_stages(1);
+    gx_cache_set_num_ind_stages(0);
+    gx_cache_set_tev_direct(GX_TEVSTAGE0);
+    gx_cache_set_tev_swap_mode(GX_TEVSTAGE0, GX_TEV_SWAP0, GX_TEV_SWAP0);
+    gx_cache_set_tev_order(GX_TEVSTAGE0, GX_TEXCOORD0, GX_TEXMAP0, GX_COLOR0A0);
+    gx_cache_set_tev_color_in(GX_TEVSTAGE0, GX_CC_C0, GX_CC_TEXC, GX_CC_A0, GX_CC_ZERO);
+    gx_cache_set_tev_color_op(GX_TEVSTAGE0, GX_TEV_ADD, GX_TB_ZERO, GX_CS_SCALE_1, 1, GX_TEVPREV);
+    gx_cache_set_tev_alpha_in(GX_TEVSTAGE0, GX_CA_ZERO, GX_CA_TEXA, GX_CA_A0, GX_CA_ZERO);
+    gx_cache_set_tev_alpha_op(GX_TEVSTAGE0, GX_TEV_ADD, GX_TB_ZERO, GX_CS_SCALE_1, 1, GX_TEVPREV);
+    depth_scale = emb_projection_lerp_depth(depth_scale) / emb_projection_near;
+    GXBegin(GX_QUADS, GX_VTXFMT0, 4);
+    x0 = depth_scale * left;
+    y0 = depth_scale * top;
+    x1 = depth_scale * right;
+    y1 = depth_scale * bottom;
+    GXPosition3f32(x0, y1, 0.0f);
+    GXTexCoord2f32(0.0f, 0.0f);
+    GXPosition3f32(x0, y0, 0.0f);
+    GXTexCoord2f32(0.0f, 1.0f);
+    GXPosition3f32(x1, y0, 0.0f);
+    GXTexCoord2f32(1.0f, 1.0f);
+    GXPosition3f32(x1, y1, 0.0f);
+    GXTexCoord2f32(1.0f, 0.0f);
 }
 
 u8 emb_projection_setup_machine(MachineRecord *src, EmbProjection *ctx) {
@@ -555,7 +576,7 @@ u8 emb_projection_setup_machine(MachineRecord *src, EmbProjection *ctx) {
     if (obj == NULL) {
         return 0;
     }
-    if (obj->flags & 0x4000000) {
+    if (obj->flags & CAR_FLAG_CUSTOM) {
         for (j = 0; j < 3; j++) {
             if (obj->parts == 0) {
                 return 0;
@@ -571,7 +592,7 @@ u8 emb_projection_setup_machine(MachineRecord *src, EmbProjection *ctx) {
     }
 
     for (i = 0; i < ctx->count; i++) {
-        if (!(src->emblems[i].flags & 0x80000000)) {
+        if (!(src->emblems[i].flags & EMBLEM_IN_USE)) {
             ctx->views[i].emblem = 0;
         } else {
             Vec3 up;
@@ -590,8 +611,8 @@ u8 emb_projection_setup_machine(MachineRecord *src, EmbProjection *ctx) {
             mathutil_mtxA_rotate_y(ctx->views[i].emblem->rot.y);
             mathutil_mtxA_to_mtx(ctx->views[i].view_mtx.m);
             texobj = &ctx->views[i].emblem_tex;
-            GXInitTexObj(texobj, ctx->views[i].emblem->image, 0x40, 0x40, 5, 0, 0, 0);
-            GXInitTexObjLOD(texobj, 1, 1, 0.0f, 0.0f, 0.0f, 0, 0, 0);
+            GXInitTexObj(texobj, ctx->views[i].emblem->image, 0x40, 0x40, GX_TF_RGB5A3, GX_CLAMP, GX_CLAMP, 0);
+            GXInitTexObjLOD(texobj, GX_LINEAR, GX_LINEAR, 0.0f, 0.0f, 0.0f, 0, 0, GX_ANISO_1);
         }
     }
 
@@ -601,9 +622,9 @@ u8 emb_projection_setup_machine(MachineRecord *src, EmbProjection *ctx) {
             break;
         }
         tex = ctx->views[i].emblem;
-        if (tex != NULL && (tex->flags & 0x80000000)) {
+        if (tex != NULL && (tex->flags & EMBLEM_IN_USE)) {
             if (0.0f == tex->size_x || 0.0f == tex->size_y) {
-                tex->flags &= 0x7FFFFFFF;
+                tex->flags &= ~EMBLEM_IN_USE;
             } else {
                 emb_projection_draw_depth_map(ctx, &ctx->views[i]);
             }
@@ -613,56 +634,54 @@ u8 emb_projection_setup_machine(MachineRecord *src, EmbProjection *ctx) {
 }
 
 
-
 s32 emb_projection_can_draw_car(EmbProjection *projector) {
-    Car *p;
-    CarBody *q;
+    Car *car;
+    CarBody *body;
     if (projector == 0) {
         return 0;
     }
-    p = projector->car;
-    if (p == 0) {
+    car = projector->car;
+    if (car == 0) {
         return 0;
     }
-    if (p->index >= 4) {
+    if (car->index >= 4) {
         return 0;
     }
-    if (p->emblem_models == 0) {
+    if (car->emblem_models == 0) {
         return 0;
     }
-    if (p->lod == CARLOD_NODISP) {
+    if (car->lod == CARLOD_NODISP) {
         return 0;
     }
-    if (PPC_RLWNM(p->flags, 6, 31, 31) && p->parts == 0) {
+    if (BIT_TEST_MSB(car->flags, 5) && car->parts == 0) {
         return 0;
     }
-    if ((p->flags & 0x200000) != 0) {
+    if ((car->flags & CAR_FLAG_DESTROYED) != 0) {
         return 0;
     }
-    q = p->body;
-    if (q != 0 && (q->flags2 & 0x10) != 0) {
+    body = car->body;
+    if (body != 0 && (body->flags2 & BODY2_WRECKED) != 0) {
         return 0;
     }
     return 1;
 }
 
-typedef struct { u32 x; u32 y; u32 z; } CasTriple;
 void emb_projection_draw_depth_part(EmbProjection *projector, EmbProjectionView *view) {
     Car *car;
     CarPart *car_parts;
     s8 lod;
     s16 part;
-    CasTriple origin;
+    Vec3 origin;
     void *cockpit;
     void *booster;
     if (projector != 0) {
         car = projector->car;
         lod = (s8)car->lod;
-        if ((car->flags & 0x4000000) != 0) {
+        if ((car->flags & CAR_FLAG_CUSTOM) != 0) {
             cockpit = 0;
             booster = 0;
             {
-                CasTriple zero = {0, 0, 0};
+                Vec3 zero = {0.0f, 0.0f, 0.0f};
                 origin = zero;
             }
             part = view->emblem->part;
@@ -694,8 +713,6 @@ void emb_projection_draw_depth_part(EmbProjection *projector, EmbProjectionView 
         }
     }
 }
-
-
 
 
 void emb_projection_draw_on_car(EmbProjection *projector, EmbProjectionView *view) {
@@ -733,7 +750,7 @@ void emb_projection_draw_on_car(EmbProjection *projector, EmbProjectionView *vie
     }
     if (index == 0) {
         car_draw_body_emblem(racer, value);
-    } else if (racer->flags & 0x04000000) {
+    } else if (racer->flags & CAR_FLAG_CUSTOM) {
         car_draw_emblem_part_placed(racer, part, value);
     } else {
         car_draw_emblem_part_animated(racer, part, value);
@@ -771,7 +788,7 @@ void emb_projection_draw_part(EmbProjection *projector, EmbProjectionView *view)
         objput_set_dst_alpha(1, 0xFF);
         if (index == 0) {
             car_draw_body_emblem(racer, value);
-        } else if (racer->flags & 0x04000000) {
+        } else if (racer->flags & CAR_FLAG_CUSTOM) {
             car_draw_emblem_part_placed(racer, part, value);
         } else {
             car_draw_emblem_part_animated(racer, part, value);
@@ -802,7 +819,7 @@ static inline void cas_draw_inner(EmbProjection *ref, EmbProjectionView *ctx) {
     s16 saved;
     f32 alpha;
     mathutil_mtxA_to_mtx(inner);
-    obj = ref->car; saved = obj->lod; if (saved == CARLOD_LOW) { obj->lod = CARLOD_MLOW; } if (ctx->emblem != ((void *)0)) { part = ctx->emblem->part; alpha = (obj->body == 0) ? 0.5f : 1.0f; prev = objput_set_draw_callback(emb_projection_draw_callback); objput_set_dst_alpha(1, 0xff); if (part == 0) { car_draw_body_emblem(obj, alpha); } else if (obj->flags & 0x4000000) { car_draw_emblem_part_placed(obj, part, alpha); } else { car_draw_emblem_part_animated(obj, part, alpha); } objput_set_dst_alpha(0, 0); objput_set_draw_callback(prev); obj->lod = saved; } ;
+    obj = ref->car; saved = obj->lod; if (saved == CARLOD_LOW) { obj->lod = CARLOD_MLOW; } if (ctx->emblem != NULL) { part = ctx->emblem->part; alpha = (obj->body == 0) ? 0.5f : 1.0f; prev = objput_set_draw_callback(emb_projection_draw_callback); objput_set_dst_alpha(1, 0xff); if (part == 0) { car_draw_body_emblem(obj, alpha); } else if (obj->flags & 0x4000000) { car_draw_emblem_part_placed(obj, part, alpha); } else { car_draw_emblem_part_animated(obj, part, alpha); } objput_set_dst_alpha(0, 0); objput_set_draw_callback(prev); obj->lod = saved; } ;
     mathutil_mtxA_from_mtx(inner);
 }
 static inline void emb_projection_draw_part_on_own_body(EmbProjection *ref, EmbProjectionView *ctx) {
@@ -819,20 +836,20 @@ static inline void emb_projection_draw_part_unplaced(EmbProjection *ref, EmbProj
     s16 part;
     s16 saved;
     f32 alpha;
-    obj = ref->car; saved = obj->lod; if (saved == CARLOD_LOW) { obj->lod = CARLOD_MLOW; } if (ctx->emblem != ((void *)0)) { part = ctx->emblem->part; alpha = (obj->body == 0) ? 0.5f : 1.0f; prev = objput_set_draw_callback(emb_projection_draw_callback); objput_set_dst_alpha(1, 0xff); if (part == 0) { car_draw_body_emblem(obj, alpha); } else if (obj->flags & 0x4000000) { car_draw_emblem_part(obj, part, alpha); } else { car_draw_emblem_part_animated(obj, part, alpha); } objput_set_dst_alpha(0, 0); objput_set_draw_callback(prev); obj->lod = saved; } ;
+    obj = ref->car; saved = obj->lod; if (saved == CARLOD_LOW) { obj->lod = CARLOD_MLOW; } if (ctx->emblem != NULL) { part = ctx->emblem->part; alpha = (obj->body == 0) ? 0.5f : 1.0f; prev = objput_set_draw_callback(emb_projection_draw_callback); objput_set_dst_alpha(1, 0xff); if (part == 0) { car_draw_body_emblem(obj, alpha); } else if (obj->flags & 0x4000000) { car_draw_emblem_part(obj, part, alpha); } else { car_draw_emblem_part_animated(obj, part, alpha); } objput_set_dst_alpha(0, 0); objput_set_draw_callback(prev); obj->lod = saved; } ;
 }
 static inline void emb_projection_draw_part_on_selected_body(EmbProjection *ref, EmbProjectionView *ctx) {
     Mtx buf;
-    void *res;
+    Vec3 *res;
     s16 part;
-    res = ((void *)0) ;
+    res = NULL;
     mathutil_mtxA_to_mtx(buf);
     part = ctx->emblem->part;
     if (part != 0) {
         if (part == 1) {
-            res = parts_get_cockpit_point(emb_projection_customize_table[emb_projection_customize_parts->index]);
+            res = parts_get_cockpit_point(emb_projection_customize_table[emb_projection_customize_parts->id]);
         } else if (part == 2) {
-            res = parts_get_booster_point(emb_projection_customize_table[emb_projection_customize_parts->index]);
+            res = parts_get_booster_point(emb_projection_customize_table[emb_projection_customize_parts->id]);
         }
         mathutil_mtxA_translate(res);
     }
@@ -843,29 +860,29 @@ static inline void emb_projection_draw_part_on_selected_body(EmbProjection *ref,
 void emb_projection_draw_customize_part(EmbProjection *ref, EmbProjectionView *ctx) {
     Car *obj;
     CarPart *tbl;
-    EmbProjectionPart *sel;
+    MachinePart *sel;
     s16 idx;
     s32 b;
     s32 a;
     obj = ref->car;
-    if (obj == ((void *)0) || obj->emblem_models == 0 || (tbl = obj->parts) == ((void *)0) || emb_projection_customize_table == ((void *)0) ||
-        (sel = emb_projection_customize_parts) == ((void *)0) ) {
+    if (obj == NULL || obj->emblem_models == 0 || (tbl = obj->parts) == NULL || emb_projection_customize_table == NULL ||
+        (sel = emb_projection_customize_parts) == NULL) {
         return;
     }
     a = tbl[0].index;
-    b = sel[0].index;
-    if (a == b && tbl[1].index == sel[1].index && tbl[2].index == sel[2].index && emb_projection_customize_show_all == 0) {
+    b = sel[0].id;
+    if (a == b && tbl[1].index == sel[1].id && tbl[2].index == sel[2].id && emb_projection_customize_show_all == 0) {
         if (emb_projection_customize_category == ctx->emblem->part) {
             emb_projection_draw_part_on_own_body(ref, ctx);
         }
     } else if (emb_projection_customize_show_all != 0) {
         idx = ctx->emblem->part;
-        if (tbl[idx].index == sel[idx].index) {
+        if (tbl[idx].index == sel[idx].id) {
             emb_projection_draw_part_on_selected_body(ref, ctx);
         }
     } else {
         idx = ctx->emblem->part;
-        if (emb_projection_customize_category == idx && tbl[idx].index == sel[idx].index) {
+        if (emb_projection_customize_category == idx && tbl[idx].index == sel[idx].id) {
             if (a != b) {
                 emb_projection_draw_part_on_selected_body(ref, ctx);
             } else {
@@ -876,7 +893,7 @@ void emb_projection_draw_customize_part(EmbProjection *ref, EmbProjectionView *c
 }
 
 
-void emb_projection_set_customize_selection(u8 category, MachineParts *part_models, EmbProjectionPart *selected_parts, u8 show_all) {
+void emb_projection_set_customize_selection(u8 category, MachineParts *part_models, MachinePart *selected_parts, u8 show_all) {
     emb_projection_customize_show_all = show_all;
     emb_projection_customize_category = category;
     emb_projection_customize_parts = selected_parts;

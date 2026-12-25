@@ -1,3 +1,6 @@
+#include "dol/av_texture_flags.h"
+#include "dolphin/gx/GXEnum.h"
+#include "dol/av.h"
 #include "dolphin/gx/GXInternal.h"
 #include "dolphin/ar.h"
 #include "dolphin/os_address.h"
@@ -12,15 +15,14 @@
 
 
 struct DVDFileInfo *(*av_load_get_handle_func)(void);
-s32 (*av_load_open_func)(const char *path, struct DVDFileInfo *file);
+BOOL (*av_load_open_func)(const char *path, struct DVDFileInfo *file);
 u32 (*av_load_get_size_func)(struct DVDFileInfo *file);
 s32 (*av_load_read_func)(struct DVDFileInfo *file, void *buffer, s32 length, s32 offset);
-s32 (*av_load_close_func)(struct DVDFileInfo *file);
+BOOL (*av_load_close_func)(struct DVDFileInfo *file);
 void (*av_load_after_close_func)(struct DVDFileInfo *file);
 AvAllocFn av_load_alloc_func;
 AvFreeFn av_load_free_func;
 
-extern void av_support_init_layer_texture(AvTexture *layer, struct AvTextureList *textures);
 
 void av_load_panic(const char *format, const char *name);
 u32 av_load_calc_max_lod(u32 width, u32 height);
@@ -35,12 +37,6 @@ void av_load_set_file_funcs(AvFileCallbacks *callbacks) {
     av_load_after_close_func = callbacks->release;
 }
 
-extern struct DVDFileInfo *av_support_default_get_handle(void);
-extern s32 av_support_default_open(const char *path, struct DVDFileInfo *file);
-extern u32 av_support_default_get_size(struct DVDFileInfo *file);
-extern s32 av_support_default_read(struct DVDFileInfo *file, void *buffer, s32 length, s32 offset);
-extern s32 av_support_default_close(struct DVDFileInfo *file);
-extern void av_support_default_after_close(struct DVDFileInfo *file);
 
 void av_load_reset_file_funcs(void) {
     av_load_get_handle_func = av_support_default_get_handle;
@@ -63,18 +59,16 @@ AvFreeFn av_load_set_free_func(AvFreeFn release) {
     return previous;
 }
 
-extern void *av_support_default_alloc(u32 size);
-extern void av_support_default_free(void *ptr);
 
 void av_load_reset_mem_funcs(void) {
     av_load_alloc_func = av_support_default_alloc;
     av_load_free_func = av_support_default_free;
 }
 
-extern u8 *av_disp_init_model(void *model, struct AvTextureList *textures, u8 *objects, char *name);
+extern u8 *av_disp_init_model(AvModel *model, struct AvTextureList *list, u8 *objects, char *name);
 
-void *av_load_single_model(const char *path, struct AvTextureList *textures) {
-    void *model;
+AvModel *av_load_single_model(const char *path, struct AvTextureList *textures) {
+    AvModel *model;
     u32 size;
     struct DVDFileInfo *handle;
 
@@ -90,7 +84,7 @@ void *av_load_single_model(const char *path, struct AvTextureList *textures) {
     av_load_read_func(handle, model, size, 0);
     av_load_close_func(handle);
     av_load_after_close_func(handle);
-    if (*(u32 *)model != 0x47434D46) {
+    if (*(u32 *)model != 'GCMF') {
         OSReport("invalid model format<%s>\n", path);
         return NULL;
     }
@@ -121,9 +115,9 @@ AvModelArchive *av_load_model_archive(const char *path, struct AvTextureList *te
     return archive;
 }
 
-void *av_load_model_archive_from_aram(u32 address, u32 size, struct AvTextureList *textures) {
+AvModelArchive *av_load_model_archive_from_aram(u32 address, u32 size, struct AvTextureList *textures) {
     s32 rounded_size;
-    void *buffer;
+    AvModelArchive *buffer;
     void *data;
 
     rounded_size = OSRoundUp32B(size);
@@ -193,10 +187,6 @@ AvModel *av_load_find_model(AvModelArchive *archive, const char *name) {
 }
 
 /* one texture number and the one that replaces it; 0xFFFF ends a list */
-typedef struct AvTextureSwap {
-    u16 key;
-    u16 value;
-} AvTextureSwap;
 
 static inline u16 swap_texture(u16 index, AvTextureSwap *swaps) {
     s32 n = 0;
@@ -225,7 +215,7 @@ void av_load_init_external_textures(AvModelArchive *archive, struct AvTextureLis
         if (model != NULL) {
             layers = (AvTexture *)(model + 1);
             for (j = 0; j < model->textureCount; j++) {
-                if (layers[j].flags & 0x200000) {
+                if (layers[j].flags & AV_TEX_EXTERNAL) {
                     index = swap_texture(layers[j].index, swaps);
                     layers[j].object = (GXTexObj *)model->textureObjects + j;
                     av_load_init_tex_obj(&layers[j], textures->entries + index, textures);
@@ -339,9 +329,9 @@ GXTexObj *av_load_create_tex_objs(struct AvTextureList *list) {
         if (max_lod == 0xFF) {
             max_lod = 0;
         }
-        GXInitTexObj(&objs[i], (u8 *)list->file + tex->imageOffset, tex->width, tex->height, tex->flags & 0x1F, 1, 1,
+        GXInitTexObj(&objs[i], (u8 *)list->file + tex->imageOffset, tex->width, tex->height, tex->flags & AV_TEXTURE_FORMAT, GX_REPEAT, GX_REPEAT,
                      max_lod != 0);
-        GXInitTexObjLOD(&objs[i], max_lod != 0 ? 5 : 3, 1, 0.0f, max_lod, 0.0f, 0, 1, 0);
+        GXInitTexObjLOD(&objs[i], max_lod != 0 ? 5 : 3, GX_LINEAR, 0.0f, max_lod, 0.0f, 0, 1, GX_ANISO_1);
     }
     return objs;
 }
@@ -434,41 +424,41 @@ void av_load_init_tex_obj(AvTexture *layer, AvTextureFileEntry *tex, struct AvTe
     s32 mag_filter;
 
     image = (u8 *)textures->file + tex->imageOffset;
-    if (tex->flags & 0x100) {
+    if (tex->flags & AV_TEXTURE_EMPTY) {
         OSReport("invalid texture!\n");
         layer->object = NULL;
         return;
     }
     switch ((layer->flags >> 2) & 3) {
-    case 2:
-        wrap_s = 2;
+    case GX_MIRROR:
+        wrap_s = GX_MIRROR;
         break;
-    case 1:
-        wrap_s = 1;
+    case GX_REPEAT:
+        wrap_s = GX_REPEAT;
         break;
     default:
-        wrap_s = 0;
+        wrap_s = GX_CLAMP;
         break;
     }
     switch ((layer->flags >> 4) & 3) {
-    case 2:
-        wrap_t = 2;
+    case GX_MIRROR:
+        wrap_t = GX_MIRROR;
         break;
-    case 1:
-        wrap_t = 1;
+    case GX_REPEAT:
+        wrap_t = GX_REPEAT;
         break;
     default:
-        wrap_t = 0;
+        wrap_t = GX_CLAMP;
         break;
     }
     max_lod = (layer->flags >> 7) & 0xF;
     lod = mip_count(tex->width, tex->height);
     if (lod == 0xFF) {
-        if (wrap_t != 0 || wrap_s != 0) {
+        if (wrap_t != GX_CLAMP || wrap_s != GX_CLAMP) {
             OSReport("Warning: texture init : %dx%d texture not support repeat or mirror.\n", tex->width, tex->height);
         }
-        wrap_s = 0;
-        wrap_t = 0;
+        wrap_s = GX_CLAMP;
+        wrap_t = GX_CLAMP;
         max_lod = 0;
     } else if (max_lod == 15 || lod < max_lod) {
         max_lod = lod;
@@ -476,10 +466,10 @@ void av_load_init_tex_obj(AvTexture *layer, AvTextureFileEntry *tex, struct AvTe
     if (tex->maxLod != -1 && tex->maxLod < max_lod) {
         max_lod = tex->maxLod;
     }
-    format = tex->flags & 0x1F;
+    format = tex->flags & AV_TEXTURE_FORMAT;
     switch (format) {
-    case 0:
-    case 14:
+    case GX_TF_I4:
+    case GX_TF_CMPR:
         if (max_lod != 0) {
             max_lod--;
         }
@@ -488,18 +478,18 @@ void av_load_init_tex_obj(AvTexture *layer, AvTextureFileEntry *tex, struct AvTe
     GXInitTexObj(layer->object, image, tex->width, tex->height, format, wrap_s, wrap_t, max_lod != 0);
     layer->image = image;
     if (layer->flags & 0x800) {
-        mag_filter = 0;
+        mag_filter = GX_NEAR;
         if (max_lod != 0) {
-            min_filter = 4;
+            min_filter = GX_NEAR_MIP_LIN;
         } else {
-            min_filter = 2;
+            min_filter = GX_NEAR_MIP_NEAR;
         }
     } else {
-        mag_filter = 1;
+        mag_filter = GX_LINEAR;
         if (max_lod != 0) {
-            min_filter = 5;
+            min_filter = GX_LIN_MIP_LIN;
         } else {
-            min_filter = 3;
+            min_filter = GX_LIN_MIP_NEAR;
         }
     }
     GXInitTexObjLOD(layer->object, min_filter, mag_filter, 0.0f, max_lod, layer->lod_bias / 10.0f, 0,

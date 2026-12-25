@@ -1,6 +1,7 @@
 #ifndef GAME_EFFECT_H
 #define GAME_EFFECT_H
 
+#include "dol/av_model.h"
 #include "game/scene_work.h"
 #include "game/vec3.h"
 
@@ -76,6 +77,29 @@ enum {
     ET_TMP024,
 };
 
+/* EffectObject.state */
+#define EFFECT_FREE 0
+#define EFFECT_NEW 1
+#define EFFECT_ACTIVE 2
+#define EFFECT_REMOVE 3  /* the next update removes it */
+
+/* EffectObject.view_count_mask */
+#define DRAWN_IN_ONE_VIEW 0x1
+#define DRAWN_IN_TWO_VIEWS 0x2
+#define DRAWN_IN_ANY_VIEWS 0xFFFF
+
+/* EffectObject.flags */
+#define EFFECT_NOT_DRAWN 0x80000000
+#define EFFECT_HAS_PREV_POS 0x70000000  /* any of the three: after a camera cut prev_pos is set to pos */
+#define EFFECT_IS_SPARK 0x40000000  /* one of them */
+#define EFFECT_ENDS_ON_CUT 0x8000000  /* nothing sets it */
+#define EFFECT_CAR_ENTERED_PIT 0x40000  /* the car was outside a pit area; of a repair effect: still in it */
+#define EFFECT_THUNDER_ONE_GLOW 0x10000  /* flickers at one end only */
+#define EFFECT_THUNDER_STRONG 0x8000  /* nothing reads it */
+#define EFFECT_HALF_SIZE 0x4000
+#define EFFECT_CAR_CAN_SPIN 0x2000  /* the spin attack effect can start; of that effect: the attack goes on */
+#define EFFECT_NO_GROUND 0x1000  /* sparks fall through the ground */
+
 /* An effect (0xE8 bytes). Spawners clear one on the stack, fill it and pass it to effect_spawn, effect_spawn_for_car or effect_spawn_for_car_pool2,
  * which copy it into one of effect.c's two arrays; the handlers of its type then update and draw it. Members without a
  * name are used differently by different handlers. */
@@ -96,7 +120,7 @@ typedef struct EffectObject {
     f32 scale;        /* 0x28 */
     f32 scale_target; /* 0x2C */
     f32 roll_factor;
-    void *model;      /* 0x34 */
+    AvModel *model;      /* 0x34 */
     void *user_data;
     Vec3 pos;         /* 0x3C */
     Vec3 vel;         /* 0x48 */
@@ -139,5 +163,8 @@ typedef struct EffectNode {
     OrdTblNode node;
     EffectObject *effect;
 } EffectNode;
+
+/* A random number from 0 to 1 (effect.c). */
+#define EFFECT_RAND01() (effect_rand15() / 32767.0f)
 
 #endif

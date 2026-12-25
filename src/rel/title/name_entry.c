@@ -1,3 +1,6 @@
+#include "game/sound_id.h"
+#include "game/sprite_flags.h"
+#include "game/image_id.h"
 #include "dol/av.h"
 #include "rel/main_rel/_prolog_d_api.h"
 #include "dol/render.h"
@@ -20,10 +23,7 @@
 #include "rel/main_rel/task_manager.h"
 #include "game/name_entry.h"
 
-
 #include "game/name_entry.h"
-
-
 
 #include "game/mode.h"
 #include "game/game_main.h"
@@ -33,7 +33,6 @@
 #include "rel/main_rel/sel_static_disp_api.h"
 #include "font_color.h"
 #include "game/language.h"
-
 
 void title_name_entry_fixed_letter_task();
 /* Character pages of the name entry screen: the page title, then the letters of each case
@@ -204,12 +203,12 @@ void title_name_entry_fixed_letter_task(struct NameEntryLetter *letter)
 {
     struct NameEntryLetter *p;
     u8 name[4];
-    GXColor ph;
+    GXColor highlight;
     FontDrawPacket packet;
-    f32 f;
+    f32 fade;
     u32 t;
     u32 bit_index;
-    s32 e;
+    s32 sign;
     p = letter;
     if (title_name_entry_closing != 0) {
         alloc_free_to_heap(__OSCurrHeap, p, "name_entry.c", VERSION_SELECT(251, 351, 251));
@@ -219,8 +218,8 @@ void title_name_entry_fixed_letter_task(struct NameEntryLetter *letter)
     bit_index = (p->index + 1) & 0x1F;
     t = title_name_entry_work->erase_bits;
     if (PPC_RLWNM(t, bit_index, 31, 31) != 0) {
-        if (p->state != 1 || p->timer != 0x18) {
-            p->state = 4;
+        if (p->state != LETTER_FLIES || p->timer != 0x18) {
+            p->state = LETTER_ERASED;
             p->timer = 0x10;
             title_name_entry_work->erase_bits &= ~(0x80000000U >> p->index);
             if (strncmp(p->letter, "\x81@", 2) == 0) {
@@ -234,29 +233,29 @@ void title_name_entry_fixed_letter_task(struct NameEntryLetter *letter)
     name[1] = p->letter[1];
     name[2] = 0;
     font_reset();
-    font_set_type(0x2A);
-    font_set_align(9);
+    font_set_type(FONT_ASC_24x24);
+    font_set_align(TEXT_CENTER | TEXT_MIDDLE);
     switch (p->state) {
     case 1:
         {
             u16 cur_x = p->x;
             s32 delta_x = p->target_x - cur_x;
-            f64 dd = 0.21 * delta_x;
-            if ((s32)dd != 0) {
-                p->x = (cur_x + dd);
+            f64 step = 0.21 * delta_x;
+            if ((s32)step != 0) {
+                p->x = cur_x + step;
             } else {
-                e = title_name_entry_sign(delta_x);
-                p->x += e;
+                sign = title_name_entry_sign(delta_x);
+                p->x += sign;
             }
             {
                 u16 cur_y = p->y;
                 s32 delta_y = p->target_y - cur_y;
-                dd = 0.21 * delta_y;
-                if ((s32)dd != 0) {
-                    p->y = (cur_y + dd);
+                step = 0.21 * delta_y;
+                if ((s32)step != 0) {
+                    p->y = cur_y + step;
                 } else {
-                    e = title_name_entry_sign(delta_y);
-                    p->y += e;
+                    sign = title_name_entry_sign(delta_y);
+                    p->y += sign;
                 }
             }
         }
@@ -267,7 +266,7 @@ void title_name_entry_fixed_letter_task(struct NameEntryLetter *letter)
             font_set_scale(scale_d, scale_d);
         }
         if (p->timer == 1) {
-            p->state = 2;
+            p->state = LETTER_LANDS;
             p->x = p->target_x;
             p->y = p->target_y;
         }
@@ -275,34 +274,34 @@ void title_name_entry_fixed_letter_task(struct NameEntryLetter *letter)
     case 2:
         if (p->timer == 0) {
             p->timer = 4;
-            sound_se_play(0xA9010100);
+            sound_se_play(SE_MENU_DECIDE);
         }
-        ph = p->color;
+        highlight = p->color;
         {
             f32 quarter = 0.25f;
-            f = p->timer * quarter;
+            fade = p->timer * quarter;
             {
-                ph.r += (255 - ph.r) * f;
-                ph.g += (255 - ph.g) * f;
-                ph.b += (255 - ph.b) * f;
+                highlight.r += (255 - highlight.r) * fade;
+                highlight.g += (255 - highlight.g) * fade;
+                highlight.b += (255 - highlight.b) * fade;
             }
         }
-        font_set_color(ph);
+        font_set_color(highlight);
         font_set_pos(p->x, p->y);
         {
-            f64 scale_d = 1.6666666666666667 * (1.0 + 0.5 * f);
+            f64 scale_d = 1.6666666666666667 * (1.0 + 0.5 * fade);
             font_set_scale(scale_d, scale_d);
         }
         packet = sprite_default_packet;
-        packet.image = 0x8F09;
+        packet.image = BMP_NAME_POINT;
         packet.x = p->x;
         packet.y = p->y;
         packet.z = 0.13f;
-        packet.scale_x = packet.scale_y = (1.5 + 2.0 * f);
-        packet.flags = 0xA;
+        packet.scale_x = packet.scale_y = 1.5 + 2.0 * fade;
+        packet.flags = SPRITE_CENTER;
         SprToBuf(&packet);
         if (p->timer == 1) {
-            p->state = 3;
+            p->state = LETTER_RESTS;
             if (strncmp(p->letter, "\x81\xe7", 2) == 0) {
                 strncpy(p->letter, "\x81@", 2);
                 name[0] = p->letter[0];
@@ -335,7 +334,7 @@ void title_name_entry_fixed_letter_task(struct NameEntryLetter *letter)
         break;
     }
 #if VERSION == VERSION_PAL
-    font_enable_flags(0x80000000U);
+    font_enable_flags(FONT_PROPORTIONAL);
 #endif
     font_print((const char *)name);
     p->timer--;
@@ -381,8 +380,8 @@ void title_name_entry_line_task(NameEntryLine *line) {
         return;
     }
     font_reset();
-    font_set_type(42);
-    font_set_align(9);
+    font_set_type(FONT_ASC_24x24);
+    font_set_align(TEXT_CENTER | TEXT_MIDDLE);
     font_set_spacing(12.0f, 0.0f);
     alphabet = &title_name_entry_work->pages[line->page];
     if (alphabet->cursor - 10 >= 0 && alphabet->cursor + 11 <= alphabet->count) {
@@ -473,7 +472,7 @@ void title_name_entry_line_task(NameEntryLine *line) {
     while (mark != NULL) {
         offset = (mark - text) / 2 - (strlen(text) - 1) / 4;
         packet = sprite_default_packet;
-        packet.image = 0x8F0E;
+        packet.image = BMP_NAME_END_LIGHT;
         packet.x = line->offset_x + 320 + offset * line->glyph_size;
         if (PPC_ABS(offset) > 0) {
             sign = 1;
@@ -484,7 +483,7 @@ void title_name_entry_line_task(NameEntryLine *line) {
         }
         packet.y = line->y;
         packet.z = 10.1f;
-        packet.flags = 10;
+        packet.flags = SPRITE_CENTER;
         packet.scale_x = packet.scale_y = line->glyph_size / 24.0;
         {
             GXColor black = {0, 0, 0, 255};
@@ -509,7 +508,7 @@ static inline void name_entry_fly_letter(u8 index, const char *letter, GXColor c
 
     e->target_x = index * 56 + 0x7E;
     e->target_y = 0x17A;
-    e->state = 1;
+    e->state = LETTER_FLIES;
     e->timer = 0x18;
     e->x = 0x140;
     e->y = 0xB2;
@@ -534,14 +533,14 @@ void title_name_entry_main_task(void *context) {
     added = 0;
     erased = 0;
     changed = 0;
-    if (FLAG_BIT(title_name_entry_work->flags, 31) && title_name_entry_resume_requested == 0) {
+    if (FLAG_BIT(title_name_entry_work->flags, 31 /* NAME_ENTRY_DONE */) && title_name_entry_resume_requested == 0) {
         return;
     }
     page = title_name_entry_work->pages + title_name_entry_work->page;
-    if (PAD_BIT(pad_buttons[title_name_entry_work->port].pressed.buttons, 12)) {
+    if (PAD_BIT(pad_buttons[title_name_entry_work->port].pressed.buttons, PAD_START)) {
         if (page->cursor == page->count - 1) {
-            title_name_entry_work->flags |= 0x20000000;
-            sound_se_play(0xA9010F00);
+            title_name_entry_work->flags |= NAME_ENTRY_END_CHOSEN;
+            sound_se_play(SE_NAME_ENTRY_LETTER);
         } else {
             NameEntryPage *page_iter;
 
@@ -552,12 +551,12 @@ void title_name_entry_main_task(void *context) {
             for (i = 0; i < title_name_entry_work->page_count; i++, page_iter++) {
                 page_iter->cursor = page_iter->count - 1;
             }
-            sound_se_play(0xA9010F00);
+            sound_se_play(SE_NAME_ENTRY_LETTER);
         }
-    } else if (PAD_BIT(pad_buttons[title_name_entry_work->port].pressed.buttons, 8) && title_name_entry_resume_requested == 0) {
+    } else if (PAD_BIT(pad_buttons[title_name_entry_work->port].pressed.buttons, PAD_A) && title_name_entry_resume_requested == 0) {
         if (page->cursor == page->count - 1) {
-            title_name_entry_work->flags |= 0x20000000;
-            sound_se_play(0xA9010F00);
+            title_name_entry_work->flags |= NAME_ENTRY_END_CHOSEN;
+            sound_se_play(SE_NAME_ENTRY_LETTER);
         } else {
             pos = title_name_entry_work->letter_index;
             added = 1;
@@ -593,7 +592,7 @@ void title_name_entry_main_task(void *context) {
             }
             title_name_entry_work->row = 0;
         }
-    } else if (PAD_BIT(pad_buttons[title_name_entry_work->port].pressed.buttons, 9) && title_name_entry_resume_requested == 0) {
+    } else if (PAD_BIT(pad_buttons[title_name_entry_work->port].pressed.buttons, PAD_B) && title_name_entry_resume_requested == 0) {
         erased = title_name_entry_work->letter_index != 0;
         if (title_name_entry_work->letter_index == 7 && title_name_entry_work->last_char != 0) {
             title_name_entry_work->last_char = 0;
@@ -614,37 +613,37 @@ void title_name_entry_main_task(void *context) {
         }
         title_name_entry_work->row = 0;
         pos = title_name_entry_work->letter_index;
-    } else if (PAD_BIT(pad_buttons[title_name_entry_work->port].repeat.buttons, 3) || PAD_BIT(pad_buttons[title_name_entry_work->port].repeat.analog, 3)) {
+    } else if (PAD_BIT(pad_buttons[title_name_entry_work->port].repeat.buttons, PAD_UP) || PAD_BIT(pad_buttons[title_name_entry_work->port].repeat.analog, PAD_STICK_UP)) {
         if (title_name_entry_work->page == 0) {
             title_name_entry_work->page = title_name_entry_work->page_count - 1;
         } else {
             title_name_entry_work->page--;
         }
         title_name_entry_work->row = 0;
-    } else if (PAD_BIT(pad_buttons[title_name_entry_work->port].repeat.buttons, 2) || PAD_BIT(pad_buttons[title_name_entry_work->port].repeat.analog, 2)) {
+    } else if (PAD_BIT(pad_buttons[title_name_entry_work->port].repeat.buttons, PAD_DOWN) || PAD_BIT(pad_buttons[title_name_entry_work->port].repeat.analog, PAD_STICK_DOWN)) {
         if (title_name_entry_work->page == title_name_entry_work->page_count - 1) {
             title_name_entry_work->page = 0;
         } else {
             title_name_entry_work->page++;
         }
         title_name_entry_work->row = 0;
-    } else if (PAD_BIT(pad_buttons[title_name_entry_work->port].repeat.buttons, 0) || PAD_BIT(pad_buttons[title_name_entry_work->port].repeat.analog, 0) ||
-               PAD_BIT(pad_buttons[title_name_entry_work->port].repeat.analog, 8)) {
+    } else if (PAD_BIT(pad_buttons[title_name_entry_work->port].repeat.buttons, PAD_LEFT) || PAD_BIT(pad_buttons[title_name_entry_work->port].repeat.analog, PAD_STICK_LEFT) ||
+        PAD_BIT(pad_buttons[title_name_entry_work->port].repeat.analog, PAD_TRIGGER_L)) {
         if (page->cursor == 0) {
             page->cursor = page->count - 1;
         } else {
             page->cursor--;
         }
         title_name_entry_work->row = 0;
-    } else if (PAD_BIT(pad_buttons[title_name_entry_work->port].repeat.buttons, 1) || PAD_BIT(pad_buttons[title_name_entry_work->port].repeat.analog, 1) ||
-               PAD_BIT(pad_buttons[title_name_entry_work->port].repeat.analog, 9)) {
+    } else if (PAD_BIT(pad_buttons[title_name_entry_work->port].repeat.buttons, PAD_RIGHT) || PAD_BIT(pad_buttons[title_name_entry_work->port].repeat.analog, PAD_STICK_RIGHT) ||
+        PAD_BIT(pad_buttons[title_name_entry_work->port].repeat.analog, PAD_TRIGGER_R)) {
         if (page->cursor == page->count - 1) {
             page->cursor = 0;
         } else {
             page->cursor++;
         }
         title_name_entry_work->row = 0;
-    } else if (PAD_BIT(pad_buttons[title_name_entry_work->port].pressed.buttons, 11)) {
+    } else if (PAD_BIT(pad_buttons[title_name_entry_work->port].pressed.buttons, PAD_Y)) {
         changed = 1;
         title_name_entry_work->row++;
         if (title_name_entry_work->row > 2) {
@@ -702,18 +701,18 @@ void title_name_entry_main_task(void *context) {
     if (title_name_entry_work->right_arrow_timer != 0) {
         title_name_entry_work->right_arrow_timer--;
     }
-    if (PAD_BIT(pad_buttons[title_name_entry_work->port].repeat.buttons, 3) || PAD_BIT(pad_buttons[title_name_entry_work->port].repeat.analog, 3)) {
+    if (PAD_BIT(pad_buttons[title_name_entry_work->port].repeat.buttons, PAD_UP) || PAD_BIT(pad_buttons[title_name_entry_work->port].repeat.analog, PAD_STICK_UP)) {
         title_name_entry_work->up_arrow_timer = 8;
     }
-    if (PAD_BIT(pad_buttons[title_name_entry_work->port].repeat.buttons, 2) || PAD_BIT(pad_buttons[title_name_entry_work->port].repeat.analog, 2)) {
+    if (PAD_BIT(pad_buttons[title_name_entry_work->port].repeat.buttons, PAD_DOWN) || PAD_BIT(pad_buttons[title_name_entry_work->port].repeat.analog, PAD_STICK_DOWN)) {
         title_name_entry_work->down_arrow_timer = 8;
     }
-    if (PAD_BIT(pad_buttons[title_name_entry_work->port].repeat.buttons, 0) || PAD_BIT(pad_buttons[title_name_entry_work->port].repeat.analog, 0) ||
-        PAD_BIT(pad_buttons[title_name_entry_work->port].repeat.analog, 8)) {
+    if (PAD_BIT(pad_buttons[title_name_entry_work->port].repeat.buttons, PAD_LEFT) || PAD_BIT(pad_buttons[title_name_entry_work->port].repeat.analog, PAD_STICK_LEFT) ||
+        PAD_BIT(pad_buttons[title_name_entry_work->port].repeat.analog, PAD_TRIGGER_L)) {
         title_name_entry_work->left_arrow_timer = 8;
     }
-    if (PAD_BIT(pad_buttons[title_name_entry_work->port].repeat.buttons, 1) || PAD_BIT(pad_buttons[title_name_entry_work->port].repeat.analog, 1) ||
-        PAD_BIT(pad_buttons[title_name_entry_work->port].repeat.analog, 9)) {
+    if (PAD_BIT(pad_buttons[title_name_entry_work->port].repeat.buttons, PAD_RIGHT) || PAD_BIT(pad_buttons[title_name_entry_work->port].repeat.analog, PAD_STICK_RIGHT) ||
+        PAD_BIT(pad_buttons[title_name_entry_work->port].repeat.analog, PAD_TRIGGER_R)) {
         title_name_entry_work->right_arrow_timer = 8;
     }
     if (added) {
@@ -728,26 +727,26 @@ void title_name_entry_main_task(void *context) {
         title_name_entry_work->dial_pulse_timer = 12;
     }
     if (added) {
-        sound_se_play(0xA9010F00);
+        sound_se_play(SE_NAME_ENTRY_LETTER);
     }
     if (erased) {
-        sound_se_play(0xA9010200);
+        sound_se_play(SE_MENU_CANCEL);
     }
     if (changed) {
-        sound_se_play(0xA9010000);
+        sound_se_play(SE_MENU_MOVE);
     }
-    if (PAD_BIT(pad_buttons[title_name_entry_work->port].repeat.buttons, 3) || PAD_BIT(pad_buttons[title_name_entry_work->port].repeat.analog, 3) ||
-        PAD_BIT(pad_buttons[title_name_entry_work->port].repeat.buttons, 2) || PAD_BIT(pad_buttons[title_name_entry_work->port].repeat.analog, 2)) {
-        sound_se_play(0xA9010000);
+    if (PAD_BIT(pad_buttons[title_name_entry_work->port].repeat.buttons, PAD_UP) || PAD_BIT(pad_buttons[title_name_entry_work->port].repeat.analog, PAD_STICK_UP) ||
+        PAD_BIT(pad_buttons[title_name_entry_work->port].repeat.buttons, PAD_DOWN) || PAD_BIT(pad_buttons[title_name_entry_work->port].repeat.analog, PAD_STICK_DOWN)) {
+        sound_se_play(SE_MENU_MOVE);
     }
-    if (PAD_BIT(pad_buttons[title_name_entry_work->port].repeat.buttons, 0) || PAD_BIT(pad_buttons[title_name_entry_work->port].repeat.analog, 0) ||
-        PAD_BIT(pad_buttons[title_name_entry_work->port].repeat.analog, 8) || PAD_BIT(pad_buttons[title_name_entry_work->port].repeat.buttons, 1) ||
-        PAD_BIT(pad_buttons[title_name_entry_work->port].repeat.analog, 1) || PAD_BIT(pad_buttons[title_name_entry_work->port].repeat.analog, 9)) {
-        sound_se_play(0xA9010000);
+    if (PAD_BIT(pad_buttons[title_name_entry_work->port].repeat.buttons, PAD_LEFT) || PAD_BIT(pad_buttons[title_name_entry_work->port].repeat.analog, PAD_STICK_LEFT) ||
+        PAD_BIT(pad_buttons[title_name_entry_work->port].repeat.analog, PAD_TRIGGER_L) || PAD_BIT(pad_buttons[title_name_entry_work->port].repeat.buttons, PAD_RIGHT) ||
+        PAD_BIT(pad_buttons[title_name_entry_work->port].repeat.analog, PAD_STICK_RIGHT) || PAD_BIT(pad_buttons[title_name_entry_work->port].repeat.analog, PAD_TRIGGER_R)) {
+        sound_se_play(SE_MENU_MOVE);
     }
     if (title_name_entry_resume_requested != 0) {
-        sound_se_play(0xA9010200);
-        FLAG_CLEAR(title_name_entry_work->flags, 31);
+        sound_se_play(SE_MENU_CANCEL);
+        FLAG_CLEAR(title_name_entry_work->flags, 31 /* NAME_ENTRY_DONE */);
     }
     title_name_entry_resume_requested = 0;
 }
@@ -756,14 +755,6 @@ void title_name_entry_main_task(void *context) {
 /* fzgx:begin title_name_entry_disp_main_task */
 /* Colors use a packed word at the font boundary and signed byte channels internally. */
 
-
-
-
-
-
-
-
-
 #ifdef __MWERKS__
 extern f32 mathutil_sin(s16);
 #else
@@ -771,9 +762,9 @@ extern f32 mathutil_sin(s32);
 #endif
 static inline f32 name_entry_pulse_scale(u8 c) {
     if (c > 9) {
-        return (0.5 + (f32)(c - 10) / 6.0);
+        return 0.5 + (f32)(c - 10) / 6.0;
     }
-    return (0.5 + (f32)(10 - c) / 20.0);
+    return 0.5 + (f32)(10 - c) / 20.0;
 }
 void title_name_entry_disp_main_task(void *context) {
     FontDrawPacket packet;
@@ -798,14 +789,14 @@ void title_name_entry_disp_main_task(void *context) {
         SelS_DispSpriteBG();
         if (mode_current != MD_OPTION) {
             packet = sprite_default_packet;
-            packet.image = 0x8F0C;
+            packet.image = BMP_NAME_TOP_NAMEENTRY;
             packet.x = 167.0f;
             packet.y = 38.0f;
             packet.z = 0.5f;
-            packet.flags = 0xA;
+            packet.flags = SPRITE_CENTER;
             SprToBuf(&packet);
         }
-        if (!FLAG_BIT(title_name_entry_work->flags, 31)) {
+        if (!FLAG_BIT(title_name_entry_work->flags, 31 /* NAME_ENTRY_DONE */)) {
 #if VERSION == VERSION_PAL
             char *prompts[6] = {
                 "Please enter your name.",
@@ -825,47 +816,47 @@ void title_name_entry_disp_main_task(void *context) {
             }
 #endif
         } else {
-            sels_disp_message_bar((void *)sels_wait_messages[main_language]);
+            sels_disp_message_bar(sels_wait_messages[main_language]);
         }
-        sels_disp_button_guide(VERSION_SELECT(0x18000000U, 0x14000000U, 0x18000000U));
+        sels_disp_button_guide(GUIDE_DELETE | GUIDE_ENTER);
         packet = sprite_default_packet;
-        packet.image = 0x8F0A;
+        packet.image = BMP_NAME_SHADOW;
         packet.x = 0.0f;
         packet.y = 68.0f;
-        packet.z = 10.1999998f;
+        packet.z = 10.2f;
         SprToBuf(&packet);
         packet.x = 320.0f;
-        packet.flags |= 0x80000;
+        packet.flags |= SPRITE_FLIP_X;
         SprToBuf(&packet);
         packet = sprite_default_packet;
-        packet.image = 0x8F08;
+        packet.image = BMP_NAME_MOYO;
         packet.x = 140.0f;
         packet.y = 98.0f;
-        packet.z = 0.189999998f;
+        packet.z = 0.19f;
         SprToBuf(&packet);
         packet.x = 320.0f;
-        packet.flags |= 0x80000;
+        packet.flags |= SPRITE_FLIP_X;
         SprToBuf(&packet);
         packet = sprite_default_packet;
-        packet.image = 0x8F05;
-        packet.x = 320.0f;
-        packet.y = 178.0f;
-        packet.z = 0.180000007f;
-        packet.flags = 0xA;
-        SprToBuf(&packet);
-        packet = sprite_default_packet;
-        packet.image = 0x8F06;
+        packet.image = BMP_NAME_MONITOR;
         packet.x = 320.0f;
         packet.y = 178.0f;
-        packet.z = 0.170000002f;
-        packet.flags = 0xA;
+        packet.z = 0.18f;
+        packet.flags = SPRITE_CENTER;
         SprToBuf(&packet);
         packet = sprite_default_packet;
-        packet.image = 0x8F0B;
+        packet.image = BMP_NAME_MONITOR_METAL;
+        packet.x = 320.0f;
+        packet.y = 178.0f;
+        packet.z = 0.17f;
+        packet.flags = SPRITE_CENTER;
+        SprToBuf(&packet);
+        packet = sprite_default_packet;
+        packet.image = BMP_NAME_SQUARE;
         slot_index = 0;
         slot_x = 0x62;
         packet.y = 352.0f;
-        packet.z = 0.159999996f;
+        packet.z = 0.16f;
         do {
             packet.x = slot_x;
             SprToBuf(&packet);
@@ -873,22 +864,22 @@ void title_name_entry_disp_main_task(void *context) {
             slot_x += 0x38;
         } while (slot_index < 8);
         packet = sprite_default_packet;
-        packet.image = 0x8F07;
+        packet.image = BMP_NAME_MONITOR_MOYO;
         packet.x = 320.0f;
         packet.y = 178.0f;
-        packet.z = 0.150000006f;
-        packet.flags = 0xA;
-        packet.rotation_z = ((title_name_entry_work->dial_angle << 8) & 0xFF00);
-        if ((1.0) != pulse_scale) {
+        packet.z = 0.15f;
+        packet.flags = SPRITE_CENTER;
+        packet.rotation_z = (title_name_entry_work->dial_angle << 8) & 0xFF00;
+        if (1.0 != pulse_scale) {
             packet.scale_y = pulse_scale;
             packet.scale_x = pulse_scale;
         }
         SprToBuf(&packet);
         packet = sprite_default_packet;
         packet.x = 320.0f;
-        packet.z = 0.140000001f;
-        packet.flags = 0xA;
-        packet.image = 0x8F0D;
+        packet.z = 0.14f;
+        packet.flags = SPRITE_CENTER;
+        packet.image = BMP_NAME_UP;
         packet.y = 110.0f;
         {
             u32 v = title_name_entry_work->up_arrow_timer;
@@ -897,7 +888,7 @@ void title_name_entry_disp_main_task(void *context) {
         }
         SprToBuf(&packet);
         packet.y = 250.0f;
-        packet.image = 0x8F02;
+        packet.image = BMP_NAME_DOWN;
         {
             u32 v = title_name_entry_work->down_arrow_timer;
             packet.color_add = (GXColor){v * 0x10, v * 0x10, v * 0x10, 0};
@@ -906,10 +897,10 @@ void title_name_entry_disp_main_task(void *context) {
         SprToBuf(&packet);
         packet = sprite_default_packet;
         packet.y = 180.0f;
-        packet.z = 0.140000001f;
+        packet.z = 0.14f;
         packet.x = 250.0f;
-        packet.flags = 0xA;
-        packet.image = 0x8F04;
+        packet.flags = SPRITE_CENTER;
+        packet.image = BMP_NAME_LR;
         {
             u32 v = title_name_entry_work->left_arrow_timer;
             packet.color_add = (GXColor){v * 0x10, v * 0x10, v * 0x10, 0};
@@ -917,7 +908,7 @@ void title_name_entry_disp_main_task(void *context) {
         }
         SprToBuf(&packet);
         packet.x = 390.0f;
-        packet.flags |= 0x80000;
+        packet.flags |= SPRITE_FLIP_X;
         {
             u32 v = title_name_entry_work->right_arrow_timer;
             packet.color_add = (GXColor){v * 0x10, v * 0x10, v * 0x10, 0};
@@ -927,10 +918,10 @@ void title_name_entry_disp_main_task(void *context) {
         if (title_name_entry_work->letter_index != 7 || title_name_entry_work->last_char == 0) {
             packet = sprite_default_packet;
             packet.y = 378.0f;
-            packet.image = 0x8F09;
-            packet.z = 0.129999995f;
+            packet.image = BMP_NAME_POINT;
+            packet.z = 0.13f;
             cursor_scale = 1.1 + 0.25 * mathutil_sin((game_frame_count << 8) & 0xFF00);
-            packet.flags = 0xA;
+            packet.flags = SPRITE_CENTER;
             packet.scale_y = cursor_scale;
             packet.scale_x = cursor_scale;
             empty_slot = title_name_entry_work->letter_index;
@@ -942,14 +933,14 @@ void title_name_entry_disp_main_task(void *context) {
                 empty_slot += 1;
             }
         }
-        if (!FLAG_BIT(title_name_entry_work->flags, 31)) {
+        if (!FLAG_BIT(title_name_entry_work->flags, 31 /* NAME_ENTRY_DONE */)) {
             packet = sprite_default_packet;
-            packet.image = 0x8F00;
-            packet.x = (title_name_entry_work->cursor_x);
+            packet.image = BMP_NAME_CURSOR_TOP;
+            packet.x = title_name_entry_work->cursor_x;
             packet.y = 346.0f;
-            packet.z = 0.119999997f;
+            packet.z = 0.12f;
             SprToBuf(&packet);
-            packet.image = 0x8F01;
+            packet.image = BMP_NAME_CURSOR_UNDER;
             packet.y = 397.0f;
             SprToBuf(&packet);
         }
@@ -968,36 +959,33 @@ void title_name_entry_disp_main_task(void *context) {
         }
         strncpy((char *)buf, (const char *)text, 2);
         font_reset();
-        font_set_type(0x2A);
-        font_set_align(9);
-        font_set_pos((321.0f), 178.0f);
+        font_set_type(FONT_ASC_24x24);
+        font_set_align(TEXT_CENTER | TEXT_MIDDLE);
+        font_set_pos(321.0f, 178.0f);
         {
             f64 t = 2.1666666666666665 * pulse_scale;
             font_set_scale(t, t);
         }
 #if VERSION == VERSION_PAL
-        font_enable_flags(0x80000000U);
+        font_enable_flags(FONT_PROPORTIONAL);
 #endif
         font_print((const char *)buf);
         packet = sprite_default_packet;
-        packet.image = 0x8F03;
+        packet.image = BMP_NAME_GUIDE;
         packet.x = 118.0f;
         packet.y = 118.0f;
-        packet.z = 0.189999998f;
+        packet.z = 0.19f;
         SprToBuf(&packet);
         font_reset();
-        font_set_type(0x2A);
-        font_set_pos((140.0f), 118.0f);
-        {
-            GXColor color = {0x00, 0xFF, 0xFF, 0x00};
-            font_set_color(color);
-        }
+        font_set_type(FONT_ASC_24x24);
+        font_set_pos(140.0f, 118.0f);
+        font_set_color((GXColor){0x00, 0xFF, 0xFF, 0x00});
         if (main_language == LANGUAGE_JAPANESE) {
-            font_set_scale((0.625f), 0.625f);
+            font_set_scale(0.625f, 0.625f);
         } else {
-            font_set_scale((0.5f), 0.5f);
-            font_set_space_scale((0.300000012f));
-            font_enable_flags(0x80000000U);
+            font_set_scale(0.5f, 0.5f);
+            font_set_space_scale(0.3f);
+            font_enable_flags(FONT_PROPORTIONAL);
         }
         font_print(alphabet->label);
         SelS_DispPolygonBG((void *)1);
@@ -1008,20 +996,20 @@ void title_name_entry_disp_main_task(void *context) {
 /* fzgx:begin title_name_entry_init */
 /* Creates the letter object for one character of the name. */
 static void name_entry_add_letter(u8 index, u8 *ch, GXColor *color) {
-    struct NameEntryLetter *e;
+    struct NameEntryLetter *letter;
 
-    e = alloc_from_heap(__OSCurrHeap, 0x12, "name_entry.c", VERSION_SELECT(212, 312, 212));
-    e->target_x = index * 0x38 + 0x7E;
-    e->target_y = 0x17A;
-    e->state = 2;
-    e->timer = 0;
-    e->x = e->target_x;
-    e->y = e->target_y;
-    e->letter[0] = ch[0];
-    e->letter[1] = ch[1];
-    e->color = *color;
-    e->index = index;
-    event_set("name_entry_fixed_letter", (TaskCallback)title_name_entry_fixed_letter_task, e, 0xB);
+    letter = alloc_from_heap(__OSCurrHeap, 0x12, "name_entry.c", VERSION_SELECT(212, 312, 212));
+    letter->target_x = index * 0x38 + 0x7E;
+    letter->target_y = 0x17A;
+    letter->state = LETTER_LANDS;
+    letter->timer = 0;
+    letter->x = letter->target_x;
+    letter->y = letter->target_y;
+    letter->letter[0] = ch[0];
+    letter->letter[1] = ch[1];
+    letter->color = *color;
+    letter->index = index;
+    event_set("name_entry_fixed_letter", (TaskCallback)title_name_entry_fixed_letter_task, letter, 0xB);
 }
 
 /* Gives an empty name the default name and creates its letter objects. */
@@ -1045,12 +1033,9 @@ static void name_entry_set_name_if_empty(void) {
         title_name_entry_work->letter_index = i;
     }
 }
-extern void title_name_entry_line_task(NameEntryLine *line);
-extern void title_name_entry_main_task(void *context);
-extern void title_name_entry_disp_main_task(void *context);
 
 void title_name_entry_init(TaskManager *main_manager, TaskManager *disp_manager, u8 port) {
-    NameEntryLine *n;
+    NameEntryLine *line;
     u32 i;
     NameEntryPage *first_page;
     title_name_entry_work = alloc_from_heap(__OSCurrHeap, sizeof(NameEntryWork), "name_entry.c", VERSION_SELECT(0x4EF, 0x553, 0x4ED));
@@ -1059,10 +1044,10 @@ void title_name_entry_init(TaskManager *main_manager, TaskManager *disp_manager,
     title_name_entry_work->disp_manager = disp_manager;
     event_set_manager(main_manager);
     title_name_entry_work->main_task = event_set("name_entry_main", title_name_entry_main_task, 0, 0xa);
-    bitmap_load(0x8f);
+    bitmap_load(IMAGE_GROUP_NAME);
     if (mode_current != MD_SEL) {
-        bitmap_load(0x9a);
-        bitmap_load(0x9e);
+        bitmap_load(IMAGE_GROUP_SEL);
+        bitmap_load(IMAGE_GROUP_SELAC);
         scene_models_load(SCENE_MODELS_SEL);
     }
     event_set_manager(disp_manager);
@@ -1080,28 +1065,28 @@ void title_name_entry_init(TaskManager *main_manager, TaskManager *disp_manager,
     }
 #endif
     for (i = 0; i < title_name_entry_work->page_count; i++) {
-        n = alloc_from_heap(__OSCurrHeap, sizeof(NameEntryLine), "name_entry.c", VERSION_SELECT(421, 522, 421));
-        av_copy_memset_lc(n, 0, sizeof(*n));
-        n->page = i;
+        line = alloc_from_heap(__OSCurrHeap, sizeof(NameEntryLine), "name_entry.c", VERSION_SELECT(421, 522, 421));
+        av_copy_memset_lc(line, 0, sizeof(*line));
+        line->page = i;
         switch ((u8)i) {
         case 0:
-            n->y = 0xb2;
-            n->glyph_size = 32.0f;
+            line->y = 0xb2;
+            line->glyph_size = 32.0f;
             break;
         case 1:
-            n->y = 0x114;
-            n->glyph_size = 24.0f;
+            line->y = 0x114;
+            line->glyph_size = 24.0f;
             break;
         case 2:
-            n->y = 0x139;
-            n->glyph_size = 18.0f;
+            line->y = 0x139;
+            line->glyph_size = 18.0f;
             break;
         case 3:
-            n->y = 0x54;
-            n->glyph_size = 24.0f;
+            line->y = 0x54;
+            line->glyph_size = 24.0f;
             break;
         }
-        event_set("name_entry_line", (TaskCallback)title_name_entry_line_task, n, 0xb);
+        event_set("name_entry_line", (TaskCallback)title_name_entry_line_task, line, 0xb);
     }
     title_name_entry_work->port = port;
     first_page = title_name_entry_work->pages;
@@ -1109,7 +1094,7 @@ void title_name_entry_init(TaskManager *main_manager, TaskManager *disp_manager,
         first_page->cursor = 0; /* each pass clears the first page, not page i */
     }
     title_name_entry_work->cursor_x = 0x62;
-    sound_se_play(0xa9100000U);
+    sound_se_play(SE_CALL_NAME_ENTRY);
     title_name_entry_closing = 0;
     title_name_entry_resume_requested = 0;
 }
@@ -1117,26 +1102,13 @@ void title_name_entry_init(TaskManager *main_manager, TaskManager *disp_manager,
 
 /* fzgx:begin title_name_entry_update */
 
-
-
-
-
-
-
-
-
-
-
-
-
-
 s32 title_name_entry_update(void) {
     s32 bit;
     s32 res;
     u32 i;
 
     res = 0;
-        if (FLAG_BIT(title_name_entry_work->flags, 30)) {
+    if (FLAG_BIT(title_name_entry_work->flags, 30 /* NAME_ENTRY_REFUSED */)) {
         {
             GXColor color = {0x00, 0xFF, 0xFF, 0x00};
 
@@ -1145,20 +1117,20 @@ s32 title_name_entry_update(void) {
                 name_entry_add_letter(i, &title_name_entry_work->name[i * 2], &color);
             }
         }
-        FLAG_CLEAR(title_name_entry_work->flags, 30);
+        FLAG_CLEAR(title_name_entry_work->flags, 30 /* NAME_ENTRY_REFUSED */);
     }
-    if (FLAG_BIT(title_name_entry_work->flags, 31)) {
+    if (FLAG_BIT(title_name_entry_work->flags, 31 /* NAME_ENTRY_DONE */)) {
         return 1;
     }
-    if (FLAG_BIT(title_name_entry_work->flags, 29) || FLAG_BIT(title_name_entry_work->flags, 28)) {
-        sound_se_play(0xA9010100);
-        FLAG_CLEAR(title_name_entry_work->flags, 29);
-        FLAG_CLEAR(title_name_entry_work->flags, 28);
-        title_name_entry_work->flags |= 0x80000000;
-        if (name_entry_censor_name((u8 *)title_name_entry_work + 0x28) != 0) {
+    if (FLAG_BIT(title_name_entry_work->flags, 29 /* NAME_ENTRY_END_CHOSEN */) || FLAG_BIT(title_name_entry_work->flags, 28 /* NAME_ENTRY_CONFIRMED */)) {
+        sound_se_play(SE_MENU_DECIDE);
+        FLAG_CLEAR(title_name_entry_work->flags, 29 /* NAME_ENTRY_END_CHOSEN */);
+        FLAG_CLEAR(title_name_entry_work->flags, 28 /* NAME_ENTRY_CONFIRMED */);
+        title_name_entry_work->flags |= NAME_ENTRY_DONE;
+        if (name_entry_censor_name(title_name_entry_work->name) != 0) {
             bit = 0;
-            title_name_entry_work->flags |= 0x40000000;
-            while (((u8 *)title_name_entry_work)[0x28 + bit * 2] != 0) {
+            title_name_entry_work->flags |= NAME_ENTRY_REFUSED;
+            while (title_name_entry_work->name[bit * 2] != 0) {
                 title_name_entry_work->erase_bits |= 0x80000000 >> bit;
                 bit++;
             }
@@ -1177,14 +1149,14 @@ void title_name_entry_exit(void) {
     event_set_manager(title_name_entry_work->main_manager);
     event_remove(title_name_entry_work->main_task);
     debug_text_clear();
-    bitmap_free(0x8f);
+    bitmap_free(IMAGE_GROUP_NAME);
 
     if (mode_current != MD_SEL) {
         if (mode_current != MD_OPTION) {
             scene_models_free(SCENE_MODELS_SEL);
-            bitmap_free(0x9a);
+            bitmap_free(IMAGE_GROUP_SEL);
         }
-        bitmap_free(0x9e);
+        bitmap_free(IMAGE_GROUP_SELAC);
     }
 
     event_set_manager(title_name_entry_work->disp_manager);

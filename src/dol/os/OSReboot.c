@@ -9,6 +9,8 @@
 #include <dolphin/os/OSInterrupt.h>
 #include <dolphin/os/OSTime.h>
 #include "sdk_addresses.h"
+#include "dolphin/os/OSInternal.h"
+#include "dolphin/os/OSReset.h"
 
 typedef struct _ApploaderHeader {
     char date[16];
@@ -18,12 +20,10 @@ typedef struct _ApploaderHeader {
     u32 reserved2;
 } ApploaderHeader;
 
-void DVDInit();
 
 
 
 
-BOOL DVDCancelStreamAsync(DVDCommandBlock *block, DVDCBCallback callback);
 
 DVDDiskID *DVDGetCurrentDiskID();
 
@@ -34,7 +34,6 @@ BOOL DVDReadAbsAsyncPrio(DVDCommandBlock *block, void *addr, s32 length, s32 off
 
 AT_EXTERN u32 __OSBusClock AT_ADDRESS(FZGX_ADDR___OSBusClock);
 
-extern BOOL __OSIsGcam;
 
 
 
@@ -57,7 +56,6 @@ BOOL os_reboot_prepared;
 void *os_save_region_end;
 void *os_save_region_start;
 
-void __OSDoHotReset(int);
 
 static inline void ReadApploader(OSTime time1) {
     if (DVDCheckDisk() == 0 || OSGetTime() - time1 > ((u32)__OSBusClock / 4)) {
@@ -157,8 +155,6 @@ void OSSetSaveRegion(void *start, void *end) {
     os_save_region_end = end;
 }
 
-extern void *__OSSavedRegionEnd;
-extern void *__OSSavedRegionStart;
 
 void OSGetSavedRegion(void **start, void **end) {
     *start = __OSSavedRegionStart;

@@ -1,9 +1,12 @@
 /* Built with -inline auto,deferred like the other sasnd files: retail inlines the four Get
  * helpers at some sites and calls them at others. */
+#include "dol/snd_message.h"
+#include "sasnd/sasnd_modes.h"
 #include "dol/sasnd.h"
 #include "msl/float_limits.h"
 #include "sasnd/sasnd.h"
 #include "ppc_intrinsics.h"
+#include "dolphin/ax.h"
 
 SndTrack sndTracks[16];
 
@@ -37,13 +40,6 @@ typedef struct SndPitchZone {
     s16 slope;
 } SndPitchZone;
 
-typedef struct SndSrc {
-    u16 ratio_hi;
-    u16 ratio_lo;
-    u16 frac;
-    u16 last[4];
-} SndSrc;
-
 static const s16 snd_track_fader_table[16] = {
     -900, -420, -390, -360, -330, -300, -270, -240, -210, -180, -150, -120, -90, -60, -30, 0
 };
@@ -63,13 +59,6 @@ extern void MIXInitChannel(void *, u32, s32, s32, s32, s16, s16, s32);
 #else
 extern void MIXInitChannel(void *, u32, int, int, int, int, int, int);
 #endif
-extern void AXSetVoiceSrc(void *, SndSrc *);
-extern void AXSetVoiceSrcRatio(void *, f32);
-extern void AXSetVoiceAdpcmLoop(void *, u16 *);
-extern void AXSetVoiceAddr(void *, SndVoiceParams *);
-extern void AXSetVoiceAdpcm(void *, SndAdpcm *);
-extern void AXSetVoiceSrcType(void *, s32);
-extern void AXSetVoiceState(void *, u16);
 extern void MIXSetInput(void *, s32);
 #ifdef __MWERKS__
 extern void MIXSetPan(void *, s16);
@@ -223,27 +212,27 @@ s32 SndSendTrackCommand(s32 track, s32 command, s32 setting) {
     s32 r;
 
     switch (command) {
-    case 0xA5000000:
+    case SND_TRACK_PROGRAM:
         r = SndSendCommand((u32)((trackBits - 0x5A900000) + (setting & 0x7F00)));
         if (r != 0)
             return r;
         p = (trackBits - 0x5B000000) + ((setting & 0x7F) << 8);
         break;
-    case 0xA5100000:
+    case SND_TRACK_VOLUME:
         p += (setting & 0x7F) << 8;
         break;
-    case 0xA5200000:
-    case 0xA5300000:
-    case 0xA5400000:
-    case 0xA5500000:
-    case 0xA7000000:
-    case 0xA7100000:
+    case SND_TRACK_PAN:
+    case SND_TRACK_SURROUND_PAN:
+    case SND_TRACK_AUX_A:
+    case SND_TRACK_AUX_B:
+    case SND_TRACK_COARSE_PITCH:
+    case SND_TRACK_FINE_PITCH:
         p += ((setting + 0x40) & 0x7F) << 8;
         break;
-    case 0xA6000000:
+    case SND_TRACK_PLAY:
         p += ((setting & 0x7F) << 8) + ((setting << 13) & 0x100000);
         break;
-    case 0xA7200000: {
+    case SND_TRACK_LEVEL: {
         sndState->trackLevelPending[track & 0xF] = setting;
         break;
     }
@@ -264,46 +253,46 @@ void SndExecTrackCommand(void) {
     u32 value = (sndState->command >> 8) & 0x7F;
 
     switch (sndState->command & 0xFF700000) {
-    case 0xA5000000:
+    case SND_TRACK_PROGRAM:
         SndLoadTrackRecord(track, value);
         break;
-    case 0xA5100000:
+    case SND_TRACK_VOLUME:
         sndTracks[track].volume = value;
         refresh(track);
         break;
-    case 0xA5200000:
+    case SND_TRACK_PAN:
         sndTracks[track].pan = value;
         refresh(track);
         break;
-    case 0xA5300000:
+    case SND_TRACK_SURROUND_PAN:
         sndTracks[track].surroundPan = value;
         refresh(track);
         break;
-    case 0xA5400000:
+    case SND_TRACK_AUX_A:
         sndTracks[track].auxA = value;
         refresh(track);
         break;
-    case 0xA5500000:
+    case SND_TRACK_AUX_B:
         sndTracks[track].auxB = value;
         refresh(track);
         break;
-    case 0xA5700000:
+    case SND_TRACK_BANK:
         sndTracks[track].bankId = value;
         break;
-    case 0xA7000000:
+    case SND_TRACK_COARSE_PITCH:
         sndTracks[track].coarse = value;
         refresh(track);
         break;
-    case 0xA7100000:
+    case SND_TRACK_FINE_PITCH:
         sndTracks[track].fine = value;
         refresh(track);
         break;
     case 0xA6100000:
         value += 0x80;
-    case 0xA6000000:
+    case SND_TRACK_PLAY:
         PlayTrack(track, value);
         break;
-    case 0xA7200000:
+    case SND_TRACK_LEVEL:
         sndState->trackLevel[track] = sndState->trackLevelPending[track];
         refresh(track);
         break;
@@ -377,12 +366,12 @@ void SndReleaseAllTracks(void) {
 
 void SndPlayTrackRegion(u8 key, SndRegion *region, u8 track, u8 index) {
     SndWave local_wave;
-    SndAdpcm adpcm;
-    SndVoiceParams params;
-    SndSrc src;
-    SndVoiceParams params2;
-    SndSrc second_voice_src;
-    u16 loop_ps[3];
+    AXPBADPCM adpcm;
+    AXPBADDR params;
+    AXPBSRC src;
+    AXPBADDR params2;
+    AXPBSRC second_voice_src;
+    AXPBADPCMLOOP adpcm_loop;
     f32 db;
     s32 aux_a;
     s32 aux_b;
@@ -415,7 +404,6 @@ void SndPlayTrackRegion(u8 key, SndRegion *region, u8 track, u8 index) {
     f32 x;
     s32 j;
     s32 k;
-    u16 *d;
 
     if (region->sample >= 0x100) {
         wave = GetBankWave(track, region->sample);
@@ -477,7 +465,7 @@ void SndPlayTrackRegion(u8 key, SndRegion *region, u8 track, u8 index) {
         sndTracks[track].voices[index][SND_REGION_VOICE] = voice;
         sndTracks[track].voices[index][SND_REGION_FLAGS] = region->flags;
         sndState->voice[voice].startCommand = 0;
-        sndState->voice[voice].type = 3;
+        sndState->voice[voice].type = SND_VOICE_TRACK;
         sndState->voice[voice].flags = 0;
         sndState->voice[voice].exclusiveGroup = 0;
         sndState->voice[voice].prio = 30;
@@ -500,33 +488,36 @@ void SndPlayTrackRegion(u8 key, SndRegion *region, u8 track, u8 index) {
             params.format = 10;
             bps = 2;
             adpcm.gain = 0x800;
-            for (i = 0; i < 16; i++) {
-                adpcm.coef[i] = 0;
+            for (j = 0; j < 8; j++) {
+                for (k = 0; k < 2; k++) {
+                    adpcm.a[j][k] = 0;
+                }
             }
-            adpcm.ps = 0;
+            adpcm.pred_scale = 0;
             adpcm.yn1 = 0;
             adpcm.yn2 = 0;
         } else if ((wave->format & 3) == 1) {
             params.format = 25;
             bps = 1;
             adpcm.gain = 0x100;
-            for (i = 0; i < 16; i++) {
-                adpcm.coef[i] = 0;
+            for (j = 0; j < 8; j++) {
+                for (k = 0; k < 2; k++) {
+                    adpcm.a[j][k] = 0;
+                }
             }
-            adpcm.ps = 0;
+            adpcm.pred_scale = 0;
             adpcm.yn1 = 0;
             adpcm.yn2 = 0;
         } else {
             params.format = 0;
             bps = 4;
             adpcm.gain = wave->gain;
-            d = adpcm.coef;
             for (j = 0; j < 8; j++) {
                 for (k = 0; k < 2; k++) {
-                    *d++ = wave->coef[j * 2 + k];
+                    adpcm.a[j][k] = wave->coef[j * 2 + k];
                 }
             }
-            adpcm.ps = wave->ps;
+            adpcm.pred_scale = wave->ps;
             adpcm.yn1 = wave->yn1;
             adpcm.yn2 = wave->yn2;
         }
@@ -544,23 +535,23 @@ void SndPlayTrackRegion(u8 key, SndRegion *region, u8 track, u8 index) {
             cur = start + 2;
         }
         if (wave->format & 4) {
-            params.loop = 1;
+            params.loopFlag = 1;
             if (bps != 4) {
                 loop_start = start + wave->loop_start;
                 loop_end = LOOP_END(start, wave);
-                loop_ps[0] = 0;
-                loop_ps[1] = 0;
-                loop_ps[2] = 0;
+                adpcm_loop.loop_pred_scale = 0;
+                adpcm_loop.loop_yn1 = 0;
+                adpcm_loop.loop_yn2 = 0;
             } else {
                 loop_start = start + wave->loop_start;
                 loop_end = start + wave->loop_end;
-                loop_ps[0] = wave->loop_ps;
-                loop_ps[1] = wave->loop_yn1;
-                loop_ps[2] = wave->loop_yn2;
+                adpcm_loop.loop_pred_scale = wave->loop_ps;
+                adpcm_loop.loop_yn1 = wave->loop_yn1;
+                adpcm_loop.loop_yn2 = wave->loop_yn2;
             }
-            AXSetVoiceAdpcmLoop(sndState->voice[voice].obj, loop_ps);
+            AXSetVoiceAdpcmLoop(sndState->voice[voice].obj, &adpcm_loop);
         } else {
-            params.loop = 0;
+            params.loopFlag = 0;
             if (bps != 4) {
                 loop_start = sndState->silenceAddr / bps;
                 loop_end = LOOP_END(start, wave);
@@ -569,12 +560,12 @@ void SndPlayTrackRegion(u8 key, SndRegion *region, u8 track, u8 index) {
                 loop_end = start + wave->loop_end;
             }
         }
-        params.loop_hi = loop_start >> 16;
-        params.loop_lo = loop_start;
-        params.end_hi = loop_end >> 16;
-        params.end_lo = loop_end;
-        params.cur_hi = cur >> 16;
-        params.cur_lo = cur;
+        params.loopAddressHi = loop_start >> 16;
+        params.loopAddressLo = loop_start;
+        params.endAddressHi = loop_end >> 16;
+        params.endAddressLo = loop_end;
+        params.currentAddressHi = cur >> 16;
+        params.currentAddressLo = cur;
 
         ratio = GetPitchRatio(region, key, track);
         hi = PPC_FABS(ratio);
@@ -583,13 +574,13 @@ void SndPlayTrackRegion(u8 key, SndRegion *region, u8 track, u8 index) {
             hi = 4;
             lo = 0;
         }
-        src.ratio_hi = hi;
-        src.ratio_lo = lo;
-        src.frac = 0;
-        src.last[0] = 0;
-        src.last[1] = 0;
-        src.last[2] = 0;
-        src.last[3] = 0;
+        src.ratioHi = hi;
+        src.ratioLo = lo;
+        src.currentAddressFrac = 0;
+        src.last_samples[0] = 0;
+        src.last_samples[1] = 0;
+        src.last_samples[2] = 0;
+        src.last_samples[3] = 0;
         AXSetVoiceSrc(sndState->voice[voice].obj, &src);
         AXSetVoiceAddr(sndState->voice[voice].obj, &params);
         AXSetVoiceAdpcm(sndState->voice[voice].obj, &adpcm);
@@ -601,7 +592,7 @@ void SndPlayTrackRegion(u8 key, SndRegion *region, u8 track, u8 index) {
                 sndTracks[track].voices[index][SND_REGION_VOICE2] = voice2;
                 sndTracks[track].voices[index][SND_REGION_FLAGS] = region->flags;
                 sndState->voice[voice2].startCommand = 0;
-                sndState->voice[voice2].type = 3;
+                sndState->voice[voice2].type = SND_VOICE_TRACK;
                 sndState->voice[voice2].flags = 0;
                 sndState->voice[voice2].exclusiveGroup = 0;
                 sndState->voice[voice2].prio = 30;
@@ -633,7 +624,7 @@ void SndPlayTrackRegion(u8 key, SndRegion *region, u8 track, u8 index) {
                     start *= 2;
                 }
                 if (wave->format & 4) {
-                    params2.loop = 1;
+                    params2.loopFlag = 1;
                     if (bps != 4) {
                         loop_start = start + wave->loop_start;
                         loop_end = LOOP_END(start, wave);
@@ -641,9 +632,9 @@ void SndPlayTrackRegion(u8 key, SndRegion *region, u8 track, u8 index) {
                         loop_start = start + wave->loop_start;
                         loop_end = LOOP_END(start, wave);
                     }
-                    AXSetVoiceAdpcmLoop(sndState->voice[voice2].obj, loop_ps);
+                    AXSetVoiceAdpcmLoop(sndState->voice[voice2].obj, &adpcm_loop);
                 } else {
-                    params2.loop = 0;
+                    params2.loopFlag = 0;
                     if (bps != 4) {
                         loop_start = sndState->silenceAddr / bps;
                         loop_end = LOOP_END(start, wave);
@@ -652,25 +643,25 @@ void SndPlayTrackRegion(u8 key, SndRegion *region, u8 track, u8 index) {
                         loop_end = LOOP_END(start, wave);
                     }
                 }
-                params2.loop_hi = loop_start >> 16;
-                params2.loop_lo = loop_start;
-                params2.end_hi = loop_end >> 16;
-                params2.end_lo = loop_end;
-                params2.cur_hi = start >> 16;
-                params2.cur_lo = start;
-                second_voice_src.ratio_hi = hi;
-                second_voice_src.ratio_lo = lo;
-                second_voice_src.frac = 0;
-                second_voice_src.last[0] = 0;
-                second_voice_src.last[1] = 0;
-                second_voice_src.last[2] = 0;
-                second_voice_src.last[3] = 0;
+                params2.loopAddressHi = loop_start >> 16;
+                params2.loopAddressLo = loop_start;
+                params2.endAddressHi = loop_end >> 16;
+                params2.endAddressLo = loop_end;
+                params2.currentAddressHi = start >> 16;
+                params2.currentAddressLo = start;
+                second_voice_src.ratioHi = hi;
+                second_voice_src.ratioLo = lo;
+                second_voice_src.currentAddressFrac = 0;
+                second_voice_src.last_samples[0] = 0;
+                second_voice_src.last_samples[1] = 0;
+                second_voice_src.last_samples[2] = 0;
+                second_voice_src.last_samples[3] = 0;
                 AXSetVoiceAddr(sndState->voice[voice2].obj, &params2);
                 AXSetVoiceAdpcm(sndState->voice[voice2].obj, &adpcm);
                 AXSetVoiceSrcType(sndState->voice[voice2].obj, SRC_TYPE(region));
                 AXSetVoiceSrc(sndState->voice[voice2].obj, &second_voice_src);
                 AXSetVoiceState(sndState->voice[voice2].obj, 1);
-                sndState->voice[voice2].playState = 1;
+                sndState->voice[voice2].playState = SND_PLAY_PLAYING;
                 sndState->voice[voice].link0 = voice;
                 sndState->voice[voice].link1 = voice2;
                 sndState->voice[voice2].link0 = voice;
@@ -681,7 +672,7 @@ void SndPlayTrackRegion(u8 key, SndRegion *region, u8 track, u8 index) {
         }
         if (ok) {
             AXSetVoiceState(sndState->voice[voice].obj, 1);
-            sndState->voice[voice].playState = 1;
+            sndState->voice[voice].playState = SND_PLAY_PLAYING;
             sndTracks[track].voices[index][SND_REGION_STATE] = 1;
         } else {
             SndKillVoice((u8)voice);
@@ -795,7 +786,7 @@ s16 SndCalcTrackVolume(SndRegion *info, u8 key, u8 track, f32 *out_db, s16 *out_
     }
     n = (range->slope * (key - low)) >> 8;
     bank = sndState->bankState[sndTracks[track].bank].bank;
-    /* bank->unk_84 + bank->levelOffset, spelled as integers: retail adds the offset first (add r4,r3,r4) */
+    /* the bank's data at 0x84 + bank->levelOffset, spelled as integers: retail adds the offset first (add r4,r3,r4) */
     p = (u8 *)(bank->levelOffset + (uintptr_t)bank + 0x84);
     n += range->val;
     for (i = 0; i < n; i++) {

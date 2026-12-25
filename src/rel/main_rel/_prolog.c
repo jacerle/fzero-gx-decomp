@@ -1,3 +1,7 @@
+#include "game/machine_parameters.h"
+#include "game/cup.h"
+#include "game/rand.h"
+#include "rel/main_rel/sel_static_disp_d_api.h"
 #include "rel/main_rel/memcard_api.h"
 #include "dol/mathutil.h"
 #include "rel/main_rel/enemy_ctrl_c_api.h"
@@ -43,6 +47,7 @@
 #include "dolphin/hw_regs.h"
 #include "game/story_progress.h"
 #include "game/language.h"
+#include "rel/main_rel/prog_api.h"
 typedef struct CardSlot {
     u8 gameName[4];
     u8 company0;
@@ -61,13 +66,8 @@ struct ArenaData {
 
 
 extern OrdTblNode ord_tbl_nodes[0x1000];
-extern s32 memcard_enabled;
-extern s32 screen_show_border_lines;
 #include "game/mode.h"
 
-extern u8 parts_name_codes[308];
-extern u8 parts_name_cache[];
-extern u32 game_rand_seed;
 #include "game/game_main.h"
 #include "dol/avfile.h"
 #include "rel/main_rel/perspective.h"
@@ -92,7 +92,7 @@ extern u32 game_rand_seed;
 
 
 extern void CARDInit(void);
-extern void disc_error_set_poll_callback(void (*)(void));
+extern void disc_error_set_poll_callback(void (*callback)(void));
 extern void disc_error_set_skip_callback(s32 (*callback)(void));
 extern void (*disc_error_set_begin_callback(void (*callback)(void)))(void);
 extern void (*disc_error_set_end_callback(void (*callback)(void)))(void);
@@ -115,12 +115,11 @@ extern u16 av_frame_set_draw_sync(void);
 #endif
 extern s32 av_frame_wait_draw_done(void);
 extern u32 av_frame_get_fifo_used(void);
-extern void parts_init_name_codes(void *data, s16 value);
 extern void mmu_map_range(u32 ea, uintptr_t pa, u32 size, u32 write_through, u32 cache_inhibit, u32 pp);
 extern void mmu_set_write_protect(uintptr_t start_ea, u32 size, u32 protect);
 
 void main_reserve_arena_buffers(void);
-void main_init_race_select(void *data);
+void main_init_race_select(RaceSelect *data);
 void main_init_car_names(void);
 void main_load_string_table(void *raw_arg0);
 #if VERSION == VERSION_PAL
@@ -225,8 +224,8 @@ static u32 s_pal_bss_88; /* Unknown retail object: only PAL has it and nothing r
 #endif
 static u32 s_bss_80;
 
-f32 main_float_min = 1.17549435e-38f;
-f32 main_float_max = 3.40282347e+38f;
+f32 main_float_min = 1.1754944e-38f;
+f32 main_float_max = 3.4028235e38f;
 
 struct ArenaData main_reserved_arena_buffers = {
     main_load_stream_buffer,
@@ -535,7 +534,7 @@ void _prolog(void) {
     }
 }
 
-void *main_apply_retrace_interval(void) {
+u32 *main_apply_retrace_interval(void) {
     av_frame_set_retrace_interval(main_retrace_interval);
     return &main_retrace_interval;
 }
@@ -553,61 +552,24 @@ void main_reserve_arena_buffers(void) {
     OSSetArenaLo((void *)aligned_lo);
 }
 
-struct RaceSelectInitView {
-    s16 mode;
-    s16 prev_mode;
-    u16 player_num;
-    u16 car_num;
-    u16 class_id;
-    s16 chosen_class_id;
-    u8 players[2];
-    s16 player0_car;
-    u8 pad_10[0x1e];
-    s16 player1_car;
-    u8 pad_30[0x1e];
-    s16 player2_car;
-    u8 pad_50[0x1e];
-    s16 player3_car;
-    u8 pad_70[0x22];
-    u16 setting_cursor;
-    u8 pad_94[0xb];
-    u8 player0_balance;
-    u8 player1_balance;
-    u8 player2_balance;
-    u8 player3_balance;
-    u8 pad_A3;
-    u32 screen_states;
-    u8 pad_A8[0x84];
-    u16 cpu_num;
-    u16 layout_3p;
-    u16 cpu_on;
-    u16 handicap_on;
-    u16 split_type;
-    u16 practice_restore_on;
-    u16 vs_restore_on;
-    u16 practice_lap_num;
-    u16 vs_lap_num;
-};
-
-void main_init_race_select(void *race_setup) {
-    struct RaceSelectInitView *data = race_setup;
-    mem_util_set(data, 0, 0x14c);
-    data->screen_states = 0;
-    mem_util_set(data->players, 0, 0x80);
-    data->player0_car = (u16)-1;
-    data->player0_balance = 0;
-    data->player1_car = (u16)-1;
-    data->player1_balance = 0;
-    data->player2_car = (u16)-1;
-    data->player2_balance = 0;
-    data->player3_car = (u16)-1;
-    data->player3_balance = 0;
-    data->mode = (u16)-1;
-    data->prev_mode = (u16)-1;
+void main_init_race_select(RaceSelect *data) {
+    mem_util_set(data, 0, sizeof(*data));
+    data->screen_states = NULL;
+    mem_util_set(data->players, 0, sizeof(data->players));
+    data->players[0].car = -1;
+    data->balance[0] = 0;
+    data->players[1].car = -1;
+    data->balance[1] = 0;
+    data->players[2].car = -1;
+    data->balance[2] = 0;
+    data->players[3].car = -1;
+    data->balance[3] = 0;
+    data->mode = -1;
+    data->prev_mode = -1;
     data->player_num = 1;
     data->car_num = 0x1e;
-    data->class_id = 0;
-    data->chosen_class_id = (u16)-1;
+    data->class_id = CLASS_NOVICE;
+    data->chosen_class_id = -1;
     data->setting_cursor = 8;
     data->cpu_num = 0;
     data->layout_3p = 0;
@@ -621,22 +583,16 @@ void main_init_race_select(void *race_setup) {
 }
 
 
-struct NameCacheInitView {
-    u8 bytes_before_code[8];
-    s32 code;
-    u8 name[0x3C];
-};
-
 
 void main_init_car_names(void) {
     s32 value;
     s16 index;
 
     parts_init_name_codes(parts_name_codes, 0x4d);
-    mem_util_set(parts_name_cache, 0, 0x5a4);
+    mem_util_set(&parts_name_cache, 0, sizeof(parts_name_cache));
     value = -1;
     for (index = 0; index < 0x14; index++) {
-        ((struct NameCacheInitView *)&parts_name_cache)[index].code = value;
+        parts_name_cache.entries[index].code = value;
     }
 }
 
@@ -808,9 +764,9 @@ void main_load_car_data(void) {
         mmu_map_range(calc_mul_sub_add(224, 0x280000, 0xFF953892, 0x153892), (uintptr_t)data, calc_mul_sub_add(60, 400, 0, 576), 0, 0, 3);
 
         /* the 41 machines, last id first, each taking the next name from 0x23801CE0 */
-        name = (char *)(calc_mul_sub_add(458, 0x140000, 0x645892, 0x1C5892) + 0x1CE0);
+        name = (char *)(calc_mul_sub_add(458, 0x140000, 0x645892, 0x1C5892) + offsetof(CarData, machine_names));
         for (i = 0; i < calc_mul_sub_add(10, 8, 54, 15); i++) {
-            machine = (u32 *)(data + calc_mul_sub_add(3, 8, 4, 20) * 0xB4 - i * 0xB4);
+            machine = (u32 *)(data + calc_mul_sub_add(3, 8, 4, 20) * sizeof(MachineParameterRecord) - i * sizeof(MachineParameterRecord));
             for (w = 0, dst = machine; w < 45; dst++, w++) {
                 if (w != 18) {
                     *dst = PPC_LWBRX(machine, w * 4);
@@ -821,12 +777,12 @@ void main_load_car_data(void) {
         }
 
         /* the custom parts from 0x1F04: 25 bodies, 25 cockpits, 25 boosters, all named 0x238053C0 */
-        name = (char *)(calc_mul_sub_add(458, 0x140000, 0x645892, 0x1C5892) + 0x53C0);
-        size = (uintptr_t)data + 0x1F04; /* size is free again: it holds the parts base (retail register order) */
+        name = (char *)(calc_mul_sub_add(458, 0x140000, 0x645892, 0x1C5892) + offsetof(CarData, parts_name));
+        size = (uintptr_t)data + offsetof(CarData, bodies); /* size is free again: it holds the parts base (retail register order) */
         for (j = 0; j < 3; j++) {
-            group = (u8 *)size + j * calc_mul_sub_add(6, 2, j + 7, j + 20) * 0xB4;
+            group = (u8 *)size + j * calc_mul_sub_add(6, 2, j + 7, j + 20) * sizeof(MachineParameterRecord);
             for (i = 0; i < calc_mul_sub_add(2, 6, 7, 20); i++) {
-                part = (u32 *)(group + calc_mul_sub_add(10, 3, 8, 2) * 0xB4 - i * 0xB4);
+                part = (u32 *)(group + calc_mul_sub_add(10, 3, 8, 2) * sizeof(MachineParameterRecord) - i * sizeof(MachineParameterRecord));
                 for (w = 0, dst = part; w < 45; dst++, w++) {
                     if (w != 18) {
                         *dst = PPC_LWBRX(part, w * 4);
@@ -842,19 +798,16 @@ void main_load_car_data(void) {
     av_file_change_dir("..");
 }
 
-
 void main_pause_for_disc_error(void) {
     s32 i;
     sound_streams_pause();
     RumbleStopAll();
     i = 0;
     do {
-    force_effect_reset(i);
-    i++;
+        force_effect_reset(i);
+        i++;
     } while (i < 4);
 }
-
-
 
 void main_resume_after_disc_error(void) {
     sound_streams_resume();

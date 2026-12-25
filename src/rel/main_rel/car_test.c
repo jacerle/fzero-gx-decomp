@@ -1,3 +1,8 @@
+#include "dol/av_system_flags.h"
+#include "dolphin/gx/GXEnum.h"
+#include "game/sprite_flags.h"
+#include "game/float_constants.h"
+#include "dol/av.h"
 #include "dol/mathutil_angle.h"
 #include "dolphin/gx/GXLightObj.h"
 #include "rel/main_rel/_prolog_c_api.h"
@@ -18,14 +23,19 @@
 #include "game/main_rel/car_types.h"
 #include "game/car_id.h"
 
+/* CarTest.flags */
+#define CAR_TEST_LOW_MEMORY 0x40000000  /* the models do not fit into the heap */
+#define CAR_TEST_NO_TEXTURES 0x80000000
+
 /* car_test.c: the machine test scene (main.rel, one translation unit) */
 
 
 #include "game/main_rel/car_test_types.h"
+#include "dolphin/gx/GXInternal.h"
+#include "rel/main_rel/objput_api.h"
 
 
 
-extern void *av_copy_memset_lc(void *dst, int value, u32 size);
 extern s8 car_get_lod_model_count(Car *car, s8 lod);
 void car_test_init_cars(Car *cars);
 void car_test_init_lights(CarTestLight *lights);
@@ -39,12 +49,8 @@ typedef struct Line3 {
 #include "font_color.h"
 #include "rel/main_rel/driver_api.h"
 
-extern void objput_draw_model(void *);
-extern void avline_draw_seg_color(Vec3 *, Vec3 *, GXColor *);
 extern void car_draw_main_model(Car *, s8, f32);
 extern void car_calc_part_mtxs_from_joints(Car *, Car *);
-extern void av_material_set_specular_scale(f32, f32, f32);
-extern void av_material_set_texture_enable(u32);
 
 /* one pad's button words */
 extern GamePad pad_buttons[4];
@@ -52,28 +58,16 @@ extern char *car_code_names[];
 
 extern void car_print_tex_list(struct AvTextureList *);
 extern void car_draw_model_tex_info(CarModel *, u8, s16, s16, u32, f32);
-extern u32 av_disp_calc_tex_size(struct AvTextureList *);
-extern u32 av_disp_calc_vtx_num(AvModelArchive *);
+extern u32 av_disp_calc_tex_size(struct AvTextureList *list);
 
 extern void car_free_array(void *, s8);
-void car_draw_emblem_part_common(void *car, u32 part, u32 flags, f32 alpha);
+extern void car_draw_emblem_part_common(void *car, u32 part, u32 flags, f32 alpha);
 
 /* degrees to the 0x10000-per-turn angle unit; folds to an int constant (315 gives 0xE000) */
-#define DEG_TO_S16(deg) ((s16)(182.04445f * (deg)))
+#define DEG_TO_S16(deg) ((s16)(ANGLE_PER_DEGREE * (deg)))
 
 
-extern u32 av_system_flags;
 
-extern void avline_draw_strip_color(u16 n, Vec3 *pts, GXColor *c);
-extern void av_disp_draw_model(void *);
-extern void light_load_spec(Vec3 *v);
-extern void GXInitLightPos(GXLightObj *lt, f32 x, f32 y, f32 z);
-extern void GXInitLightDir(GXLightObj *lt, f32 x, f32 y, f32 z);
-extern void GXInitLightSpot(void *lt_obj, f32 cutoff, u32 spot_func);
-extern void GXInitLightColor(GXLightObj *lt_obj, GXColor color);
-extern void GXInitLightDistAttn(void *lt_obj, f32 ref_dist, f32 ref_br, u32 dist_func);
-extern void light_load_obj(GXLightObj *lt, s32 id);
-extern void av_material_set_ambient_color(f32 r, f32 g, f32 b);
 
 /* fzgx:begin car_test_init */
 /* Screens, in the order of mode_names. */
@@ -114,7 +108,7 @@ void car_test_init(Car *cars, s8 fits_in_memory) {
     car_test_scene->bg_color = bg_color;
     car_test_scene->lights = lights;
     if (fits_in_memory == 0) {
-        car_test_scene->flags |= 0x40000000;
+        car_test_scene->flags |= CAR_TEST_LOW_MEMORY;
     }
     font_set_shadow(2, 2, 1.0f);
     font_enable_shadow();
@@ -202,7 +196,7 @@ void car_test_draw_car(Car *car) {
     Line3 x_axis_line, y_axis_line, z_axis_line;
     s16 i, k;
 
-    if (car_test_scene->flags & 0x40000000) {
+    if (car_test_scene->flags & CAR_TEST_LOW_MEMORY) {
         return;
     }
     count = car->lods[car_test_scene->lod].info->count;
@@ -238,13 +232,13 @@ void car_test_draw_car(Car *car) {
         }
         mathutil_mtxA_translate(&car->body->pos);
         if (car_test_scene->mode == CAR_TEST_MODE_ALL_DISP) {
-            mathutil_mtxA_rotate_y((182.044449f * (game_frame_count % 360)));
+            mathutil_mtxA_rotate_y((ANGLE_PER_DEGREE * (game_frame_count % 360)));
         }
         {
             u8 *c = car_test_scene->lights->color;
             av_material_set_specular_scale(c[0] / 255.0f, c[1] / 255.0f, c[2] / 255.0f);
         }
-        av_material_set_texture_enable((u32)PPC_CNTLZW(car_test_scene->flags & 0x80000000) >> 5);
+        av_material_set_texture_enable((u32)PPC_CNTLZW(car_test_scene->flags & CAR_TEST_NO_TEXTURES) >> 5);
         mathutil_mtxA_push();
         mathutil_mtxA_from_translate(&car->body->pos);
         mathutil_mtxA_to_mtx(car->body->mtx);
@@ -258,7 +252,7 @@ void car_test_draw_car(Car *car) {
             k = 0;
             for (; i < count; i++) {
                 if (((1 << i) & car_test_scene->disp_masks[car_test_scene->car]) && i != 0) {
-                    if ((s16)k > car->fmi.part_count - 1) {
+                    if (k > car->fmi.part_count - 1) {
                         break;
                     }
                     if (strstr(car->lods[car_test_scene->lod].info->entries[i].name, "pos_")
@@ -301,13 +295,13 @@ void car_test_draw_hud(CarTest *test) {
     s8 car = test->car;
     s8 i;
 
-    if (test->flags & 0x40000000) {
+    if (test->flags & CAR_TEST_LOW_MEMORY) {
         font_set_pos(160.0f, 100.0f);
         font_printf("\x82\xad\x82\xe9\x82\xdc\x83\x54\x83\x43\x83\x59\x82\xaa\x82\xa8\x82\xa8\x82\xab\x82\xb7\x82\xac\x82\xc4\x83\x71\x81\x5b\x83\x76\n"
-                   "\x82\xb1\x82\xa6\x82\xbf\x82\xe1\x82\xa2\x82\xdc\x82\xb5\x82\xbd\x81\x49\n");
+                    "\x82\xb1\x82\xa6\x82\xbf\x82\xe1\x82\xa2\x82\xdc\x82\xb5\x82\xbd\x81\x49\n");
         return;
     }
-    if (PAD_BIT(pad_buttons[1].held.buttons, 11)) {
+    if (PAD_BIT(pad_buttons[1].held.buttons, PAD_Y)) {
         s8 lod;
         u8 tex_index;
 
@@ -324,16 +318,16 @@ void car_test_draw_hud(CarTest *test) {
         car_draw_model_tex_info(*test->cars[test->car].lods[test->lod].models, tex_index, test->lod * 150 + 10, 300, 0xFF000000, 0.5f);
         return;
     }
-    font_set_align(1);
+    font_set_align(TEXT_CENTER);
     font_set_pos(320.0f, 30.0f);
     font_printf("%s\n", test->mode_names[test->mode]);
-    font_set_align(0);
+    font_set_align(TEXT_LEFT);
     font_set_scale(0.5f, 1.0f);
     font_printf("%s\n", test->mode_help[test->mode]);
     font_set_scale(1.0f, 1.0f);
     switch (car_test_scene->mode) {
     case CAR_TEST_MODE_TOP:
-        font_set_align(0);
+        font_set_align(TEXT_LEFT);
         font_set_pos(120.0f, 100.0f);
         for (i = 0; i < 5; i++) {
             if (i != 0) {
@@ -347,107 +341,80 @@ void car_test_draw_hud(CarTest *test) {
                 font_printf("%d %s\n", i, test->mode_names[i]);
             }
         }
-        {
-            GXColor c = {0xFF, 0xFF, 0xFF, 0x00};
-            font_set_color(c);
-        }
+        font_set_color((GXColor){0xFF, 0xFF, 0xFF, 0x00});
         font_set_pos(120.0f, 300.0f);
         font_set_scale(0.5f, 1.0f);
         font_printf("[Z]:Reset Car Position\n");
         font_set_scale(1.0f, 1.0f);
         break;
     case CAR_TEST_MODE_CHECK:
-        font_set_align(0);
+        font_set_align(TEXT_LEFT);
         font_set_pos(10.0f, 200.0f);
         font_set_scale(0.5f, 1.0f);
         font_printf("[Spec]\n");
         font_printf("(Pad2 Didital)\n");
-        {
-            GXColor c = {0xFF, 0x00, 0x00, 0x00};
-            font_set_color(c);
-        }
+        font_set_color((GXColor){0xFF, 0x00, 0x00, 0x00});
         if (test->channel != 0) {
             GXColor c = {0xFF, 0xFF, 0xFF, 0x00};
             font_set_color(c);
         }
         font_printf("%s:%3d\n", "R", test->lights->color[0]);
-        {
-            GXColor c = {0xFF, 0x00, 0x00, 0x00};
-            font_set_color(c);
-        }
+        font_set_color((GXColor){0xFF, 0x00, 0x00, 0x00});
         if (test->channel != 1) {
             GXColor c = {0xFF, 0xFF, 0xFF, 0x00};
             font_set_color(c);
         }
         font_printf("%s:%3d\n", "G", test->lights->color[1]);
-        {
-            GXColor c = {0xFF, 0x00, 0x00, 0x00};
-            font_set_color(c);
-        }
+        font_set_color((GXColor){0xFF, 0x00, 0x00, 0x00});
         if (test->channel != 2) {
             GXColor c = {0xFF, 0xFF, 0xFF, 0x00};
             font_set_color(c);
         }
         font_printf("%s:%3d\n", "B", test->lights->color[2]);
-        {
-            GXColor c = {0xFF, 0xFF, 0xFF, 0x00};
-            font_set_color(c);
-        }
+        font_set_color((GXColor){0xFF, 0xFF, 0xFF, 0x00});
         font_printf("\n[MoveLight]\n");
         font_printf("Pad2 C-STICK,L,R\n");
         font_set_scale(1.0f, 1.0f);
-        if (PAD_BIT(pad_buttons[1].held.analog, 3)) {
+        if (PAD_BIT(pad_buttons[1].held.analog, PAD_STICK_UP)) {
             AvModelArchive *info = test->cars[test->car].lods[test->lod].info;
             disp_model_info(test, info);
         }
-        if (PAD_BIT(pad_buttons[1].held.analog, 2)) {
+        if (PAD_BIT(pad_buttons[1].held.analog, PAD_STICK_DOWN)) {
             struct AvTextureList *tex = test->cars[test->car].tex[test->cars[test->car].cv % 4];
             disp_tex_info(tex);
         }
         break;
     case CAR_TEST_MODE_LIGHT_CHG:
-        font_set_align(0);
+        font_set_align(TEXT_LEFT);
         font_set_pos(10.0f, 200.0f);
         font_set_scale(0.5f, 1.0f);
         font_printf("[Spec]\n");
-        {
-            GXColor c = {0xFF, 0x00, 0x00, 0x00};
-            font_set_color(c);
-        }
+        font_set_color((GXColor){0xFF, 0x00, 0x00, 0x00});
         if (test->channel != 0) {
             GXColor c = {0xFF, 0xFF, 0xFF, 0x00};
             font_set_color(c);
         }
         font_printf("%s:%3d\n", "R", test->lights->color[0]);
-        {
-            GXColor c = {0xFF, 0x00, 0x00, 0x00};
-            font_set_color(c);
-        }
+        font_set_color((GXColor){0xFF, 0x00, 0x00, 0x00});
         if (test->channel != 1) {
             GXColor c = {0xFF, 0xFF, 0xFF, 0x00};
             font_set_color(c);
         }
         font_printf("%s:%3d\n", "G", test->lights->color[1]);
-        {
-            GXColor c = {0xFF, 0x00, 0x00, 0x00};
-            font_set_color(c);
-        }
+        font_set_color((GXColor){0xFF, 0x00, 0x00, 0x00});
         if (test->channel != 2) {
             GXColor c = {0xFF, 0xFF, 0xFF, 0x00};
             font_set_color(c);
         }
         font_printf("%s:%3d\n", "B", test->lights->color[2]);
-        {
-            GXColor c = {0xFF, 0xFF, 0xFF, 0x00};
-            font_set_color(c);
-        }
+        font_set_color((GXColor){0xFF, 0xFF, 0xFF, 0x00});
         font_set_scale(1.0f, 1.0f);
         break;
     case CAR_TEST_MODE_SELECT: {
         AvModelArchive *info = test->cars[test->car].lods[test->lod].info;
         struct AvTextureList *tex = test->cars[test->car].tex[test->cars[test->car].cv % 4];
 
-        font_set_align(0);
+        font_set_align(TEXT_LEFT);
         font_set_pos(10.0f, 100.0f);
         font_set_scale(0.5f, 0.5f);
         if (test->model == info->count) {
@@ -455,10 +422,7 @@ void car_test_draw_hud(CarTest *test) {
             font_set_color(c);
         }
         font_printf("[DISP OBEY FLAGS]\n");
-        {
-            GXColor c = {0xFF, 0xFF, 0xFF, 0x00};
-            font_set_color(c);
-        }
+        font_set_color((GXColor){0xFF, 0xFF, 0xFF, 0x00});
         font_printf("-----------------\n");
         for (i = 0; i < info->count; i++) {
             if (!((1 << i) & test->disp_masks[test->car]) ||
@@ -472,22 +436,13 @@ void car_test_draw_hud(CarTest *test) {
             }
             if (strstr(info->entries[i].name, "pos_") == info->entries[i].name) {
                 font_printf("PosData\n");
-                {
-                    GXColor c = {0xFF, 0xFF, 0xFF, 0x00};
-                    font_set_color(c);
-                }
+                font_set_color((GXColor){0xFF, 0xFF, 0xFF, 0x00});
             } else {
                 font_printf("%s[%s]\n", info->entries[i].name, ((1 << i) & test->disp_masks[test->car]) ? "ON" : "OFF");
-                {
-                    GXColor c = {0xFF, 0xFF, 0xFF, 0x00};
-                    font_set_color(c);
-                }
+                font_set_color((GXColor){0xFF, 0xFF, 0xFF, 0x00});
             }
         }
-        {
-            GXColor c = {0xFF, 0xFF, 0xFF, 0x00};
-            font_set_color(c);
-        }
+        font_set_color((GXColor){0xFF, 0xFF, 0xFF, 0x00});
         font_printf("\n\n\n(Y:Tggle)\n(X:All Tggle)\n");
         font_set_scale(1.0f, 1.0f);
         font_set_pos(410.0f, 100.0f);
@@ -495,11 +450,11 @@ void car_test_draw_hud(CarTest *test) {
         font_printf("TexSize:%7d\n", av_disp_calc_tex_size(tex));
         font_printf("VtxNum :%7d\n", av_disp_calc_vtx_num(info));
         font_set_scale(1.0f, 1.0f);
-        if (PAD_BIT(pad_buttons[1].held.analog, 3)) {
+        if (PAD_BIT(pad_buttons[1].held.analog, PAD_STICK_UP)) {
             AvModelArchive *info = test->cars[test->car].lods[test->lod].info;
             disp_model_info(test, info);
         }
-        if (PAD_BIT(pad_buttons[1].held.analog, 2)) {
+        if (PAD_BIT(pad_buttons[1].held.analog, PAD_STICK_DOWN)) {
             struct AvTextureList *tex = test->cars[test->car].tex[test->cars[test->car].cv % 4];
             disp_tex_info(tex);
         }
@@ -514,57 +469,42 @@ void car_test_draw_hud(CarTest *test) {
         break;
     }
     case CAR_TEST_MODE_BGCOL_CHG:
-        font_set_align(0);
+        font_set_align(TEXT_LEFT);
         font_set_pos(120.0f, 200.0f);
-        {
-            GXColor c = {0xFF, 0x00, 0x00, 0x00};
-            font_set_color(c);
-        }
+        font_set_color((GXColor){0xFF, 0x00, 0x00, 0x00});
         if (test->channel != 0) {
             GXColor c = {0xFF, 0xFF, 0xFF, 0x00};
             font_set_color(c);
         }
         font_printf("%s:%3d\n", "R", test->bg_color[0]);
-        {
-            GXColor c = {0xFF, 0x00, 0x00, 0x00};
-            font_set_color(c);
-        }
+        font_set_color((GXColor){0xFF, 0x00, 0x00, 0x00});
         if (test->channel != 1) {
             GXColor c = {0xFF, 0xFF, 0xFF, 0x00};
             font_set_color(c);
         }
         font_printf("%s:%3d\n", "G", test->bg_color[1]);
-        {
-            GXColor c = {0xFF, 0x00, 0x00, 0x00};
-            font_set_color(c);
-        }
+        font_set_color((GXColor){0xFF, 0x00, 0x00, 0x00});
         if (test->channel != 2) {
             GXColor c = {0xFF, 0xFF, 0xFF, 0x00};
             font_set_color(c);
         }
         font_printf("%s:%3d\n", "B", test->bg_color[2]);
-        {
-            GXColor c = {0xFF, 0x00, 0x00, 0x00};
-            font_set_color(c);
-        }
+        font_set_color((GXColor){0xFF, 0x00, 0x00, 0x00});
         if (test->channel != 3) {
             GXColor c = {0xFF, 0xFF, 0xFF, 0x00};
             font_set_color(c);
         }
         font_printf("%s:%3d\n", "A", test->bg_color[3]);
-        {
-            GXColor c = {0xFF, 0xFF, 0xFF, 0x00};
-            font_set_color(c);
-        }
+        font_set_color((GXColor){0xFF, 0xFF, 0xFF, 0x00});
         break;
     case CAR_TEST_MODE_ALL_DISP:
         return;
     }
-    font_set_align(0);
+    font_set_align(TEXT_LEFT);
     font_set_pos(120.0f, 420.0f);
     {
         char *cv_names[8] = {"CARCV0", "CARCV1", "CARCV2", "CARCV3",
-                            "CARSV0", "CARSV1", "CARSV2", "CARSV3"};
+            "CARSV0", "CARSV1", "CARSV2", "CARSV3"};
         font_printf("%2d/%2d:[%s](%s)\n", car, 40, car_code_names[car], cv_names[test->cars[test->car].cv] + 3);
     }
 }
@@ -583,7 +523,7 @@ void car_test_check_car(Car *car) {
 /* step a colour channel, held at the ends of its range */
 #define STEP_CHANNEL(c, step) \
     (c) += (step);            \
-    (c) = ((c) > 0xFFU) ? 0xFF : (c)
+    c = (c > 0xFFU) ? 0xFF : c
 
 void car_test_update(CarTest *test) {
     s8 dx;
@@ -595,15 +535,15 @@ void car_test_update(CarTest *test) {
     dy = 0;
     tex_step = 0;
     dx = 0;
-    if (car_test_scene->flags & 0x40000000) {
+    if (car_test_scene->flags & CAR_TEST_LOW_MEMORY) {
         return;
     }
     switch (test->mode) {
     case CAR_TEST_MODE_TOP:
-        if (PAD_BIT(pad_buttons[0].repeat.buttons, 3) || PAD_BIT(pad_buttons[0].repeat.analog, 3)) {
+        if (PAD_BIT(pad_buttons[0].repeat.buttons, PAD_UP) || PAD_BIT(pad_buttons[0].repeat.analog, PAD_STICK_UP)) {
             dx = -1;
         }
-        if (PAD_BIT(pad_buttons[0].repeat.buttons, 2) || PAD_BIT(pad_buttons[0].repeat.analog, 2)) {
+        if (PAD_BIT(pad_buttons[0].repeat.buttons, PAD_DOWN) || PAD_BIT(pad_buttons[0].repeat.analog, PAD_STICK_DOWN)) {
             dx++;
         }
         test->sel += dx;
@@ -613,31 +553,31 @@ void car_test_update(CarTest *test) {
         if (test->sel > 4) {
             test->sel = 1;
         }
-        if (PAD_BIT(pad_buttons[0].pressed.buttons, 8)) {
+        if (PAD_BIT(pad_buttons[0].pressed.buttons, PAD_A)) {
             test->mode = test->sel;
             return;
         }
         break;
     case CAR_TEST_MODE_SELECT:
-        if (PAD_BIT(pad_buttons[0].repeat.buttons, 0) || PAD_BIT(pad_buttons[0].repeat.analog, 0)) {
+        if (PAD_BIT(pad_buttons[0].repeat.buttons, PAD_LEFT) || PAD_BIT(pad_buttons[0].repeat.analog, PAD_STICK_LEFT)) {
             dx = -1;
         }
-        if (PAD_BIT(pad_buttons[0].repeat.buttons, 1) || PAD_BIT(pad_buttons[0].repeat.analog, 1)) {
+        if (PAD_BIT(pad_buttons[0].repeat.buttons, PAD_RIGHT) || PAD_BIT(pad_buttons[0].repeat.analog, PAD_STICK_RIGHT)) {
             dx++;
         }
         test->car += dx;
         if (test->car < 0) {
             test->car = 40;
         }
-        if (test->car > 40) {
+        if (test->car > CAR_RAINP) {
             test->car = 0;
         }
         count = (s8)test->cars[test->car].lods[test->lod].info->count;
-        if (PAD_BIT(pad_buttons[1].held.buttons, 11)) {
-            if (PAD_BIT(pad_buttons[1].repeat.analog, 3)) {
+        if (PAD_BIT(pad_buttons[1].held.buttons, PAD_Y)) {
+            if (PAD_BIT(pad_buttons[1].repeat.analog, PAD_STICK_UP)) {
                 tex_step = -1;
             }
-            if (PAD_BIT(pad_buttons[1].repeat.analog, 2)) {
+            if (PAD_BIT(pad_buttons[1].repeat.analog, PAD_STICK_DOWN)) {
                 tex_step++;
             }
             {
@@ -656,10 +596,10 @@ void car_test_update(CarTest *test) {
                 }
             }
         }
-        if (PAD_BIT(pad_buttons[0].repeat.buttons, 3) || PAD_BIT(pad_buttons[0].repeat.analog, 3)) {
+        if (PAD_BIT(pad_buttons[0].repeat.buttons, PAD_UP) || PAD_BIT(pad_buttons[0].repeat.analog, PAD_STICK_UP)) {
             dy = -1;
         }
-        if (PAD_BIT(pad_buttons[0].repeat.buttons, 2) || PAD_BIT(pad_buttons[0].repeat.analog, 2)) {
+        if (PAD_BIT(pad_buttons[0].repeat.buttons, PAD_DOWN) || PAD_BIT(pad_buttons[0].repeat.analog, PAD_STICK_DOWN)) {
             dy++;
         }
         test->model += dy;
@@ -677,36 +617,36 @@ void car_test_update(CarTest *test) {
             test->tex_index[3] = 0;
             test->tex_index[4] = 0;
         }
-        if (test->model != count && PAD_BIT(pad_buttons[0].pressed.buttons, 11)) {
+        if (test->model != count && PAD_BIT(pad_buttons[0].pressed.buttons, PAD_Y)) {
             test->disp_masks[test->car] ^= 1 << test->model;
         }
-        if (PAD_BIT(pad_buttons[0].pressed.buttons, 10)) {
+        if (PAD_BIT(pad_buttons[0].pressed.buttons, PAD_X)) {
             if (test->disp_masks[test->car] & 0x80000000) {
                 memset(&test->disp_masks[test->car], 0, 4);
             } else {
                 memset(&test->disp_masks[test->car], -1, 4);
             }
         }
-        if (PAD_BIT(pad_buttons[0].pressed.buttons, 8)) {
+        if (PAD_BIT(pad_buttons[0].pressed.buttons, PAD_A)) {
             test->mode = CAR_TEST_MODE_CHECK;
         }
-        if (PAD_BIT(pad_buttons[0].pressed.buttons, 9)) {
+        if (PAD_BIT(pad_buttons[0].pressed.buttons, PAD_B)) {
             test->mode = CAR_TEST_MODE_TOP;
             test->channel = 0;
         }
-        if (PAD_BIT(pad_buttons[1].pressed.buttons, 4)) {
-            test->flags ^= 0x80000000;
+        if (PAD_BIT(pad_buttons[1].pressed.buttons, PAD_Z)) {
+            test->flags ^= CAR_TEST_NO_TEXTURES;
         }
         dlod = 0;
-        if (PAD_BIT(pad_buttons[1].held.buttons, 11)) {
-            if (PAD_BIT(pad_buttons[1].repeat.analog, 1)) {
+        if (PAD_BIT(pad_buttons[1].held.buttons, PAD_Y)) {
+            if (PAD_BIT(pad_buttons[1].repeat.analog, PAD_STICK_RIGHT)) {
                 dlod = 1;
-            } else if (PAD_BIT(pad_buttons[1].repeat.analog, 0)) {
+            } else if (PAD_BIT(pad_buttons[1].repeat.analog, PAD_STICK_LEFT)) {
                 dlod = -1;
             }
-        } else if (PAD_BIT(pad_buttons[0].repeat.analog, 6) || PAD_BIT(pad_buttons[0].repeat.analog, 5)) {
+        } else if (PAD_BIT(pad_buttons[0].repeat.analog, PAD_CSTICK_DOWN) || PAD_BIT(pad_buttons[0].repeat.analog, PAD_CSTICK_RIGHT)) {
             dlod = 1;
-        } else if (PAD_BIT(pad_buttons[0].repeat.analog, 7) || PAD_BIT(pad_buttons[0].repeat.analog, 4)) {
+        } else if (PAD_BIT(pad_buttons[0].repeat.analog, PAD_CSTICK_UP) || PAD_BIT(pad_buttons[0].repeat.analog, PAD_CSTICK_LEFT)) {
             dlod = -1;
         }
         if (dlod != 0) {
@@ -720,19 +660,19 @@ void car_test_update(CarTest *test) {
         }
         break;
     case CAR_TEST_MODE_CHECK:
-        if (PAD_BIT(pad_buttons[0].pressed.buttons, 9)) {
+        if (PAD_BIT(pad_buttons[0].pressed.buttons, PAD_B)) {
             test->mode = CAR_TEST_MODE_SELECT;
         }
-        if (PAD_BIT(pad_buttons[1].repeat.buttons, 3)) {
+        if (PAD_BIT(pad_buttons[1].repeat.buttons, PAD_UP)) {
             dx = -1;
         }
-        if (PAD_BIT(pad_buttons[1].repeat.buttons, 2)) {
+        if (PAD_BIT(pad_buttons[1].repeat.buttons, PAD_DOWN)) {
             dx++;
         }
-        if (PAD_BIT(pad_buttons[1].repeat.buttons, 0)) {
+        if (PAD_BIT(pad_buttons[1].repeat.buttons, PAD_LEFT)) {
             dy = -1;
         }
-        if (PAD_BIT(pad_buttons[1].repeat.buttons, 1)) {
+        if (PAD_BIT(pad_buttons[1].repeat.buttons, PAD_RIGHT)) {
             dy++;
         }
         test->channel += dx;
@@ -756,22 +696,22 @@ void car_test_update(CarTest *test) {
             STEP_CHANNEL(test->lights->color[3], dy);
             break;
         }
-        if (PAD_BIT(pad_buttons[1].pressed.buttons, 4)) {
-            test->flags ^= 0x80000000;
+        if (PAD_BIT(pad_buttons[1].pressed.buttons, PAD_Z)) {
+            test->flags ^= CAR_TEST_NO_TEXTURES;
             return;
         }
         break;
     case CAR_TEST_MODE_BGCOL_CHG:
-        if (PAD_BIT(pad_buttons[0].repeat.buttons, 3) || PAD_BIT(pad_buttons[0].repeat.analog, 3)) {
+        if (PAD_BIT(pad_buttons[0].repeat.buttons, PAD_UP) || PAD_BIT(pad_buttons[0].repeat.analog, PAD_STICK_UP)) {
             dx = -1;
         }
-        if (PAD_BIT(pad_buttons[0].repeat.buttons, 2) || PAD_BIT(pad_buttons[0].repeat.analog, 2)) {
+        if (PAD_BIT(pad_buttons[0].repeat.buttons, PAD_DOWN) || PAD_BIT(pad_buttons[0].repeat.analog, PAD_STICK_DOWN)) {
             dx++;
         }
-        if (PAD_BIT(pad_buttons[0].repeat.buttons, 0) || PAD_BIT(pad_buttons[0].repeat.analog, 0)) {
+        if (PAD_BIT(pad_buttons[0].repeat.buttons, PAD_LEFT) || PAD_BIT(pad_buttons[0].repeat.analog, PAD_STICK_LEFT)) {
             dy = -1;
         }
-        if (PAD_BIT(pad_buttons[0].repeat.buttons, 1) || PAD_BIT(pad_buttons[0].repeat.analog, 1)) {
+        if (PAD_BIT(pad_buttons[0].repeat.buttons, PAD_RIGHT) || PAD_BIT(pad_buttons[0].repeat.analog, PAD_STICK_RIGHT)) {
             dy++;
         }
         test->channel += dx;
@@ -795,34 +735,34 @@ void car_test_update(CarTest *test) {
             STEP_CHANNEL(test->bg_color[3], dy);
             break;
         }
-        if (PAD_BIT(pad_buttons[0].pressed.buttons, 11)) {
+        if (PAD_BIT(pad_buttons[0].pressed.buttons, PAD_Y)) {
             av_copy_memset_lc(test->bg_color, 0, 4);
         }
-        if (PAD_BIT(pad_buttons[0].pressed.buttons, 9)) {
+        if (PAD_BIT(pad_buttons[0].pressed.buttons, PAD_B)) {
             test->mode = CAR_TEST_MODE_TOP;
             test->channel = 0;
             return;
         }
         break;
     case CAR_TEST_MODE_LIGHT_CHG:
-        if (PAD_BIT(pad_buttons[0].pressed.buttons, 9)) {
+        if (PAD_BIT(pad_buttons[0].pressed.buttons, PAD_B)) {
             test->mode = CAR_TEST_MODE_TOP;
             test->channel = 0;
         }
-        if (PAD_BIT(pad_buttons[0].repeat.buttons, 3) || PAD_BIT(pad_buttons[0].repeat.analog, 3) ||
-            PAD_BIT(pad_buttons[1].repeat.buttons, 3) || PAD_BIT(pad_buttons[1].repeat.analog, 3)) {
+        if (PAD_BIT(pad_buttons[0].repeat.buttons, PAD_UP) || PAD_BIT(pad_buttons[0].repeat.analog, PAD_STICK_UP) ||
+            PAD_BIT(pad_buttons[1].repeat.buttons, PAD_UP) || PAD_BIT(pad_buttons[1].repeat.analog, PAD_STICK_UP)) {
             dx = -1;
         }
-        if (PAD_BIT(pad_buttons[0].repeat.buttons, 2) || PAD_BIT(pad_buttons[0].repeat.analog, 2) ||
-            PAD_BIT(pad_buttons[1].repeat.buttons, 2) || PAD_BIT(pad_buttons[1].repeat.analog, 2)) {
+        if (PAD_BIT(pad_buttons[0].repeat.buttons, PAD_DOWN) || PAD_BIT(pad_buttons[0].repeat.analog, PAD_STICK_DOWN) ||
+            PAD_BIT(pad_buttons[1].repeat.buttons, PAD_DOWN) || PAD_BIT(pad_buttons[1].repeat.analog, PAD_STICK_DOWN)) {
             dx++;
         }
-        if (PAD_BIT(pad_buttons[0].repeat.buttons, 0) || PAD_BIT(pad_buttons[0].repeat.analog, 0) ||
-            PAD_BIT(pad_buttons[1].repeat.buttons, 0) || PAD_BIT(pad_buttons[1].repeat.analog, 0)) {
+        if (PAD_BIT(pad_buttons[0].repeat.buttons, PAD_LEFT) || PAD_BIT(pad_buttons[0].repeat.analog, PAD_STICK_LEFT) ||
+            PAD_BIT(pad_buttons[1].repeat.buttons, PAD_LEFT) || PAD_BIT(pad_buttons[1].repeat.analog, PAD_STICK_LEFT)) {
             dy = -1;
         }
-        if (PAD_BIT(pad_buttons[0].repeat.buttons, 1) || PAD_BIT(pad_buttons[0].repeat.analog, 1) ||
-            PAD_BIT(pad_buttons[1].repeat.buttons, 1) || PAD_BIT(pad_buttons[1].repeat.analog, 1)) {
+        if (PAD_BIT(pad_buttons[0].repeat.buttons, PAD_RIGHT) || PAD_BIT(pad_buttons[0].repeat.analog, PAD_STICK_RIGHT) ||
+            PAD_BIT(pad_buttons[1].repeat.buttons, PAD_RIGHT) || PAD_BIT(pad_buttons[1].repeat.analog, PAD_STICK_RIGHT)) {
             dy++;
         }
         test->channel += dx;
@@ -862,31 +802,31 @@ void car_test_update_lights(void) {
     Vec3 pts[21];
     s8 i;
 
-    if (car_test_scene->flags & 0x40000000) {
+    if (car_test_scene->flags & CAR_TEST_LOW_MEMORY) {
         return;
     }
-    if (PAD_BIT(pad_buttons[1].held.analog, 4)) {
+    if (PAD_BIT(pad_buttons[1].held.analog, PAD_CSTICK_LEFT)) {
         car_test_scene->lights->rot_y += DEG_TO_S16(1);
     }
-    if (PAD_BIT(pad_buttons[1].held.analog, 5)) {
+    if (PAD_BIT(pad_buttons[1].held.analog, PAD_CSTICK_RIGHT)) {
         car_test_scene->lights->rot_y += DEG_TO_S16(359);
     }
-    if (PAD_BIT(pad_buttons[1].held.analog, 7)) {
+    if (PAD_BIT(pad_buttons[1].held.analog, PAD_CSTICK_UP)) {
         car_test_scene->lights->rot_z += DEG_TO_S16(1);
     }
-    if (PAD_BIT(pad_buttons[1].held.analog, 6)) {
+    if (PAD_BIT(pad_buttons[1].held.analog, PAD_CSTICK_DOWN)) {
         car_test_scene->lights->rot_z += DEG_TO_S16(359);
     }
-    if (PAD_BIT(pad_buttons[1].held.analog, 8)) {
+    if (PAD_BIT(pad_buttons[1].held.analog, PAD_TRIGGER_L)) {
         car_test_scene->lights->distance += 0.1f;
     }
-    if (PAD_BIT(pad_buttons[1].held.analog, 9)) {
+    if (PAD_BIT(pad_buttons[1].held.analog, PAD_TRIGGER_R)) {
         car_test_scene->lights->distance -= 0.1f;
     }
     car_test_scene->lights->rot_y %= DEG_TO_S16(360);
     car_test_scene->lights->rot_z %= DEG_TO_S16(360);
     car_test_scene->lights->distance = CLAMP_LOW_FIRST(car_test_scene->lights->distance, 0.01f, 17.320507f);
-    if (PAD_BIT(pad_buttons[1].pressed.buttons, 9)) {
+    if (PAD_BIT(pad_buttons[1].pressed.buttons, PAD_B)) {
         car_test_scene->lights->distance = 17.320507f;
         car_test_scene->lights->rot_y = DEG_TO_S16(315);
         car_test_scene->lights->rot_z = DEG_TO_S16(45);
@@ -900,8 +840,8 @@ void car_test_update_lights(void) {
     mathutil_mtxA_rotate_z(car_test_scene->lights->rot_z);
     mathutil_mtxA_tf_point(&v, &v);
 
-    if (PAD_BIT(pad_buttons[1].held.analog, 7) || PAD_BIT(pad_buttons[1].held.analog, 4) || PAD_BIT(pad_buttons[1].held.analog, 6) || PAD_BIT(pad_buttons[1].held.analog, 5) ||
-        PAD_BIT(pad_buttons[1].held.analog, 8) || PAD_BIT(pad_buttons[1].held.analog, 9) || PAD_BIT(pad_buttons[1].held.buttons, 8)) {
+    if (PAD_BIT(pad_buttons[1].held.analog, PAD_CSTICK_UP) || PAD_BIT(pad_buttons[1].held.analog, PAD_CSTICK_LEFT) || PAD_BIT(pad_buttons[1].held.analog, PAD_CSTICK_DOWN) || PAD_BIT(pad_buttons[1].held.analog, PAD_CSTICK_RIGHT) ||
+        PAD_BIT(pad_buttons[1].held.analog, PAD_TRIGGER_L) || PAD_BIT(pad_buttons[1].held.analog, PAD_TRIGGER_R) || PAD_BIT(pad_buttons[1].held.buttons, PAD_A)) {
         Vec3 origin = {0.0f, 0.0f, 0.0f};
         GXColor green = {0x00, 0xFF, 0x00, 0xFF};
         GXColor white = {0xFF, 0xFF, 0xFF, 0xFF};
@@ -916,13 +856,13 @@ void car_test_update_lights(void) {
         avline_draw_seg_color(&origin, &v, &green);
         mathutil_mtxA_translate(&v);
         gxutil_load_pos_nrm_mtxA();
-        if (av_system_flags & 1) {
+        if (av_system_flags & AV_SYSTEM_EXTRA_MEM) {
             av_disp_draw_model(common_models->entries[4].model);
         }
         /* a 20-point circle about each axis, closed by repeating the first point */
         for (i = 0; i < 20; i++) {
             mathutil_mtxA_from_identity();
-            mathutil_mtxA_rotate_y(182.04445f * (i * 360 / 20));
+            mathutil_mtxA_rotate_y(ANGLE_PER_DEGREE * (i * 360 / 20));
             mathutil_mtxA_rotate_z(car_test_scene->lights->rot_z);
             mathutil_mtxA_tf_point(&w, &pts[i]);
         }
@@ -932,7 +872,7 @@ void car_test_update_lights(void) {
         for (i = 0; i < 20; i++) {
             mathutil_mtxA_from_identity();
             mathutil_mtxA_rotate_y(car_test_scene->lights->rot_y);
-            mathutil_mtxA_rotate_z(182.04445f * (i * 360 / 20));
+            mathutil_mtxA_rotate_z(ANGLE_PER_DEGREE * (i * 360 / 20));
             mathutil_mtxA_tf_point(&w, &pts[i]);
         }
         memcpy(&pts[20], &pts[0], sizeof(Vec3));
@@ -945,12 +885,12 @@ void car_test_update_lights(void) {
     light_load_spec(&v);
     GXInitLightPos(&light, v.x, v.y, v.z);
     GXInitLightDir(&light, v.x, v.y, v.z);
-    GXInitLightSpot(&light, 0.0f, 0);
+    GXInitLightSpot(&light, 0.0f, GX_SP_OFF);
     {
         GXColor c = *(GXColor *)car_test_scene->lights->color;
         GXInitLightColor(&light, c);
     }
-    GXInitLightDistAttn(&light, 0.0f, 0.0f, 0);
+    GXInitLightDistAttn(&light, 0.0f, 0.0f, GX_DA_OFF);
     light_load_obj(&light, 1);
     light_set_mask(1);
     av_material_set_ambient_color(0.6f, 0.6f, 0.6f);

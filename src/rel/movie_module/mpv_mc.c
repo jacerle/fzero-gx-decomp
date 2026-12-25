@@ -5,21 +5,12 @@
 #include "sofdec/mpvmc_ppc.h"
 #include "sofdec/mpv_context.h"
 
-/* --- rel/movie_module/MPVMC08_ClearFuncTbl.c --- */
-typedef struct {
-    unsigned int function0;
-    unsigned int function1;
-    unsigned int function2;
-    unsigned int function3;
-} MpvMc08FuncTbl;
+const MPVMCFunctionTable mpv_mc08_empty_funcs __attribute__((aligned(8))) = { 0 };
 
-const MpvMc08FuncTbl mpv_mc08_empty_funcs __attribute__((aligned(8))) = { 0 };
-
-void MPVMC08_ClearFuncTbl(MpvMc08FuncTbl *param) {
+void MPVMC08_ClearFuncTbl(MPVMCFunctionTable *param) {
     *param = mpv_mc08_empty_funcs;
 }
 
-/* --- rel/movie_module/MPVMC08_OneRef1p.c --- */
 /* MPVMC08_OneRef1p: copies an 8x8 chroma block from one reference with no interpolation. The kernel
  * is chosen by the source address modulo 8 (see sofdec/mpvmc_ppc.h). */
 void MPVMC08_OneRef1p(MPVMCContext *context) {
@@ -150,7 +141,6 @@ void MPVMC08_OneRefV2(MPVMCContext *context) {
     }
 }
 
-/* --- rel/movie_module/MPVMC08_OneRefH2.c --- */
 /* MPVMC08_OneRefH2: 8x8 chroma block from one reference with horizontal half-pel interpolation.
  * The kernel is chosen by the source address modulo 4 (see sofdec/mpvmc_ppc_h2.h). The register
  * variables are declared in the order that gives retail's registers. */
@@ -200,7 +190,6 @@ void MPVMC08_OneRefH2(MPVMCContext *context) {
     }
 }
 
-/* --- rel/movie_module/MPVMC08_OneRefHV2.c --- */
 void MPVMC08_OneRefHV2(MPVMCContext *context) {
     s32 row;
     s32 stride;
@@ -219,28 +208,28 @@ void MPVMC08_OneRefHV2(MPVMCContext *context) {
         PPC_DCBT((void *)reference1, stride);
         top1 = reference0[1];
         bottom1 = reference1[1];
-        sum0 = (u32)top0 + (u32)top1 + (u32)bottom0 + (u32)bottom1 + 2;
+        sum0 = top0 + top1 + bottom0 + bottom1 + 2;
         top2 = reference0[2];
         bottom2 = reference1[2];
-        sum1 = (u32)top1 + (u32)top2 + (u32)bottom1 + (u32)bottom2 + 2;
+        sum1 = top1 + top2 + bottom1 + bottom2 + 2;
         top0 = reference0[3];
         bottom0 = reference1[3];
-        sum2 = (u32)top2 + (u32)top0 + (u32)bottom2 + (u32)bottom0 + 2;
+        sum2 = top2 + top0 + bottom2 + bottom0 + 2;
         top1 = reference0[4];
         bottom1 = reference1[4];
-        sum3 = (u32)top0 + (u32)top1 + (u32)bottom0 + (u32)bottom1 + 2;
+        sum3 = top0 + top1 + bottom0 + bottom1 + 2;
         top2 = reference0[5];
         bottom2 = reference1[5];
-        sum4 = (u32)top1 + (u32)top2 + (u32)bottom1 + (u32)bottom2 + 2;
+        sum4 = top1 + (u32)top2 + bottom1 + bottom2 + 2;
         top0 = reference0[6];
         bottom0 = reference1[6];
-        sum5 = (u32)top2 + (u32)top0 + (u32)bottom2 + (u32)bottom0 + 2;
+        sum5 = top2 + (u32)top0 + bottom2 + bottom0 + 2;
         top1 = reference0[7];
         bottom1 = reference1[7];
-        sum6 = (u32)top0 + (u32)top1 + (u32)bottom0 + (u32)bottom1 + 2;
+        sum6 = top0 + (u32)top1 + bottom0 + bottom1 + 2;
         top2 = reference0[8];
         bottom2 = reference1[8];
-        sum7 = (u32)top1 + (u32)top2 + (u32)bottom1 + (u32)bottom2 + 2;
+        sum7 = top1 + (u32)top2 + bottom1 + bottom2 + 2;
         destination[0] = BE32((((sum0 << 22) & 0xFF000000) | ((sum1 << 14) & 0x00FF0000) |
                           ((sum2 << 6) & 0x0000FF00) | ((sum3 >> 2) & 0x000000FF)));
         destination[1] = BE32((((sum4 << 22) & 0xFF000000) | ((sum5 << 14) & 0x00FF0000) |

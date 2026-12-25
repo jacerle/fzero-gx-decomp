@@ -1,10 +1,10 @@
+#include "dol/av_system_flags.h"
 #include "dol/av.h"
 #include "rel/main_rel/alloc_api.h"
 #include "dolphin/os/OSInternal.h"
 #include "dolphin/os_address.h"
 #include "dolphin/dvd.h"
 extern int DVDOpen(void*, DVDFileInfo*);
-extern void DVDClose(DVDFileInfo*);
 #include "version.h"
 #include "msl/string.h"
 #include "dolphin/os/OSError.h"
@@ -20,8 +20,6 @@ void (*window_hook_0)(void);
 void (*window_hook_1)(void);
 void (*window_hook_2[7])(void);
 void (*window_hook_3[9])(void);
-extern u32 av_system_flags;
-extern uintptr_t av_system_extra_mem_bottom;
 typedef struct Allocated {
     u8 module_info[0x20];
     u32 bss_size;
@@ -47,7 +45,7 @@ void window_load_rel(void* path, FaceWindowModule* output) {
     Allocated* object;
     s32 size;
 
-    if ((av_system_flags & 0x8) == 0) {
+    if ((av_system_flags & AV_SYSTEM_DEV_CONSOLE) == 0) {
         return;
     }
     output->data = 0;

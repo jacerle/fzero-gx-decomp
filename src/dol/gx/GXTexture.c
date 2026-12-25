@@ -1,3 +1,4 @@
+#include "dolphin/gx/GXTexObj.h"
 #include "dolphin/gx/GXInternal.h"
 #include <dolphin/gx.h>
 #include <dolphin/gx/GXPriv.h>
@@ -280,7 +281,7 @@ void GXInitTexObjData(GXTexObj* obj, void* image_ptr) {
 }
 
 void GXGetTexObjAll(const GXTexObjAllView *data, u32 *out_image, u16 *out_width, u16 *out_height,
-                 u32 *out_value, u32 *out_flags_low, u32 *out_flags_high, u8 *out_mipmap) {
+    u32 *out_value, u32 *out_flags_low, u32 *out_flags_high, u8 *out_mipmap) {
     *out_image = (data->texture_address & 0x001FFFFFu) << 5;
     *out_width = (u16)((data->dimensions & 0x3FFu) + 1);
     *out_height = (u16)(((data->dimensions >> 10) & 0x3FFu) + 1);
@@ -290,20 +291,20 @@ void GXGetTexObjAll(const GXTexObjAllView *data, u32 *out_image, u16 *out_width,
     *out_mipmap = (u8)(!((data->texture_flags & 1u) - 1u));
 }
 
-u32 GXGetTexObjData(struct GXTexObjDataView *obj) {
-    return ((obj->image3 & 0x1FFFFF) << 5);
+u32 GXGetTexObjData(const GXTexObj *obj) {
+    return ((obj->texture_address & 0x1FFFFF) << 5);
 }
 
-u16 GXGetTexObjWidth(struct GXTexObjWidthView *obj) {
-    return ((obj->image0 & 0x3FF) + 1);
+u16 GXGetTexObjWidth(const GXTexObj *obj) {
+    return ((obj->texture_size & 0x3FF) + 1);
 }
 
-u16 GXGetTexObjHeight(struct GXTexObjHeightView *obj) {
-    return (((obj->image0 >> 10) & 0x3FF) + 1);
+u16 GXGetTexObjHeight(const GXTexObj *obj) {
+    return (((obj->texture_size >> 10) & 0x3FF) + 1);
 }
 
-u32 GXGetTexObjFmt(struct GXTexObjFmtView *obj) {
-    return obj->fmt;
+u32 GXGetTexObjFmt(const GXTexObj *obj) {
+    return obj->texture_format;
 }
 
 #if VERSION == VERSION_PAL
@@ -314,8 +315,8 @@ GXBool GXGetTexObjMipMap(const GXTexObj *to) {
 #endif
 
 void GXGetTexObjLODAll(const GXTexObjLODView *data, u32 *out_table, u32 *out_bit,
-                 f32 *out_low, f32 *out_high, f32 *out_signed,
-                 u8 *out_flag, u8 *out_inverse, u32 *out_bits) {
+    f32 *out_low, f32 *out_high, f32 *out_signed,
+    u8 *out_flag, u8 *out_inverse, u32 *out_bits) {
     int sign;
     *out_table = HW2GXFiltConv[(data->flags >> 5) & 7u];
     *out_bit = (data->flags >> 4) & 1u;
@@ -324,7 +325,7 @@ void GXGetTexObjLODAll(const GXTexObjLODView *data, u32 *out_table, u32 *out_bit
     sign = (data->flags >> 9) & 0xff;
     *out_signed = (f32)(s8)(s16)sign / 32.0f;
     *out_flag = (u8)((data->flags >> 21) & 1u);
-    *out_inverse = (u8)!((data->flags >> 8) & 1u);
+    *out_inverse = (u8) !((data->flags >> 8) & 1u);
     *out_bits = (data->flags >> 19) & 3u;
 }
 
@@ -369,7 +370,7 @@ void GXLoadTexObjPreLoaded(GXTexObj* obj, GXTexRegion* region, GXTexMapID id) {
 
     gx->tImage0[id] = t->image0;
     gx->tMode0[id] = t->mode0;
-    gx->dirtyState |= 1;
+    gx->dirtyState |= GX_DIRTY_SU_TEX;
     gx->bpSentNot = 0;
 }
 

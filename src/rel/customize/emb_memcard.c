@@ -1,3 +1,4 @@
+#include "dolphin/gx/GXEnum.h"
 #include "dolphin/gx/GXInternal.h"
 #include "rel/customize/emblem_api.h"
 #include "types.h"
@@ -15,8 +16,6 @@
 #include "rel/main_rel/sprite_api.h"
 
 extern u8 **emblem_maker_canvases; /* the editor's canvas, or the saved emblems */
-extern s32 emblem_maker_memcard_visible;
-extern s32 emb_memcard_done;
 
 void emb_memcard_state_wait(void);
 void emb_memcard_state_action_init(void);
@@ -57,8 +56,8 @@ s32 emb_memcard_next_state = -1;
 void emb_memcard_init_save(void) {
     memcard_init_file_lists();
     memcard_init_file_menu(&emb_memcard_menu);
-    emb_memcard_menu.flags |= 0x10;
-    emb_memcard_menu.options = 9;
+    emb_memcard_menu.flags |= MEMCARD_LIST_EMBLEMS;
+    emb_memcard_menu.options = (MEMCARD_ACTION_SAVE | MEMCARD_ACTION_DELETE);
     emb_memcard_next_state = EMB_MEMCARD_WAIT;
     emb_memcard_canvas_index = emblem_maker_get_canvas_index() & 0xff;
     emb_memcard_canvases = emblem_maker_canvases;
@@ -67,11 +66,11 @@ void emb_memcard_init_save(void) {
 void emb_memcard_init_load(void) {
     memcard_init_file_lists();
     memcard_init_file_menu(&emb_memcard_menu);
-    emb_memcard_menu.flags |= 0x10;
+    emb_memcard_menu.flags |= MEMCARD_LIST_EMBLEMS;
 #if VERSION == VERSION_JPN
-    emb_memcard_menu.options = 2;
+    emb_memcard_menu.options = MEMCARD_ACTION_LOAD;
 #else
-    emb_memcard_menu.options = 10;
+    emb_memcard_menu.options = (MEMCARD_ACTION_LOAD | MEMCARD_ACTION_DELETE);
 #endif
     emb_memcard_next_state = EMB_MEMCARD_WAIT;
     emb_memcard_canvas_index = emblem_maker_get_canvas_index() & 0xff;
@@ -98,27 +97,27 @@ void emb_memcard_draw(void) {
         return;
     }
     sprite_draw_buffer();
-    gx_cache_set_z_mode(0, 7, 0);
+    gx_cache_set_z_mode(0, GX_ALWAYS, 0);
     gx_cache_set_num_chans(1);
     gx_cache_set_num_tex_gens(0);
     gx_cache_set_num_tev_stages(1);
-    gx_cache_set_tev_direct(0);
-    gx_cache_set_chan_ctrl(4, 0, 0, 0, 0, 2, 2);
-    gx_cache_set_tev_swap_mode(0, 0, 0);
-    gx_cache_set_tev_order(0, 0xFF, 0xFF, 4);
-    gx_cache_set_tev_color_in(0, 0xF, 0xF, 0xF, 2);
-    gx_cache_set_tev_color_op(0, 0, 0, 0, 1, 0);
-    gx_cache_set_tev_alpha_in(0, 7, 7, 7, 1);
-    gx_cache_set_tev_alpha_op(0, 0, 0, 0, 1, 0);
-    gx_cache_set_blend_mode(1, 4, 5, 0);
-    gx_cache_set_cull_mode(2);
-    gxutil_set_vtx_desc_direct(0x200);
+    gx_cache_set_tev_direct(GX_TEVSTAGE0);
+    gx_cache_set_chan_ctrl(GX_COLOR0A0, 0, GX_SRC_REG, GX_SRC_REG, GX_LIGHT_NULL, GX_DF_CLAMP, GX_AF_NONE);
+    gx_cache_set_tev_swap_mode(GX_TEVSTAGE0, GX_TEV_SWAP0, GX_TEV_SWAP0);
+    gx_cache_set_tev_order(GX_TEVSTAGE0, GX_TEXCOORD_NULL, GX_TEXMAP_NULL, GX_COLOR0A0);
+    gx_cache_set_tev_color_in(GX_TEVSTAGE0, GX_CC_ZERO, GX_CC_ZERO, GX_CC_ZERO, GX_CC_C0);
+    gx_cache_set_tev_color_op(GX_TEVSTAGE0, GX_TEV_ADD, GX_TB_ZERO, GX_CS_SCALE_1, 1, GX_TEVPREV);
+    gx_cache_set_tev_alpha_in(GX_TEVSTAGE0, GX_CA_ZERO, GX_CA_ZERO, GX_CA_ZERO, GX_CA_A0);
+    gx_cache_set_tev_alpha_op(GX_TEVSTAGE0, GX_TEV_ADD, GX_TB_ZERO, GX_CS_SCALE_1, 1, GX_TEVPREV);
+    gx_cache_set_blend_mode(GX_BM_BLEND, GX_BL_SRCALPHA, GX_BL_INVSRCALPHA, GX_LO_CLEAR);
+    gx_cache_set_cull_mode(GX_CULL_BACK);
+    gxutil_set_vtx_desc_direct(GX_VA_BIT(GX_VA_POS));
     {
         GXColor color = {0x00, 0x00, 0x00, 0xA0};
 
-        GXSetTevColor(1, color);
+        GXSetTevColor(GX_TEVREG0, color);
     }
-    GXBegin(0x80, 7, 4);
+    GXBegin(GX_QUADS, GX_VTXFMT7, 4);
     GXPosition3f32(0.0f, 0.0f, -1.0f);
     GXPosition3f32(640.0f, 0.0f, -1.0f);
     GXPosition3f32(640.0f, 480.0f, -1.0f);
@@ -151,7 +150,7 @@ void emb_memcard_state_action_init(void) {
     if (action == 1) {
         emb_memcard_menu.buffer = emb_memcard_canvases[emb_memcard_canvas_index];
         emb_memcard_menu.size = 0x2000;
-        emb_memcard_menu.file_type = 4;
+        emb_memcard_menu.file_type = MEMCARD_FILE_EMBLEM;
         emb_memcard_next_state = EMB_MEMCARD_SAVE_PROC;
     } else if (action == 2) {
         emb_memcard_next_state = EMB_MEMCARD_LOAD_PROC;

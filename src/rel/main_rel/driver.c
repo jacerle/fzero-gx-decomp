@@ -1,3 +1,8 @@
+#include "game/car_id.h"
+#include "game/main_rel/car_flags.h"
+#include "game/float_constants.h"
+#include "runtime/va_list.h"
+#include "dolphin/vi.h"
 #include "rel/main_rel/_prolog_b_api.h"
 #include "rel/main_rel/mdlload_api.h"
 #include "dol/mathutil_angle.h"
@@ -28,17 +33,9 @@
 #include "rel/main_rel/car.h"
 #include "game/chara_id.h"
 
-typedef struct {
-    signed char gpr;
-    signed char fpr;
-    unsigned short reserved;
-    char *input_arg_area;
-    char *reg_save_area;
-} DriverVaListState;
-
-
 
 #include "game/vec3.h"
+#include "dol/printf.h"
 
 typedef Vec3 DriverVec;
 #include "game/skeleton.h"
@@ -46,32 +43,18 @@ typedef Vec3 DriverVec;
 #include "rel/main_rel/archive.h"
 #include "rel/main_rel/sel_static_api.h"
 
-typedef DriverVaListState VsprintfVaList;
 
-typedef void (*VIRetraceCallback)(u32 retraceCount);
 
 extern VIRetraceCallback VISetPreRetraceCallback(VIRetraceCallback callback);
 extern VIRetraceCallback VISetPostRetraceCallback(VIRetraceCallback callback);
 extern void driver_load(s8 car_kind, s8 chara_id, Driver *driver, s32 arc, Vec3 *seat);
-extern u32 av_disp_calc_tex_size(void *list);
-extern void av_load_free_texture_list(void *value);
+extern u32 av_disp_calc_tex_size(struct AvTextureList *list);
 extern void driver_draw(Driver *self, s32 enlarged);
 extern void driver_update(Driver *driver, CarBody *car);
 extern void driver_calc_mtxA_from_pose(DriverPose *pose, u32 joint);
-extern void debug_text_printf(const char *format, ...);
-extern void debug_text_set_color(u8 color_code);
 #include "mathutil_data.h"
-extern void driver_init_pose(Driver *obj, Skeleton *src, s8 kind, s8 type, Vec3 *seat);
-extern void **av_disp_get_mtx_table(void);
-extern void av_disp_reset_model_mtxs(AvModel *, void *);
 extern void driver_update_torso(Driver *driver, CarBody *veh);
 extern void driver_update_head(Driver *driver, CarBody *veh);
-#ifdef __MWERKS__
-extern s32 vsprintf(u32 s, u32 format, u32 args);
-#else
-#include <stdarg.h>
-extern int vsprintf(char *buf, const char *format, va_list args);
-#endif
 extern void mathutil_mtxA_to_euler_zyx(void *self);
 extern void driver_update_arm(Driver *obj, CarBody *body, s32 side);
 extern void skl_set_mtxA_rot_from_x_axis(Vec3 *dir);
@@ -79,7 +62,7 @@ extern void skl_set_mtxA_rot_from_x_axis(Vec3 *dir);
 DriverJointIds driver_joint_ids = {0x00, 0x01, 0x05, 0x07, 0x08, 0x0C, 0x0D, 0x10, 0x12, 0x17};
 
 void driver_load_for_cars(Car *cars, u32 count) {
-    Car *e;
+    Car *car;
     u32 i;
     s32 t;
     s32 j;
@@ -88,22 +71,22 @@ void driver_load_for_cars(Car *cars, u32 count) {
     Vec3 *vec;
 
     for (i = 0; i < count; i++) {
-        e = cars + i;
+        car = cars + i;
         for (t = 0; t < 3; t++) {
-            e->drivers[t] = 0;
+            car->drivers[t] = 0;
         }
     }
 
-    e = cars;
-    for (i = 0; i < count; i++, e++) {
-        c = e->kind;
+    car = cars;
+    for (i = 0; i < count; i++, car++) {
+        c = car->kind;
         if (c < 0) {
             continue;
         }
         if (c == 0x22 || c == 0x27) {
             continue;
         }
-        if (e->flags & 0x100000) {
+        if (car->flags & CAR_FLAG_COMMON_FILES) {
             continue;
         }
         for (j = 0; j < 3; j++) {
@@ -113,10 +96,10 @@ void driver_load_for_cars(Car *cars, u32 count) {
                 v = sels_get_partner_chara_id(c, (j - 1));
             }
             if (v >= 0) {
-                if (!(c >= 0x29 && e->parts != 0)) {
+                if (!(c >= 0x29 && car->parts != 0)) {
                     vec = 0;
                 } else {
-                    s16 k = e->parts[1].index; /* the cockpit */
+                    s16 k = car->parts[1].index; /* the cockpit */
                     if (k >= 0x19 && k <= 0x31) {
                         vec = &driver_cockpit_seat_offsets[k - 0x19];
                     } else {
@@ -125,12 +108,12 @@ void driver_load_for_cars(Car *cars, u32 count) {
                 }
                 if (vec) {
                     Vec3 seat_point;
-                    psvec_add(vec, parts_get_cockpit_point(e->parts), &seat_point);
+                    psvec_add(vec, parts_get_cockpit_point(car->parts), &seat_point);
                     vec = &seat_point;
                 }
-                e->drivers[j] = alloc_zeroed_from_heap(__OSCurrHeap, sizeof(Driver), "driver.c", 0x9e);
-                if (e->drivers[j] != 0) {
-                    driver_load(c, v, e->drivers[j], e->archive_id, vec);
+                car->drivers[j] = alloc_zeroed_from_heap(__OSCurrHeap, sizeof(Driver), "driver.c", 0x9e);
+                if (car->drivers[j] != 0) {
+                    driver_load(c, v, car->drivers[j], car->archive_id, vec);
                 }
             }
         }
@@ -212,7 +195,6 @@ void driver_free_for_car(Car *car) {
     }
 }
 
-
 void driver_update_for_car(Car *car) {
     s32 index;
 
@@ -224,7 +206,6 @@ void driver_update_for_car(Car *car) {
         }
     }
 }
-
 
 void driver_draw_for_car(Car *car, s32 enlarged) {
     s32 index;
@@ -251,7 +232,7 @@ void driver_load_list(void) {
     s32 index;
 
     for (index = 0; index < 44; index++) {
-        driver_load(41, index, driver_list[index], -1, NULL);
+        driver_load(CAR_GARAGE, index, driver_list[index], -1, NULL);
     }
 }
 
@@ -303,7 +284,7 @@ static inline void driver_init(Driver *obj, s8 kind, s8 chara_id) {
     obj->head_roll = 0.0f;
     vec_set_xyz(&obj->seat_offset, 0.0f, 0.0f, 0.0f);
     obj->chara_id = chara_id;
-    obj->in_custom_car = (kind >= 0x29);
+    obj->in_custom_car = kind >= CAR_GARAGE;
     if (obj->in_custom_car != 0) {
         if (chara_id == CHARA_DAI) {
             vec_set_xyz(&obj->seat_offset, 0.0f, 0.0f, -0.1f);
@@ -331,7 +312,7 @@ void driver_init_pose(Driver *obj, Skeleton *src, s8 kind, s8 type, Vec3 *seat) 
     if (src != NULL) {
         joints = obj->joints;
         for (i = 0; i < 10; i++, joints++) {
-            mathutil_mtx_copy(src->joints[(s8)(&driver_joint_ids.root_joint_id)[i]].mtx, *joints);
+            mathutil_mtx_copy(src->joints[((s8 *)&driver_joint_ids)[i]].mtx, *joints);
         }
         obj->hand_offset[0].x = src->joints[9].mtx[0][3];
         obj->hand_offset[0].y = src->joints[9].mtx[1][3];
@@ -388,11 +369,11 @@ void driver_load(s8 car_kind, s8 chara_id, Driver *driver, s32 arc, Vec3 *seat) 
     driver->part_count = rob_100_part_counts[index];
 
     if (arc != -1) {
-        archive_set_enabled( (1));
-        archive_set_disc_fallback( (1));
+        archive_set_enabled(1);
+        archive_set_disc_fallback(1);
         ArchiveSetCurrent(arc);
     } else {
-        archive_set_enabled( (0));
+        archive_set_enabled(0);
     }
 
     archive_change_dir("chara");
@@ -402,8 +383,8 @@ void driver_load(s8 car_kind, s8 chara_id, Driver *driver, s32 arc, Vec3 *seat) 
     sprintf(buffer, "%s_100.gma", format_value);
     driver->model = archive_load_gma(buffer, driver->textures);
     archive_change_dir("..");
-    archive_set_enabled( (0));
-    archive_set_disc_fallback( (0));
+    archive_set_enabled(0);
+    archive_set_disc_fallback(0);
     driver_init_pose(driver, 0, car_kind, chara_id, seat);
 }
 
@@ -447,7 +428,7 @@ void driver_calc_mtxA_from_pose(DriverPose *pose, u32 joint) {
         mathutil_mtxA_set_3x3_rotate_z((s16) (-0x4000 - (pose->upper_arm_rot.z + 0x4000)));
         mathutil_mtxA_rotate_y(pose->upper_arm_rot.y);
         mathutil_mtxA_rotate_x((s16) (-0x4000 - (pose->upper_arm_rot.x + 0x4000)));
-        av_system_mathutil_data->mtxA[0][3] = (f32) -pose->upper_arm_offset.x;
+        av_system_mathutil_data->mtxA[0][3] = -pose->upper_arm_offset.x;
         av_system_mathutil_data->mtxA[1][3] = pose->upper_arm_offset.y;
         av_system_mathutil_data->mtxA[2][3] = pose->upper_arm_offset.z;
         return;
@@ -455,7 +436,7 @@ void driver_calc_mtxA_from_pose(DriverPose *pose, u32 joint) {
         mathutil_mtxA_set_3x3_rotate_z((s16) (0x4000 - (pose->forearm_rot.z - 0x4000)));
         mathutil_mtxA_rotate_y(pose->forearm_rot.y);
         mathutil_mtxA_rotate_x((s16) (0x4000 - (pose->forearm_rot.x - 0x4000)));
-        av_system_mathutil_data->mtxA[0][3] = (f32) -pose->forearm_offset.x;
+        av_system_mathutil_data->mtxA[0][3] = -pose->forearm_offset.x;
         av_system_mathutil_data->mtxA[1][3] = pose->forearm_offset.y;
         av_system_mathutil_data->mtxA[2][3] = pose->forearm_offset.z;
         return;
@@ -468,7 +449,7 @@ void driver_calc_mtxA_from_pose(DriverPose *pose, u32 joint) {
         mathutil_mtxA_set_3x3_rotate_z((s16) (0x4000 - (pose->leg_rot.z - 0x4000)));
         mathutil_mtxA_rotate_y(pose->leg_rot.y);
         mathutil_mtxA_rotate_x((s16) (0x4000 - (pose->leg_rot.x - 0x4000)));
-        av_system_mathutil_data->mtxA[0][3] = (f32) -pose->leg_offset.x;
+        av_system_mathutil_data->mtxA[0][3] = -pose->leg_offset.x;
         av_system_mathutil_data->mtxA[1][3] = pose->leg_offset.y;
         av_system_mathutil_data->mtxA[2][3] = pose->leg_offset.z;
         return;
@@ -485,69 +466,68 @@ void driver_calc_mtxA_from_pose(DriverPose *pose, u32 joint) {
     }
 }
 
-
 static inline s8 driver_get_joint_index(s32 c) {
-	const s8 *p = (const s8 *)&driver_joint_ids;
-	s32 k;
-	for (k = 0; k < 10; k++) {
-		if ((s8)c == *p) {
-			return k;
-		}
-		p++;
-	}
-	return 0;
+    const s8 *p = (const s8 *)&driver_joint_ids;
+    s32 k;
+    for (k = 0; k < 10; k++) {
+        if ((s8)c == *p) {
+            return k;
+        }
+        p++;
+    }
+    return 0;
 }
 
 void driver_draw(Driver *self, s32 enlarged) {
-	s32 i;
-	void **out;
-	void *model;
-	CharacterPart *part;
-	AvModel *rec;
-	s32 ok;
+    s32 i;
+    Mtx **out;
+    AvModelArchive *model;
+    CharacterPart *part;
+    AvModel *rec;
+    s32 ok;
 
-	model = self->model;
-	out = av_disp_get_mtx_table();
-	mathutil_mtxA_push();
-	for (i = 0; i < self->part_count; i++) {
-		part = &self->parts[i];
-		rec = (AvModel *)av_load_find_model(model, part->model_name);
-		if (rec != 0) {
-			mathutil_mtxA_from_mtxB_translate(&self->pos);
-			mathutil_mtxA_rotate_z(self->rot_z);
-			mathutil_mtxA_rotate_y(self->rot_y);
-			mathutil_mtxA_rotate_x(self->rot_x);
-			if (self->in_custom_car != 0) {
-				mathutil_mtxA_translate(&driver_custom_car_offsets[self->chara_id]);
-			}
-			if (self->in_custom_car != 0) {
-				mathutil_mtxA_scale_uniform(driver_custom_car_scales[self->chara_id]);
-			}
-			ok = 1;
-			if ((rec->flags & 0xC) != 0 && part->joints != NULL) {
-				s32 j;
-				for (j = 0; j < rec->matrixCount; j++) {
-					const s8 *str = (const s8 *)part->joints;
-					u8 c = str[j];
-					s8 idx = driver_get_joint_index(c);
-					out[j] = self->joints[idx];
-				}
-			} else if ((rec->flags & 0xC) != 0) {
-				av_disp_reset_model_mtxs(rec, 0);
-			} else {
-				ok = 0;
-			}
-			if (ok != 0) {
-				if (enlarged != 0) {
-					mathutil_mtxA_scale_uniform(5.0f);
-					objput_set_cull_radius_scale(5.0f);
-				}
-				gxutil_load_pos_nrm_mtxA();
-				objput_draw_model_immediate(rec);
-			}
-		}
-	}
-	mathutil_mtxA_pop();
+    model = self->model;
+    out = av_disp_get_mtx_table();
+    mathutil_mtxA_push();
+    for (i = 0; i < self->part_count; i++) {
+        part = &self->parts[i];
+        rec = av_load_find_model(model, part->model_name);
+        if (rec != 0) {
+            mathutil_mtxA_from_mtxB_translate(&self->pos);
+            mathutil_mtxA_rotate_z(self->rot_z);
+            mathutil_mtxA_rotate_y(self->rot_y);
+            mathutil_mtxA_rotate_x(self->rot_x);
+            if (self->in_custom_car != 0) {
+                mathutil_mtxA_translate(&driver_custom_car_offsets[self->chara_id]);
+            }
+            if (self->in_custom_car != 0) {
+                mathutil_mtxA_scale_uniform(driver_custom_car_scales[self->chara_id]);
+            }
+            ok = 1;
+            if ((rec->flags & (AV_MODEL_STITCHED | AV_MODEL_SKINNED)) != 0 && part->joints != NULL) {
+                s32 j;
+                for (j = 0; j < rec->matrixCount; j++) {
+                    const s8 *str = (const s8 *)part->joints;
+                    u8 c = str[j];
+                    s8 idx = driver_get_joint_index(c);
+                    out[j] = &self->joints[idx];
+                }
+            } else if ((rec->flags & (AV_MODEL_STITCHED | AV_MODEL_SKINNED)) != 0) {
+                av_disp_reset_model_mtxs(rec, 0);
+            } else {
+                ok = 0;
+            }
+            if (ok != 0) {
+                if (enlarged != 0) {
+                    mathutil_mtxA_scale_uniform(5.0f);
+                    objput_set_cull_radius_scale(5.0f);
+                }
+                gxutil_load_pos_nrm_mtxA();
+                objput_draw_model_immediate(rec);
+            }
+        }
+    }
+    mathutil_mtxA_pop();
 }
 
 // Initializes the driver's chara_id from the active configuration and shared systems.
@@ -591,15 +571,15 @@ void driver_update_torso(Driver *driver, CarBody *veh)
     } else {
         f32 rad = -veh->angular_momentum.y / veh->inertia_y;
         f32 side_speed = 0.5f * (veh->local_momentum.x / veh->mass);
-        f32 yaw = 50.0f * side_speed + 10.0f * (57.2957763671875f * rad);
-        f32 roll = -10.0f * (side_speed + 57.2957763671875f * rad);
+        f32 yaw = 50.0f * side_speed + 10.0f * (57.295776f * rad);
+        f32 roll = -10.0f * (side_speed + 57.295776f * rad);
         f32 speed_z;
         f32 limit;
         s32 locked;
 
         speed_z = veh->local_momentum.z / veh->mass;
 
-        driver->pitch += 0.2f * (-30.0f * ((speed_z < -1.8518518209457397f ? -(1.8518518209457397f + speed_z) : 0.0f) / 4.166666507720947f) - driver->pitch);
+        driver->pitch += 0.2f * (-30.0f * ((speed_z < -1.8518518f ? -(1.8518518f + speed_z) : 0.0f) / 4.1666665f) - driver->pitch);
 
         locked = 0;
         if (driver->in_custom_car != 0) {
@@ -623,9 +603,9 @@ void driver_update_torso(Driver *driver, CarBody *veh)
         }
         driver->roll += 0.2f * (roll - driver->roll);
     }
-    mathutil_mtxA_rotate_z((182.04444885253906f * driver->pitch));
-    mathutil_mtxA_rotate_y((s32)(182.04444885253906f * driver->yaw));
-    mathutil_mtxA_rotate_x((s32)(182.04444885253906f * driver->roll));
+    mathutil_mtxA_rotate_z((ANGLE_PER_DEGREE * driver->pitch));
+    mathutil_mtxA_rotate_y((s32)(ANGLE_PER_DEGREE * driver->yaw));
+    mathutil_mtxA_rotate_x((s32)(ANGLE_PER_DEGREE * driver->roll));
     mathutil_mtxA_to_mtx(driver->joints[1]);
 }
 
@@ -641,15 +621,15 @@ void driver_update_head(Driver *driver, CarBody *veh) {
 
         yaw_rate = -veh->angular_momentum.y / veh->inertia_y;
         speed = -veh->local_momentum.z / veh->mass;
-        speed -= 0.46296295523643494f;
+        speed -= 0.46296296f;
         if (speed < 0.0f) {
             speed = 0.0f;
         }
-        speed = speed / 4.166666507720947f;
+        speed = speed / 4.1666665f;
         if (speed > 1.0f) {
             speed = 1.0f;
         }
-        yaw = 15.0f * (57.2957763671875f * yaw_rate);
+        yaw = 15.0f * (57.295776f * yaw_rate);
         speed = speed * (-30.0f * veh->steer);
         roll = yaw + speed;
         if (roll > 45.0f) {
@@ -660,9 +640,9 @@ void driver_update_head(Driver *driver, CarBody *veh) {
         driver->head_roll = driver->head_roll + 0.1f * (roll - driver->head_roll);
     }
     mathutil_mtxA_mult_right(driver->mtx[3]);
-    mathutil_mtxA_rotate_x((s32)(182.04444885253906f * (0.75f * driver->yaw)));
-    mathutil_mtxA_rotate_y((s32)(182.04444885253906f * driver->pitch));
-    mathutil_mtxA_rotate_z((182.04444885253906f * driver->head_roll));
+    mathutil_mtxA_rotate_x((s32)(ANGLE_PER_DEGREE * (0.75f * driver->yaw)));
+    mathutil_mtxA_rotate_y((s32)(ANGLE_PER_DEGREE * driver->pitch));
+    mathutil_mtxA_rotate_z((ANGLE_PER_DEGREE * driver->head_roll));
     mathutil_mtxA_to_mtx(driver->joints[2]);
     mathutil_mtxA_pop();
 }
@@ -679,15 +659,15 @@ void driver_update_arm(Driver *obj, CarBody *body, s32 side) {
     DriverVec dir;
     DriverVec bend;
     DriverVec mid;
-    f32 a;
-    f32 b;
+    f32 local_turn;
+    f32 body_turn;
     f32 offset_x;
     MtxPtr mtx;
     DriverVec *ofs;
     s32 first_joint;
     s32 second_joint;
     MtxPtr second_mtx;
-    f32 v;
+    f32 steer;
     f32 r1sq;
     f32 x;
     f32 y;
@@ -696,9 +676,9 @@ void driver_update_arm(Driver *obj, CarBody *body, s32 side) {
     f32 dist;
 
     if (body != NULL) {
-        v = body->steer;
+        steer = body->steer;
     } else {
-        v = 0.0f;
+        steer = 0.0f;
     }
     if (side != 0) {
         mtx = obj->mtx[1];
@@ -706,12 +686,12 @@ void driver_update_arm(Driver *obj, CarBody *body, s32 side) {
         ofs = &obj->hand_offset[0];
         first_joint = 3;
         second_joint = 4;
-        if (v > 0.0f) {
-            a = v;
-            b = 0.0f;
+        if (steer > 0.0f) {
+            local_turn = steer;
+            body_turn = 0.0f;
         } else {
-            a = 0.0f;
-            b = v;
+            local_turn = 0.0f;
+            body_turn = steer;
         }
     } else {
         mtx = obj->mtx[2];
@@ -719,26 +699,26 @@ void driver_update_arm(Driver *obj, CarBody *body, s32 side) {
         ofs = &obj->hand_offset[1];
         first_joint = 5;
         second_joint = 6;
-        if (v > 0.0f) {
-            a = 0.0f;
-            b = v;
+        if (steer > 0.0f) {
+            local_turn = 0.0f;
+            body_turn = steer;
         } else {
-            a = v;
-            b = 0.0f;
+            local_turn = steer;
+            body_turn = 0.0f;
         }
     }
 
     mathutil_mtxA_push();
-    mathutil_mtxA_rotate_x((s32)(182.04445f * (25.0f * b)));
+    mathutil_mtxA_rotate_x((s32)(ANGLE_PER_DEGREE * (25.0f * body_turn)));
     mathutil_mtxA_mult_right(mtx);
-    mathutil_mtxA_rotate_x((s32)(182.04445f * (25.0f * a)));
+    mathutil_mtxA_rotate_x((s32)(ANGLE_PER_DEGREE * (25.0f * local_turn)));
     mtx = obj->joints[first_joint];
     mathutil_mtxA_to_mtx(mtx);
 
     mathutil_mtxA_from_identity();
     mathutil_mtxA_set_translate(ofs);
     mathutil_mtxA_translate_x(offset_x);
-    mathutil_mtxA_rotate_z((182.04445f * (-60.0f * v)));
+    mathutil_mtxA_rotate_z((ANGLE_PER_DEGREE * (-60.0f * steer)));
     mathutil_mtxA_translate_xyz(-offset_x, 0.0f, 0.02f);
     psvec_set(&tip.x, MTXA[2][3], MTXA[1][3], MTXA[0][3]);
     second_mtx = obj->joints[second_joint];
@@ -749,7 +729,7 @@ void driver_update_arm(Driver *obj, CarBody *body, s32 side) {
     dir.z = tip.z - av_system_mathutil_data->mtxA[2][3];
     dist = mathutil_sqrt(mathutil_sum_of_sq_3(dir.x, dir.y, dir.z));
     mathutil_vec_normalize_len(&dir);
-    skl_set_mtxA_rot_from_x_axis( (Vec3 *)(void *)(&dir));
+    skl_set_mtxA_rot_from_x_axis((Vec3 *)(void *)(&dir));
 
     upper_len = obj->upper_arm;
     r1sq = upper_len * upper_len;
@@ -767,14 +747,14 @@ void driver_update_arm(Driver *obj, CarBody *body, s32 side) {
     mid.y = mtx[1][3] + bend.y;
     mid.z = mtx[2][3] + bend.z;
     mathutil_vec_normalize_len(&bend);
-    skl_set_mtxA_rot_from_x_axis( (Vec3 *)(void *)(&bend));
+    skl_set_mtxA_rot_from_x_axis((Vec3 *)(void *)(&bend));
     mathutil_mtxA_to_mtx(mtx);
 
     bend.x = tip.x - mid.x;
     bend.y = tip.y - mid.y;
     bend.z = tip.z - mid.z;
     mathutil_vec_normalize_len(&bend);
-    skl_set_mtxA_rot_from_x_axis( (Vec3 *)(void *)(&bend));
+    skl_set_mtxA_rot_from_x_axis((Vec3 *)(void *)(&bend));
     mathutil_mtxA_set_translate(&mid);
     mathutil_mtxA_to_mtx(second_mtx);
     mathutil_mtxA_pop();
@@ -803,20 +783,12 @@ u32 retrace_get_count(void) {
 
 void debug_text_printf(const char *format, ...) {
     char buffer[0x200];
-#ifdef __MWERKS__
-    VsprintfVaList args;
+    __va_list args;
 
     debug_print_set_kind(0);
-    __builtin_va_info(&args);
-    vsprintf((u32)buffer, (u32)(format), (u32)(VsprintfVaList *)(&args));
-#else
-    va_list args;
-
-    debug_print_set_kind(0);
-    va_start(args, format);
+    PPC_VA_START(args, format);
     vsprintf(buffer, format, args);
-    va_end(args);
-#endif
+    PPC_VA_END(args);
     debug_print_puts(buffer);
 }
 
@@ -848,7 +820,6 @@ void debug_text_clear(void) {
     debug_print_set_kind(0);
     debug_print_init();
 }
-
 
 /* retail data of this TU that follows the driver_calc_mtxA_from_pose switch table */
 Vec3 driver_seat_positions[44] = {
@@ -977,7 +948,7 @@ DriverPose driver_poses[44] = {
     {910, -6428, 15099, {-22007, 12958, -27669}, {21023, 12262, 14795}, 910, {30063, 14499, 30174}, 0.162572f, 0.075609f,
      {-0.064056f, 0.059576f, 0.049549f}, {-0.099063f, 0.040957f, -0.066792f}, {-0.028085f, -0.059153f, -0.005174f}, {-0.09f, 0.1f, -0.21f}, 0.122911f, 0.155167f},
     {910, 0, 15987, {-20222, 11248, -31024}, {24791, 13902, 13418}, 910, {-18385, 14812, -18647}, 0.308951f, -0.003616f,
-     {-0.071675f, 0.182083f, 8.8e-05f}, {-0.121221f, 0.173718f, -0.093569f}, {-0.111384f, -0.024827f, -0.002229f}, {-0.115f, 0.195f, -0.185f}, 0.106285f, 0.094081f},
+     {-0.071675f, 0.182083f, 8.8e-5f}, {-0.121221f, 0.173718f, -0.093569f}, {-0.111384f, -0.024827f, -0.002229f}, {-0.115f, 0.195f, -0.185f}, 0.106285f, 0.094081f},
     {2912, -2254, 16372, {-14387, 11186, -16873}, {10250, 14666, 8067}, 2912, {16384, 15150, 16384}, 0.226503f, 0.036251f,
      {-0.116148f, 0.163525f, 0.026369f}, {-0.119312f, 0.096146f, -0.097585f}, {-0.055f, -0.073867f, -0.018575f}, {-0.1f, 0.115f, -0.26f}, 0.141118f, 0.164643f},
     {2730, -631, 12767, {26894, 13525, 22320}, {19803, 8138, 14440}, 2730, {-25985, 12741, -27213}, 0.192352f, 0.023132f,
@@ -1066,5 +1037,4 @@ Vec3 driver_cockpit_seat_offsets[25] = {
     {0.0f, 0.12f, 0.11f},
     {0.0f, 0.16f, -0.01f},
 };
-
 

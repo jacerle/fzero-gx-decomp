@@ -1,3 +1,4 @@
+#include "game/sprite_flags.h"
 #include "rel/main_rel/frustum_api.h"
 #include "dolphin/os/OSRtc.h"
 #include "dolphin/gx/GXInternal.h"
@@ -31,10 +32,7 @@
 
 /* A color. */
 
-
-extern u8 game_reset_saved_data[4];
 #include "game/game_main.h"
-extern GamePad pad_buttons[4];
 #include "game/mode.h"
 #include "game/pad_state.h"
 
@@ -48,9 +46,17 @@ extern GamePad pad_buttons[4];
 #if VERSION == VERSION_PAL
 extern GXRenderModeObj GXPal528IntDf;
 extern GXRenderModeObj GXEurgb60Hz480IntDf;
-extern u32 savedEuRgb60Mode;
 #endif
 
+/* prog_question->state */
+#define PROG_ASK 0
+#define PROG_NOTHING 1  /* draws nothing; nothing sets it */
+#define PROG_ANSWERED 2
+#define PROG_SWITCH 3  /* the screen changes its mode */
+#define PROG_SHOW_ANSWER 4
+#define PROG_RESTART 5  /* the title asks again after a fade */
+
+/* tv_mode_question.state (PAL) */
 
 void prog_draw_question(void);
 s32 prog_step_question(void);
@@ -61,7 +67,7 @@ u8 tv_mode_language = 0; /* the language the question started in */
 #endif
 u32 screen_mode;
 #if VERSION != VERSION_JPN
-void *prog_question_fade_arg; /* the title scene's task manager */
+TaskManager *prog_question_fade_arg; /* the title scene's task manager */
 #endif
 s32 screen_show_border_lines;
 #if VERSION == VERSION_PAL
@@ -124,7 +130,7 @@ u16 screen_get_xfb_height(void) {
 
 // Return 1 when the screen mode is wide.
 s8 screen_is_wide(void) {
-    if ((s32)screen_mode == 1 || (s32)screen_mode == 2) {
+    if ((s32)screen_mode == SCREEN_WIDE || (s32)screen_mode == SCREEN_LETTERBOX) {
         return 1;
     }
     return 0;
@@ -141,8 +147,8 @@ void prog_init_question(void) {
             ticks = (OS_BUS_CLOCK >> 2) / 1000;
         } while (((OSGetTick() / ticks) - (start / ticks)) < 500);
         pad_update();
-        if (PAD_BIT(pad_buttons[0].held.buttons, 9) || PAD_BIT(pad_buttons[1].held.buttons, 9) ||
-            PAD_BIT(pad_buttons[2].held.buttons, 9) || PAD_BIT(pad_buttons[3].held.buttons, 9) ||
+        if (PAD_BIT(pad_buttons[0].held.buttons, PAD_B) || PAD_BIT(pad_buttons[1].held.buttons, PAD_B) ||
+            PAD_BIT(pad_buttons[2].held.buttons, PAD_B) || PAD_BIT(pad_buttons[3].held.buttons, PAD_B) ||
             OSGetProgressiveMode() != 0) {
             prog_question->enabled = 1;
             return;
@@ -155,9 +161,9 @@ void prog_init_question(void) {
 
 void prog_start_question(void) {
 #if VERSION != VERSION_PAL
-    screen_mode = 0;
+    screen_mode = SCREEN_NORMAL;
     if ((s32)prog_question->enabled != 0) {
-        prog_question->state = 0;
+        prog_question->state = PROG_ASK;
         prog_question->progressive = 1;
         prog_question->timer = 600;
     }
@@ -190,15 +196,15 @@ void prog_draw_question(void) {
     GXColor color;
 
     font_reset();
-    font_set_type(42);
-    font_enable_flags(0x80000000);
+    font_set_type(FONT_ASC_24x24);
+    font_enable_flags(FONT_PROPORTIONAL);
     font_set_style(0);
     color = (GXColor){0xFF, 0xFF, 0xFF, 0x00};
     font_set_color(color);
     font_set_z(0.1f);
-    font_set_align(9);
+    font_set_align(TEXT_CENTER | TEXT_MIDDLE);
     switch (prog_question->state) {
-    case 0:
+    case PROG_ASK:
         font_set_pos(320.0f, 184.0f);
         font_print_furigana_markup(s_display_in);
         font_set_pos(320.0f, 221.0f);
@@ -216,7 +222,7 @@ void prog_draw_question(void) {
             font_print(s_cursor_no);
         }
         break;
-    case 4:
+    case PROG_SHOW_ANSWER:
         font_set_pos(320.0f, 184.0f);
         font_print_furigana_markup(s_set_to);
         font_set_pos(320.0f, 258.0f);
@@ -228,7 +234,7 @@ void prog_draw_question(void) {
             font_print_furigana_markup(s_interlace);
         }
         break;
-    case 1:
+    case PROG_NOTHING:
         return;
     }
 }
@@ -351,8 +357,8 @@ void prog_draw_question(void) {
     GXColor color;
 
     font_reset();
-    font_set_type(42);
-    font_enable_flags(0x80000000);
+    font_set_type(FONT_ASC_24x24);
+    font_enable_flags(FONT_PROPORTIONAL);
     font_set_style(0);
     color = (GXColor){0xFF, 0xFF, 0xFF, 0x00};
     font_set_color(color);
@@ -360,28 +366,28 @@ void prog_draw_question(void) {
     font_set_space_scale(0.5f);
 #endif
     font_set_z(0.1f);
-    font_set_align(9);
+    font_set_align(TEXT_CENTER | TEXT_MIDDLE);
     switch (prog_question->state) {
-    case 0:
-    case 5:
+    case PROG_ASK:
+    case PROG_RESTART:
         font_set_pos(320.0f, 184.0f);
         font_print_furigana_markup(displayIn[main_language]);
         font_set_pos(320.0f, 221.0f);
         font_print_furigana_markup(progQuestion[main_language]);
         font_set_pos(256.0f, 258.0f);
         font_print_furigana_markup(yes[main_language]);
-        if ((s32)prog_question->progressive == 1 && prog_question->state != 5) {
+        if ((s32)prog_question->progressive == 1 && prog_question->state != PROG_RESTART) {
             font_set_pos(256.0f, 258.0f);
             font_print(cursorYes[main_language]);
         }
         font_set_pos(384.0f, 258.0f);
         font_print_furigana_markup(no[main_language]);
-        if ((s32)prog_question->progressive != 1 && prog_question->state != 5) {
+        if ((s32)prog_question->progressive != 1 && prog_question->state != PROG_RESTART) {
             font_set_pos(384.0f, 258.0f);
             font_print(cursorNo[main_language]);
         }
         break;
-    case 4:
+    case PROG_SHOW_ANSWER:
         font_set_pos(320.0f, 184.0f);
         font_print_furigana_markup(setTo[main_language]);
         font_set_pos(320.0f, 221.0f);
@@ -401,7 +407,7 @@ void prog_draw_question(void) {
             font_print_furigana_markup(wasSet[main_language]);
         }
         break;
-    case 1:
+    case PROG_NOTHING:
         return;
     }
 }
@@ -418,21 +424,21 @@ s32 prog_step_question(void) {
 #endif
 
     left = 1;
-    if (!PAD_BIT(pad_any_buttons.pressed.buttons, 0) && !PAD_BIT(pad_any_buttons.pressed.analog, 0)) {
+    if (!PAD_BIT(pad_any_buttons.pressed.buttons, PAD_LEFT) && !PAD_BIT(pad_any_buttons.pressed.analog, PAD_STICK_LEFT)) {
         left = 0;
     }
     right = 1;
-    if (!PAD_BIT(pad_any_buttons.pressed.buttons, 1) && !PAD_BIT(pad_any_buttons.pressed.analog, 1)) {
+    if (!PAD_BIT(pad_any_buttons.pressed.buttons, PAD_RIGHT) && !PAD_BIT(pad_any_buttons.pressed.analog, PAD_STICK_RIGHT)) {
         right = 0;
     }
-    button_a = PAD_BIT(pad_any_buttons.pressed.buttons, 8);
+    button_a = PAD_BIT(pad_any_buttons.pressed.buttons, PAD_A);
     switch (prog_question->state) {
-    case 0:
+    case PROG_ASK:
 #if VERSION != VERSION_JPN
         screen_fade_set_alpha(0.0f);
 #endif
         if (((u32)PPC_CNTLZW(((-2147483647 - 1) - OSGetResetCode())) >> 5) != 0) {
-            prog_question->state = 2;
+            prog_question->state = PROG_ANSWERED;
         } else {
             if (left != 0) {
                 prog_question->progressive = 1;
@@ -440,11 +446,11 @@ s32 prog_step_question(void) {
                 prog_question->progressive = 0;
             }
             if ((--prog_question->timer) <= 0 || button_a != 0) {
-                prog_question->state = 2;
+                prog_question->state = PROG_ANSWERED;
             }
         }
         break;
-    case 2:
+    case PROG_ANSWERED:
         if ((s32)prog_question->progressive == 1) {
             prog_question->timer = 100;
             OSSetProgressiveMode(1);
@@ -452,25 +458,25 @@ s32 prog_step_question(void) {
             prog_question->timer = 1;
             OSSetProgressiveMode(0);
         }
-        prog_question->state = 3;
+        prog_question->state = PROG_SWITCH;
         break;
-    case 3:
+    case PROG_SWITCH:
         if (--prog_question->timer <= 0) {
-            prog_question->state = 4;
+            prog_question->state = PROG_SHOW_ANSWER;
             prog_question->timer = 300;
         } else if (prog_question->timer == 70) {
             av_system_set_render_mode(1);
         }
         break;
-    case 4:
+    case PROG_SHOW_ANSWER:
         if ((--prog_question->timer) <= 0 || button_a != 0) {
             return 1;
         }
         break;
 #if VERSION != VERSION_JPN
-    case 5:
+    case PROG_RESTART:
         if (fade_is_active() == 0) {
-            prog_question->state = 0;
+            prog_question->state = PROG_ASK;
             prog_question->progressive = 1;
             prog_question->timer = 600;
         }
@@ -509,7 +515,7 @@ s32 prog_update_question(PROGRESSIVE_ASK_PARAMS) {
             result = 1;
         }
         if (game_reset_saved_data[3] != 0) {
-            screen_mode = 1;
+            screen_mode = SCREEN_WIDE;
             screen_apply_mode(&screen_mode);
         }
     } else if ((s32)prog_question->enabled != 0) {
@@ -529,10 +535,10 @@ void screen_cycle_mode(void) {
     s32 next;
 
     next = screen_mode + 1;
-    if (next > 3) {
-        mode = 0;
+    if (next > SCREEN_NO_OVERSCAN) {
+        mode = SCREEN_NORMAL;
     } else {
-        mode = 3;
+        mode = SCREEN_NO_OVERSCAN;
         if (next >= 0) {
             mode = next;
         }
@@ -553,18 +559,18 @@ void screen_set_mode(u8 value) {
 /* Sets up the framebuffer size of the display mode. */
 static inline void set_overscan(u32 *mode) {
     switch (*mode) {
-    case 0:
-    case 1:
+    case SCREEN_NORMAL:
+    case SCREEN_WIDE:
         GXAdjustForOverscan(av_system_render_mode_ptr, &av_system_render_mode, 0, 16);
         break;
-    case 2:
+    case SCREEN_LETTERBOX:
         av_system_render_mode_ptr->xfbHeight = 360;
         av_system_render_mode_ptr->viHeight = 360;
         av_system_render_mode_ptr->viXOrigin = 40;
         av_system_render_mode_ptr->viYOrigin = 60;
         GXAdjustForOverscan(av_system_render_mode_ptr, &av_system_render_mode, 0, 12);
         break;
-    case 3:
+    case SCREEN_NO_OVERSCAN:
         GXAdjustForOverscan(av_system_render_mode_ptr, &av_system_render_mode, 0, 0);
         break;
     }
@@ -583,16 +589,16 @@ void screen_apply_mode(u32 *mode) {
 
 #if VERSION == VERSION_PAL
     switch (VIGetTvFormat()) {
-    case 0:
+    case VI_NTSC:
         av_system_render_mode_ptr = OSGetProgressiveMode() != 0 ? &GXNtsc480Prog : &GXNtsc480IntDf;
         set_overscan(mode);
         break;
-    case 2:
+    case VI_MPAL:
         av_system_render_mode_ptr = &GXMpal480IntDf;
         set_overscan(mode);
         break;
-    case 1:
-    case 5:
+    case VI_PAL:
+    case VI_EURGB60:
         if (OSGetEuRgb60Mode() == 1) {
             av_system_render_mode_ptr = &GXEurgb60Hz480IntDf;
             set_overscan(mode);
@@ -609,7 +615,7 @@ void screen_apply_mode(u32 *mode) {
     av_system_render_mode_ptr = &av_system_render_mode;
 #else
     switch (VIGetTvFormat()) {
-    case 0:
+    case VI_NTSC:
         if (OSGetProgressiveMode() != 0) {
             *av_system_render_mode_ptr = GXNtsc480Prog;
         } else {
@@ -628,25 +634,25 @@ void screen_apply_mode(u32 *mode) {
     }
 
     switch (*mode) {
-    case 0:
+    case SCREEN_NORMAL:
         GXAdjustForOverscan(av_system_render_mode_ptr, &av_system_render_mode, 0, 16);
         av_system_render_mode_ptr = &av_system_render_mode;
         VIConfigure(&av_system_render_mode);
         VIWaitForRetrace();
         VIWaitForRetrace();
         VIFlush();
-        *mode = 0;
+        *mode = SCREEN_NORMAL;
         break;
-    case 1:
+    case SCREEN_WIDE:
         GXAdjustForOverscan(av_system_render_mode_ptr, &av_system_render_mode, 0, 16);
         av_system_render_mode_ptr = &av_system_render_mode;
         VIConfigure(&av_system_render_mode);
         VIWaitForRetrace();
         VIWaitForRetrace();
         VIFlush();
-        *mode = 1;
+        *mode = SCREEN_WIDE;
         break;
-    case 2:
+    case SCREEN_LETTERBOX:
         av_system_render_mode_ptr->xfbHeight = 360;
         av_system_render_mode_ptr->viHeight = 360;
         av_system_render_mode_ptr->viXOrigin = 40;
@@ -657,16 +663,16 @@ void screen_apply_mode(u32 *mode) {
         VIWaitForRetrace();
         VIWaitForRetrace();
         VIFlush();
-        *mode = 2;
+        *mode = SCREEN_LETTERBOX;
         break;
-    case 3:
+    case SCREEN_NO_OVERSCAN:
         GXAdjustForOverscan(av_system_render_mode_ptr, &av_system_render_mode, 0, 0);
         av_system_render_mode_ptr = &av_system_render_mode;
         VIConfigure(&av_system_render_mode);
         VIWaitForRetrace();
         VIWaitForRetrace();
         VIFlush();
-        *mode = 3;
+        *mode = SCREEN_NO_OVERSCAN;
         break;
     }
 #endif
@@ -697,7 +703,7 @@ void screen_apply_mode(u32 *mode) {
     GXSetCopyFilter(av_system_render_mode_ptr->aa, av_system_render_mode_ptr->sample_pattern, 1, av_system_render_mode_ptr->vfilter);
 
     tv = screen_mode;
-    if (tv == 1 || tv == 2) {
+    if (tv == SCREEN_WIDE || tv == SCREEN_LETTERBOX) {
         flag = 1;
     } else {
         flag = 0;
@@ -742,7 +748,7 @@ s32 prog_is_question_open(void) {
 
     if (mode_current_submode == SMD_TITLE_PROG) {
         state = prog_question->state;
-        if (state == 0 || state == 5) {
+        if (state == PROG_ASK || state == PROG_RESTART) {
             result = 1;
         }
     }
@@ -754,7 +760,7 @@ s32 prog_is_question_restarting(void) {
     s32 result = 0;
 
     if (mode_current_submode == SMD_TITLE_PROG) {
-        if (prog_question->state == 5) {
+        if (prog_question->state == PROG_RESTART) {
             result = 1;
         }
     }
@@ -763,8 +769,8 @@ s32 prog_is_question_restarting(void) {
 }
 
 void prog_restart_question(void) {
-    fade_begin(0, 0x3c, prog_question_fade_arg);
-    prog_question->state = 5;
+    fade_begin(SCREEN_FADE_OUT, 0x3c, prog_question_fade_arg);
+    prog_question->state = PROG_RESTART;
 }
 #endif
 
@@ -775,7 +781,7 @@ static char *tv_mode_text(s16 message, s16 language);
 void tv_mode_start_question(void) {
     tv_mode_question.use60 = savedEuRgb60Mode != 0;
     tv_mode_question.timer = 0;
-    tv_mode_question.state = 0;
+    tv_mode_question.state = TV_MODE_ASK;
     OSSetEuRgb60Mode(0);
     screen_apply_mode(&screen_mode);
     tv_mode_language = main_language;
@@ -789,16 +795,16 @@ s16 tv_mode_update_question(void) {
     GXColor color;
 
     font_reset();
-    font_set_type(42);
-    font_enable_flags(0x80000000);
+    font_set_type(FONT_ASC_24x24);
+    font_enable_flags(FONT_PROPORTIONAL);
     font_set_style(0);
-    font_set_align(9);
+    font_set_align(TEXT_CENTER | TEXT_MIDDLE);
     color = (GXColor){0xFF, 0xFF, 0xFF, 0x00};
     font_set_color(color);
     font_set_z(0.1f);
     font_set_space_scale(0.5f);
     switch (tv_mode_question.state) {
-    case 0:
+    case TV_MODE_ASK:
         font_set_pos(320.0f, 240.0f);
         font_set_scale(0.75f, 0.75f);
         font_printf(tv_mode_text(0, tv_mode_language));
@@ -824,26 +830,26 @@ s16 tv_mode_update_question(void) {
         }
         font_set_pos(480.0f, 360.0f);
         font_printf("%s", tv_mode_text(2, tv_mode_language));
-        if (PAD_BIT(pad_any_buttons.pressed.buttons, 0) || PAD_BIT(pad_any_buttons.pressed.analog, 0)) {
+        if (PAD_BIT(pad_any_buttons.pressed.buttons, PAD_LEFT) || PAD_BIT(pad_any_buttons.pressed.analog, PAD_STICK_LEFT)) {
             move = 1;
         }
-        if (PAD_BIT(pad_any_buttons.pressed.buttons, 1) || PAD_BIT(pad_any_buttons.pressed.analog, 1)) {
+        if (PAD_BIT(pad_any_buttons.pressed.buttons, PAD_RIGHT) || PAD_BIT(pad_any_buttons.pressed.analog, PAD_STICK_RIGHT)) {
             move--;
         }
         answer = tv_mode_question.use60 + move;
         tv_mode_question.use60 = CLAMP_LOW_FIRST(answer, 0, 1);
-        if (tv_mode_question.timer > 600 || (tv_mode_question.timer > 60 && PAD_BIT(pad_any_buttons.pressed.buttons, 8))) {
-            tv_mode_question.state = 1;
+        if (tv_mode_question.timer > 600 || (tv_mode_question.timer > 60 && PAD_BIT(pad_any_buttons.pressed.buttons, PAD_A))) {
+            tv_mode_question.state = TV_MODE_SHOW_ANSWER;
             tv_mode_question.timer = 0;
         }
         break;
-    case 1:
+    case TV_MODE_SHOW_ANSWER:
         font_set_pos(320.0f, 240.0f);
         font_set_scale(0.75f, 0.75f);
         rate = tv_mode_question.use60 ? 60 : 50;
         font_printf(tv_mode_text(3, tv_mode_language), rate);
-        if (tv_mode_question.timer > 180 || (tv_mode_question.timer > 60 && PAD_BIT(pad_any_buttons.pressed.buttons, 8))) {
-            tv_mode_question.state = 2;
+        if (tv_mode_question.timer > 180 || (tv_mode_question.timer > 60 && PAD_BIT(pad_any_buttons.pressed.buttons, PAD_A))) {
+            tv_mode_question.state = TV_MODE_DONE;
             if (tv_mode_question.use60) {
                 OSSetEuRgb60Mode(1);
             } else {
@@ -852,7 +858,7 @@ s16 tv_mode_update_question(void) {
             screen_apply_mode(&screen_mode);
         }
         break;
-    case 2:
+    case TV_MODE_DONE:
         return 1;
     }
     tv_mode_question.timer++;

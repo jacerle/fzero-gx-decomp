@@ -1,6 +1,7 @@
 #ifndef DOLPHIN_AX_H
 #define DOLPHIN_AX_H
 
+#include "dolphin/axart.h"
 #include "types.h"
 #include "version.h"
 #include "dolphin/os/OSTime.h"
@@ -283,5 +284,41 @@ void __AXSyncPBs(u32 lessDspCycles);
 AXPB* __AXGetPBs(void);
 void __AXVPBInit(void);
 void __AXVPBQuit(void);
+
+/* dol/ax/AX.c */
+void AXInit(void);
+/* dol/ax/AXAlloc.c */
+void AXSetVoicePriority(AXVPB *voice, u32 priority);
+AXVPB *__AXGetStackHead(u32 priority);
+void __AXPushCallbackStack(AXVPB *voice);
+void __AXPushFreeStack(AXVPB *voice);
+/* dol/ax/AXCL.c */
+extern u32 __AXClMode;
+/* dol/ax/AXComp.c */
+extern u16 __AXCompressorTable[3360];
+/* dol/ax/AXVPB.c */
+void AXSetVoiceState(AXVPB* p, u16 state);
+void AXSetVoiceSrcRatio(AXVPB* p, float ratio);
+void AXSetVoiceItdTarget(AXVPB* p, u16 lShift, u16 rShift);
+void AXSetVoiceItdOn(AXVPB* p);
+void __AXSetPBDefault(AXVPB* p);
+/* dol/ax/DSPCode.c */
+extern u16 axDspSlaveLength;
+
+/* dol/ax/AXVPB.c */
+void AXSetVoiceSrc(AXVPB* p, AXPBSRC* src_);
+void AXSetVoiceAdpcmLoop(AXVPB* p, AXPBADPCMLOOP* adpcmloop);
+void AXSetVoiceAddr(AXVPB* p, AXPBADDR* addr);
+void AXSetVoiceAdpcm(AXVPB* p, AXPBADPCM* adpcm);
+
+/* dol/ax/AXAlloc.c */
+void AXFreeVoice(AXVPB *voice);
+
+/* dol/ax/AXAux.c */
+void AXRegisterAuxACallback(void (*callback)(void *data, void *context), void *context);
+void AXRegisterAuxBCallback(void (*callback)(void *data, void *context), void *context);
+
+/* dol/ax/AXVPB.c */
+void AXSetVoiceSrcType(AXVPB* p, u32 type);
 
 #endif

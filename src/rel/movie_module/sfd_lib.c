@@ -1,3 +1,4 @@
+#include "sofdec/mwply.h"
 #include "sofdec/sfd_config.h"
 #include "sofdec/adx_lib.h"
 #include "sofdec/sj.h"
@@ -7,20 +8,18 @@
 
 extern const intptr_t SFPLY_cond_dfl[102];
 
-void SFBUF_Finish(int *work);
-void SFBUF_Init(int *work);
-void SFHDS_Finish(void);
-void SFHDS_Init(void);
-int SFD_Destroy(SfdHandle *handle);
-void SFPLY_Init(void);
-void SFTIM_Init(SfdTimerLibraryWork *work, s32 vsync_frequency);
-void SFTIM_Finish(SfdTimerLibraryWork *work);
-int SFTRN_Finish(SfdTransportRegistry *registry);
-int SFTRN_Init(SfdTransportRegistry *registry, const SfdTransportRegistry *source);
-void UTY_MemsetDword(void *destination, u32 value, u32 count);
+extern void SFBUF_Finish(int *work);
+extern void SFBUF_Init(int *work);
+extern void SFHDS_Finish(void);
+extern void SFHDS_Init(void);
+extern int SFD_Destroy(SfdHandle *handle);
+extern void SFPLY_Init(void);
+extern void SFTIM_Init(SfdTimerLibraryWork *work, s32 vsync_frequency);
+extern void SFTIM_Finish(SfdTimerLibraryWork *work);
+extern int SFTRN_Finish(SfdTransportRegistry *registry);
+extern int SFTRN_Init(SfdTransportRegistry *registry, const SfdTransportRegistry *source);
+extern void UTY_MemsetDword(void *destination, u32 value, u32 count);
 
-const char sfd_version_string[] = "\nCRI SFD/GC Ver.1.852 Build:May  9 2003 15:19:20\n\0"
-                                 "Append: MW2407 GC05Sep2002Patch3\n";
 
 int sflib_handle_size = 0;
 SfdHandle *sflib_last_handle = 0;
@@ -53,7 +52,8 @@ int SFD_Init(SfdLibraryConfig *config) {
     int i;
 
     sflib_handle_size = sizeof(SfdHandle);
-    sfd_version_pointer = sfd_version_string;
+    sfd_version_pointer = "\nCRI SFD/GC Ver.1.852 Build:May  9 2003 15:19:20\n\0"
+                                 "Append: MW2407 GC05Sep2002Patch3\n";
     SJRBF_Init();
     UTY_MemsetDword(&SFLIB_libwork, 0, sizeof(SFLIB_libwork) / sizeof(u32));
     MEM_Copy(SFLIB_libwork.default_conditions, SFPLY_cond_dfl, sizeof(SFLIB_libwork.default_conditions));
@@ -140,7 +140,7 @@ int SFLIB_SetErr(SfdHandle *handle, int error) {
     return error;
 }
 
-int SFD_SetErrFn(SfdHandle *handle, SfdErrorFn callback, void *object) {
+int SFD_SetErrFn(SfdHandle *handle, SfdErrorFn callback, MwsPlayer *object) {
     if (handle == 0) {
         SFLIB_libwork.error_info.callback = callback;
         SFLIB_libwork.error_info.callback_object = object;

@@ -1,3 +1,5 @@
+#include "game/sprite_flags.h"
+#include "game/image_id.h"
 #include "rel/main_rel/alloc_api.h"
 #include "rel/main_rel/_prolog_d_api.h"
 #include "rel/main_rel/ranking_d_api.h"
@@ -12,7 +14,6 @@
 #include "version.h"
 #include "rel/main_rel/credit_line.h"
 #include "game/pad.h"
-extern GamePad pad_buttons[4];
 #include "rel/main_rel/globals.h"
 #include "rel/main_rel/ranking.h"
 
@@ -23,37 +24,19 @@ extern GamePad pad_buttons[4];
 #include "rel/main_rel/sound_api.h"
 #include "rel/main_rel/ranking_api.h"
 
-extern u8 ac_setup_magcard_state[8];
 extern void StaffRollDispScroll(void);
 extern void StaffRollDispPage(void);
 extern s32 StaffRollIsActive(void);
 
 
-extern u32 bg_win_gx_cleared_work[16];
-
-extern CreditLine staff_credit_lines_gx[];
-extern CreditLine staff_credit_lines_ax[];
 #if VERSION != VERSION_PAL
 extern CreditLine staff_credit_lines_extra[];
 #endif
 
-typedef struct {
-    s16 start; /* -1: drawn with the line before, -2: end of the page */
-    s16 duration;
-    s16 x;
-    s16 y;
-    u32 align;
-    s16 char_width;
-    s16 char_height;
-    u32 style;
-    GXColor color;
-    const char *text;
-} StaffRollLine;
-
 u8 staff_roll_style;
 f32 staff_roll_progress;
 f32 staff_roll_speed;
-StaffRollLine *staff_roll_lines;
+CreditLine *staff_roll_lines;
 u32 staff_roll_active;
 s32 staff_roll_finished;
 s32 staff_roll_end_wait;
@@ -70,7 +53,7 @@ f32 StaffRollInit(u32 style, u32 roll_index, f32 speed) {
     staff_roll_style = style;
     staff_roll_progress = 0.0f;
     staff_roll_speed = speed;
-    staff_roll_lines = (StaffRollLine *)staff_rolls[(s8)roll_index];
+    staff_roll_lines = (CreditLine *)staff_rolls[(s8)roll_index];
     staff_roll_active = 1;
     staff_roll_finished = 0;
     staff_roll_end_wait = 600;
@@ -94,7 +77,7 @@ void StaffRollMain(void *context) {
         }
     }
 
-    if ((s32)StaffRollIsActive() == 0) {
+    if (StaffRollIsActive() == 0) {
         event_finish_current();
     }
 }
@@ -105,14 +88,14 @@ void StaffRollDisp(void *context) {
     style = staff_roll_style;
     switch (style) {
     case 0:
-    StaffRollDispScroll();
-    break;
+        StaffRollDispScroll();
+        break;
     case 1:
-    StaffRollDispPage();
+        StaffRollDispPage();
     }
     is_active = StaffRollIsActive();
     if ((s32)is_active == 0) {
-    event_finish_current();
+        event_finish_current();
     }
 }
 
@@ -130,104 +113,92 @@ void StaffRollStop(void) {
 
 #include "font.h"
 
-
-
-extern u8 ac_setup_magcard_state[8];
-extern void StaffRollDispScroll(void);
-extern void StaffRollDispPage(void);
-extern s32 StaffRollIsActive(void);
-
-
-extern u32 bg_win_gx_cleared_work[16];
-
-
-enum { FONT_DRAW_FLAGS = 3u << 30 };
 void StaffRollDispScroll(void) {
     f32 scroll_y;
-    StaffRollLine *first_line;
+    CreditLine *first_line;
     f32 line_y;
     f32 top_y;
-    StaffRollLine *line;
+    CreditLine *line;
     f32 pos;
     f32 alpha;
     scroll_y = staff_roll_progress;
     first_line = staff_roll_lines;
     line = first_line;
     line_y = 0.0f;
-    top_y = (scroll_y - (448.0f / staff_roll_speed));
+    top_y = scroll_y - (448.0f / staff_roll_speed);
     while (*(s16 *)line != -2) {
-        line_y += (f32)*(s16*)line / staff_roll_speed;
+        line_y += (f32) * (s16 *)line / staff_roll_speed;
         if (line_y >= top_y && line_y <= staff_roll_progress) {
-            pos = staff_roll_speed * (line_y-top_y);
+            pos = staff_roll_speed * (line_y - top_y);
             alpha = 1.0f;
             font_reset();
             if (pos < line->char_height) alpha = pos / line->char_height;
-            else if (pos > 448.0f-line->char_height) alpha = (448.0f-pos) / line->char_height;
+            else if (pos > 448.0f - line->char_height) alpha = (448.0f - pos) / line->char_height;
             if (staff_roll_end_wait < 30)
                 alpha = staff_roll_end_wait / 30.0f;
             switch (line->style) {
             case 0: {
-                font_enable_flags(FONT_DRAW_FLAGS);
+                font_enable_flags(FONT_SHADOW | FONT_PROPORTIONAL);
                 font_set_vertex_callback(sprite_outline_callback);
                 font_set_vertex_callback_param(5.0f);
                 font_set_align((s8)line->align);
                 font_set_space_scale(0.5f);
-                font_set_scale(line->char_width/24.0f,line->char_height/24.0f);
-font_set_color(line->color);
+                font_set_scale(line->char_width / 24.0f, line->char_height / 24.0f);
+                font_set_color(line->color);
                 break;
             }
             case 1: {
-                font_set_type(5);
-                font_enable_flags(FONT_DRAW_FLAGS);
+                font_set_type(FONT_ASC_18x18);
+                font_enable_flags(FONT_SHADOW | FONT_PROPORTIONAL);
                 font_set_align((s8)line->align);
                 font_set_space_scale(0.5f);
-                font_set_scale(line->char_width/18.0f,line->char_height/18.0f);
-font_set_color(line->color);
+                font_set_scale(line->char_width / 18.0f, line->char_height / 18.0f);
+                font_set_color(line->color);
                 break;
             }
             case 2: {
-                font_enable_flags(FONT_DRAW_FLAGS);
+                font_enable_flags(FONT_SHADOW | FONT_PROPORTIONAL);
                 font_set_vertex_callback(sprite_outline_callback);
                 font_set_vertex_callback_param(3.0f);
                 font_set_align((s8)line->align);
                 font_set_space_scale(0.5f);
-                font_set_scale(line->char_width/24.0f,line->char_height/24.0f);
-font_set_color(line->color);
+                font_set_scale(line->char_width / 24.0f, line->char_height / 24.0f);
+                font_set_color(line->color);
                 break;
             }
 #if VERSION == VERSION_PAL
             case 7: {
                 GXColor color;
-                font_enable_flags(FONT_DRAW_FLAGS);
+                font_enable_flags(FONT_SHADOW | FONT_PROPORTIONAL);
                 font_set_vertex_callback(sprite_outline_callback);
                 font_set_vertex_callback_param(9.0f);
                 font_set_align((s8)line->align);
                 font_set_space_scale(0.5f);
-                font_set_scale(line->char_width/24.0f,line->char_height/24.0f);
-font_set_color(line->color);
+                font_set_scale(line->char_width / 24.0f, line->char_height / 24.0f);
+                font_set_color(line->color);
                 break;
             }
             case 8: {
                 GXColor color;
-                font_enable_flags(FONT_DRAW_FLAGS);
+                font_enable_flags(FONT_SHADOW | FONT_PROPORTIONAL);
                 font_set_vertex_callback(sprite_outline_callback);
                 font_set_vertex_callback_param(7.0f);
                 font_set_align((s8)line->align);
                 font_set_space_scale(0.5f);
-                font_set_scale(line->char_width/24.0f,line->char_height/24.0f);
-font_set_color(line->color);
+                font_set_scale(line->char_width / 24.0f, line->char_height / 24.0f);
+                font_set_color(line->color);
                 break;
             }
 #endif
             case 6: {
-                font_enable_flags(FONT_DRAW_FLAGS);
+                font_enable_flags(FONT_SHADOW | FONT_PROPORTIONAL);
                 font_set_style(2);
                 font_set_vertex_callback(sprite_outline_callback);
                 font_set_vertex_callback_param(1.0f);
                 font_set_align((s8)line->align);
                 font_set_space_scale(0.5f);
-                font_set_scale(line->char_width/24.0f,line->char_height/24.0f);
-font_set_color(line->color);
+                font_set_scale(line->char_width / 24.0f, line->char_height / 24.0f);
+                font_set_color(line->color);
                 break;
             }
             case 3: {
@@ -235,10 +206,10 @@ font_set_color(line->color);
                 packet.x = line->x;
                 packet.y = pos;
                 packet.z = 0.1f;
-                packet.flags = 5;
-                packet.image = 0x100;
+                packet.flags = SPRITE_TOP_LEFT;
+                packet.image = BMP_ADV_CHOSAKU;
                 packet.alpha = alpha;
-                sprite_set_image_rect(&packet,0x100,0,0,120,16);
+                sprite_set_image_rect(&packet, BMP_ADV_CHOSAKU, 0, 0, 120, 16);
                 SprToBuf(&packet);
                 break;
             }
@@ -247,10 +218,10 @@ font_set_color(line->color);
                 packet.x = line->x;
                 packet.y = pos;
                 packet.z = 0.1f;
-                packet.flags = 5;
-                packet.image = 0x100;
+                packet.flags = SPRITE_TOP_LEFT;
+                packet.image = BMP_ADV_CHOSAKU;
                 packet.alpha = alpha;
-                sprite_set_image_rect(&packet,0x100,0,18,248,16);
+                sprite_set_image_rect(&packet, BMP_ADV_CHOSAKU, 0, 18, 248, 16);
                 SprToBuf(&packet);
                 break;
             }
@@ -259,16 +230,16 @@ font_set_color(line->color);
                 packet.x = line->x;
                 packet.y = pos;
                 packet.z = 0.1f;
-                packet.flags = 5;
-                packet.image = 0x8700;
+                packet.flags = SPRITE_TOP_LEFT;
+                packet.image = BMP_END_HARDWARE;
                 packet.alpha = alpha;
                 SprToBuf(&packet);
                 break;
             }
             }
-            font_set_pos(line->x,pos);
+            font_set_pos(line->x, pos);
             font_set_alpha(alpha);
-            if ((s32)line->style != 6) font_printf_fit_width(284.0f-line->x, line->text);
+            if ((s32)line->style != 6) font_printf_fit_width(284.0f - line->x, line->text);
             else font_printf(line->text);
         }
         line++;
@@ -283,20 +254,8 @@ font_set_color(line->color);
 
 #include "font.h"
 
-
-
-extern u8 ac_setup_magcard_state[8];
-extern void StaffRollDispScroll(void);
-extern void StaffRollDispPage(void);
-extern s32 StaffRollIsActive(void);
-
-
-extern u32 bg_win_gx_cleared_work[16];
-
-
-#define FONT_DRAW_TEXT_FLAGS ((1U << 31) | (1U << 30))
 void StaffRollDispPage(void) {
-    StaffRollLine *line;
+    CreditLine *line;
     s32 start;
     f32 frame;
     s16 x;
@@ -306,7 +265,7 @@ void StaffRollDispPage(void) {
     f32 elapsed;
     f32 remaining;
     line = staff_roll_lines;
-    while ((start = line->start) != -2) {
+    while ((start = line->start_or_gap) != -2) {
         frame = staff_roll_progress;
         if (start <= frame && (end = start + line->duration) > frame) {
             x = line->x;
@@ -325,7 +284,7 @@ void StaffRollDispPage(void) {
                 switch (line->style) {
                 case 0: {
                     font_set_pos(x, y);
-                    font_enable_flags(FONT_DRAW_TEXT_FLAGS);
+                    font_enable_flags(FONT_SHADOW | FONT_PROPORTIONAL);
                     font_set_vertex_callback(sprite_outline_callback);
                     font_set_vertex_callback_param(5.0f);
                     font_set_align((s8)line->align);
@@ -335,9 +294,9 @@ void StaffRollDispPage(void) {
                     break;
                 }
                 case 1: {
-                    font_set_type(5);
+                    font_set_type(FONT_ASC_18x18);
                     font_set_pos(x, y);
-                    font_enable_flags(FONT_DRAW_TEXT_FLAGS);
+                    font_enable_flags(FONT_SHADOW | FONT_PROPORTIONAL);
                     font_set_align((s8)line->align);
                     font_set_space_scale(0.5f);
                     font_set_scale(line->char_width / 18.0f, line->char_height / 18.0f);
@@ -346,7 +305,7 @@ void StaffRollDispPage(void) {
                 }
                 case 2: {
                     font_set_pos(x, y);
-                    font_enable_flags(FONT_DRAW_TEXT_FLAGS);
+                    font_enable_flags(FONT_SHADOW | FONT_PROPORTIONAL);
                     font_set_vertex_callback(sprite_outline_callback);
                     font_set_vertex_callback_param(3.0f);
                     font_set_align((s8)line->align);
@@ -357,7 +316,7 @@ void StaffRollDispPage(void) {
                 }
                 case 6: {
                     font_set_pos(x, y);
-                    font_enable_flags(FONT_DRAW_TEXT_FLAGS);
+                    font_enable_flags(FONT_SHADOW | FONT_PROPORTIONAL);
                     font_set_style(2);
                     font_set_vertex_callback(sprite_outline_callback);
                     font_set_vertex_callback_param(1.0f);
@@ -369,35 +328,35 @@ void StaffRollDispPage(void) {
                 }
                 case 3: {
                     FontDrawPacket packet = sprite_default_packet;
-                    packet.x = (f32)x;
-                    packet.y = (f32)y;
+                    packet.x = x;
+                    packet.y = y;
                     packet.z = 0.1f;
-                    packet.flags = 10;
-                    packet.image = 0x100;
+                    packet.flags = SPRITE_CENTER;
+                    packet.image = BMP_ADV_CHOSAKU;
                     packet.alpha = alpha;
-                    sprite_set_image_rect(&packet, 0x100, 0, 0, 0x78, 0x10);
+                    sprite_set_image_rect(&packet, BMP_ADV_CHOSAKU, 0, 0, 0x78, 0x10);
                     SprToBuf(&packet);
                     break;
                 }
                 case 4: {
                     FontDrawPacket packet = sprite_default_packet;
-                    packet.x = (f32)x;
-                    packet.y = (f32)y;
+                    packet.x = x;
+                    packet.y = y;
                     packet.z = 0.1f;
-                    packet.flags = 10;
-                    packet.image = 0x100;
+                    packet.flags = SPRITE_CENTER;
+                    packet.image = BMP_ADV_CHOSAKU;
                     packet.alpha = alpha;
-                    sprite_set_image_rect(&packet, 0x100, 0, 0x12, 0xF8, 0x10);
+                    sprite_set_image_rect(&packet, BMP_ADV_CHOSAKU, 0, 0x12, 0xF8, 0x10);
                     SprToBuf(&packet);
                     break;
                 }
                 case 5: {
                     FontDrawPacket packet = sprite_default_packet;
-                    packet.x = (f32)x;
-                    packet.y = (f32)y;
+                    packet.x = x;
+                    packet.y = y;
                     packet.z = 0.1f;
-                    packet.flags = 10;
-                    packet.image = 0x8700;
+                    packet.flags = SPRITE_CENTER;
+                    packet.image = BMP_END_HARDWARE;
                     packet.alpha = alpha;
                     SprToBuf(&packet);
                     break;
@@ -408,7 +367,7 @@ void StaffRollDispPage(void) {
                 x += line[1].x;
                 y += line[1].y;
                 line++;
-            } while (line->start == -1);
+            } while (line->start_or_gap == -1);
         } else {
             line++;
         }

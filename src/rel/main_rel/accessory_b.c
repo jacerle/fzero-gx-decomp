@@ -1,3 +1,8 @@
+#include "dolphin/gx/GXEnum.h"
+#include "game/sprite_flags.h"
+#include "game/main_rel/car_flags.h"
+#include "game/image_id.h"
+#include "rel/main_rel/ghost_api.h"
 #include "dol/gx_state_cache.h"
 #include "rel/main_rel/camera_api.h"
 #include "game/mtx34.h"
@@ -43,6 +48,7 @@
 #include "game/marker_matrix.h"
 #include "rel/main_rel/game_api.h"
 #include "rel/main_rel/sprite_api.h"
+#include "rel/main_rel/objput_api.h"
 
 
 typedef struct {
@@ -52,18 +58,15 @@ typedef struct {
     char text[1];
 } DisplayData;
 
-extern void game_get_race_state(RaceState *);
-extern void objput_draw_model(void *obj);
 extern CarBody *car_get_body(int index);
-extern CarProgress *car_get_progress(s32);
-extern void car_get_ground_normal(s32, struct Vec3 *);
-extern u32 car_get_flags(s32);
+extern CarProgress *car_get_progress(s32 index);
+extern void car_get_ground_normal(int index, Vec3 *out);
+extern u32 car_get_flags(int index);
 extern s8 car_get_count(void);
-extern u8 car_get_port(s32 car_index);
+extern u8 car_get_port(int index);
 extern u8 car_get_rank(s32);
 extern f32 car_get_course_gap(u32, s32);
 extern u32 ghost_get_count(void);
-extern u8 *ghost_get_label(u32);
 extern s32 ghost_is_shown(void);
 
 #include "game/story_progress.h"
@@ -75,7 +78,7 @@ void check_reset(void);
 void Check(void *context);
 void CheckDisp(void *context);
 void check_draw_overhead_tags(void);
-void check_draw_marker_tag(void *mtx, struct Vec3 *normal, u8 *text, void *model, u8 is_view_space, u8 is_rival, u8 is_low, f32 persp_tan);
+void check_draw_marker_tag(void *mtx, struct Vec3 *normal, char *text, void *model, u8 is_view_space, u8 is_rival, u8 is_low, f32 persp_tan);
 void check_setup_tag_ortho(const FontDrawPacket *packet, FontVertex *vertices);
 void check_draw_tag_text(OrdTblNode *node);
 s8 check_get_car_with_port(s8 car_index);
@@ -150,7 +153,7 @@ void CheckDisp(void *context) {
     s32 player;
     f32 dist;
     u32 target;
-    s32 id;
+    s32 car_index;
     s16 angle;
     s32 count;
     f32 rel_xpos_diff;
@@ -161,13 +164,13 @@ void CheckDisp(void *context) {
     f32 dummy;
     f32 inv_aspect;
     Vec3 pos;
-    Vec3 v;
+    Vec3 view_pos;
     f32 inv;
     f32 y;
     f32 x;
-    f32 sx;
-    f32 sy;
-    f32 m;
+    f32 screen_x;
+    f32 screen_y;
+    f32 largest;
     f32 size;
     f32 persp_inv_tan;
     FontDrawPacket packet;
@@ -176,7 +179,7 @@ void CheckDisp(void *context) {
     player = camera_get_current_view();
     dist = check_behind_dists[player];
     target = check_behind_cars[player];
-    id = camera_get_view_car(player);
+    car_index = camera_get_view_car(player);
     if (camera_is_view_driving(player) == 0) {
         return;
     }
@@ -187,19 +190,19 @@ void CheckDisp(void *context) {
     if (0.0f == dist) {
         return;
     }
-    if (car_get_flags(id) & 0x10880) {
+    if (car_get_flags(car_index) & (BODY_ENERGY_OUT | BODY_OUT_OF_COURSE | BODY_FINISHED)) {
         return;
     }
-    if (car_get_flags(target) & 0x8000880) {
+    if (car_get_flags(target) & (BODY_ENERGY_OUT | BODY_OUT_OF_COURSE | BODY_RETIRED)) {
         return;
     }
     count = game_get_surviving_racer_count();
-    if ((u8)car_get_rank(id) + 1 >= count) {
+    if (car_get_rank(car_index) + 1 >= count) {
         return;
     }
     target_rel_xpos = car_get_progress(target)->rel_xpos;
     {
-        CarProgress *car = car_get_progress(id);
+        CarProgress *car = car_get_progress(car_index);
         rel_xpos_diff = target_rel_xpos - car->rel_xpos;
         tilt = car->yaw_on_road;
     }
@@ -223,18 +226,18 @@ void CheckDisp(void *context) {
     mathutil_mtxA_from_mtxB_translate(&pos);
     mathutil_mtxA_set_3x3_identity();
     mathutil_mtxA_translate_y_at(&mathutilData->mtxA[0][0], 0.2f);
-    psvec_set(&v, mathutilData->mtxA[2][3], mathutilData->mtxA[1][3], mathutilData->mtxA[0][3]);
-    if (v.z > -1.0f) {
-        v.z = -1.0f;
+    psvec_set(&view_pos, mathutilData->mtxA[2][3], mathutilData->mtxA[1][3], mathutilData->mtxA[0][3]);
+    if (view_pos.z > -1.0f) {
+        view_pos.z = -1.0f;
     }
-    inv = -1.0f / v.z;
-    sx = inv_aspect * (inv * (v.x * persp_inv_tan));
-    sy = inv * (v.y * persp_inv_tan);
+    inv = -1.0f / view_pos.z;
+    screen_x = inv_aspect * (inv * (view_pos.x * persp_inv_tan));
+    screen_y = inv * (view_pos.y * persp_inv_tan);
     mode = camera_get_mode();
     y = 445.0f;
     switch (mode) {
     case 0:
-        x = 320.0f + 20.0f * sx;
+        x = 320.0f + 20.0f * screen_x;
         if (x < 15.0f) {
             x = 15.0f;
         } else if (x > 625.0f) {
@@ -245,21 +248,21 @@ void CheckDisp(void *context) {
         switch (player) {
         case 0:
             {
-                f32 t = 320.0f + 90.0f * sx;
+                f32 t = 320.0f + 90.0f * screen_x;
                 x = CLAMP_LOW_FIRST(t, 15.0f, 625.0f);
             }
             y = 225.0f;
             break;
         case 1:
             {
-                f32 t = 320.0f + 90.0f * sx;
+                f32 t = 320.0f + 90.0f * screen_x;
                 x = CLAMP_LOW_FIRST(t, 15.0f, 625.0f);
             }
             break;
         }
         break;
     case 2:
-        x = 10.0f * sx;
+        x = 10.0f * screen_x;
         switch (player) {
         case 0:
             x += 160.0f;
@@ -283,21 +286,21 @@ void CheckDisp(void *context) {
         switch (player) {
         case 0:
             {
-                f32 t = 320.0f + 20.0f * sx;
+                f32 t = 320.0f + 20.0f * screen_x;
                 x = CLAMP_LOW_FIRST(t, 15.0f, 625.0f);
             }
             y = 225.0f;
             break;
         case 1:
             {
-                f32 t = 160.0f + 10.0f * sx;
+                f32 t = 160.0f + 10.0f * screen_x;
                 x = CLAMP_LOW_FIRST(t, 10.0f, 310.0f);
             }
             scale = 0.5f;
             break;
         case 2:
             {
-                f32 t = 480.0f + 10.0f * sx;
+                f32 t = 480.0f + 10.0f * screen_x;
                 x = CLAMP_LOW_FIRST(t, 330.0f, 630.0f);
             }
             scale = 0.5f;
@@ -308,21 +311,21 @@ void CheckDisp(void *context) {
         switch (player) {
         case 1:
             {
-                f32 t = 320.0f + 20.0f * sx;
+                f32 t = 320.0f + 20.0f * screen_x;
                 x = CLAMP_LOW_FIRST(t, 15.0f, 625.0f);
             }
             y = 225.0f;
             break;
         case 0:
             {
-                f32 t = 160.0f + 10.0f * sx;
+                f32 t = 160.0f + 10.0f * screen_x;
                 x = CLAMP_LOW_FIRST(t, 10.0f, 310.0f);
             }
             scale = 0.5f;
             break;
         case 2:
             {
-                f32 t = 480.0f + 10.0f * sx;
+                f32 t = 480.0f + 10.0f * screen_x;
                 x = CLAMP_LOW_FIRST(t, 330.0f, 630.0f);
             }
             scale = 0.5f;
@@ -333,21 +336,21 @@ void CheckDisp(void *context) {
         switch (player) {
         case 2:
             {
-                f32 t = 320.0f + 20.0f * sx;
+                f32 t = 320.0f + 20.0f * screen_x;
                 x = CLAMP_LOW_FIRST(t, 15.0f, 625.0f);
             }
             y = 225.0f;
             break;
         case 0:
             {
-                f32 t = 160.0f + 10.0f * sx;
+                f32 t = 160.0f + 10.0f * screen_x;
                 x = CLAMP_LOW_FIRST(t, 10.0f, 310.0f);
             }
             scale = 0.5f;
             break;
         case 1:
             {
-                f32 t = 480.0f + 10.0f * sx;
+                f32 t = 480.0f + 10.0f * screen_x;
                 x = CLAMP_LOW_FIRST(t, 330.0f, 630.0f);
             }
             scale = 0.5f;
@@ -356,7 +359,7 @@ void CheckDisp(void *context) {
         break;
     case 6:
     case 8:
-        x = 20.0f * sx;
+        x = 20.0f * screen_x;
         scale = 0.5f;
         switch (player) {
         case 0:
@@ -396,20 +399,20 @@ void CheckDisp(void *context) {
         }
         break;
     }
-    m = MAX(PPC_FABS(sx), PPC_FABS(sy));
-    if (m > 0.8f) {
-        f32 k = 0.8f / m;
-        v.x *= k;
-        v.y *= k;
-        angle = mathutil_atan2(v.y - 0.2f * k, v.x) + 0x4000;
+    largest = MAX(PPC_FABS(screen_x), PPC_FABS(screen_y));
+    if (largest > 0.8f) {
+        f32 k = 0.8f / largest;
+        view_pos.x *= k;
+        view_pos.y *= k;
+        angle = mathutil_atan2(view_pos.y - 0.2f * k, view_pos.x) + 0x4000;
     } else {
-        angle = mathutil_atan2(v.y - 0.2f * m, v.x) + 0x4000;
+        angle = mathutil_atan2(view_pos.y - 0.2f * largest, view_pos.x) + 0x4000;
     }
     packet = sprite_default_packet;
-    if (bitmap_is_loaded(0x94)) {
-        packet.image = VERSION_SELECT(0x944F, 0x944F, 0x944E);
-    } else if (bitmap_is_loaded(0x97)) {
-        packet.image = VERSION_SELECT(0x9732, 0x9732, 0x9731);
+    if (bitmap_is_loaded(IMAGE_GROUP_RAC)) {
+        packet.image = BMP_RAC_CHECK;
+    } else if (bitmap_is_loaded(IMAGE_GROUP_RES)) {
+        packet.image = BMP_RES_CHECK;
     }
     if ((s32)packet.image != 0) {
         static const GXColor color = {0xFF, 0x88, 0x33, 0x88};
@@ -422,106 +425,119 @@ void CheckDisp(void *context) {
         packet.scale_x *= size;
         packet.scale_y *= size;
         packet.color = color;
-        packet.flags = 10;
+        packet.flags = SPRITE_CENTER;
         SprToBuf(&packet);
     }
 }
 
-
-
 void check_draw_overhead_tags(void) {
- s32 i;
+    s32 i;
 #if VERSION == VERSION_JPN
- u32 rank_tag_models[3] = {0x2F, 0x30, 0x31};
- u32 port_tag_models[4] = {0x33, 0x34, 0x35, 0x36};
+    u32 rank_tag_models[3] = {0x2F, 0x30, 0x31};
+    u32 port_tag_models[4] = {0x33, 0x34, 0x35, 0x36};
 #else
- u32 rank_tag_models[3] = {1, 2, 5};
- u32 port_tag_models[4] = {0, 3, 4, 6};
+    u32 rank_tag_models[3] = {1, 2, 5};
+    u32 port_tag_models[4] = {0, 3, 4, 6};
 #endif
- static const char staff_ghost[] = "Staff\nGhost";
- struct Vec3 ground_normal;
- struct Vec3 ghost_up;
- struct Vec3 up;
- u8 player_name[0x18];
- RaceState race;
- u8 *progress;
- s32 rival_car;
- s32 mode = 1;
- CarBody *o;
- f32 val;
- s32 idx;
- u8 is_rival;
- u32 j;
- u8 *label;
- if (mode_current != MD_GAME && mode_current != MD_STORY) return;
- if (game_get_submode() != SMD_GAME_RACE) {
- switch (game_get_submode()) {
- case SMD_GAME_RACE_START: break;
- default: return;
- }
- }
- {
- if (replay_is_playing() != 0) return;
- game_get_race_state(&race);
- val=get_perspective_tan();
- rival_car=game_get_rival_car_index();
- if (mode_current == MD_STORY) mode=story_progress.show_rank_tags;
- for(i=0;i<race.racer_count;i++) {
- o=car_get_body(i);
- if(o->flags & 0x8000880) continue;
- progress=(u8 *)o->progress;
- if(o->camera_slot != -1 && camera_get_current_view() == o->camera_slot) continue;
- idx=check_get_car_with_port(i);
- is_rival=(i==rival_car);
- if(mode==0 || progress[0x115]>=3) {
- if(idx==-1 && !is_rival) continue;
- }
- if(o->flags & 0x10000) continue;
- car_get_ground_normal(i,&ground_normal);
- if(idx!=-1) {
- if((0[check_show_tag_text]) != 0) {
- if(link_get_player_name(idx,player_name)!=0) {
- check_draw_marker_tag(o->mtx,&ground_normal,player_name,(void *)0,0,is_rival,0,val);
- continue;
- }
- }
- check_draw_marker_tag(o->mtx,&ground_normal,(void *)0,effect_models->entries[port_tag_models[idx]].model,0,is_rival,0,val);
- continue;
- }
- if(mode!=0) {
- u8 lvl=progress[0x115];
- if(lvl<3) {
- check_draw_marker_tag(o->mtx,&ground_normal,(void *)0,effect_models->entries[rank_tag_models[lvl]].model,0,is_rival,0,val);
- continue;
- }
- }
- if(!is_rival) continue;
- check_draw_marker_tag(o->mtx,&ground_normal,(void *)0,(void *)0,0,is_rival,0,val);
- }
- if(ghost_is_shown()!=0) {
- if(mode_current==MD_STORY && story_progress.rival_car==-2) {
- ghost_up.x=0.0f; ghost_up.y=1.0f; ghost_up.z=0.0f;
- check_draw_marker_tag(ghost_draw_mtxs,&ghost_up,(void *)0,(void *)0,1,1,0,val);
- return;
- }
- }
- if(ghost_is_shown()!=0) {
- up.x=0.0f; up.y=1.0f; up.z=0.0f;
- if(fade_is_active()==0) {
- for(j=0;j<ghost_get_count();j++) {
- label=ghost_get_label(j);
- if(main_language!=LANGUAGE_JAPANESE && strstr((char *)label,"\x8A\x4A\x94\xAD\x8E\xD2")!=0) label=(u8 *)staff_ghost;
- check_draw_marker_tag(&ghost_draw_mtxs[j],&up,label,(void *)0,1,0,0,val);
- }
- }
- }
- }
- return;
+    static const char staff_ghost[] = "Staff\nGhost";
+    struct Vec3 ground_normal;
+    struct Vec3 ghost_up;
+    struct Vec3 up;
+    char player_name[0x18];
+    RaceState race;
+    u8 *progress;
+    s32 rival_car;
+    s32 mode = 1;
+    CarBody *body;
+    f32 val;
+    s32 idx;
+    u8 is_rival;
+    u32 j;
+    char *label;
+    if (mode_current != MD_GAME && mode_current != MD_STORY)
+        return;
+    if (game_get_submode() != SMD_GAME_RACE) {
+        switch (game_get_submode()) {
+        case SMD_GAME_RACE_START:
+            break;
+        default:
+            return;
+        }
+    }
+    {
+        if (replay_is_playing() != 0)
+            return;
+        game_get_race_state(&race);
+        val = get_perspective_tan();
+        rival_car = game_get_rival_car_index();
+        if (mode_current == MD_STORY)
+            mode = story_progress.show_rank_tags;
+        for (i = 0; i < race.racer_count; i++) {
+            body = car_get_body(i);
+            if (body->flags & (BODY_ENERGY_OUT | BODY_OUT_OF_COURSE | BODY_RETIRED))
+                continue;
+            progress = (u8 *)body->progress;
+            if (body->camera_slot != -1 && camera_get_current_view() == body->camera_slot)
+                continue;
+            idx = check_get_car_with_port(i);
+            is_rival = i == rival_car;
+            if (mode == 0 || progress[0x115] >= 3) {
+                if (idx == -1 && !is_rival)
+                    continue;
+            }
+            if (body->flags & BODY_FINISHED)
+                continue;
+            car_get_ground_normal(i, &ground_normal);
+            if (idx != -1) {
+                if (check_show_tag_text[0] != 0) {
+                    if (link_get_player_name(idx, player_name) != 0) {
+                        check_draw_marker_tag(body->mtx, &ground_normal, player_name, 0, 0, is_rival, 0, val);
+                        continue;
+                    }
+                }
+                check_draw_marker_tag(body->mtx, &ground_normal, 0, effect_models->entries[port_tag_models[idx]].model, 0,
+                                      is_rival, 0, val);
+                continue;
+            }
+            if (mode != 0) {
+                u8 lvl = progress[0x115];
+                if (lvl < 3) {
+                    check_draw_marker_tag(body->mtx, &ground_normal, 0, effect_models->entries[rank_tag_models[lvl]].model,
+                                          0, is_rival, 0, val);
+                    continue;
+                }
+            }
+            if (!is_rival)
+                continue;
+            check_draw_marker_tag(body->mtx, &ground_normal, 0, 0, 0, is_rival, 0, val);
+        }
+        if (ghost_is_shown() != 0) {
+            if (mode_current == MD_STORY && story_progress.rival_car == -2) {
+                ghost_up.x = 0.0f;
+                ghost_up.y = 1.0f;
+                ghost_up.z = 0.0f;
+                check_draw_marker_tag(ghost_draw_mtxs, &ghost_up, 0, 0, 1, 1, 0, val);
+                return;
+            }
+        }
+        if (ghost_is_shown() != 0) {
+            up.x = 0.0f;
+            up.y = 1.0f;
+            up.z = 0.0f;
+            if (fade_is_active() == 0) {
+                for (j = 0; j < ghost_get_count(); j++) {
+                    label = ghost_get_label(j);
+                    if (main_language != LANGUAGE_JAPANESE && strstr(label, "\x8A\x4A\x94\xAD\x8E\xD2") != 0)
+                        label = (char *)staff_ghost;
+                    check_draw_marker_tag(&ghost_draw_mtxs[j], &up, label, 0, 1, 0, 0, val);
+                }
+            }
+        }
+    }
+    return;
 }
 
-
-void check_draw_marker_tag(void *mtx, struct Vec3 *normal, u8 *text, void *model,
-                 u8 is_view_space, u8 is_rival, u8 is_low, f32 persp_tan) {
+void check_draw_marker_tag(void *mtx, struct Vec3 *normal, char *text, void *model, u8 is_view_space, u8 is_rival, u8 is_low, f32 persp_tan) {
     f32 model_scale;
     f32 distance_scale;
     f32 d;
@@ -543,8 +559,8 @@ void check_draw_marker_tag(void *mtx, struct Vec3 *normal, u8 *text, void *model
         mathutil_mtxA_from_mtx(mtx);
     }
     mathutil_mtxA_set_3x3_identity();
-    if (PPC_FABSF(normal->x) > 0.00009999999747378752 ||
-        PPC_FABSF(normal->y) > 0.00009999999747378752) {
+    if (PPC_FABSF(normal->x) > 9.999999747378752e-5 ||
+        PPC_FABSF(normal->y) > 9.999999747378752e-5) {
         normal->z = 0.0f;
         mathutil_vec_normalize_len(normal);
         mathutil_mtxA_rotate_z_s_c(-normal->x, normal->y);
@@ -590,15 +606,15 @@ void check_draw_marker_tag(void *mtx, struct Vec3 *normal, u8 *text, void *model
         text[0x10] = 0;
         model = ord_tbl_alloc_node(0x50);
         if (model != 0) {
-{
-    Vec3 origin = {0.0f, 0.0f, 0.0f};
-    DisplayData *data = model;
-            mathutil_mtxA_to_mtx(data->mtx);
-            data->scale = 1.0f / distance_scale;
-            data->node.drawFunc = check_draw_tag_text;
-            strcpy(data->text, (const char *)text);
-            ord_tbl_insert_node(ord_tbl_get_entry_for_pos(&origin), &data->node);
-}
+            {
+                Vec3 origin = {0.0f, 0.0f, 0.0f};
+                DisplayData *data = model;
+                mathutil_mtxA_to_mtx(data->mtx);
+                data->scale = 1.0f / distance_scale;
+                data->node.drawFunc = check_draw_tag_text;
+                strcpy(data->text, (const char *)text);
+                ord_tbl_insert_node(ord_tbl_get_entry_for_pos(&origin), &data->node);
+            }
         }
     } else {
         gxutil_load_pos_nrm_mtxA();
@@ -606,15 +622,12 @@ void check_draw_marker_tag(void *mtx, struct Vec3 *normal, u8 *text, void *model
     }
 }
 
-
-
-
 void check_setup_tag_ortho(const FontDrawPacket *packet, FontVertex *vertices) {
     Mtx44 out;
 
     C_MTXOrtho(out, 0.0f, 480.0f, 0.0f, 640.0f, 0.1f, 90000.0f);
-    gx_cache_set_projection(out, 1);
-    gx_cache_set_z_mode(1, 3, 1);
+    gx_cache_set_projection(out, GX_ORTHOGRAPHIC);
+    gx_cache_set_z_mode(1, GX_LEQUAL, 1);
 }
 
 
@@ -634,7 +647,7 @@ void check_draw_tag_text(OrdTblNode *node)
     scale = get_perspective_tan();
     mathutil_mtxA_from_mtx(tag->mtx);
     font_reset();
-    font_set_type(5);
+    font_set_type(FONT_ASC_18x18);
     if (strcmp(tag->text, "STAFF") == 0) {
         GXColor color = {0xFF, 0xFF, 0x10, 0xFF};
         font_set_color(color);
@@ -647,7 +660,7 @@ void check_draw_tag_text(OrdTblNode *node)
     font_set_pos(vec.x, vec.y);
     font_set_vertex_callback(check_setup_tag_ortho);
     font_enable_shadow();
-    font_set_align(0x11);
+    font_set_align(TEXT_CENTER | TEXT_BOTTOM);
     if (tag->scale < 0.5f) {
         tag->scale = 0.5f;
     }

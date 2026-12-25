@@ -1,3 +1,6 @@
+#include "game/controller_kind.h"
+#include "game/replay_event_names.h"
+#include "game/float_constants.h"
 #include "rel/main_rel/reset_api.h"
 #include "rel/main_rel/game_api.h"
 #include "dolphin/si.h"
@@ -18,18 +21,7 @@
 #include "game/flag_bit.h"
 #include "rel/main_rel/ranking_api.h"
 
-
-
-
-
 extern u8 pad_get_controller_kind(u32 port);
-extern u32 pad_calc_pressure(u16 *state, s8 *values, u32 flags);
-extern s8 pad_calc_signed_axis(u16 *state, PadAxes *axes, u32 binding, s8 previous);
-extern void pad_poll_raw(PADStatus *pads);
-extern void pad_update_analog_bits(u8 *values, u32 flags, u16 *result);
-extern void pad_update_controls(PadAxes *axes);
-extern void pad_update_repeat(void);
-
 
 /* Owned .rodata, .data, .bss for _prolog_b.c */
 const StickPoint pad_default_stick_gate[8] = {
@@ -41,31 +33,8 @@ const PadConfig pad_default_config = {
     0x0010, 0x0004, 0x0020, 0x8000, 0x00200000, 0x00100000, 0x80000000, 0x80000000, 0x00000800,
 };
 
-u8 main_replay_event_str_overtake[12] __attribute__((aligned(8))) = {
-    0x4FU, 0x56U, 0x45U, 0x52U, 0x54U, 0x41U, 0x4BU, 0x45U, 0x00U, 0x00U, 0x00U, 0x00U
-};
-char main_replay_event_str_jump[5] __attribute__((aligned(4))) = "JUMP";
-char main_replay_event_str_enemyhit[9] __attribute__((aligned(4))) = "ENEMYHIT";
-char main_replay_event_str_wallhit[8] __attribute__((aligned(8))) = "WALLHIT";
-char main_replay_event_str_sidebyside[11] __attribute__((aligned(8))) = "SIDEBYSIDE";
-char main_replay_event_str_start[6] __attribute__((aligned(4))) = "START";
-char main_replay_event_str_goal[5] __attribute__((aligned(4))) = "GOAL";
-struct {
-    u8 *names[8];
-    u32 pad[6];
-} main_replay_event_names __attribute__((aligned(8))) = {
-    {
-    (u8 *)&main_replay_event_str_overtake,
-    (u8 *)&main_replay_event_str_jump,
-    (u8 *)&main_replay_event_str_enemyhit,
-    (u8 *)&main_replay_event_str_wallhit,
-    (u8 *)&main_replay_event_str_sidebyside,
-    (u8 *)&main_replay_event_str_start,
-    (u8 *)&main_replay_event_str_goal,
-    (u8 *)"LAP",
-    },
-    {0},
-};
+static char *main_replay_event_names[8] = REPLAY_EVENT_NAMES;
+u32 main_unread_zeros[6] = {0};
 
 StickPoint pad_main_stick_gates[4][8] __attribute__((aligned(8))) = {
     { { 75, 0 }, { 53, 53 }, { 0, 75 }, { -53, 53 }, { -75, 0 }, { -53, -53 }, { 0, -75 }, { 53, -53 } },
@@ -90,7 +59,6 @@ LGHandle pad_wheel_handles[4] __attribute__((aligned(8))) = {
 };
 u8 pad_controller_kinds[8] __attribute__((aligned(8))) = { 1, 1, 1, 1, 0, 0, 0, 0 };
 
-
 u32 pad_reset_bits __attribute__((aligned(8))) = 0;
 u32 pad_recalibrate_bits = 0;
 u32 pad_si_types[4] __attribute__((aligned(8)));
@@ -111,14 +79,9 @@ GamePad pad_any_buttons __attribute__((aligned(8)));
 static u8 pad_reset_skip_polls;
 u8 pad_wheel_steering_on[8] __attribute__((aligned(8)));
 
-
 extern const struct PrologUnusedFloatView {
     f32 unused_float;
 } prolog_unused_float;
-
-
-
-
 
 /* layout primer: touches the .bss objects in retail order */
 
@@ -138,29 +101,29 @@ void pad_poll_raw(PADStatus *pads) {
     for (i = 0; i < 4; i++) {
         pad_si_types[i] = SIProbe(i);
         switch (pad_si_types[i]) {
-        case 0x08000000:
+        case SI_GC_STEERING:
             if (pad_wheel_handles[i] == LG_INVALID_HANDLE) {
                 LGOpen(i, &pad_wheel_handles[i]);
                 force_effect_init_wheel(pad_wheel_handles[i], i);
-                pad_controller_kinds[i] = 0;
+                pad_controller_kinds[i] = CONTROLLER_NONE;
             }
             break;
-        case 0x09000000:
-        case 0x88000000:
-        case 0x8B100000:
-            if (pad_controller_kinds[i] != 1) {
-                pad_controller_kinds[i] = 1;
+        case SI_GC_CONTROLLER:
+        case SI_GC_RECEIVER:
+        case SI_GC_WAVEBIRD:
+            if (pad_controller_kinds[i] != CONTROLLER_PAD) {
+                pad_controller_kinds[i] = CONTROLLER_PAD;
             }
             break;
         case 0x80:
-        case 0x8:
+        case SI_ERROR_NO_RESPONSE:
         default:
-            if (pad_controller_kinds[i] != 0) {
+            if (pad_controller_kinds[i] != CONTROLLER_NONE) {
                 if (pad_wheel_handles[i] != LG_INVALID_HANDLE) {
                     force_effect_remove_wheel(i);
                     pad_wheel_handles[i] = LG_INVALID_HANDLE;
                 }
-                pad_controller_kinds[i] = 0;
+                pad_controller_kinds[i] = CONTROLLER_NONE;
             }
             break;
         }
@@ -170,10 +133,10 @@ void pad_poll_raw(PADStatus *pads) {
         LGRead(src);
         for (i = 0; i < 4; i++) {
             if (src[i].err != LG_ERR_NO_CONTROLLER) {
-                if (src[i].flags & 8) {
-                    pad_controller_kinds[i] = 3;
+                if (src[i].flags & LG_SEPARATE_PEDALS) {
+                    pad_controller_kinds[i] = CONTROLLER_WHEEL_TWO_AXES;
                 } else {
-                    pad_controller_kinds[i] = 2;
+                    pad_controller_kinds[i] = CONTROLLER_WHEEL;
                 }
                 pads[i].button = src[i].buttons;
                 pads[i].stickX = src[i].wheel;
@@ -182,9 +145,9 @@ void pad_poll_raw(PADStatus *pads) {
                 pads[i].substickY = 0;
                 pads[i].triggerLeft = src[i].left_paddle;
                 pads[i].triggerRight = src[i].right_paddle;
-                if (src[i].flags & 8) {
-                    pads[i].analogA = 0.392156869f * src[i].accel;
-                    pads[i].analogB = 0.392156869f * src[i].brake;
+                if (src[i].flags & LG_SEPARATE_PEDALS) {
+                    pads[i].analogA = 0.39215687f * src[i].accel;
+                    pads[i].analogB = 0.39215687f * src[i].brake;
                 } else {
                     pads[i].analogA = 0;
                     pads[i].analogB = 0;
@@ -246,44 +209,44 @@ void pad_poll_raw(PADStatus *pads) {
 
 /* Ideal octagonal gate of the control stick. */
 
-void pad_clamp_stick_gate(s8 *outX, s8 *outY, StickPoint *gate, StickRange *dz) {
+void pad_clamp_stick_gate(s8 *outX, s8 *outY, StickPoint *gate, StickRange *dead_zone) {
     s32 i;
     for (i = 0; i < 8; i++) {
-        f32 inv;
-        f32 s;
-        f32 t;
-        s32 j = (i == 7) ? 0 : i + 1;
+        f32 inv_det;
+        f32 along_first;
+        f32 along_second;
+        s32 next = (i == 7) ? 0 : i + 1;
         f32 x0 = gate[i].x;
         f32 y0 = gate[i].y;
-        f32 x1 = gate[j].x;
-        f32 y1 = gate[j].y;
+        f32 x1 = gate[next].x;
+        f32 y1 = gate[next].y;
         f32 det = x0 * y1 - x1 * y0;
-        s32 n;
-        s32 neg;
-        s32 q;
-        s32 c;
+        s32 raw;
+        s32 is_negative;
+        s32 percent;
+        s32 clamped;
         s32 sign;
-        if (PPC_FABS(det) < 1.1920928955078125e-07) {
+        if (PPC_FABS(det) < FLT_EPSILON) {
             continue;
         }
-        inv = 1.0f / det;
-        s = inv * (y1 * *outX - x1 * *outY);
-        t = inv * (-y0 * *outX + x0 * *outY);
-        if (s < 0.0f || t < 0.0f) {
+        inv_det = 1.0f / det;
+        along_first = inv_det * (y1 * *outX - x1 * *outY);
+        along_second = inv_det * (-y0 * *outX + x0 * *outY);
+        if (along_first < 0.0f || along_second < 0.0f) {
             continue;
         }
-        n = s * pad_default_stick_gate[i].x + t * pad_default_stick_gate[j].x;
-        neg = (u32)n >> 31;
-        q = ((PPC_ABS(n) - dz->x) * 100) / (100 - dz->x);
-        c = CLAMP_LOW_FIRST(q, 0, 100);
-        sign = neg ? -1 : 1;
-        *outX = sign * c;
-        n = s * pad_default_stick_gate[i].y + t * pad_default_stick_gate[j].y;
-        neg = (u32)n >> 31;
-        q = ((PPC_ABS(n) - dz->y) * 100) / (100 - dz->y);
-        c = CLAMP_LOW_FIRST(q, 0, 100);
-        sign = neg ? -1 : 1;
-        *outY = sign * c;
+        raw = along_first * pad_default_stick_gate[i].x + along_second * pad_default_stick_gate[next].x;
+        is_negative = (u32)raw >> 31;
+        percent = ((PPC_ABS(raw) - dead_zone->x) * 100) / (100 - dead_zone->x);
+        clamped = CLAMP_LOW_FIRST(percent, 0, 100);
+        sign = is_negative ? -1 : 1;
+        *outX = sign * clamped;
+        raw = along_first * pad_default_stick_gate[i].y + along_second * pad_default_stick_gate[next].y;
+        is_negative = (u32)raw >> 31;
+        percent = ((PPC_ABS(raw) - dead_zone->y) * 100) / (100 - dead_zone->y);
+        clamped = CLAMP_LOW_FIRST(percent, 0, 100);
+        sign = is_negative ? -1 : 1;
+        *outY = sign * clamped;
         return;
     }
 }
@@ -488,17 +451,15 @@ u32 pad_calc_pressure(u16 *state, s8 *values, u32 flags) {
 }
 
 #ifndef GAME_MAIN_REL__PROLOG_TYPES_H
-#define GAME_MAIN_REL__PROLOG_TYPES_H
 
 #endif  // GAME_MAIN_REL__PROLOG_TYPES_H
-
 
 const u8 pad_signed_axis_button_bits[8] = { 0x1F, 0x1E, 0x1D, 0x1C, 0x16, 0x17, 0x14, 0x15 };
 
 s8 pad_calc_signed_axis(u16 *state, PadAxes *axes, u32 binding, s8 previous) {
     u32 binding_bits = (u16)binding;
     s8 result = 0;
-    u8 *bit_pair;
+    const u8 *bit_pair;
     u16 buttons;
     u32 button_bits;
     u32 bit_index;
@@ -509,7 +470,7 @@ s8 pad_calc_signed_axis(u16 *state, PadAxes *axes, u32 binding, s8 previous) {
         buttons = *state;
         bit_index = PPC_CNTLZW(button_bits);
         while (button_bits != 0) {
-            bit_pair = (u8 *)&pad_signed_axis_button_bits[(31-bit_index)*2];
+            bit_pair = &pad_signed_axis_button_bits[(31 - bit_index) * 2];
             if (BIT_TEST_MSB(buttons, bit_pair[0])) result -= 25;
             if (BIT_TEST_MSB(buttons, bit_pair[1])) result += 25;
             button_bits &= ~(0x80000000U >> bit_index);
@@ -531,7 +492,6 @@ s8 pad_calc_signed_axis(u16 *state, PadAxes *axes, u32 binding, s8 previous) {
     return result;
 }
 
-
 PadAxes;
 
 /* Buttons per action: kind, then the bits of the rlwnm shift. */
@@ -540,7 +500,6 @@ static const u8 pad_action_buttons[10][3] = {
     { 1, 0x1F, 0x1E }, { 1, 0x1D, 0x1C }, { 1, 0x16, 0x17 }, { 1, 0x14, 0x15 }, { 0, 0x1F, 0x1E },
     { 0, 0x1D, 0x1C }, { 0, 0x1B, 0x1A }, { 0, 0x19, 0x18 }, { 0, 0x17, 0x16 }, { 0, 0x14, 0x15 },
 };
-
 
 /* REVIEW NOTE: pad_update_buttons, is_pressed, pad_update_analog and pad_update_replay are inferred. Retail inlines
    them, so only their code and the order in which they first use the .bss arrays and the 0.1 constant survive. */
@@ -635,7 +594,7 @@ static inline void stick_to_gate(s8 *outX, s8 *outY, StickPoint *gate, StickRang
         s32 q;
         s32 c;
         s32 sign;
-        if (PPC_FABS(det) < 1.1920928955078125e-07) {
+        if (PPC_FABS(det) < FLT_EPSILON) {
             continue;
         }
         inv = 1.0f / det;
@@ -791,7 +750,7 @@ void pad_update_controls(PadAxes *axes) {
         }
         out->triggerLeft = CLAMP_LOW_FIRST(pad->triggerLeft - 16, 0, 184) * 0.54347825f;
         out->triggerRight = CLAMP_LOW_FIRST(pad->triggerRight - 16, 0, 184) * 0.54347825f;
-        if (pad_controller_kinds[i] == 2 || pad_controller_kinds[i] == 3) {
+        if (pad_controller_kinds[i] == CONTROLLER_WHEEL || pad_controller_kinds[i] == CONTROLLER_WHEEL_TWO_AXES) {
             out->stickX = clamp_wheel_axis(pad->stickX, &pad_axis_max_ranges[i], &pad_axis_dead_zones[i]);
             out->stickY = 0;
             out->substickX = 0;
@@ -822,50 +781,36 @@ void pad_update_controls(PadAxes *axes) {
         }
         control->accel = pad_calc_pressure(&buttons->held.buttons, (s8 *)out, cfg->button_bindings[0]);
         control->brake = pad_calc_pressure(&buttons->held.buttons, (s8 *)out, cfg->button_bindings[1]);
-        control->steer = pad_calc_signed_axis(&buttons->held.buttons, (PadAxes *)out, cfg->axis_bindings[0], control->steer);
-        control->slide = pad_calc_signed_axis(&buttons->held.buttons, (PadAxes *)out, cfg->axis_bindings[1], control->slide);
-        control->pitch = pad_calc_signed_axis(&buttons->held.buttons, (PadAxes *)out, cfg->axis_bindings[2], control->pitch);
+        control->steer = pad_calc_signed_axis(&buttons->held.buttons, out, cfg->axis_bindings[0], control->steer);
+        control->slide = pad_calc_signed_axis(&buttons->held.buttons, out, cfg->axis_bindings[1], control->slide);
+        control->pitch = pad_calc_signed_axis(&buttons->held.buttons, out, cfg->axis_bindings[2], control->pitch);
         control->requests = 0;
         if (button_held(&buttons->held.buttons, cfg->button_bindings[2])) {
-            control->requests |= 0x80;
+            control->requests |= 1 << PAD_REQ_SIDE_ATTACK;
         }
         if (button_held(&buttons->held.buttons, cfg->button_bindings[3])) {
-            control->requests |= 0x20;
+            control->requests |= 1 << PAD_REQ_SPIN_ATTACK;
         }
         if (button_held(&buttons->held.buttons, cfg->button_bindings[4])) {
-            control->requests |= 0x40;
+            control->requests |= 1 << PAD_REQ_BOOST;
         }
         dir = button_direction(&buttons->held.buttons, cfg->axis_bindings[3]);
         if (dir > 0) {
-            control->requests |= 0x01;
+            control->requests |= 1 << PAD_REQ_PREV_VIEW;
         }
         if (dir < 0) {
-            control->requests |= 0x02;
+            control->requests |= 1 << PAD_REQ_NEXT_VIEW;
         }
         if (button_combo(&buttons->held.buttons, out, cfg->axis_bindings[1])) {
-            control->requests |= 0x10;
+            control->requests |= 1 << PAD_REQ_SLIDE_BOTH;
         }
     }
 }
 
 typedef signed char s8;
 
-
 typedef unsigned char u8;
 typedef unsigned short u16;
-
-typedef struct {
-u16 held_buttons;
-u16 held_analog;
-u16 pad4;
-u16 pad6;
-u16 pressed_buttons;
-u16 pressed_analog;
-u16 padC;
-u16 padE;
-u16 repeat_buttons;
-u16 repeat_analog;
-} GamePadRepeatView;
 
 /* per port: the record bytes and the stick values as floats */
 static void pad_update_analog(PadAxes *src, PADStatus *pad) {
@@ -912,9 +857,8 @@ static void pad_update_replay(void) {
 
 /* bit n of a mask word, as a rotate-and-mask */
 
-
 void pad_update_repeat(void) {
-    GamePadRepeatView *bits;
+    GamePad *bits;
     s8 *axes;
     u32 i;
     u8 *t;
@@ -930,7 +874,7 @@ void pad_update_repeat(void) {
     s32 sh2;
     u8 old;
     u8 level;
-    bits = (GamePadRepeatView *)(pad_buttons);
+    bits = pad_buttons;
     axes = (s8 *)(&pad_axes);
     for (i = 0; i < 4; i++, bits++, axes += 16) {
         if (pad_status[i].err == -1) {
@@ -942,7 +886,7 @@ void pad_update_repeat(void) {
                 if (sh == 24) {
                     continue;
                 }
-                if (BIT_TEST(bits->pressed_buttons, j) ) {
+                if (BIT_TEST(bits->pressed.buttons, j) ) {
                     *t = 0;
                     pressed = 1;
                 } else {
@@ -951,21 +895,21 @@ void pad_update_repeat(void) {
                         (*t)--;
                     }
                 }
-                if (*t != 0 || !BIT_TEST(bits->held_buttons, j) ) {
-                    bits->repeat_buttons &= ~(0x80000000 >> sh);
+                if (*t != 0 || !BIT_TEST(bits->held.buttons, j) ) {
+                    bits->repeat.buttons &= ~(0x80000000 >> sh);
                 } else {
                     if (pressed) {
                         *t = 20;
                     } else {
                         *t = 4;
                     }
-                    bits->repeat_buttons |= 0x80000000 >> sh;
+                    bits->repeat.buttons |= 0x80000000 >> sh;
                 }
             }
             repeat_timer = pad_axis_repeat_timers[i];
             lv = pad_axis_repeat_levels[i];
             for (k = 0; k < 12; repeat_timer++, lv++, k++) {
-                if (BIT_TEST(bits->pressed_analog, k) ) {
+                if (BIT_TEST(bits->pressed.analog, k) ) {
                     *repeat_timer = 0;
                     analog_pressed = 1;
                 } else {
@@ -976,9 +920,9 @@ void pad_update_repeat(void) {
                 }
                 sh2 = 31 - k;
                 mask = 0x80000000 >> sh2;
-                bits->repeat_analog &= ~mask;
+                bits->repeat.analog &= ~mask;
                 cur = *repeat_timer;
-                if (cur == 0 && BIT_TEST(bits->held_analog, k) ) {
+                if (cur == 0 && BIT_TEST(bits->held.analog, k) ) {
                     old = *lv;
                     switch (sh2) {
                     case 31:
@@ -1005,7 +949,7 @@ void pad_update_repeat(void) {
                     if (analog_pressed) {
                         *repeat_timer = 20;
                     } else if (level >= 30 && level >= old) {
-                        if (pad_controller_kinds[i] == 1) {
+                        if (pad_controller_kinds[i] == CONTROLLER_PAD) {
                             *repeat_timer = (level * -4 + 340) / 13;
                         } else {
                             *repeat_timer = (level * -17 + 1350) / 42;
@@ -1013,13 +957,12 @@ void pad_update_repeat(void) {
                     } else {
                         continue;
                     }
-                    bits->repeat_analog |= mask;
+                    bits->repeat.analog |= mask;
                 }
             }
         }
     }
 }
-
 
 void pad_init(void) {
     mem_util_set(pad_status, 0, sizeof(pad_status));
@@ -1035,7 +978,6 @@ void pad_init(void) {
     force_effect_init();
 }
 
-
 /* one pad as PADRead returns it (PADStatus) */
 
 /* one button word pair: the pad's buttons and the word pad_update_analog_bits derives from the pad */
@@ -1046,10 +988,7 @@ void pad_init(void) {
 
 /* .bss 0xA48[port] */
 
-/* .bss 0xA88[port]: the 6-byte control record */
-
 /* .bss 0xBF0[port]: the eight stick and trigger values as floats */
-
 
 void pad_update(void) {
     u8 previous[4];
@@ -1094,14 +1033,14 @@ void pad_update(void) {
         value = pad_analog;
         for (port = 0; port < 4; port++, control++) {
             if (value->accel > 0.97) {
-                control->requests |= 0x04;
+                control->requests |= 1 << PAD_REQ_ACCEL;
             } else {
-                control->requests &= ~0x04;
+                control->requests &= ~(1 << PAD_REQ_ACCEL);
             }
             if (value->brake > 0.97) {
-                control->requests |= 0x08;
+                control->requests |= 1 << PAD_REQ_BRAKE;
             } else {
-                control->requests &= ~0x08;
+                control->requests &= ~(1 << PAD_REQ_BRAKE);
             }
             *newly = control->requests & ~*prev;
             value++;
@@ -1122,7 +1061,7 @@ void pad_update(void) {
         buttons = pad_buttons;
         for (port = 0; port < 4; port++) {
             if (raw->err != -1) {
-                /* held, previous, pressed, released, unk_10 */
+                /* held, previous, pressed, released, repeated */
                 for (k = 0; k < 5; k++) {
                     ((&pad_any_buttons.held))[k].buttons |= (&buttons->held)[k].buttons;
                     ((&pad_any_buttons.held))[k].analog |= (&buttons->held)[k].analog;
@@ -1134,9 +1073,6 @@ void pad_update(void) {
     }
 }
 
-
-
-
 void pad_poll_in_retrace(void) {
     u8 flag;
     u32 *q;
@@ -1144,7 +1080,6 @@ void pad_poll_in_retrace(void) {
     PADStatus out[4];
     LGStatus in[4];
 
-    
     flag = pad_polled_since_retrace;
     if (reset_is_requested() == 0) {
         pad_polled_since_retrace = 0;
@@ -1161,10 +1096,7 @@ void pad_poll_in_retrace(void) {
                 i++;
                 q++;
             } while (i < 4);
-            if (pad_wheel_handles[0] != LG_INVALID_HANDLE
-                    || pad_wheel_handles[1] != LG_INVALID_HANDLE
-                    || pad_wheel_handles[2] != LG_INVALID_HANDLE
-                    || pad_wheel_handles[3] != LG_INVALID_HANDLE) {
+            if (pad_wheel_handles[0] != LG_INVALID_HANDLE || pad_wheel_handles[1] != LG_INVALID_HANDLE || pad_wheel_handles[2] != LG_INVALID_HANDLE || pad_wheel_handles[3] != LG_INVALID_HANDLE) {
                 LGRead(in);
                 for (i = 0; i < 4; i++) {
                     if (in[i].err != LG_ERR_NO_CONTROLLER) {
@@ -1213,7 +1145,7 @@ void pad_reset_configs(void) {
 }
 
 u8 pad_get_controller_kind(u32 port) {
-    return *((u8 *)&pad_controller_kinds + port);
+    return pad_controller_kinds[port];
 }
 
 void pad_clear_pending_buttons(void) {

@@ -9,6 +9,7 @@
 // progress points to) through some sixty private layouts; these are their union. Hand-owned
 // (librarian).
 
+#include "game/course_data.h"
 #include "types.h"
 #include "game/quat.h"
 #include "dol/av_model_archive.h"
@@ -51,7 +52,7 @@ typedef struct TrackResult {
     s32 any;
     Vec3 center_push;
     u32 wall_side_flags;
-    void *segments[4];      /* a track segment of any shape */
+    CourseTrackNode *segments[4];      /* a track segment of any shape */
     f32 widths[4];
     u32 masks[4];
     s32 ids[4];
@@ -68,13 +69,20 @@ typedef struct TrackQuery {
 /* key positions of the last ten track nodes whose curves were evaluated (coli_apply_node_curves) */
 typedef struct CurveCache {
     u32 count;
-    void *nodes[10];
+    CourseTrackNode *nodes[10];
     s32 cursors[10][9];
 } CurveCache;
 
+/* CarCorner.flags */
+#define CORNER_LIFTED 0x2  /* does not press on the ground */
+#define CORNER_SLIDING 0x4  /* lost its grip */
+#define CORNER_NO_ROAD_BELOW 0x8
+#define CORNER_DRIFT_INPUT 0x10  /* the driver asks for a drift: full grip until it slides */
+#define CORNER_OFF_ROAD 0x20  /* beside the road: lifted without a test */
+
 /* one of the four corners of a body (0x5C bytes) */
 typedef struct CarCorner {
-    u32 flags;      /* 2: in contact with the ground */
+    u32 flags;      /* CORNER_* */
     f32 cleared_float;
     Vec3 pos;
     Vec3 prev_pos;
@@ -275,7 +283,7 @@ typedef struct Car {
     u32 flags;
     struct Driver *drivers[3];  /* the driver who sits in it comes first (game/driver.h) */
     CarPart *parts;
-    void *emblem_models;
+    CarEmblemModel (*emblem_models)[6]; /* one row per part */
     u32 tex_size;
     f32 tex_percent;
     u32 vtx_num;

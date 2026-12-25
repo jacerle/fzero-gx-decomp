@@ -1,3 +1,6 @@
+#include "game/replay_event_names.h"
+#include "game/main_rel/car_flags.h"
+#include "game/rand.h"
 #include "rel/main_rel/rep_memcard_api.h"
 #include "game/main_rel/live_camera_types.h"
 #include "game/main_rel/car_types.h"
@@ -20,6 +23,14 @@
 #include "rel/main_rel/enemy_ctrl_api.h"
 #include "rel/main_rel/game_api.h"
 
+/* replay_flags */
+#define REPLAY_READY 0x1  /* the buffer is allocated */
+#define REPLAY_RECORD 0x2
+#define REPLAY_PLAY 0x4
+#define REPLAY_PAUSED 0x8
+#define REPLAY_FULL 0x10  /* the end of the buffer or of the recording */
+#define REPLAY_NOT_STARTED 0x20  /* only replay_start ends the pause */
+
 u16 replay_unused_u16 = 0;
 u8 replay_flags __attribute__((aligned(4))) = 0;
 ReplayState replay_state;
@@ -35,7 +46,7 @@ void replay_alloc(void) {
     state->buffer = buffer;
     replay_input_end = 0;
     buffer->index = 0;
-    replay_flags = 0x29;
+    replay_flags = REPLAY_NOT_STARTED | REPLAY_PAUSED | REPLAY_READY;
     state->was_paused = 0;
     state->at_first_input = 1;
     state->repeat[0] = 0;
@@ -50,7 +61,7 @@ void replay_alloc(void) {
     state->desynced = 0;
 }
 
-extern u32 car_get_flags(int);
+extern u32 car_get_flags(int index);
 extern s8 car_get_count(void);
 extern u8 car_get_port(int);
 extern u8 replay_find_next_input(ReplayInput *, ReplayInput **, u8);
@@ -103,7 +114,7 @@ void replay_update_input(PadControl *inputs, u8 *out, u8 *mask) {
                 } else {
                     replay_find_next_input(entry, &entry, i);
                     if (entry - base >= replay_state.capacity) {
-                        replay_flags |= 0x10;
+                        replay_flags |= REPLAY_FULL;
                     } else {
                         entry->count = 0;
                         entry->requests = buttons;
@@ -122,7 +133,7 @@ void replay_update_input(PadControl *inputs, u8 *out, u8 *mask) {
             replay_input_end = replay_state.buffer->end = replay_state.buffer->index;
         } else if ((flags >> 2) & 1) {
             for (i = 0; i < 4; i++) {
-                if (replay_state.active[i] == 0 || (car_get_flags(i) & 0x04000000)) {
+                if (replay_state.active[i] == 0 || (car_get_flags(i) & BODY_CPU_CONTROL)) {
                     continue;
                 }
                 replay_find_prev_input(&base[replay_state.buffer->index], &entry, i);
@@ -156,7 +167,7 @@ void replay_update_input(PadControl *inputs, u8 *out, u8 *mask) {
                 out[i] = inputs[i].requests & ~mask[i];
             }
             if (replay_state.buffer->index > replay_input_end) {
-                replay_flags |= 0x10;
+                replay_flags |= REPLAY_FULL;
             }
         }
     }
@@ -168,7 +179,7 @@ void replay_find_prev_input(ReplayInput *value, ReplayInput **cursor, u8 index) 
     ReplayInput *entry;
 
     // Move backward through replay entries until the requested flag or boundary is found.
-    target = (s32)((u8)(index | 4));
+    target = (u8)(index | 4);
     inputs = replay_state.buffer->inputs;
     *cursor = value;
 
@@ -193,7 +204,7 @@ u8 replay_find_next_input(ReplayInput *value, ReplayInput **cursor, u8 index_u8)
     u8 raw;
     u8 flags;
 
-    target = (s32)((u8)(index | 4));
+    target = (u8)(index | 4);
     inputs = replay_state.buffer->inputs;
 
     if (replay_state.at_first_input != 0) {
@@ -217,7 +228,7 @@ u8 replay_find_next_input(ReplayInput *value, ReplayInput **cursor, u8 index_u8)
 }
 
 void replay_free(void) {
-    if ((replay_flags & 1) != 0) {
+    if ((replay_flags & REPLAY_READY) != 0) {
         alloc_free_to_heap(__OSCurrHeap, replay_state.buffer, "replay.c", VERSION_SELECT(0x19d, 0x19d, 0x19e));
         replay_state.buffer = NULL;
         replay_input_end = 0;
@@ -226,32 +237,32 @@ void replay_free(void) {
 }
 
 void replay_set_mode(u32 mode) {
-    if ((replay_flags & 1) == 0) {
+    if ((replay_flags & REPLAY_READY) == 0) {
         return;
     }
-    replay_flags = 1;
+    replay_flags = REPLAY_READY;
     if (mode == 0) {
-        replay_flags |= 0x2A;
+        replay_flags |= REPLAY_NOT_STARTED | REPLAY_PAUSED | REPLAY_RECORD;
         replay_state.buffer->index = 0;
         replay_input_end = 0;
     } else if (mode == 1) {
-        replay_flags |= 0x2C;
+        replay_flags |= REPLAY_NOT_STARTED | REPLAY_PAUSED | REPLAY_PLAY;
         replay_state.buffer->index = 0;
     }
 }
 
 void replay_start(void) {
-    if ((replay_flags & 1) == 0) {
+    if ((replay_flags & REPLAY_READY) == 0) {
         return;
     }
-    replay_flags &= ~0x28;
+    replay_flags &= ~(REPLAY_NOT_STARTED | REPLAY_PAUSED);
 }
 
 void replay_pause(void) {
-    if ((replay_flags & 1) == 0) {
+    if ((replay_flags & REPLAY_READY) == 0) {
         return;
     }
-    replay_flags |= 8;
+    replay_flags |= REPLAY_PAUSED;
 }
 
 // Clears the paused flag; the next recorded frame follows a pause.
@@ -265,14 +276,14 @@ void replay_resume(void) {
         return;
     }
 
-    replay_flags = flags & ~8;
+    replay_flags = flags & ~REPLAY_PAUSED;
     replay_state.was_paused = 1;
 }
 
 s32 replay_is_playing(void) {
     u8 *flags = &replay_flags;
 
-    if ((*flags & 1) == 0) {
+    if ((*flags & REPLAY_READY) == 0) {
         return 0;
     }
     return (*flags >> 2) & 1;
@@ -287,9 +298,7 @@ s32 replay_is_recording(void) {
     return (u32)PPC_CNTLZW(((flags >> 2) & 1)) >> 5;
 }
 
-extern u32 game_rand_seed;
 extern u8 car_get_rank(s32);
-extern void game_get_race_state(RaceState *);
 void replay_init_recording(void) {
     ReplayState *state;
     ReplayInput *inputs;
@@ -352,7 +361,6 @@ void replay_init_recording(void) {
 
 extern void replay_add_event(ReplayState *state, u8 index, u8 other_car_index, u8 kind, u8 rank);
 
-
 typedef struct {
 u16 event_count;
 u8 ranks[4];
@@ -379,10 +387,6 @@ u8 unused_bit_40 : 1;
 u8 unused_bit_80 : 1;
 #endif
 } ReplayFlagBits;
-extern s8 car_get_count(void);
-extern u8 car_get_rank(s32);
-extern u32 car_get_flags(int);
-extern u8 car_get_port(int);
 extern f32 car_get_course_gap(u32, s32);
 static inline int replay_is_recording_inline(void) {
     if (!(*(ReplayFlagBits *)&replay_flags) .active) {
@@ -406,12 +410,11 @@ static inline void replay_update_rank(ReplayState *state, ReplayRankTrack *track
             }
         }
         if (j != count && j != i) {
-            replay_add_event(state, i, j, 0, value);
+            replay_add_event(state, i, j, REPLAY_EVENT_OVERTAKE, value);
         }
         ((u8 *)track)[offset] = value;
     }
 }
-
 
 void ReplayInfoEncode(ReplayState *state) {
     ReplayRankTrack *track;
@@ -447,32 +450,32 @@ void ReplayInfoEncode(ReplayState *state) {
         has_port = slot != -1;
         active = is_leader | has_port;
         if (is_leader && game_get_submode() == SMD_GAME_RACE && track->event_count == 0) {
-            replay_add_event(state, i, i, 5, value);
+            replay_add_event(state, i, i, REPLAY_EVENT_START, value);
             continue;
         }
         if (!active) {
             continue;
         }
-        if (car_flags & 0x10000) {
+        if (car_flags & BODY_FINISHED) {
             state->done[i] = 1;
-            replay_add_event(state, i, i, 6, value);
-        } else if (car_flags & 0x40000) {
-            replay_add_event(state, i, i, 7, value);
+            replay_add_event(state, i, i, REPLAY_EVENT_GOAL, value);
+        } else if (car_flags & BODY_LAP_DONE) {
+            replay_add_event(state, i, i, REPLAY_EVENT_LAP, value);
         } else if (has_port) {
-            if (car_flags & 0x2000000) {
+            if (car_flags & BODY_HIT_CAR) {
                 car_get_pos(i, &pos);
                 k = i;
                 for (j = i + 1; j < count; j++) {
                     car_get_pos(j, &other);
                     if (mathutil_vec_distance_sq(&other, &pos) < 25.0f) {
                         if (car_get_course_gap(k, j) < 5.0f) {
-                            replay_add_event(state, i, j, 2, value);
+                            replay_add_event(state, i, j, REPLAY_EVENT_CAR_HIT, value);
                             break;
                         }
                     }
                 }
-            } else if (car_flags & 0x800000) {
-                replay_add_event(state, i, i, 3, value);
+            } else if (car_flags & BODY_HIT_WALL) {
+                replay_add_event(state, i, i, REPLAY_EVENT_WALL_HIT, value);
             } else {
                 replay_update_rank(state, track, count, i, value);
             }
@@ -480,11 +483,7 @@ void ReplayInfoEncode(ReplayState *state) {
     }
 }
 
-extern void replay_add_event(ReplayState *state, u8 index, u8 other_car_index, u8 kind, u8 rank);
-
-
 extern u8 car_get_index_at_rank(int index);
-
 
 void replay_add_event(ReplayState *state, u8 index, u8 other_car_index, u8 kind, u8 rank) {
     ReplayEvent *event;
@@ -550,11 +549,6 @@ void replay_add_event(ReplayState *state, u8 index, u8 other_car_index, u8 kind,
     }
 }
 
-extern u8 car_get_port(int);
-extern u32 car_get_flags(int);
-extern u8 car_get_rank(s32 index);
-extern void replay_add_event(ReplayState *state, u8 index, u8 other_car_index, u8 kind, u8 rank);
-
 void replay_add_goal_events(void) {
     s32 index;
 
@@ -566,8 +560,8 @@ void replay_add_goal_events(void) {
         if (index < game_race_state.racer_count &&
             (s8)car_get_port(index) != -1 &&
             replay_state.done[index] == 0 &&
-            (car_get_flags(index) & 0x10000) != 0) {
-            replay_add_event(&replay_state, index, index, 6, car_get_rank(index));
+            (car_get_flags(index) & BODY_FINISHED) != 0) {
+            replay_add_event(&replay_state, index, index, REPLAY_EVENT_GOAL, car_get_rank(index));
         }
     }
 }
@@ -595,7 +589,7 @@ void replay_init_playback(void) {
     }
     for (i = 0; i < 4; i++) {
         if (replay_state.active[i] != 0) {
-            ((CarBody *)car_get_body(i))->port = state->buffer->index;
+            car_get_body(i)->port = state->buffer->index;
             state->buffer->index++;
         }
         replay_state.repeat[i] = 0;
@@ -651,7 +645,6 @@ void ReplayInfoDecode(ReplayState *state) {
 }
 
 #include "dol/boot_picture.h"
-extern void game_get_race_state(RaceState *);
 extern void replay_write_bits(u8 *, u32 *, u32, u32, u32);
 extern void replay_write_f32(u8 *, u32 *, u32, f32);
 void replay_pack(void) {
@@ -665,8 +658,8 @@ void replay_pack(void) {
     u64 ghostOffset;
     RaceState race;
     u32 bit_pos[2];
-    u8 * records;
-    u8 * records_again;
+    u8 *records;
+    u8 *records_again;
     u8 *stream;
     ReplayDriver *drv;
     screen_effect_suspend();
@@ -682,78 +675,78 @@ void replay_pack(void) {
     replay_write_bits(stream, bit_pos, race.racer_count, 5, 0x8C000);
     replay_write_bits(stream, bit_pos, race_select.class_id, 3, 0x8C000);
     replay_write_bits(stream, bit_pos, race.mode, 2, 0x8C000);
-    replay_write_bits(stream, bit_pos, ((race.flags & 0x20000) != 0), 1, 0x8C000);
+    replay_write_bits(stream, bit_pos, ((race.flags & RACE_FLAG_HANDICAP) != 0), 1, 0x8C000);
     replay_write_bits(stream, bit_pos, race.lap_count, 7, 0x8C000);
     human_count = 0;
     for (i = 0; i < race.racer_count; i++) {
-    drv = &replay_state.buffer->drivers[i];
-    replay_write_bits(stream, bit_pos, drv->human, 1, 0x8C000);
-    replay_write_bits(stream, bit_pos, drv->car, 6, 0x8C000);
-    replay_write_bits(stream, bit_pos, drv->start_rank_order, 5, 0x8C000);
-    replay_write_bits(stream, bit_pos, drv->balance, 7, 0x8C000);
-    if (drv->human != 0) {
-    replay_write_bits(stream, bit_pos, drv->color, 2, 0x8C000);
-    record_offset = i * sizeof(MachineRecord);
-    records = (u8 *)(game_get_machine_records_ptr());
-    record_flags = ((MachineRecord *)(records + record_offset))->flags;
-    records_again = (u8 *)(game_get_machine_records_ptr());
-    OSReport("%x %x %d\n", ((MachineRecord *)(records_again + record_offset))->flags, 0x80000000, record_flags);
-    has_record = (record_flags & 0x80000000) != 0;
-    replay_write_bits(stream, bit_pos, has_record, 1, 0x8C000);
-    if (has_record != 0) {
-    index = 0;
-    do {
-    records = (u8 *)game_get_machine_records_ptr();
-    ghostOffset = record_offset + index;
-    replay_write_bits(stream, bit_pos, records[ghostOffset], 8, 0x8C000);
-    } while (++index < sizeof(MachineRecord));
+        drv = &replay_state.buffer->drivers[i];
+        replay_write_bits(stream, bit_pos, drv->human, 1, 0x8C000);
+        replay_write_bits(stream, bit_pos, drv->car, 6, 0x8C000);
+        replay_write_bits(stream, bit_pos, drv->start_rank_order, 5, 0x8C000);
+        replay_write_bits(stream, bit_pos, drv->balance, 7, 0x8C000);
+        if (drv->human != 0) {
+            replay_write_bits(stream, bit_pos, drv->color, 2, 0x8C000);
+            record_offset = i * sizeof(MachineRecord);
+            records = (u8 *)(game_get_machine_records_ptr());
+            record_flags = ((MachineRecord *)(records + record_offset))->flags;
+            records_again = (u8 *)(game_get_machine_records_ptr());
+            OSReport("%x %x %d\n", ((MachineRecord *)(records_again + record_offset))->flags, 0x80000000, record_flags);
+            has_record = (record_flags & MACHINE_IN_USE) != 0;
+            replay_write_bits(stream, bit_pos, has_record, 1, 0x8C000);
+            if (has_record != 0) {
+                index = 0;
+                do {
+                    records = (u8 *)game_get_machine_records_ptr();
+                    ghostOffset = record_offset + index;
+                    replay_write_bits(stream, bit_pos, records[ghostOffset], 8, 0x8C000);
+                } while (++index < sizeof(MachineRecord));
+            }
+            human_count++;
+        }
     }
-    human_count++;
-    }
-    }
-    human_count = (human_count & 0xFF);
+    human_count = human_count & 0xFF;
     for (i = 0; i < human_count; i++) {
-    replay_write_bits(stream, bit_pos, replay_state.wheel_steering[i], 1, 0x8C000);
+        replay_write_bits(stream, bit_pos, replay_state.wheel_steering[i], 1, 0x8C000);
     }
     for (i = 0; i < human_count; i++) {
-    replay_write_bits(stream, bit_pos, (replay_state.controller_kinds[i] - 1), 2, 0x8C000);
+        replay_write_bits(stream, bit_pos, (replay_state.controller_kinds[i] - 1), 2, 0x8C000);
     }
     replay_write_bits(stream, bit_pos, replay_state.total_frames, 20, 0x8C000);
     replay_write_bits(stream, bit_pos, replay_state.buffer->event_count, 8, 0x8C000);
     for (i = 0; i < (buffer = replay_state.buffer)->event_count; i++) {
-    replay_write_bits(stream, bit_pos, replay_state.buffer->events[i].first_frame, 14, 0x8C000);
-    replay_write_bits(stream, bit_pos, replay_state.buffer->events[i].last_frame, 14, 0x8C000);
-    replay_write_bits(stream, bit_pos, replay_state.buffer->events[i].kind, 4, 0x8C000);
-    replay_write_bits(stream, bit_pos, replay_state.buffer->events[i].car_index, 5, 0x8C000);
-    replay_write_bits(stream, bit_pos, replay_state.buffer->events[i].other_car_index, 5, 0x8C000);
-    replay_write_bits(stream, bit_pos, replay_state.buffer->events[i].start_rank, 5, 0x8C000);
-    replay_write_bits(stream, bit_pos, replay_state.buffer->events[i].rank, 5, 0x8C000);
-    replay_write_bits(stream, bit_pos, replay_state.buffer->events[i].leader, 5, 0x8C000);
-    for (index = 0; index < replay_state.player_count; index++) {
-    replay_write_f32(stream, bit_pos, 0x8C000, replay_state.buffer->events[i].begin[index].x);
-    replay_write_f32(stream, bit_pos, 0x8C000, replay_state.buffer->events[i].begin[index].y);
-    replay_write_f32(stream, bit_pos, 0x8C000, replay_state.buffer->events[i].begin[index].z);
-    replay_write_f32(stream, bit_pos, 0x8C000, replay_state.buffer->events[i].end[index].x);
-    replay_write_f32(stream, bit_pos, 0x8C000, replay_state.buffer->events[i].end[index].y);
-    replay_write_f32(stream, bit_pos, 0x8C000, replay_state.buffer->events[i].end[index].z);
-    }
-    replay_write_f32(stream, bit_pos, 0x8C000, replay_state.buffer->events[i].stage_begin.x);
-    replay_write_f32(stream, bit_pos, 0x8C000, replay_state.buffer->events[i].stage_begin.y);
-    replay_write_f32(stream, bit_pos, 0x8C000, replay_state.buffer->events[i].stage_begin.z);
-    replay_write_f32(stream, bit_pos, 0x8C000, replay_state.buffer->events[i].stage_end.x);
-    replay_write_f32(stream, bit_pos, 0x8C000, replay_state.buffer->events[i].stage_end.y);
-    replay_write_f32(stream, bit_pos, 0x8C000, replay_state.buffer->events[i].stage_end.z);
+        replay_write_bits(stream, bit_pos, replay_state.buffer->events[i].first_frame, 14, 0x8C000);
+        replay_write_bits(stream, bit_pos, replay_state.buffer->events[i].last_frame, 14, 0x8C000);
+        replay_write_bits(stream, bit_pos, replay_state.buffer->events[i].kind, 4, 0x8C000);
+        replay_write_bits(stream, bit_pos, replay_state.buffer->events[i].car_index, 5, 0x8C000);
+        replay_write_bits(stream, bit_pos, replay_state.buffer->events[i].other_car_index, 5, 0x8C000);
+        replay_write_bits(stream, bit_pos, replay_state.buffer->events[i].start_rank, 5, 0x8C000);
+        replay_write_bits(stream, bit_pos, replay_state.buffer->events[i].rank, 5, 0x8C000);
+        replay_write_bits(stream, bit_pos, replay_state.buffer->events[i].leader, 5, 0x8C000);
+        for (index = 0; index < replay_state.player_count; index++) {
+            replay_write_f32(stream, bit_pos, 0x8C000, replay_state.buffer->events[i].begin[index].x);
+            replay_write_f32(stream, bit_pos, 0x8C000, replay_state.buffer->events[i].begin[index].y);
+            replay_write_f32(stream, bit_pos, 0x8C000, replay_state.buffer->events[i].begin[index].z);
+            replay_write_f32(stream, bit_pos, 0x8C000, replay_state.buffer->events[i].end[index].x);
+            replay_write_f32(stream, bit_pos, 0x8C000, replay_state.buffer->events[i].end[index].y);
+            replay_write_f32(stream, bit_pos, 0x8C000, replay_state.buffer->events[i].end[index].z);
+        }
+        replay_write_f32(stream, bit_pos, 0x8C000, replay_state.buffer->events[i].stage_begin.x);
+        replay_write_f32(stream, bit_pos, 0x8C000, replay_state.buffer->events[i].stage_begin.y);
+        replay_write_f32(stream, bit_pos, 0x8C000, replay_state.buffer->events[i].stage_begin.z);
+        replay_write_f32(stream, bit_pos, 0x8C000, replay_state.buffer->events[i].stage_end.x);
+        replay_write_f32(stream, bit_pos, 0x8C000, replay_state.buffer->events[i].stage_end.y);
+        replay_write_f32(stream, bit_pos, 0x8C000, replay_state.buffer->events[i].stage_end.z);
     }
     buffer->index = buffer->end;
     replay_write_bits(stream, bit_pos, replay_state.buffer->index, VERSION_SELECT(14, 14, 13), 0x8C000);
     for (i = 0; i <= (buffer = replay_state.buffer)->index; i++) {
-    replay_write_bits(stream, bit_pos, buffer->inputs[i].requests, 8, 0x8C000);
-    replay_write_bits(stream, bit_pos, replay_state.buffer->inputs[i].slide, 8, 0x8C000);
-    replay_write_bits(stream, bit_pos, replay_state.buffer->inputs[i].accel, 7, 0x8C000);
-    replay_write_bits(stream, bit_pos, replay_state.buffer->inputs[i].brake, 7, 0x8C000);
-    replay_write_bits(stream, bit_pos, replay_state.buffer->inputs[i].count, 8, 0x8C000);
-    replay_write_bits(stream, bit_pos, replay_state.buffer->inputs[i].steer, 8, 0x8C000);
-    replay_write_bits(stream, bit_pos, replay_state.buffer->inputs[i].pitch, 8, 0x8C000);
+        replay_write_bits(stream, bit_pos, buffer->inputs[i].requests, 8, 0x8C000);
+        replay_write_bits(stream, bit_pos, replay_state.buffer->inputs[i].slide, 8, 0x8C000);
+        replay_write_bits(stream, bit_pos, replay_state.buffer->inputs[i].accel, 7, 0x8C000);
+        replay_write_bits(stream, bit_pos, replay_state.buffer->inputs[i].brake, 7, 0x8C000);
+        replay_write_bits(stream, bit_pos, replay_state.buffer->inputs[i].count, 8, 0x8C000);
+        replay_write_bits(stream, bit_pos, replay_state.buffer->inputs[i].steer, 8, 0x8C000);
+        replay_write_bits(stream, bit_pos, replay_state.buffer->inputs[i].pitch, 8, 0x8C000);
     }
     rep_memcard_set_data(stream, OSRoundUp32B((bit_pos[0] + 7) >> 3));
     screen_effect_resume();
@@ -809,7 +802,6 @@ void replay_write_f32(u8 *out, u32 *pos, u32 limit, f32 value) {
     }
 }
 
-
 u32 replay_read_bits(u8 *stream, u32 *bit_pos, u32 count) {
     u32 remaining;
     s32 result;
@@ -837,7 +829,7 @@ u32 replay_get_total_frames(void) {
 }
 
 u8 replay_can_be_saved(void) {
-    return ((PPC_CNTLZW(((replay_flags >> 4) & 0x1)) >> 5) & 0xFF);
+    return (PPC_CNTLZW(((replay_flags >> 4) & 0x1)) >> 5) & 0xFF;
 }
 
 s32 replay_get_events_at_frame(u32 key, ReplayEventInfo *out) {
@@ -862,8 +854,7 @@ s32 replay_get_events_at_frame(u32 key, ReplayEventInfo *out) {
         if (key >= first) {
             last = event->last_frame;
             if (key <= last) {
-                if (out_count < 30) {
-                } else {
+                if (out_count >= 30) {
                     out_count = 29;
                 }
                 dst = &out[out_count];
@@ -915,7 +906,6 @@ u32 replay_pick_random_seed(void) {
     }
     return tick;
 }
-
 
 static inline s32 read_bits(u8 *src, u32 *pos, s32 count) {
     s32 value = 0;

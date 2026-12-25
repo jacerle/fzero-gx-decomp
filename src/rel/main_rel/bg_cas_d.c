@@ -1,3 +1,5 @@
+#include "dolphin/gx/GXEnum.h"
+#include "game/inline_math.h"
 #include "game/mtx34.h"
 #include "dol/mathutil_angle.h"
 #include "dol/av.h"
@@ -40,13 +42,11 @@
 #include "dol/gx_state_cache.h"
 #include "rel/main_rel/coli_api.h"
 extern void bg_met_setup_sprite_tev(int, int);
-extern void objput_draw_model(void *value);
 #ifdef __MWERKS__
 extern u32 effect_rand15(void);
 #else
 extern u16 effect_rand15(void);
 #endif
-extern void background_set_add_color(u32 *value);
 extern void bg_met_init_comets(BgMetWork *);
 extern void bg_met_update_comets(BgMetWork *);
 extern void bg_met_draw_comets(BgMetWork *);
@@ -66,7 +66,7 @@ void bg_met_load(void) {
 void bg_met_init(void) {
     BgMetWork *obj;
 
-    obj = (BgMetWork *)current_background.work;
+    obj = current_background.work;
     background_init_common();
     bg_met_init_motes(&obj->motes);
     bg_met_init_comets(obj);
@@ -78,12 +78,22 @@ void bg_met_start(void) {
 }
 
 
+/* REVIEW NOTE: inferred helper. The callee takes its color by value, and retail keeps this one below the copy it
+ * passes; a color declared in bg_met_update itself is placed above it. */
+static inline void bg_met_set_add_color(f32 fade) {
+    GXColor color = {0, 0, 0, 0};
+
+    color.r = 110.0f * fade;
+    color.g = 60.0f * fade;
+    color.b = 15.0f * fade;
+    background_set_add_color(color);
+}
+
 void bg_met_update(void) {
     BgMetWork *obj;
-    GXColor out;
     f32 fade;
 
-    obj = (BgMetWork *)current_background.work;
+    obj = current_background.work;
     background_update_common();
     if (obj->motes.active != 0) {
         bg_met_update_motes(&obj->motes);
@@ -96,15 +106,7 @@ void bg_met_update(void) {
     if (obj->add_color_timer > 0x4B0) {
         fade = CLAMP_LOW_FIRST((s16)(obj->add_color_timer - 0x4B0) / 6600.0f, 0.0f, 1.0f);
     }
-    {
-        GXColor color = {0, 0, 0, 0};
-
-        color.r = 110.0f * fade;
-        color.g = 60.0f * fade;
-        color.b = 15.0f * fade;
-        out = color;
-    }
-    background_set_add_color((u32 *)&out);
+    bg_met_set_add_color(fade);
 }
 
 // bg_met_exit: Empty return
@@ -113,7 +115,7 @@ void bg_met_exit(void) {
 
 // Draws the background, the motes with one view, and the comets.
 void bg_met_draw(void) {
-    BgMetWork *background_object = (BgMetWork *)current_background.work;
+    BgMetWork *background_object = current_background.work;
 
     background_draw_common();
     if (background_object->motes.active != 0) {
@@ -133,27 +135,25 @@ void bg_met_noop(void) {
  * first-use order across the TU, so the earlier functions' literals come first. */
 
 
-void bg_met_spawn_comet(BgMetComet *p, s32 on_path) {
+void bg_met_spawn_comet(BgMetComet *comet, s32 on_path) {
     CourseSpawn *e;
     Vec3 d;
 
     e = stcoli_data->spawns;
     e += (u16)effect_rand15() % stcoli_data->spawn_count;
-    p->is_on_path = on_path;
+    comet->is_on_path = on_path;
     if (on_path != 0) {
-        p->life = 100.0f + 300.0f * RANDF();
-        p->pos = e->pos;
-        p->prev = p->pos;
+        comet->life = 100.0f + 300.0f * RANDF();
+        comet->pos = e->pos;
+        comet->prev = comet->pos;
         d.x = e->scale.x - e->pos.x;
         d.y = e->scale.y - e->pos.y;
         d.z = e->scale.z - e->pos.z;
-        {
-            mathutil_vec_set_len((e->rot_y >> 7) * (15.0f + 4.0f * RANDF()) / 10.0f, &d, &p->vel);
-        }
-        p->size = 2.0f + 2.0f * RANDF();
-        p->size *= (e->rot_x >> 7) / 10.0f;
+        mathutil_vec_set_len((e->rot_y >> 7) * (15.0f + 4.0f * RANDF()) / 10.0f, &d, &comet->vel);
+        comet->size = 2.0f + 2.0f * RANDF();
+        comet->size *= (e->rot_x >> 7) / 10.0f;
     } else {
-        p->life = 200.0f + 400.0f * RANDF();
+        comet->life = 200.0f + 400.0f * RANDF();
         {
             Vec3 dir = {0.0f, 0.0f, -1.0f};
 
@@ -161,18 +161,18 @@ void bg_met_spawn_comet(BgMetComet *p, s32 on_path) {
         }
         mathutil_mtxA_from_rotate_y(effect_rand15());
         mathutil_mtxA_tf_vec(&d, &d);
-        mathutil_vec_set_len(2500.0f + 1000.0f * RANDF(), &d, &p->pos);
-        p->pos.y = 1400.0f + 300.0f * RANDF();
-        p->vel.x = RANDF() - 0.5 - 5.0;
-        p->vel.y = -(4.0f + 7.0f * RANDF());
-        p->vel.z = RANDF() - 0.5;
-        p->size = 2.0f + 2.5f * RANDF();
+        mathutil_vec_set_len(2500.0f + 1000.0f * RANDF(), &d, &comet->pos);
+        comet->pos.y = 1400.0f + 300.0f * RANDF();
+        comet->vel.x = RANDF() - 0.5 - 5.0;
+        comet->vel.y = -(4.0f + 7.0f * RANDF());
+        comet->vel.z = RANDF() - 0.5;
+        comet->size = 2.0f + 2.5f * RANDF();
     }
-    p->rot_x = effect_rand15();
-    p->rot_y = effect_rand15();
-    p->spin_x = (s32)(768.0f * RANDF()) + 256;
-    p->spin_y = (s32)(768.0f * RANDF()) + 256;
-    p->alpha = 0.0f;
+    comet->rot_x = effect_rand15();
+    comet->rot_y = effect_rand15();
+    comet->spin_x = (s32)(768.0f * RANDF()) + 256;
+    comet->spin_y = (s32)(768.0f * RANDF()) + 256;
+    comet->alpha = 0.0f;
 }
 
 void bg_met_init_comets(BgMetWork *group) {
@@ -212,7 +212,7 @@ void bg_met_update_comets(BgMetWork *group) {
     em = group->comets;
     wait_usec = main_get_frame_wait_usec();
     if (wait_usec < 0xDACU) {
-        target_density = 0.100000001f;
+        target_density = 0.1f;
     } else if (wait_usec < 0x1388U) {
         target_density = 0.5f;
     } else {
@@ -236,10 +236,10 @@ void bg_met_update_comets(BgMetWork *group) {
     }
     density = group->comet_density;
     i = 0;
-    delta = (0.100000001f) * (target_density - density);
-    max_count = (100.0f);
+    delta = 0.1f * (target_density - density);
+    max_count = 100.0f;
     group->comet_density = density + delta;
-    active_count = (max_count * group->comet_density);
+    active_count = max_count * group->comet_density;
     do {
         s32 count = em->life;
         if (count != 0) {
@@ -256,8 +256,8 @@ void bg_met_update_comets(BgMetWork *group) {
             em->pos.x += em->vel.x;
             em->pos.y += em->vel.y;
             em->pos.z += em->vel.z;
-            em->rot_x = (s16)(em->rot_x + em->spin_x);
-            em->rot_y = (s16)(em->rot_y + em->spin_y);
+            em->rot_x = em->rot_x + em->spin_x;
+            em->rot_y = em->rot_y + em->spin_y;
             em->prev = em->pos;
             if (em->life >= 0x3C) {
                 if (em->alpha < 1.0f) {
@@ -275,7 +275,7 @@ void bg_met_update_comets(BgMetWork *group) {
                     em->alpha *= (f32)em->life / 60.0f;
                 } else {
                     if (em->life < 0x3C) {
-                        em->size *= 1.01999998f;
+                        em->size *= 1.02f;
                     }
                     if (em->life < 0x1E) {
                         em->alpha *= (f32)em->life / 30.0f;
@@ -293,92 +293,90 @@ void bg_met_update_comets(BgMetWork *group) {
 
 void bg_met_draw_comets(BgMetWork *owner) {
     s32 i;
-    BgMetComet *e;
+    BgMetComet *comet;
     f32 width;
-    f32 len;
+    f32 tail_frames;
     f32 dist;
-    f32 k;
-    f32 cr;
-    f32 cg;
-    f32 cb;
+    f32 flicker;
+    f32 red;
+    f32 green;
+    f32 blue;
     BackgroundQuad sprite;
     Vec3 end;
-    Vec3 a;
-    Vec3 b;
+    Vec3 tail;
+    Vec3 head;
     Vec3 mid;
-    s16 rx;
-    s16 ry;
+    s16 pitch;
+    s16 yaw;
 
-    e = owner->comets;
-    for (i = 0; i < 100; i++, e++) {
-        if (e->life > 0) {
+    comet = owner->comets;
+    for (i = 0; i < 100; i++, comet++) {
+        if (comet->life > 0) {
             mathutil_mtxA_from_mtxB();
-            width = 22.0f * e->size;
-            if (e->is_on_path) {
-                len = 15.0f * e->size / 4.0f;
+            width = 22.0f * comet->size;
+            if (comet->is_on_path) {
+                tail_frames = 15.0f * comet->size / 4.0f;
             } else {
-                len = 30.0f * e->size / 4.0f;
+                tail_frames = 30.0f * comet->size / 4.0f;
             }
-            end.x = e->pos.x - e->vel.x * len;
-            end.y = e->pos.y - e->vel.y * len;
-            end.z = e->pos.z - e->vel.z * len;
-            a = end;
-            b = e->pos;
-            mid.x = 0.5f * (a.x + b.x);
-            mid.y = 0.5f * (a.y + b.y);
-            mid.z = 0.5f * (a.z + b.z);
-            dist = 0.9 * mathutil_sqrt(mathutil_vec_distance_sq(&a, &b));
+            end.x = comet->pos.x - comet->vel.x * tail_frames;
+            end.y = comet->pos.y - comet->vel.y * tail_frames;
+            end.z = comet->pos.z - comet->vel.z * tail_frames;
+            tail = end;
+            head = comet->pos;
+            mid.x = 0.5f * (tail.x + head.x);
+            mid.y = 0.5f * (tail.y + head.y);
+            mid.z = 0.5f * (tail.z + head.z);
+            dist = 0.9 * mathutil_sqrt(mathutil_vec_distance_sq(&tail, &head));
             if (test_sphere_in_frustum(&mid, dist)) {
                 mathutil_mtxA_tf_point(&mid, &mid);
-                mathutil_mtxA_tf_point(&a, &a);
-                mathutil_mtxA_tf_point(&b, &b);
-                mathutil_calc_look_at_pitch_yaw( (Vec3 *)(void *)(&a), (Vec3 *)(void *)(&b), &rx, &ry);
+                mathutil_mtxA_tf_point(&tail, &tail);
+                mathutil_mtxA_tf_point(&head, &head);
+                mathutil_calc_look_at_pitch_yaw((Vec3 *)(void *)(&tail), (Vec3 *)(void *)(&head), &pitch, &yaw);
                 mathutil_mtxA_from_translate(&mid);
-                mathutil_mtxA_rotate_y(ry);
-                mathutil_mtxA_rotate_x(rx);
+                mathutil_mtxA_rotate_y(yaw);
+                mathutil_mtxA_rotate_x(pitch);
                 mathutil_mtxA_scale_xyz(1.0f, 1.0f, dist / width);
                 mathutil_mtxA_rotate_x(0x4000);
                 mathutil_mtxA_rigid_inv_tf_origin(&end);
                 mathutil_mtxA_rotate_y(mathutil_atan2(end.x, end.z));
                 memset(&sprite, 0, sizeof(sprite));
                 mathutil_mtxA_to_mtx(sprite.mtx);
-                {
-                    k = 0.6f + 0.4f * ((u16)effect_rand15() / 32767.0f);
-                    cr = 255.0f * (0.5f * (1.0f + k));
-                    cg = 255.0f * (0.8f * k);
-                    cb = 255.0f * (0.3f * k);
-                    sprite.color.r = cr * e->alpha;
-                    sprite.color.g = cg * e->alpha;
-                    sprite.color.b = cb * e->alpha;
-                    sprite.color.a = 0xFF;
-                    sprite.flags |= 4;
-                }
+                flicker = 0.6f + 0.4f * ((u16)effect_rand15() / 32767.0f);
+                red = 255.0f * (0.5f * (1.0f + flicker));
+                green = 255.0f * (0.8f * flicker);
+                blue = 255.0f * (0.3f * flicker);
+                sprite.color.r = red * comet->alpha;
+                sprite.color.g = green * comet->alpha;
+                sprite.color.b = blue * comet->alpha;
+                sprite.color.a = 0xFF;
+                sprite.flags |= SPRITE3D_ALWAYS_DRAWN;
                 bg_met_setup_sprite_tev(0, 1);
-                gx_cache_set_blend_mode(1, 4, 1, 0);
-                if (e->is_on_path) {
+                gx_cache_set_blend_mode(GX_BM_BLEND, GX_BL_SRCALPHA, GX_BL_ONE, GX_LO_CLEAR);
+                if (comet->is_on_path) {
                     sprite.cull_radius = width;
                     sprite.half_size = 1.3f * (0.70710677f * width);
                     mathutil_mtxA_from_identity();
-                    gx_cache_load_tex_obj(owner->path_trail_model->textureObjects, 0);
+                    gx_cache_load_tex_obj(owner->path_trail_model->textureObjects, GX_TEXMAP0);
                     bg_draw_quad(&sprite);
                 } else {
                     sprite.cull_radius = width;
                     sprite.half_size = 0.6f * (0.70710677f * width);
                     mathutil_mtxA_from_identity();
-                    gx_cache_load_tex_obj(owner->sky_trail_model->textureObjects, 0);
+                    gx_cache_load_tex_obj(owner->sky_trail_model->textureObjects, GX_TEXMAP0);
                     bg_draw_quad(&sprite);
                 }
                 mathutil_mtxA_from_mtxB();
-                if (e->is_on_path) {
-                    mathutil_mtxA_from_mtxB_translate(&e->pos);
-                    mathutil_mtxA_scale_uniform(e->size);
-                    objput_set_cull_radius_scale(e->size);
-                    mathutil_mtxA_rotate_y(e->rot_y);
-                    mathutil_mtxA_rotate_x(e->rot_x);
+                if (comet->is_on_path) {
+                    mathutil_mtxA_from_mtxB_translate(&comet->pos);
+                    mathutil_mtxA_scale_uniform(comet->size);
+                    objput_set_cull_radius_scale(comet->size);
+                    mathutil_mtxA_rotate_y(comet->rot_y);
+                    mathutil_mtxA_rotate_x(comet->rot_x);
                     gxutil_load_pos_nrm_mtxA();
-                    objput_set_alpha(e->alpha);
+                    objput_set_alpha(comet->alpha);
                     objput_draw_model(owner->comet_model);
-                    bg_met_draw_comet_particles(e);
+                    bg_met_draw_comet_particles(comet);
                 }
             }
         }
@@ -386,71 +384,70 @@ void bg_met_draw_comets(BgMetWork *owner) {
 }
 
 /* random fraction in [0, 1] */
-#define RAND_FRAC() ((f32)(u16)effect_rand15() / 32767.0f)
 
 /* velocity jittered by up to 10% */
-#define JITTER(v) (0.9 * (v) + 0.1 * (v) * RAND_FRAC())
+#define JITTER(v) (0.9 * (v) + 0.1 * (v) * RANDF())
 
 void bg_met_init_comet_particles(BgMetComet *em) {
     s32 i;
-    BgMetCometParticle *p;
+    BgMetCometParticle *particle;
     f32 v;
 
-    p = em->particles;
-    memset(p, 0, sizeof(em->particles));
-    for (i = 0; i < 20; i++, p++) {
-        p->life = 30.0f + 10.0f * RAND_FRAC();
-        p->pos = em->pos;
-        p->prev = em->pos;
+    particle = em->particles;
+    memset(particle, 0, sizeof(em->particles));
+    for (i = 0; i < 20; i++, particle++) {
+        particle->life = 30.0f + 10.0f * RANDF();
+        particle->pos = em->pos;
+        particle->prev = em->pos;
         v = em->vel.x;
-        p->vel.x = JITTER(v);
+        particle->vel.x = JITTER(v);
         v = em->vel.y;
-        p->vel.y = JITTER(v);
+        particle->vel.y = JITTER(v);
         v = em->vel.z;
-        p->vel.z = JITTER(v);
-        p->rot = effect_rand15();
-        p->rotVel = (s32)(1280.0 * (RAND_FRAC() - 0.5)) + 512;
-        p->alpha = 1.0f;
-        p->size = 22.0f * em->size;
+        particle->vel.z = JITTER(v);
+        particle->rot = effect_rand15();
+        particle->rotVel = (s32)(1280.0 * (RANDF() - 0.5)) + 512;
+        particle->alpha = 1.0f;
+        particle->size = 22.0f * em->size;
     }
 }
 
 void bg_met_update_comet_particles(BgMetComet *em) {
     s32 i;
-    BgMetCometParticle *p;
+    BgMetCometParticle *particle;
     f32 v;
 
-    p = em->particles;
-    for (i = 0; i < 20; i++, p++) {
-        if (p->life != 0) {
-            p->life--;
+    particle = em->particles;
+    for (i = 0; i < 20; i++, particle++) {
+        if (particle->life != 0) {
+            particle->life--;
         }
-        if (p->life <= 0 && em->life > 0) {
-            p->life = 30.0f + 10.0f * RAND_FRAC();
-            p->pos = em->pos;
-            p->prev = em->pos;
+        if (particle->life <= 0 && em->life > 0) {
+            particle->life = 30.0f + 10.0f * RANDF();
+            particle->pos = em->pos;
+            particle->prev = em->pos;
             v = em->vel.x;
-            p->vel.x = JITTER(v);
+            particle->vel.x = JITTER(v);
             v = em->vel.y;
-            p->vel.y = JITTER(v);
+            particle->vel.y = JITTER(v);
             v = em->vel.z;
-            p->vel.z = JITTER(v);
-            p->rot = effect_rand15();
-            p->rotVel = (s32)(1280.0 * (RAND_FRAC() - 0.5)) + 512;
-            p->alpha = 1.0f;
-            p->size = 22.0f * em->size;
+            particle->vel.z = JITTER(v);
+            particle->rot = effect_rand15();
+            particle->rotVel = (s32)(1280.0 * (RANDF() - 0.5)) + 512;
+            particle->alpha = 1.0f;
+            particle->size = 22.0f * em->size;
         }
-        p->vel.x *= 0.9f;
-        p->vel.y *= 0.9f;
-        p->vel.z *= 0.9f;
-        p->pos.x += p->vel.x;
-        p->pos.y += p->vel.y;
-        p->pos.z += p->vel.z;
-        p->prev = p->pos;
-        p->rot += p->rotVel;
-        p->size *= 0.98;
-        if (p->life < 20) {
-            p->alpha *= p->life / 20.0f;
+        particle->vel.x *= 0.9f;
+        particle->vel.y *= 0.9f;
+        particle->vel.z *= 0.9f;
+        particle->pos.x += particle->vel.x;
+        particle->pos.y += particle->vel.y;
+        particle->pos.z += particle->vel.z;
+        particle->prev = particle->pos;
+        particle->rot += particle->rotVel;
+        particle->size *= 0.98;
+        if (particle->life < 20) {
+            particle->alpha *= particle->life / 20.0f;
         }
     }
 }
@@ -466,7 +463,7 @@ void bg_met_update_comet_particles(BgMetComet *em) {
     (P)->color.g = 255.0f * g * A; \
     (P)->color.b = 255.0f * b * A; \
     (P)->color.a = 0xff; \
-    (P)->flags |= 4; \
+    (P)->flags |= SPRITE3D_ALWAYS_DRAWN; \
     (P)->cull_radius = Z; \
 } while (0)
 
@@ -476,22 +473,22 @@ void bg_met_draw_comet_particles(BgMetComet *em_raw) {
     f32 mtx[3][4];
     f32 vec[3];
     AvModel *obj;
-    BgMetCometParticle *p;
+    BgMetCometParticle *particle;
     s32 i;
     f32 size;
     f32 dist;
     f32 shade;
 
-    p = em->particles;
-    obj = (AvModel *)effect_models->entries[EFFECT_MODEL_45].model;
-    for (i = 0; i < 20; i++, p++) {
-        if (p->life > 0) {
-            size = p->size;
+    particle = em->particles;
+    obj = effect_models->entries[EFFECT_MODEL_45].model;
+    for (i = 0; i < 20; i++, particle++) {
+        if (particle->life > 0) {
+            size = particle->size;
             mathutil_mtxA_from_mtxB();
-            if (test_sphere_in_frustum(&p->pos, size)) {
-                mathutil_mtxA_from_mtxB_translate(&p->pos);
+            if (test_sphere_in_frustum(&particle->pos, size)) {
+                mathutil_mtxA_from_mtxB_translate(&particle->pos);
                 mathutil_mtxA_set_3x3_identity();
-                mathutil_mtxA_rotate_z(p->rot);
+                mathutil_mtxA_rotate_z(particle->rot);
                 psvec_set(vec, mathutilData->mtxA[2][3], mathutilData->mtxA[1][3], mathutilData->mtxA[0][3]);
                 dist = mathutil_sqrt(mathutil_sum_of_sq_3(vec[0], vec[1], mathutilData->mtxA[2][3]));
                 if (dist > 0.1f + size) {
@@ -503,11 +500,11 @@ void bg_met_draw_comet_particles(BgMetComet *em_raw) {
                 mathutil_mtxA_to_mtx(params.mtx);
                 params.half_size = 0.70710677f * size;
                 shade = (u16)effect_rand15() / 32767.0f;
-                set_comet_particle_color(&params, shade, p->alpha, size);
+                set_comet_particle_color(&params, shade, particle->alpha, size);
                 bg_met_setup_sprite_tev(0, 1);
-                gx_cache_set_blend_mode(1, 4, 1, 0);
+                gx_cache_set_blend_mode(GX_BM_BLEND, GX_BL_SRCALPHA, GX_BL_ONE, GX_LO_CLEAR);
                 mathutil_mtxA_from_identity();
-                gx_cache_load_tex_obj(obj->textureObjects, 0);
+                gx_cache_load_tex_obj(obj->textureObjects, GX_TEXMAP0);
                 bg_draw_quad(&params);
             }
         }
@@ -528,7 +525,7 @@ void bg_met_init_motes(BgMetMotes *mote_field) {
     f32 max_life;
     f32 zero;
     u32 rand_value;
-    if ((u32)camera_get_view_count() < 2) {
+    if (camera_get_view_count() < 2) {
         mote_field->active = 1;
     } else {
         mote_field->active = 0;
@@ -565,31 +562,14 @@ void bg_met_init_motes(BgMetMotes *mote_field) {
 }
 
 #ifndef GAME_MAIN_REL_BURNER_TYPES_H
-#define GAME_MAIN_REL_BURNER_TYPES_H
 
 #endif  // GAME_MAIN_REL_BURNER_TYPES_H
 #ifndef GAME_MAIN_REL_CAMERA_TYPES_H
-#define GAME_MAIN_REL_CAMERA_TYPES_H
 
 // stcoli). Hand-owned (librarian).
 
 #endif  // GAME_VEC3_H
 
-
-static inline f32 bg_met_clamp(f32 value, f32 minimum, f32 maximum) {
-    if (value < minimum) return minimum;
-    if (value > maximum) return maximum;
-    return value;
-}
-
-/* squared length of a vector */
-static inline f32 vec3_len_sq(const Vec3 *v) {
-    f32 x = v->x;
-    f32 y = v->y;
-    f32 z = v->z;
-
-    return mathutil_sum_of_sq_3(x, y, z);
-}
 
 /* moves a value towards a target by a fraction of the distance */
 static inline void approach(f32 *value, f32 target, f32 rate) {
@@ -625,10 +605,10 @@ void bg_met_update_motes(BgMetMotes *mote_field) {
     mathutil_mtxA_rigid_inv_tf_origin(&prev_eye);
     mathutil_mtxA_from_mtx(av_system_mathutil_data->mtxB);
     mathutil_mtxA_rigid_inv_tf_origin(&eye);
-    camera_speed = mathutil_sqrt(mathutil_vec_distance_sq((Vec3 *)&eye, (Vec3 *)&prev_eye));
+    camera_speed = mathutil_sqrt(mathutil_vec_distance_sq(&eye, &prev_eye));
     mote_field->camera_speed = camera_speed;
     camera_get_view_pos(0, &view_pos);
-    trigger_flags = coli_get_trigger_area_flags(&view_pos, 4096);
+    trigger_flags = coli_get_trigger_area_flags(&view_pos, VOLUME_NO_MOTES);
     if (trigger_flags != 0) {
         target_density = 0.0;
     } else {
@@ -643,40 +623,40 @@ void bg_met_update_motes(BgMetMotes *mote_field) {
     if (distance > min_distance) {
         max_scale = 2.0f;
         excess = distance - max_scale;
-        inv_scale = 1.0f / bg_met_clamp(excess, 1.5f, max_scale);
+        inv_scale = 1.0f / clampf(excess, 1.5f, max_scale);
         mote_count *= inv_scale;
     }
     particle = mote_field->motes;
     for (i = 20; i > 0; i--) {
         if (mote_count > i && particle->life == 0) {
-            particle->pos.x = 6.0f * ((f32)(effect_rand15() & 0xFFFF) / 32767.0f);
-            particle->pos.y = 6.0f * ((f32)(effect_rand15() & 0xFFFF) / 32767.0f);
-            particle->pos.z = 6.0f * ((f32)(effect_rand15() & 0xFFFF) / 32767.0f);
+            particle->pos.x = 6.0f * ((effect_rand15() & 0xFFFF) / 32767.0f);
+            particle->pos.y = 6.0f * ((effect_rand15() & 0xFFFF) / 32767.0f);
+            particle->pos.z = 6.0f * ((effect_rand15() & 0xFFFF) / 32767.0f);
             particle->prev = particle->pos;
-            particle->vel.x = -0.075f + 0.4f * ((f32)(effect_rand15() & 0xFFFF) / 32767.0f - 0.5f);
-            particle->vel.y = -0.1f + 0.4f * ((f32)(effect_rand15() & 0xFFFF) / 32767.0f - 0.5f);
+            particle->vel.x = -0.075f + 0.4f * ((effect_rand15() & 0xFFFF) / 32767.0f - 0.5f);
+            particle->vel.y = -0.1f + 0.4f * ((effect_rand15() & 0xFFFF) / 32767.0f - 0.5f);
             zero = 0.0f;
-            particle->vel.z = zero + 0.4f * ((f32)(effect_rand15() & 0xFFFF) / 32767.0f - 0.5f);
+            particle->vel.z = zero + 0.4f * ((effect_rand15() & 0xFFFF) / 32767.0f - 0.5f);
             particle->alpha = zero;
-            particle->size = 0.02f * (1.0f + (f32)(effect_rand15() & 0xFFFF) / 32767.0f);
-            particle->base_size = 0.02f * (1.0f + (f32)(effect_rand15() & 0xFFFF) / 32767.0f);
+            particle->size = 0.02f * (1.0f + (effect_rand15() & 0xFFFF) / 32767.0f);
+            particle->base_size = 0.02f * (1.0f + (effect_rand15() & 0xFFFF) / 32767.0f);
             particle->size = particle->base_size;
-            particle->life = (s32)(30.0f + 180.0f * ((f32)(effect_rand15() & 0xFFFF) / 32767.0f));
+            particle->life = (s32)(30.0f + 180.0f * ((effect_rand15() & 0xFFFF) / 32767.0f));
         }
         if (particle->life > 0) {
             speed = mathutil_sqrt(vec3_len_sq(&particle->vel));
-            particle->size = particle->base_size * (1.0f - (1.0f / (1.0f + 2.5f * speed)) * ((f32)(effect_rand15() & 0xFFFF) / 32767.0f));
-            particle->vel.x += 0.04f * (speed * ((f32)(effect_rand15() & 0xFFFF) / 32767.0f - 0.5f));
-            particle->vel.y += 0.04f * (speed * ((f32)(effect_rand15() & 0xFFFF) / 32767.0f - 0.5f));
-            particle->vel.z += 0.04f * (speed * ((f32)(effect_rand15() & 0xFFFF) / 32767.0f - 0.5f));
+            particle->size = particle->base_size * (1.0f - (1.0f / (1.0f + 2.5f * speed)) * ((effect_rand15() & 0xFFFF) / 32767.0f));
+            particle->vel.x += 0.04f * (speed * ((effect_rand15() & 0xFFFF) / 32767.0f - 0.5f));
+            particle->vel.y += 0.04f * (speed * ((effect_rand15() & 0xFFFF) / 32767.0f - 0.5f));
+            particle->vel.z += 0.04f * (speed * ((effect_rand15() & 0xFFFF) / 32767.0f - 0.5f));
             particle->vel.y -= 0.0005f;
             approach(&particle->vel.x, -0.15f, 0.04f);
             approach(&particle->vel.y, -0.2f, 0.04f);
             approach(&particle->vel.z, 0.0f, 0.04f);
             particle->prev = particle->pos;
-            particle->pos.x += particle->vel.x + 0.05f * ((f32)(effect_rand15() & 0xFFFF) / 32767.0f - 0.5f);
-            particle->pos.y += particle->vel.y + 0.05f * ((f32)(effect_rand15() & 0xFFFF) / 32767.0f - 0.5f);
-            particle->pos.z += particle->vel.z + 0.05f * ((f32)(effect_rand15() & 0xFFFF) / 32767.0f - 0.5f);
+            particle->pos.x += particle->vel.x + 0.05f * ((effect_rand15() & 0xFFFF) / 32767.0f - 0.5f);
+            particle->pos.y += particle->vel.y + 0.05f * ((effect_rand15() & 0xFFFF) / 32767.0f - 0.5f);
+            particle->pos.z += particle->vel.z + 0.05f * ((effect_rand15() & 0xFFFF) / 32767.0f - 0.5f);
             box_size = 6.0f;
             box_min = 0.0f;
             while (particle->pos.x < box_min) {
@@ -718,11 +698,9 @@ void bg_met_update_motes(BgMetMotes *mote_field) {
 
 
 #ifndef GAME_MAIN_REL_BURNER_TYPES_H
-#define GAME_MAIN_REL_BURNER_TYPES_H
 
 #endif  // GAME_MAIN_REL_BURNER_TYPES_H
 #ifndef GAME_MAIN_REL_CAMERA_TYPES_H
-#define GAME_MAIN_REL_CAMERA_TYPES_H
 
 
 #endif  // GAME_MAIN_REL_CAMERA_TYPES_H
@@ -781,35 +759,35 @@ void bg_met_draw_motes(BgMetMotes *obj) {
     effect = obj;
     scale = clamped_linear_falloff(effect->camera_speed, 0.049999997f, 0.8f);
 
-    gx_cache_load_tex_obj(effect->texture, 0);
-    gx_cache_set_blend_mode(1, 1, 1, 0);
-    gx_cache_set_z_mode(1, 3, 0);
+    gx_cache_load_tex_obj(effect->texture, GX_TEXMAP0);
+    gx_cache_set_blend_mode(GX_BM_BLEND, GX_BL_ONE, GX_BL_ONE, GX_LO_CLEAR);
+    gx_cache_set_z_mode(1, GX_LEQUAL, 0);
     gxutil_set_fog_enable(0);
-    gx_cache_set_cull_mode(0);
-    gx_cache_set_tev_direct(0);
-    gx_cache_set_tex_coord_gen2(0, 1, 4, 60, 0, 125);
-    gx_cache_set_tev_order(0, 0, 0, 255);
-    gx_cache_set_tev_kcolor_sel(0, 12);
-    gx_cache_set_tev_kalpha_sel(0, 28);
-    gx_cache_set_tev_color_in(0, 15, 8, 14, 15);
-    gx_cache_set_tev_color_op(0, 0, 0, 0, 1, 0);
-    gx_cache_set_tev_alpha_in(0, 7, 4, 6, 7);
-    gx_cache_set_tev_alpha_op(0, 0, 0, 0, 1, 0);
+    gx_cache_set_cull_mode(GX_CULL_NONE);
+    gx_cache_set_tev_direct(GX_TEVSTAGE0);
+    gx_cache_set_tex_coord_gen2(GX_TEXCOORD0, GX_TG_MTX2x4, GX_TG_TEX0, GX_IDENTITY, 0, GX_PTIDENTITY);
+    gx_cache_set_tev_order(GX_TEVSTAGE0, GX_TEXCOORD0, GX_TEXMAP0, GX_COLOR_NULL);
+    gx_cache_set_tev_kcolor_sel(GX_TEVSTAGE0, GX_TEV_KCSEL_K0);
+    gx_cache_set_tev_kalpha_sel(GX_TEVSTAGE0, GX_TEV_KASEL_K0_A);
+    gx_cache_set_tev_color_in(GX_TEVSTAGE0, GX_CC_ZERO, GX_CC_TEXC, GX_CC_KONST, GX_CC_ZERO);
+    gx_cache_set_tev_color_op(GX_TEVSTAGE0, GX_TEV_ADD, GX_TB_ZERO, GX_CS_SCALE_1, 1, GX_TEVPREV);
+    gx_cache_set_tev_alpha_in(GX_TEVSTAGE0, GX_CA_ZERO, GX_CA_TEXA, GX_CA_KONST, GX_CA_ZERO);
+    gx_cache_set_tev_alpha_op(GX_TEVSTAGE0, GX_TEV_ADD, GX_TB_ZERO, GX_CS_SCALE_1, 1, GX_TEVPREV);
     gx_cache_set_num_tev_stages(1);
     gx_cache_set_num_tex_gens(1);
     gx_cache_set_num_ind_stages(0);
     gx_cache_set_num_chans(0);
     gxutil_draw_noop();
-    gxutil_set_vtx_desc_direct(0x2200);
+    gxutil_set_vtx_desc_direct(GX_VA_BIT(GX_VA_POS) | GX_VA_BIT(GX_VA_TEX0));
     mathutil_mtxA_from_identity();
-    GXLoadPosMtxImm(av_system_mathutil_data->mtxA, 0);
+    GXLoadPosMtxImm(av_system_mathutil_data->mtxA, GX_PNMTX0);
 
     CUR(0) = 216;
     CUR(1) = 122;
     CUR(2) = 76;
     CUR(3) = 255;
-    gx_cache_set_tev_kcolor(0, cur);
-    GXBegin(0x90, 0, 8);
+    gx_cache_set_tev_kcolor(GX_KCOLOR0, cur);
+    GXBegin(GX_TRIANGLES, GX_VTXFMT0, 8);
     F65_DUMMY_QUADS();
 
     mathutil_mtxA_from_mtx(av_system_mathutil_data->mtxB);
@@ -930,11 +908,11 @@ void bg_met_draw_motes(BgMetMotes *obj) {
                     if (CUR(0) != newColor.r || CUR(1) != newColor.g || CUR(2) != newColor.b) {
                         newColor.a = 255;
                         cur = newColor;
-                        gx_cache_set_tev_kcolor(0, cur);
-                        GXBegin(0x90, 0, 8);
+                        gx_cache_set_tev_kcolor(GX_KCOLOR0, cur);
+                        GXBegin(GX_TRIANGLES, GX_VTXFMT0, 8);
                         F65_DUMMY_QUADS();
                     }
-                    GXBegin(0x80, 0, 4);
+                    GXBegin(GX_QUADS, GX_VTXFMT0, 4);
                     GXPosition3f32(quad[0].x, quad[0].y, quad[0].z);
                     GXTexCoord2f32(0.0f, 0.0f);
                     GXPosition3f32(quad[1].x, quad[1].y, quad[1].z);
@@ -952,43 +930,50 @@ void bg_met_draw_motes(BgMetMotes *obj) {
 
 void bg_met_setup_sprite_tev(int use_texture_color, int use_texture_alpha) {
     gx_cache_set_num_chans(0);
-    gx_cache_set_cull_mode(0);
-    gx_cache_set_tex_coord_gen2(0, 1, 4, 0x3c, 0, 0x7d);
-    gx_cache_set_tev_order(0, 0, 0, 0xff);
-    gx_cache_set_tev_swap_mode(0, 0, 0);
-    gx_cache_set_tev_kcolor_sel(0, 0xc);
-    gx_cache_set_tev_kalpha_sel(0, 0x1c);
-    gx_cache_set_tev_direct(0);
+    gx_cache_set_cull_mode(GX_CULL_NONE);
+    gx_cache_set_tex_coord_gen2(GX_TEXCOORD0, GX_TG_MTX2x4, GX_TG_TEX0, GX_IDENTITY, 0, GX_PTIDENTITY);
+    gx_cache_set_tev_order(GX_TEVSTAGE0, GX_TEXCOORD0, GX_TEXMAP0, GX_COLOR_NULL);
+    gx_cache_set_tev_swap_mode(GX_TEVSTAGE0, GX_TEV_SWAP0, GX_TEV_SWAP0);
+    gx_cache_set_tev_kcolor_sel(GX_TEVSTAGE0, GX_TEV_KCSEL_K0);
+    gx_cache_set_tev_kalpha_sel(GX_TEVSTAGE0, GX_TEV_KASEL_K0_A);
+    gx_cache_set_tev_direct(GX_TEVSTAGE0);
     if (use_texture_color != 0) {
-        gx_cache_set_tev_color_in(0, 0xf, 0xe, 8, 0xf);
+        gx_cache_set_tev_color_in(GX_TEVSTAGE0, GX_CC_ZERO, GX_CC_KONST, GX_CC_TEXC, GX_CC_ZERO);
     } else {
-        gx_cache_set_tev_color_in(0, 0xf, 0xf, 0xf, 0xe);
+        gx_cache_set_tev_color_in(GX_TEVSTAGE0, GX_CC_ZERO, GX_CC_ZERO, GX_CC_ZERO, GX_CC_KONST);
     }
-    gx_cache_set_tev_color_op(0, 0, 0, 0, 1, 0);
+    gx_cache_set_tev_color_op(GX_TEVSTAGE0, GX_TEV_ADD, GX_TB_ZERO, GX_CS_SCALE_1, 1, GX_TEVPREV);
     if (use_texture_alpha != 0) {
-        gx_cache_set_tev_alpha_in(0, 7, 6, 4, 7);
+        gx_cache_set_tev_alpha_in(GX_TEVSTAGE0, GX_CA_ZERO, GX_CA_KONST, GX_CA_TEXA, GX_CA_ZERO);
     } else {
-        gx_cache_set_tev_alpha_in(0, 7, 7, 7, 6);
+        gx_cache_set_tev_alpha_in(GX_TEVSTAGE0, GX_CA_ZERO, GX_CA_ZERO, GX_CA_ZERO, GX_CA_KONST);
     }
-    gx_cache_set_tev_alpha_op(0, 0, 0, 0, 1, 0);
+    gx_cache_set_tev_alpha_op(GX_TEVSTAGE0, GX_TEV_ADD, GX_TB_ZERO, GX_CS_SCALE_1, 1, GX_TEVPREV);
     gx_cache_set_num_tev_stages(1);
     gx_cache_set_num_tex_gens(1);
-    gx_cache_set_z_mode(1, 3, 0);
+    gx_cache_set_z_mode(1, GX_LEQUAL, 0);
     gxutil_set_fog_enable(0);
 }
 
 
+/* the objects by name: indices into background_met_model_rules (background.c) */
+enum {
+    MET_MODEL_MET_COMET02,
+    MET_MODEL_EFF_ROCKFIRE_A_R2S1,
+    MET_MODEL_EFF_ROCKFIRE_B_R2S1
+};
+
 s32 bg_met_register_model(s32 index, AvModelEntry *entry) {
-    BgMetWork *obj = (BgMetWork *)current_background.work;
+    BgMetWork *obj = current_background.work;
 
     switch (index) {
-    case 0:
+    case MET_MODEL_MET_COMET02:
         obj->comet_model = entry->model;
         break;
-    case 1:
+    case MET_MODEL_EFF_ROCKFIRE_A_R2S1:
         obj->path_trail_model = entry->model;
         break;
-    case 2:
+    case MET_MODEL_EFF_ROCKFIRE_B_R2S1:
         obj->sky_trail_model = entry->model;
         break;
     default:
@@ -999,10 +984,15 @@ s32 bg_met_register_model(s32 index, AvModelEntry *entry) {
 }
 
 
+/* the objects by name: indices into background_met_entry_rules (background.c) */
+enum {
+    MET_ENTRY_MET_BIGSTAR01
+};
+
 s32 bg_met_register_entry(s32 rule, CourseObject *object) {
     switch (rule) {
-    case 0:
-        object->flags |= 0x1000000;
+    case MET_ENTRY_MET_BIGSTAR01:
+        object->flags |= OBJECT_ADD_COLOR;
         break;
     }
 
@@ -1015,7 +1005,7 @@ void bg_mut_load(void) {
 
 
 void bg_mut_init(void) {
-    BgMutWork *ptr = (BgMutWork *)current_background.work;
+    BgMutWork *ptr = current_background.work;
     background_init_common();
     ptr->pod_object = -1;
 }
@@ -1049,20 +1039,25 @@ s32 bg_mut_register_model(s32 kind, AvModelEntry *entry) {
 }
 
 
+/* the objects by name: index into background_flag_entry_rules (background.c) */
+enum {
+    MUT_ENTRY_FLAG
+};
+
 s32 bg_mut_register_entry(s32 rule, CourseObject *object) {
     BgMutWork *entry;
     CourseObject *cursor;
 
-    entry = (BgMutWork *)current_background.work;
+    entry = current_background.work;
     switch (rule) {
-    case 0:
+    case MUT_ENTRY_FLAG:
         cursor = stcoli_data->objects;
         entry->pod_object = 0;
         while (cursor != object) {
             entry->pod_object += 1;
             cursor++;
         }
-        object->flags |= 1u << 31;
+        object->flags |= OBJECT_HIDDEN;
         break;
     default:
         break;

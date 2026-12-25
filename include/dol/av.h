@@ -11,6 +11,11 @@
 #include "dol/av_model_archive.h"
 #include "types.h"
 
+typedef struct AvTextureSwap {
+    u16 key;
+    u16 value;
+} AvTextureSwap;
+
 /* dol/av/avcopy.c */
 void av_copy_init(void);
 void av_copy_memcpy_lc(u8 *dst, u8 *src, u32 nBytes);
@@ -114,5 +119,53 @@ s32 mathutil_strn_equal(const char *a, const char *b, s32 n);
 void mmu_init(void);
 void mmu_map_range(u32 ea, uintptr_t pa, u32 size, u32 write_through, u32 cache_inhibit, u32 pp);
 void mmu_set_write_protect(uintptr_t start_ea, u32 size, u32 protect);
+
+/* dol/av/avdisp.c */
+Mtx **av_disp_alloc_mtx_buffers(u32 count, s32 useArena);
+/* dol/av/avload.c */
+void av_load_init_tex_obj(AvTexture *layer, AvTextureFileEntry *tex, struct AvTextureList *textures);
+/* dol/av/avsupport.c */
+void av_support_init_layer_texture(AvTexture *layer, struct AvTextureList *textures);
+/* dol/av/avsystem.c */
+extern u32 av_system_flags;
+extern uintptr_t av_system_extra_mem_top;
+extern u32 av_system_fifo_size;
+extern uintptr_t av_system_extra_mem_bottom;
+/* dol/av/game_main.c */
+extern u8 game_reset_saved_data[4];
+extern u32 savedEuRgb60Mode;
+/* dol/av/game_main_disc.c */
+void disc_error_set_poll_callback(void (*callback)(void));
+/* dol/av/mathutil_vec.c */
+void mathutil_mtxA_nlerp_rotation(f32 t, f32 (*mtx)[4]);
+
+/* dol/av/avload.c */
+void av_load_init_archive_textures(AvModelArchive *archive, struct AvTextureList *textures);
+/* dol/av/game_main_disc.c */
+void disc_error_set_poll_callback(void (*callback)(void));
+
+/* dol/av/game_main_disc.c */
+void disc_error_set_poll_callback(void (*callback)(void));
+
+/* dol/av/avdisp.c */
+Mtx *av_disp_reset_model_mtxs(AvModel *model, Mtx **table);
+/* dol/av/game_main_disc.c */
+void disc_error_set_poll_callback(void (*callback)(void));
+
+/* dol/av/game_main_disc.c */
+void disc_error_set_poll_callback(void (*callback)(void));
+/* dol/av/mathutil_vec.c */
+void mathutil_mtx_nlerp_rotation(f32 t, f32 (*from_rows)[4], f32 (*to_rows)[4], f32 (*out)[4]);
+
+/* dol/av/avdisp.c */
+Mtx **av_disp_get_mtx_table(void);
+/* dol/av/game_main_disc.c */
+void disc_error_set_poll_callback(void (*callback)(void));
+
+/* dol/av/avload.c */
+void av_load_free_texture_list(struct AvTextureList *list);
+void av_load_init_external_textures(AvModelArchive *archive, struct AvTextureList *textures, AvTextureSwap *swaps);
+/* dol/av/gxutil.c */
+extern f32 gxutil_projection[7];
 
 #endif

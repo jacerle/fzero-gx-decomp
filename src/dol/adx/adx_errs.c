@@ -1,10 +1,10 @@
+#include "sofdec/adx_lib.h"
 #include "sofdec/svm.h"
 #include "types.h"
 #include "msl/string.h"
 
 /* ADXERR_ItoA2, from the CC0 MK Deception decomp (adx_errs.c) */
 
-typedef void (*AdxErrCallback)(void *, const char *);
 static AdxErrCallback adxerr_func = 0;
 static void *adxerr_obj = 0;
 static signed char adxerr_tmp[32];
@@ -36,7 +36,7 @@ static inline void adxerr_itoa(int value, signed char* string, int length)
     string[i] = '\0';
 }
 
-void ADXERR_ItoA2(int first_number, int second_number, signed char* string, int length)
+void ADXERR_ItoA2(s32 first_number, s32 second_number, signed char* string, s32 length)
 {
     adxerr_itoa(first_number, string, length);
     strncat((char*)string, " ", length - strlen((const char*)string) - 1);
@@ -44,7 +44,6 @@ void ADXERR_ItoA2(int first_number, int second_number, signed char* string, int 
                 4 - strlen((const char*)string));
 }
 
-extern void SVM_SetCbErr(void (*)(void *, const char *), void *);
 void ADXERR_CallErrFunc2(const char *message1, const char *message2) {
     strncpy(adxerr_msg, message1, 255);
     strncat(adxerr_msg, message2, 255);

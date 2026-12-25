@@ -1,3 +1,10 @@
+#include "game/controller_kind.h"
+#include "game/rumble.h"
+#include "game/sound_id.h"
+#include "dolphin/gx/GXEnum.h"
+#include "game/sprite_flags.h"
+#include "game/image_id.h"
+#include "game/flag_bit.h"
 #include "rel/main_rel/sprite_api.h"
 #include "dol/av.h"
 #include "rel/main_rel/memcard_api.h"
@@ -51,133 +58,16 @@
 #include "game/language.h"
 #include "dolphin/si.h"
 
-
-/* option_common_disp */
-
-/* option_draw_confirm */
-
-/* option_draw_confirm */
-
-/* _prolog */
-
-/* _prolog */
-
-/* _prolog */
-
-/* _prolog */
-
-/* _prolog */
-
-/* _epilog */
-
-/* _epilog */
-
-/* option_submode_init */
-
-/* option_submode_init */
-
-/* option_menu_disp */
-
-/* option_menu_disp */
-
-/* option_menu_disp */
-
-
-/* option_menu_init */
-
-/* option_menu_main */
-
-
-
-
-
-/* option_menu_main */
-
-/* option_menu_main */
-
-/* option_calib_update_stick */
-
-/* option_calib_update_stick */
-
-
-
-
-/* option_calib_draw_stick */
-
-/* option_calib_draw_stick */
-
-/* option_calib_draw_stick */
 typedef unsigned char u8;
 
-/* option_calib_draw_stick */
 typedef unsigned short u16;
 
-/* option_calib_draw_stick */
-
-/* option_calib_draw_stick */
 typedef float f32;
 
-/* option_calib_draw_stick */
-
-/* option_calib_draw_stick */
-
-
-
-
-/* option_calib_disp */
-
-/* option_calib_init */
-
-/* option_calib_init */
-
-/* option_calib_init */
-
-/* option_calib_main */
-
-
-/* option_calib_main */
-
-/* option_calib_main */
-
-/* option_calib_main */
-
-/* option_calib_main */
-
-/* option_calib_main */
-
-
-
-
-/* option_rumble_draw_list */
 typedef signed short s16;
 
-/* option_rumble_draw_list */
 typedef double f64;
 
-
-
-/* option_rumble_draw_list */
-
-
-/* option_rumble_disp */
-
-/* option_rumble_init */
-
-/* option_rumble_main */
-
-/* option_rumble_main */
-
-/* option_rumble_main */
-
-/* option_rumble_exit */
-
-/* option_pcust_get_binding */
-typedef struct OptionScene {
-    char name[32];
-    void (*func[3])(void);
-} OptionScene;
-
-/* option_pcust_get_binding */
 typedef struct OptionMenuItem {
     s16 id;
 #if VERSION == VERSION_JPN
@@ -194,65 +84,12 @@ typedef struct OptionMenuItem {
 #define OPTION_ROW_TEXT(row) ((row)[main_language])
 #endif
 
-/* option_pcust_get_binding */
 typedef struct OptionLabel {
     s16 x, y;
     char *text;
 } OptionLabel;
 
-/* option_pcust_get_binding */
-
-/* option_pcust_draw_bindings */
-
-/* option_pcust_draw_bindings */
-
-/* option_pcust_draw_bindings */
-
-/* option_pcust_disp */
-
-/* option_pcust_disp */
-
-/* option_pcust_init */
-
-/* option_pcust_main */
-
-/* option_pcust_main */
-
-/* option_pcust_main */
-
-/* option_ctrl_menu_init */
-
-/* option_ctrl_menu_main */
-
-/* option_card_menu_init */
-
-/* option_card_menu_main */
-
-/* option_wide_disp */
-
-/* option_wide_disp */
-
-/* option_wide_disp */
-
-/* option_wide_init */
-
-/* option_wide_init */
-
-/* option_wide_main */
-
-/* option_wide_main */
-
-/* option_wide_main */
-
-/* option_card_manage_init */
-
-/* option_card_gdata_init */
-
-/* option_save_wait_init */
-
-
 #include "rel/main_rel/task_manager.h"
-extern void bitmap_destroy_heap(u32);
 #ifdef __MWERKS__
 /* render_util.c takes both colours by value. option_blink_color passes on its own parameters without the copies MWCC
  * makes for that, and its callers store the result as one word, so the prototype here has pointers and a word; by the EABI
@@ -265,11 +102,8 @@ extern GXColor color_pulse(GXColor from, GXColor to, f32 speed);
 #include "game/sound_streams.h"
 #include "game/mode.h"
 
-
 #include "game/system_cursor.h"
-extern u32 pad_si_types[4];
 #include "game/pad_state.h"
-extern const PadConfig pad_default_config_block[3];
 
 #ifdef __MWERKS__
 extern f32 mathutil_sin(s16);
@@ -333,19 +167,50 @@ void option_save_wait_init(void);
 void option_save_wait_main(void);
 void option_save_wait_exit(void);
 void option_name_to_half_width(u8 *name);
-u8 *option_find_half_width_char(u8 *s);
+u8 *option_find_half_width_char(u8 *wide);
 #if VERSION == VERSION_PAL
 void option_language_init(void);
 void option_language_main(void);
 void option_language_exit(void);
 #endif
 
+/* option_calib_step */
+#define CALIB_STEP_WAIT_PORT 0  /* the first port that presses A is adjusted */
+#define CALIB_STEP_LEAVE 1  /* asks for saving if something changed */
+#define CALIB_STEP_ADJUST 2
+#define CALIB_STEP_CONFIRM 3  /* is this OK? */
+#define CALIB_STEP_DISCONNECTED 4
+#define CALIB_STEP_DEFAULTS 5  /* return to the defaults? */
+
+/* option_card_gdata_step */
+#define GDATA_STEP_MENU 0
+#define GDATA_STEP_START 1
+#define GDATA_STEP_LOADING 2
+#define GDATA_STEP_NAME_ENTRY 3
+#define GDATA_STEP_SAVE 4
+#define GDATA_STEP_SAVING 5
+#define GDATA_STEP_START_NAME_ENTRY 0x5F
+#define GDATA_STEP_CARD_ERROR 0x60  /* nothing sets it */
+#define GDATA_STEP_NEW_FILE 0x61  /* asks before another game card is replaced */
+#define GDATA_STEP_NO_CARD 0x62
+#define GDATA_STEP_LEAVE 0x63
+
+/* option_pcust_state: the pages of the controller settings */
+#define PCUST_PRESS_A  0
+#define PCUST_LEAVE    1
+#define PCUST_LIST     2
+#define PCUST_BUTTON   3
+#define PCUST_WHEEL    4
+#define PCUST_DEFAULTS 5
+#define PCUST_ACCEPT   6
+#define PCUST_NO_PAD   7
+
 /* name_entry.c (the next translation unit of the module) */
-void option_name_entry_init(TaskManager *main_manager, TaskManager *disp_manager, u8 port);
+extern void option_name_entry_init(TaskManager *main_manager, TaskManager *disp_manager, u8 port);
 s32 option_name_entry_update(void);
-void option_name_entry_exit(void);
-void option_name_entry_get_name(u8 *dest);
-void option_name_entry_resume(void);
+extern void option_name_entry_exit(void);
+extern void option_name_entry_get_name(u8 *dest);
+extern void option_name_entry_resume(void);
 /* .bss, in address order. Zero-initialized definitions keep their source order. */
 u16 option_disp_event = 0;
 u8 option_blink_timer = 0;
@@ -378,6 +243,12 @@ StickRange option_calib_saved_max_ranges[4];
 StickRange option_calib_saved_wheel_dead_zones[4];
 u16 option_after_save_submode;
 u8 option_rumble_mask;
+/* option_rumble_screen_state */
+enum {
+    RUMBLE_SCREEN_LIST = 0,
+    RUMBLE_SCREEN_CHANGE = 1, /* turns the chosen controller on or off */
+    RUMBLE_SCREEN_CONFIRM = 2, /* asks before leaving with changes */
+};
 u8 option_rumble_screen_state;
 u8 option_rumble_confirm_cursor;
 u8 option_rumble_list_cursor;
@@ -880,10 +751,9 @@ u8 option_confirm_drawn_cursor = 0xFFU;
 
 s16 option_confirm_drawn_submode = -1;
 
-
-/* Button guide flags of sels_disp_button_guide. PAL uses another guide entry for the A Button. */
-#define OPTION_GUIDE_A VERSION_SELECT(0x28000000, 0x24000000, 0x28000000)
-#define OPTION_GUIDE_AB VERSION_SELECT(0x48000000, 0x44000000, 0x48000000)
+/* Button guide flags of sels_disp_button_guide. */
+#define OPTION_GUIDE_A (GUIDE_RETURN | GUIDE_ENTER)
+#define OPTION_GUIDE_AB (GUIDE_CANCEL | GUIDE_ENTER)
 
 /* Print with a half-scale drop shadow, except in Japanese. The Japanese version has no other language. */
 #if VERSION == VERSION_JPN
@@ -891,7 +761,7 @@ s16 option_confirm_drawn_submode = -1;
 #else
 #define OPTION_FONT_SHADOW()           \
     if (main_language != LANGUAGE_JAPANESE) {           \
-        font_enable_flags(0x80000000);        \
+        font_enable_flags(FONT_PROPORTIONAL);        \
         font_set_space_scale(0.5f);              \
     }
 #endif
@@ -899,11 +769,11 @@ s16 option_confirm_drawn_submode = -1;
 void option_common_disp(void *context) {
     FontDrawPacket packet;
     packet = sprite_default_packet;
-    packet.image = 0x9004;
+    packet.image = BMP_OPT_TOP_OPTION;
     packet.x = 167.0f;
     packet.y = 38.0f;
     packet.z = 0.5f;
-    packet.flags = 10;
+    packet.flags = SPRITE_CENTER;
     SprToBuf(&packet);
 }
 
@@ -912,13 +782,13 @@ static void option_draw_cursor(f32 x, f32 y, f32 z, f32 w, f32 h, f32 scale) {
     FontDrawPacket packet;
 
     packet = sprite_default_packet;
-    packet.image = 0x12;
+    packet.image = BMP_WHITE_MASK8X8;
     packet.x = x;
     packet.y = y;
     packet.z = z;
     packet.scale_x = (w + 78.0 * scale) / 8.0;
     packet.scale_y = (h + 28.0 * scale) / 8.0;
-    packet.flags = 10;
+    packet.flags = SPRITE_CENTER;
     packet.alpha = 0.3 * (1.0 + mathutil_sin((option_blink_timer << 10) + 0x4000));
     packet.color = color;
     SprToBuf(&packet);
@@ -929,13 +799,13 @@ static void option_draw_cursor_dim(f32 x, f32 y, f32 z, f32 w, f32 h, f32 scale)
     FontDrawPacket packet;
 
     packet = sprite_default_packet;
-    packet.image = 0x12;
+    packet.image = BMP_WHITE_MASK8X8;
     packet.x = x;
     packet.y = y;
     packet.z = z;
     packet.scale_x = (w + 78.0 * scale) / 8.0;
     packet.scale_y = (h + 28.0 * scale) / 8.0;
-    packet.flags = 10;
+    packet.flags = SPRITE_CENTER;
     packet.alpha = 0.6f;
     packet.color = color;
     SprToBuf(&packet);
@@ -946,13 +816,13 @@ static void option_draw_mark(f32 x, f32 y, f32 z, f32 w) {
     FontDrawPacket packet;
 
     packet = sprite_default_packet;
-    packet.image = 0x12;
+    packet.image = BMP_WHITE_MASK8X8;
     packet.x = x;
     packet.y = y;
     packet.z = z;
     packet.scale_x = w / 8.0;
     packet.scale_y = 3.5f;
-    packet.flags = 9;
+    packet.flags = SPRITE_LEFT;
     packet.alpha = 0.3 * (1.0 + mathutil_sin((option_blink_timer << 10) + 0x4000));
     packet.color = color;
     SprToBuf(&packet);
@@ -969,7 +839,7 @@ static void option_draw_menu(OptionMenuItem *rows, u32 count, u8 *index, s32 y) 
 
     cursor = *index;
     font_reset();
-    font_set_align(9);
+    font_set_align(TEXT_CENTER | TEXT_MIDDLE);
     font_set_vertex_callback(sprite_outline_callback);
     font_set_vertex_callback_param(5.0f);
     width = 0.0f;
@@ -1006,7 +876,7 @@ void option_list_disp(u32 index, u32 count, s32 offset, char **texts, s32 dim) {
     f32 height;
 
     font_reset();
-    font_set_align(9);
+    font_set_align(TEXT_CENTER | TEXT_MIDDLE);
     font_set_vertex_callback(sprite_outline_callback);
     font_set_vertex_callback_param(5.0f);
     {
@@ -1048,7 +918,7 @@ static void option_draw_confirm(u32 cursor, char *text) {
     f32 height;
 
     font_reset();
-    font_set_align(9);
+    font_set_align(TEXT_CENTER | TEXT_MIDDLE);
     font_set_z(0.005f);
     font_set_vertex_callback(sprite_outline_callback);
     font_set_vertex_callback_param(5.0f);
@@ -1100,8 +970,8 @@ void _prolog(void) {
     rel_loader_submode_init = option_submode_init;
     scene_models_load(SCENE_MODELS_SEL);
     load_mode_bitmaps(3);
-    bitmap_create_heap(2);
-    bitmap_cache_open(2, 0);
+    bitmap_create_heap(IMAGE_GROUP_ADVAC);
+    bitmap_cache_open(IMAGE_GROUP_ADVAC, 0);
     if (sound_streams != 0) {
         if (sound_streams->bgm == 0) {
             sound_streams->bgm = ADXT_Create(2, sound_streams->bgm_work, 0x25124);
@@ -1113,20 +983,20 @@ void _prolog(void) {
     }
 }
 
-OptionScene option_scenes[VERSION_SELECT(10, 11, 10)] = {
-    {"SMD_OPTION_MENU", {option_menu_init, option_menu_main, option_menu_exit}},
-    {"SMD_OPTION_SAVE_WAIT", {option_save_wait_init, option_save_wait_main, option_save_wait_exit}},
-    {"SMD_OPTION_CTRL_MENU", {option_ctrl_menu_init, option_ctrl_menu_main, option_ctrl_menu_exit}},
-    {"SMD_OPTION_CARD_MENU", {option_card_menu_init, option_card_menu_main, option_card_menu_exit}},
-    {"SMD_OPTION_WIDE", {option_wide_init, option_wide_main, option_wide_exit}},
+NamedSubmodeEntry option_scenes[VERSION_SELECT(10, 11, 10)] = {
+    {"SMD_OPTION_MENU", option_menu_init, option_menu_main, option_menu_exit},
+    {"SMD_OPTION_SAVE_WAIT", option_save_wait_init, option_save_wait_main, option_save_wait_exit},
+    {"SMD_OPTION_CTRL_MENU", option_ctrl_menu_init, option_ctrl_menu_main, option_ctrl_menu_exit},
+    {"SMD_OPTION_CARD_MENU", option_card_menu_init, option_card_menu_main, option_card_menu_exit},
+    {"SMD_OPTION_WIDE", option_wide_init, option_wide_main, option_wide_exit},
 #if VERSION == VERSION_PAL
-    {"SMD_OPTION_LANGUAGE", {option_language_init, option_language_main, option_language_exit}},
+    {"SMD_OPTION_LANGUAGE", option_language_init, option_language_main, option_language_exit},
 #endif
-    {"SMD_OPTION_CALIB", {option_calib_init, option_calib_main, option_calib_exit}},
-    {"SMD_OPTION_RUMBLE", {option_rumble_init, option_rumble_main, option_rumble_exit}},
-    {"SMD_OPTION_PCUST", {option_pcust_init, option_pcust_main, option_pcust_exit}},
-    {"SMD_OPTION_CARD_MANAGE", {option_card_manage_init, option_card_manage_main, option_card_manage_exit}},
-    {"SMD_OPTION_CARD_GDATA", {option_card_gdata_init, option_card_gdata_main, option_card_gdata_exit}},
+    {"SMD_OPTION_CALIB", option_calib_init, option_calib_main, option_calib_exit},
+    {"SMD_OPTION_RUMBLE", option_rumble_init, option_rumble_main, option_rumble_exit},
+    {"SMD_OPTION_PCUST", option_pcust_init, option_pcust_main, option_pcust_exit},
+    {"SMD_OPTION_CARD_MANAGE", option_card_manage_init, option_card_manage_main, option_card_manage_exit},
+    {"SMD_OPTION_CARD_GDATA", option_card_gdata_init, option_card_gdata_main, option_card_gdata_exit},
 };
 
 void option_mode_main(void) {
@@ -1136,7 +1006,7 @@ void option_mode_main(void) {
     case 0:
         break;
     case 1:
-        fade_begin(0, 15, option_event_manager);
+        fade_begin(SCREEN_FADE_OUT, 15, option_event_manager);
         system_cursor.countdown = 2;
         break;
     case 2:
@@ -1166,8 +1036,8 @@ void option_mode_draw(void) {
 
 void _epilog(void) {
     screen_fade_set_alpha(0.0f);
-    bitmap_cache_close(2);
-    bitmap_destroy_heap(2);
+    bitmap_cache_close(IMAGE_GROUP_ADVAC);
+    bitmap_destroy_heap(IMAGE_GROUP_ADVAC);
     load_free_mode_bitmaps(3);
     scene_models_free(SCENE_MODELS_SEL);
     timer_clear_unread_flag();
@@ -1186,9 +1056,9 @@ void _epilog(void) {
 void option_submode_init(void) {
     s32 scene = mode_current_submode - SMD_OPTION_MENU;
 
-    rel_loader_submode_main = option_scenes[scene].func[1];
-    rel_loader_submode_exit = option_scenes[scene].func[2];
-    option_scenes[scene].func[0]();
+    rel_loader_submode_main = option_scenes[scene].main;
+    rel_loader_submode_exit = option_scenes[scene].exit;
+    option_scenes[scene].init();
 }
 
 OptionMenuItem option_menu_items[VERSION_SELECT(3, 4, 3)] = {
@@ -1240,7 +1110,7 @@ void option_menu_init(void) {
     event_set_manager(option_event_manager);
     option_disp_event = event_set("option_menu_disp", option_menu_disp, 0, 5);
     option_next_submode = 0;
-    fade_begin(1, 15, option_event_manager);
+    fade_begin(SCREEN_FADE_IN, 15, option_event_manager);
 }
 
 void option_menu_main(void) {
@@ -1253,14 +1123,14 @@ void option_menu_main(void) {
             }
         } else {
             system_cursor.selected = option_step_selection(system_cursor.selected, 0, VERSION_SELECT(2, 3, 2), -1, 0);
-            if ((pad_buttons[0].pressed.buttons >> 9) & 1) {
-                sound_se_play(0xA9010200);
-                sound_fade_flags |= 0x2C;
+            if ((pad_buttons[0].pressed.buttons >> PAD_B) & 1) {
+                sound_se_play(SE_MENU_CANCEL);
+                sound_fade_flags |= SOUND_FADE_BGM_OUT | SOUND_FADE_VOICE_OUT | SOUND_FADE_EFFECTS_OUT;
                 system_cursor.countdown = 1;
-            } else if ((pad_buttons[0].pressed.buttons >> 8) & 1) {
-                sound_se_play(0xA9010100);
+            } else if ((pad_buttons[0].pressed.buttons >> PAD_A) & 1) {
+                sound_se_play(SE_MENU_DECIDE);
                 option_next_submode = option_menu_items[system_cursor.selected].id;
-                fade_begin(0, 15, option_event_manager);
+                fade_begin(SCREEN_FADE_OUT, 15, option_event_manager);
             }
         }
     }
@@ -1279,12 +1149,12 @@ void option_menu_exit(void) {
 static void option_calib_set_kind(s32 port) {
     switch (pad_get_controller_kind(port)) {
     default:
-    case 1:
+    case CONTROLLER_PAD:
         option_calib_is_wheel = 0;
         break;
-    case 2:
-    case 3:
-    case 4:
+    case CONTROLLER_WHEEL:
+    case CONTROLLER_WHEEL_TWO_AXES:
+    case CONTROLLER_WHEEL_4:
         option_calib_is_wheel = 1;
         break;
     }
@@ -1307,7 +1177,7 @@ static void option_calib_set_default_ranges(s32 port) {
 
 static void option_calib_play_gate_se(void) {
     if (option_calib_gate_se_cooldown == 0) {
-        sound_se_play(0xA9010300);
+        sound_se_play(SE_MENU_TICK);
         option_calib_gate_se_cooldown = 3;
     }
 }
@@ -1362,7 +1232,7 @@ void option_calib_update_stick(s32 port) {
         option_calib_gate_se_cooldown--;
     }
     prev = option_calib_stick_dead;
-    /* 0x14-byte pad records; unk_10 (+0x10) is read through the stepped pointer (retail lhzu) */
+    /* 0x14-byte pad records; the repeated buttons (+0x10) are read through the stepped pointer (retail lhzu) */
     rep = &pad_buttons[0].held.buttons;
     rep += port * 10;
     if (((*(rep += 8) >> 1) & 1) && option_calib_stick_dead.x < 50) {
@@ -1378,7 +1248,7 @@ void option_calib_update_stick(s32 port) {
         option_calib_stick_dead.y--;
     }
     if (prev.x != option_calib_stick_dead.x || prev.y != option_calib_stick_dead.y) {
-        sound_se_play(0xA9010300);
+        sound_se_play(SE_MENU_TICK);
     }
     x = pad_status[port].stickX;
     y = pad_status[port].stickY;
@@ -1447,7 +1317,6 @@ void option_calib_update_stick(s32 port) {
     }
 }
 
-
 /* Sets up the 2D projection; widescreen stretches the width by 4/3. */
 static void option_begin_2d(void) {
     f32 width;
@@ -1466,22 +1335,22 @@ static void option_begin_2d(void) {
     gx_cache_set_num_chans(1);
     gx_cache_set_num_tex_gens(0);
     gx_cache_set_num_tev_stages(1);
-    gx_cache_set_tev_direct(0);
-    gx_cache_set_chan_ctrl(4, 0, 1, 0, 0, 2, 2);
-    gx_cache_set_tev_swap_mode(0, 0, 0);
-    gx_cache_set_tev_order(0, 0xFF, 0xFF, 4);
-    gx_cache_set_tev_color_in(0, 0xF, 0xF, 0xA, 2);
-    gx_cache_set_tev_color_op(0, 0, 0, 0, 1, 0);
-    gx_cache_set_tev_alpha_in(0, 7, 7, 5, 1);
-    gx_cache_set_tev_alpha_op(0, 0, 0, 0, 1, 0);
-    gx_cache_set_blend_mode(1, 4, 5, 0);
-    gx_cache_set_cull_mode(0);
-    gx_cache_set_z_mode(1, 3, 1);
-    gxutil_set_vtx_desc_direct(0x200);
+    gx_cache_set_tev_direct(GX_TEVSTAGE0);
+    gx_cache_set_chan_ctrl(GX_COLOR0A0, 0, GX_SRC_VTX, GX_SRC_REG, GX_LIGHT_NULL, GX_DF_CLAMP, GX_AF_NONE);
+    gx_cache_set_tev_swap_mode(GX_TEVSTAGE0, GX_TEV_SWAP0, GX_TEV_SWAP0);
+    gx_cache_set_tev_order(GX_TEVSTAGE0, GX_TEXCOORD_NULL, GX_TEXMAP_NULL, GX_COLOR0A0);
+    gx_cache_set_tev_color_in(GX_TEVSTAGE0, GX_CC_ZERO, GX_CC_ZERO, GX_CC_RASC, GX_CC_C0);
+    gx_cache_set_tev_color_op(GX_TEVSTAGE0, GX_TEV_ADD, GX_TB_ZERO, GX_CS_SCALE_1, 1, GX_TEVPREV);
+    gx_cache_set_tev_alpha_in(GX_TEVSTAGE0, GX_CA_ZERO, GX_CA_ZERO, GX_CA_RASA, GX_CA_A0);
+    gx_cache_set_tev_alpha_op(GX_TEVSTAGE0, GX_TEV_ADD, GX_TB_ZERO, GX_CS_SCALE_1, 1, GX_TEVPREV);
+    gx_cache_set_blend_mode(GX_BM_BLEND, GX_BL_SRCALPHA, GX_BL_INVSRCALPHA, GX_LO_CLEAR);
+    gx_cache_set_cull_mode(GX_CULL_NONE);
+    gx_cache_set_z_mode(1, GX_LEQUAL, 1);
+    gxutil_set_vtx_desc_direct(GX_VA_BIT(GX_VA_POS));
 }
 
 static void option_end_2d(void) {
-    gx_cache_set_line_width(6, 0);
+    gx_cache_set_line_width(6, GX_TO_ZERO);
     screen_2d_set_size(option_saved_screen_width, option_saved_screen_height);
     gxutil_restore_projection();
 }
@@ -1510,7 +1379,7 @@ void option_calib_draw_panel(u16 depth, s32 left, GXColor border, GXColor fill, 
     f32 x;
     f32 y;
     f32 z;
-    f32 zz;
+    f32 frame_z;
     f32 x1;
     f32 halfW;
     f32 x0;
@@ -1521,7 +1390,7 @@ void option_calib_draw_panel(u16 depth, s32 left, GXColor border, GXColor fill, 
     option_panel_origin(left, depth, &x, &y, &z);
 
     font_reset();
-    font_set_align(1);
+    font_set_align(TEXT_CENTER);
     font_set_vertex_callback(sprite_outline_callback);
     font_set_vertex_callback_param(5.0f);
 #if VERSION != VERSION_PAL
@@ -1533,53 +1402,53 @@ void option_calib_draw_panel(u16 depth, s32 left, GXColor border, GXColor fill, 
     frameW = 140.0f;
     frameH = 110.0f;
 
-    GXSetTevColor(1, fill);
-    GXBegin(0x80, 7, 4);
+    GXSetTevColor(GX_TEVREG0, fill);
+    GXBegin(GX_QUADS, GX_VTXFMT7, 4);
     x0 = x - halfW;
     /* height becomes the top edge, halfW the right edge */
     height = (y - frameH) - height;
-    zz = 0.01f + z;
+    frame_z = 0.01f + z;
     x1 = x + halfW;
-    GXPosition3f32(x0, height, zz);
-    GXPosition3f32(x1, height, zz);
-    GXPosition3f32(x1, y - frameH, zz);
-    GXPosition3f32(x0, y - frameH, zz);
-    gx_cache_set_line_width(10, 0);
+    GXPosition3f32(x0, height, frame_z);
+    GXPosition3f32(x1, height, frame_z);
+    GXPosition3f32(x1, y - frameH, frame_z);
+    GXPosition3f32(x0, y - frameH, frame_z);
+    gx_cache_set_line_width(10, GX_TO_ZERO);
 
-    GXSetTevColor(1, border);
-    GXBegin(0xA8, 7, 2);
-    GXPosition3f32(x0, height, zz);
-    GXPosition3f32(x1, height, zz);
-    GXBegin(0xA8, 7, 2);
-    GXPosition3f32(x1, height, zz);
-    GXPosition3f32(x1, y - frameH, zz);
-    GXBegin(0xA8, 7, 2);
-    GXPosition3f32(x1, y - frameH, zz);
-    GXPosition3f32(x0, y - frameH, zz);
-    GXBegin(0xA8, 7, 2);
-    GXPosition3f32(x0, y - frameH, zz);
-    GXPosition3f32(x0, height, zz);
+    GXSetTevColor(GX_TEVREG0, border);
+    GXBegin(GX_LINES, GX_VTXFMT7, 2);
+    GXPosition3f32(x0, height, frame_z);
+    GXPosition3f32(x1, height, frame_z);
+    GXBegin(GX_LINES, GX_VTXFMT7, 2);
+    GXPosition3f32(x1, height, frame_z);
+    GXPosition3f32(x1, y - frameH, frame_z);
+    GXBegin(GX_LINES, GX_VTXFMT7, 2);
+    GXPosition3f32(x1, y - frameH, frame_z);
+    GXPosition3f32(x0, y - frameH, frame_z);
+    GXBegin(GX_LINES, GX_VTXFMT7, 2);
+    GXPosition3f32(x0, y - frameH, frame_z);
+    GXPosition3f32(x0, height, frame_z);
     font_set_pos(x, 5.0f + height);
     font_print(text);
 
-    GXSetTevColor(1, fill);
-    GXBegin(0x80, 7, 4);
+    GXSetTevColor(GX_TEVREG0, fill);
+    GXBegin(GX_QUADS, GX_VTXFMT7, 4);
     GXPosition3f32(x - frameW, y - frameH, z - 0.001f);
     GXPosition3f32(x + frameW, y - frameH, z - 0.001f);
     GXPosition3f32(x + frameW, y + frameH, z - 0.001f);
     GXPosition3f32(x - frameW, y + frameH, z - 0.001f);
 
-    GXSetTevColor(1, border);
-    GXBegin(0xA8, 7, 2);
+    GXSetTevColor(GX_TEVREG0, border);
+    GXBegin(GX_LINES, GX_VTXFMT7, 2);
     GXPosition3f32(x - frameW, y - frameH, z);
     GXPosition3f32(x + frameW, y - frameH, z);
-    GXBegin(0xA8, 7, 2);
+    GXBegin(GX_LINES, GX_VTXFMT7, 2);
     GXPosition3f32(x + frameW, y - frameH, z);
     GXPosition3f32(x + frameW, y + frameH, z);
-    GXBegin(0xA8, 7, 2);
+    GXBegin(GX_LINES, GX_VTXFMT7, 2);
     GXPosition3f32(x + frameW, y + frameH, z);
     GXPosition3f32(x - frameW, y + frameH, z);
-    GXBegin(0xA8, 7, 2);
+    GXBegin(GX_LINES, GX_VTXFMT7, 2);
     GXPosition3f32(x - frameW, y + frameH, z);
     GXPosition3f32(x - frameW, y - frameH, z);
 }
@@ -1587,7 +1456,7 @@ void option_calib_draw_panel(u16 depth, s32 left, GXColor border, GXColor fill, 
 static void option_print_stick(s32 left, s32 vx, s32 vy) {
     font_reset();
     font_set_scale(0.5625f, 0.75f);
-    font_enable_flags(0x80000000);
+    font_enable_flags(FONT_PROPORTIONAL);
     if (left) {
         font_set_pos(24.0f, 105.0f);
     } else {
@@ -1598,7 +1467,7 @@ static void option_print_stick(s32 left, s32 vx, s32 vy) {
 }
 
 static inline void set_color(GXColor c) {
-    GXSetTevColor(1, c);
+    GXSetTevColor(GX_TEVREG0, c);
 }
 
 static inline void draw_fan(GXColor c, f32 *xs, f32 *ys, f32 z) {
@@ -1606,7 +1475,7 @@ static inline void draw_fan(GXColor c, f32 *xs, f32 *ys, f32 z) {
     f32 cx;
     f32 cy;
     set_color(c);
-    GXBegin(0xA0, 7, 10);
+    GXBegin(GX_TRIANGLEFAN, GX_VTXFMT7, 10);
     cx = 160.0f;
     cy = 210.0f;
     GXPosition3f32(cx, cy, z);
@@ -1628,12 +1497,10 @@ static inline void draw_marker(f32 ox, f32 x, f32 y) {
     packet.x = x;
     packet.y = y;
     packet.z = 0.03f;
-    packet.flags = 10;
-    packet.image = 0;
+    packet.flags = SPRITE_CENTER;
+    packet.image = BMP_COM_CURSOR;
     SprToBuf(&packet);
 }
-
-
 
 void option_calib_draw_stick(void) {
     GXColor gate_line_color = {0x00, 0xFF, 0x00, 0xFF};
@@ -1685,8 +1552,8 @@ void option_calib_draw_stick(void) {
         x1 *= 0.8f;
         y1 *= 0.8f;
         set_color(gate_line_color);
-        gx_cache_set_line_width(6, 0);
-        GXBegin(0xA8, 7, 2);
+        gx_cache_set_line_width(6, GX_TO_ZERO);
+        GXBegin(GX_LINES, GX_VTXFMT7, 2);
         GXPosition3f32(160.0f + 1.4f * x0, 210.0f - 1.1f * y0, -0.04f);
         GXPosition3f32(160.0f + 1.4f * x1, 210.0f - 1.1f * y1, -0.04f);
         rawx[i] = x0;
@@ -1748,8 +1615,8 @@ void option_calib_draw_value(char *label, s32 above, u16 depth, GXColor outline,
     } else {
         y += 50.0f + half_height;
     }
-    GXSetTevColor(1, fill);
-    GXBegin(0x80, 7, 4);
+    GXSetTevColor(GX_TEVREG0, fill);
+    GXBegin(GX_QUADS, GX_VTXFMT7, 4);
     top = y - half_height;
     bottom = y + half_height;
     left = 320.0f - half_width;
@@ -1758,32 +1625,32 @@ void option_calib_draw_value(char *label, s32 above, u16 depth, GXColor outline,
     GXPosition3f32(right, top, z);
     GXPosition3f32(right, bottom, z);
     GXPosition3f32(left, bottom, z);
-    gx_cache_set_line_width(10, 0);
-    GXSetTevColor(1, outline);
-    GXBegin(0xA8, 7, 2);
+    gx_cache_set_line_width(10, GX_TO_ZERO);
+    GXSetTevColor(GX_TEVREG0, outline);
+    GXBegin(GX_LINES, GX_VTXFMT7, 2);
     GXPosition3f32(left, top, z);
     GXPosition3f32(right, top, z);
-    GXBegin(0xA8, 7, 2);
+    GXBegin(GX_LINES, GX_VTXFMT7, 2);
     GXPosition3f32(right, top, z);
     GXPosition3f32(right, bottom, z);
-    GXBegin(0xA8, 7, 2);
+    GXBegin(GX_LINES, GX_VTXFMT7, 2);
     GXPosition3f32(right, bottom, z);
     GXPosition3f32(left, bottom, z);
-    GXBegin(0xA8, 7, 2);
+    GXBegin(GX_LINES, GX_VTXFMT7, 2);
     GXPosition3f32(left, bottom, z);
     GXPosition3f32(left, top, z);
 #if VERSION == VERSION_JPN
-    font_set_align(9);
+    font_set_align(TEXT_CENTER | TEXT_MIDDLE);
     font_set_pos(320.0f, y);
     font_print(buf);
 #else
     if (main_language == LANGUAGE_JAPANESE) {
-        font_set_align(9);
+        font_set_align(TEXT_CENTER | TEXT_MIDDLE);
         font_set_pos(320.0f, y);
         OPTION_FONT_SHADOW();
         font_print(buf);
     } else {
-        font_set_align(8);
+        font_set_align(TEXT_LEFT | TEXT_MIDDLE);
         OPTION_FONT_SHADOW();
 #if VERSION == VERSION_PAL
         if (main_language != LANGUAGE_ENGLISH) {
@@ -1799,7 +1666,6 @@ void option_calib_draw_value(char *label, s32 above, u16 depth, GXColor outline,
     }
 #endif
 }
-
 
 /* Corners of the bar panel. */
 static void option_bar_rect(f32 *x0, f32 *y0, f32 *x1, f32 *y1) {
@@ -1822,8 +1688,8 @@ void option_calib_draw_range(u16 depth, GXColor outline, GXColor fill, f32 left_
 
     left_len *= scale;
     right_len *= scale;
-    GXSetTevColor(1, fill);
-    GXBegin(0x80, 7, 4);
+    GXSetTevColor(GX_TEVREG0, fill);
+    GXBegin(GX_QUADS, GX_VTXFMT7, 4);
     top = 280.0f;
     bottom = 320.0f;
     left = bottom - left_len;
@@ -1843,18 +1709,18 @@ void option_calib_draw_range(u16 depth, GXColor outline, GXColor fill, f32 left_
     GX_WRITE_F32(bottom);
     GX_WRITE_F32(zFill);
 
-    GXSetTevColor(1, outline);
-    gx_cache_set_line_width(10, 0);
-    GXBegin(0xA8, 7, 2);
+    GXSetTevColor(GX_TEVREG0, outline);
+    gx_cache_set_line_width(10, GX_TO_ZERO);
+    GXBegin(GX_LINES, GX_VTXFMT7, 2);
     GXPosition3f32(left, top, z);
     GXPosition3f32(right, top, z);
-    GXBegin(0xA8, 7, 2);
+    GXBegin(GX_LINES, GX_VTXFMT7, 2);
     GXPosition3f32(right, top, z);
     GXPosition3f32(right, bottom, z);
-    GXBegin(0xA8, 7, 2);
+    GXBegin(GX_LINES, GX_VTXFMT7, 2);
     GXPosition3f32(right, bottom, z);
     GXPosition3f32(left, bottom, z);
-    GXBegin(0xA8, 7, 2);
+    GXBegin(GX_LINES, GX_VTXFMT7, 2);
     GXPosition3f32(left, bottom, z);
     GXPosition3f32(left, top, z);
 }
@@ -1876,45 +1742,45 @@ static inline void bar_marker(f32 x, s32 below, GXColor fill, GXColor line) {
     f32 y;
     f32 d;
     option_marker_pos(below, &x, &y, &d);
-    GXSetTevColor(1, fill);
-    GXBegin(0x90, 7, 3);
+    GXSetTevColor(GX_TEVREG0, fill);
+    GXBegin(GX_TRIANGLES, GX_VTXFMT7, 3);
     GXPosition3f32(x - d, y - d, -0.031f);
     GXPosition3f32(x + d, y - d, -0.031f);
     GXPosition3f32(x, y + d, -0.031f);
 
-    GXSetTevColor(1, line);
-    gx_cache_set_line_width(10, 0);
-    GXBegin(0xA8, 7, 2);
+    GXSetTevColor(GX_TEVREG0, line);
+    gx_cache_set_line_width(10, GX_TO_ZERO);
+    GXBegin(GX_LINES, GX_VTXFMT7, 2);
     GXPosition3f32(x - d, y - d, -0.03f);
     GXPosition3f32(x + d, y - d, -0.03f);
-    GXBegin(0xA8, 7, 2);
+    GXBegin(GX_LINES, GX_VTXFMT7, 2);
     GXPosition3f32(x + d, y - d, -0.03f);
     GXPosition3f32(x, y + d, -0.03f);
-    GXBegin(0xA8, 7, 2);
+    GXBegin(GX_LINES, GX_VTXFMT7, 2);
     GXPosition3f32(x, y + d, -0.03f);
     GXPosition3f32(x - d, y - d, -0.03f);
 }
 
 static inline void bar_panel(f32 x0, f32 y0, f32 x1, f32 y1, GXColor fill, GXColor line) {
-    GXSetTevColor(1, fill);
-    GXBegin(0x80, 7, 4);
+    GXSetTevColor(GX_TEVREG0, fill);
+    GXBegin(GX_QUADS, GX_VTXFMT7, 4);
     GXPosition3f32(x0, y0, -0.06f);
     GXPosition3f32(x1, y0, -0.06f);
     GXPosition3f32(x1, y1, -0.06f);
     GXPosition3f32(x0, y1, -0.06f);
 
-    GXSetTevColor(1, line);
-    gx_cache_set_line_width(10, 0);
-    GXBegin(0xA8, 7, 2);
+    GXSetTevColor(GX_TEVREG0, line);
+    gx_cache_set_line_width(10, GX_TO_ZERO);
+    GXBegin(GX_LINES, GX_VTXFMT7, 2);
     GXPosition3f32(x0, y0, -0.01f);
     GXPosition3f32(x1, y0, -0.01f);
-    GXBegin(0xA8, 7, 2);
+    GXBegin(GX_LINES, GX_VTXFMT7, 2);
     GXPosition3f32(x1, y0, -0.01f);
     GXPosition3f32(x1, y1, -0.01f);
-    GXBegin(0xA8, 7, 2);
+    GXBegin(GX_LINES, GX_VTXFMT7, 2);
     GXPosition3f32(x1, y1, -0.01f);
     GXPosition3f32(x0, y1, -0.01f);
-    GXBegin(0xA8, 7, 2);
+    GXBegin(GX_LINES, GX_VTXFMT7, 2);
     GXPosition3f32(x0, y1, -0.01f);
     GXPosition3f32(x0, y0, -0.01f);
 
@@ -1967,19 +1833,19 @@ void option_calib_disp(void *context) {
 #endif
 
     guide = option_captions_please_wait[main_language];
-    flags = 0x20000000;
+    flags = GUIDE_RETURN;
     font_reset();
-    font_set_align(1);
+    font_set_align(TEXT_CENTER);
     font_set_vertex_callback(sprite_outline_callback);
     font_set_vertex_callback_param(5.0f);
     OPTION_FONT_SHADOW();
     switch (option_calib_step) {
-    case 0:
+    case CALIB_STEP_WAIT_PORT:
         flags = OPTION_GUIDE_A;
         guide = option_captions_press_a_to_adjust[main_language];
         option_draw_title(240.0f, 1.0f, option_captions_adjust_calibration[main_language]);
         break;
-    case 1:
+    case CALIB_STEP_LEAVE:
         if (option_calib_confirm_open == 0) {
             flags = 0;
             guide = option_captions_please_wait[main_language];
@@ -1989,7 +1855,7 @@ void option_calib_disp(void *context) {
             option_draw_confirm(option_calib_confirm_cursor & 1, option_captions_save_changes[main_language]);
         }
         break;
-    case 2:
+    case CALIB_STEP_ADJUST:
         switch (option_calib_is_wheel) {
         case 0:
 #if VERSION == VERSION_PAL
@@ -2030,7 +1896,7 @@ void option_calib_disp(void *context) {
             break;
         }
         break;
-    case 3:
+    case CALIB_STEP_CONFIRM:
         flags = OPTION_GUIDE_AB;
         guide = option_captions_choose_up_down[main_language];
         option_draw_confirm(option_calib_confirm_cursor, option_captions_is_this_ok[main_language]);
@@ -2043,7 +1909,7 @@ void option_calib_disp(void *context) {
             break;
         }
         break;
-    case 4:
+    case CALIB_STEP_DISCONNECTED:
         count = option_calib_port;
         guide = "";
         flags = 0;
@@ -2054,7 +1920,7 @@ void option_calib_disp(void *context) {
         sprintf(buf, option_captions_controller_disconnected[main_language], count + 1);
         option_draw_title(240.0f, 0.8f, buf);
         break;
-    case 5:
+    case CALIB_STEP_DEFAULTS:
         flags = OPTION_GUIDE_AB;
         guide = option_captions_choose_up_down[main_language];
         option_draw_confirm(option_calib_confirm_cursor, option_captions_return_to_defaults[main_language]);
@@ -2079,11 +1945,11 @@ void option_calib_init(void) {
     mem_util_copy(option_calib_saved_stick_dead_zones, pad_main_stick_dead_zones, sizeof(option_calib_saved_stick_dead_zones));
     mem_util_copy(option_calib_saved_max_ranges, pad_axis_max_ranges, sizeof(option_calib_saved_max_ranges));
     mem_util_copy(option_calib_saved_wheel_dead_zones, pad_axis_dead_zones, sizeof(option_calib_saved_wheel_dead_zones));
-    option_calib_step = 0;
+    option_calib_step = CALIB_STEP_WAIT_PORT;
     option_calib_confirm_cursor = 0;
     option_calib_confirm_open = 0;
     option_next_submode = 0;
-    fade_begin(1, 15, option_event_manager);
+    fade_begin(SCREEN_FADE_IN, 15, option_event_manager);
     option_calib_stick_x = pad_status[option_calib_port].stickX;
     option_calib_stick_y = pad_status[option_calib_port].stickY;
 }
@@ -2103,45 +1969,45 @@ void option_calib_main(void) {
         }
         return;
     }
-    if (option_calib_step != 0 && option_calib_step != 1 && option_calib_step != 4) {
+    if (option_calib_step != CALIB_STEP_WAIT_PORT && option_calib_step != CALIB_STEP_LEAVE && option_calib_step != CALIB_STEP_DISCONNECTED) {
         if (pad_si_types[option_calib_port] & (SI_ERROR_UNKNOWN | SI_ERROR_NO_RESPONSE)) {
-            option_calib_step = 4;
+            option_calib_step = CALIB_STEP_DISCONNECTED;
         }
     }
     switch (option_calib_step) {
-    case 0:
-        if ((pad_buttons[0].pressed.buttons >> 9) & 1) {
-            sound_se_play(0xA9010200);
+    case CALIB_STEP_WAIT_PORT:
+        if ((pad_buttons[0].pressed.buttons >> PAD_B) & 1) {
+            sound_se_play(SE_MENU_CANCEL);
             option_calib_confirm_cursor = 0;
-            option_calib_step = 1;
+            option_calib_step = CALIB_STEP_LEAVE;
             return;
         }
         for (i = 0; i < 4; i++) {
-            if ((pad_buttons[i].pressed.buttons >> 8) & 1) {
-                sound_se_play(0xA9010100);
+            if ((pad_buttons[i].pressed.buttons >> PAD_A) & 1) {
+                sound_se_play(SE_MENU_DECIDE);
                 option_calib_port = i;
-                option_calib_step = 2;
+                option_calib_step = CALIB_STEP_ADJUST;
                 option_calib_init_port(option_calib_port);
                 return;
             }
         }
         break;
-    case 1:
+    case CALIB_STEP_LEAVE:
         if (option_calib_confirm_open == 0) {
             option_next_submode = SMD_OPTION_CTRL_MENU;
-            fade_begin(0, 15, option_event_manager);
+            fade_begin(SCREEN_FADE_OUT, 15, option_event_manager);
             return;
         }
         option_calib_confirm_cursor = option_step_selection(option_calib_confirm_cursor, 0, 1, -1, 1);
-        if ((pad_buttons[0].pressed.buttons >> 9) & 1) {
-            sound_se_play(0xA9010200);
-            option_calib_step = 0;
+        if ((pad_buttons[0].pressed.buttons >> PAD_B) & 1) {
+            sound_se_play(SE_MENU_CANCEL);
+            option_calib_step = CALIB_STEP_WAIT_PORT;
             return;
         }
-        if (!((pad_buttons[0].pressed.buttons >> 8) & 1)) {
+        if (!((pad_buttons[0].pressed.buttons >> PAD_A) & 1)) {
             return;
         }
-        sound_se_play(0xA9010100);
+        sound_se_play(SE_MENU_DECIDE);
         switch (option_calib_confirm_cursor) {
         case 0:
             option_needs_save = 1;
@@ -2162,10 +2028,10 @@ void option_calib_main(void) {
             option_next_submode = SMD_OPTION_SAVE_WAIT;
         } else {
             option_next_submode = SMD_OPTION_CTRL_MENU;
-            fade_begin(0, 15, option_event_manager);
+            fade_begin(SCREEN_FADE_OUT, 15, option_event_manager);
         }
         break;
-    case 2:
+    case CALIB_STEP_ADJUST:
         port = option_calib_port;
         switch (option_calib_is_wheel) {
         case 0:
@@ -2173,11 +2039,11 @@ void option_calib_main(void) {
             break;
         case 1:
             v = pad_status[port].stickX;
-            if ((pad_buttons[port].pressed.buttons >> 8) & 1) {
+            if ((pad_buttons[port].pressed.buttons >> PAD_A) & 1) {
                 if (PPC_ABS(v) <= 20) {
-                    sound_se_play(0xA9010200);
+                    sound_se_play(SE_MENU_CANCEL);
                 } else {
-                    sound_se_play(0xA9010100);
+                    sound_se_play(SE_MENU_DECIDE);
                     if (v < 0) {
                         option_calib_max_range.y = -v;
                     } else {
@@ -2186,56 +2052,56 @@ void option_calib_main(void) {
                 }
             }
             k = option_calib_dead_range.x;
-            if (PAD_BIT(pad_buttons[port].repeat.analog, 9) && k < 20) {
+            if (PAD_BIT(pad_buttons[port].repeat.analog, PAD_TRIGGER_R) && k < 20) {
                 k++;
-                sound_se_play(0xA9010300);
-            } else if (PAD_BIT(pad_buttons[port].repeat.analog, 8) && k > 0) {
+                sound_se_play(SE_MENU_TICK);
+            } else if (PAD_BIT(pad_buttons[port].repeat.analog, PAD_TRIGGER_L) && k > 0) {
                 k--;
-                sound_se_play(0xA9010300);
+                sound_se_play(SE_MENU_TICK);
             }
             option_calib_dead_range.x = k;
             option_calib_dead_range.y = k;
             break;
         }
-        if (PAD_BIT(pad_buttons[option_calib_port].pressed.buttons, 10)) {
-            sound_se_play(0xA9010100);
+        if (PAD_BIT(pad_buttons[option_calib_port].pressed.buttons, PAD_X)) {
+            sound_se_play(SE_MENU_DECIDE);
             option_calib_confirm_cursor = 1;
-            option_calib_step = 5;
+            option_calib_step = CALIB_STEP_DEFAULTS;
             return;
         }
-        if (option_calib_is_wheel == 0 && PAD_BIT(pad_buttons[option_calib_port].pressed.buttons, 8)) {
-            sound_se_play(0xA9010100);
+        if (option_calib_is_wheel == 0 && PAD_BIT(pad_buttons[option_calib_port].pressed.buttons, PAD_A)) {
+            sound_se_play(SE_MENU_DECIDE);
             option_calib_confirm_cursor = 0;
-            option_calib_step = 3;
-        } else if (option_calib_is_wheel == 1 && PAD_BIT(pad_buttons[option_calib_port].pressed.buttons, 9)) {
-            sound_se_play(0xA9010100);
+            option_calib_step = CALIB_STEP_CONFIRM;
+        } else if (option_calib_is_wheel == 1 && PAD_BIT(pad_buttons[option_calib_port].pressed.buttons, PAD_B)) {
+            sound_se_play(SE_MENU_DECIDE);
             if (option_calib_max_range.x == pad_axis_max_ranges[option_calib_port].x
              && option_calib_max_range.y == pad_axis_max_ranges[option_calib_port].y
              && option_calib_dead_range.x == pad_axis_dead_zones[option_calib_port].x
              && option_calib_dead_range.y == pad_axis_dead_zones[option_calib_port].y) {
-                option_calib_step = 0;
+                option_calib_step = CALIB_STEP_WAIT_PORT;
             } else {
                 option_calib_confirm_cursor = 0;
-                option_calib_step = 3;
+                option_calib_step = CALIB_STEP_CONFIRM;
             }
-        } else if (option_calib_is_wheel == 0 && PAD_BIT(pad_buttons[option_calib_port].pressed.buttons, 9)) {
-            sound_se_play(0xA9010200);
-            option_calib_step = 0;
+        } else if (option_calib_is_wheel == 0 && PAD_BIT(pad_buttons[option_calib_port].pressed.buttons, PAD_B)) {
+            sound_se_play(SE_MENU_CANCEL);
+            option_calib_step = CALIB_STEP_WAIT_PORT;
         }
         option_calib_stick_x = pad_status[option_calib_port].stickX;
         option_calib_stick_y = pad_status[option_calib_port].stickY;
         break;
-    case 3:
+    case CALIB_STEP_CONFIRM:
         option_calib_confirm_cursor = option_step_selection(option_calib_confirm_cursor, 0, 1, option_calib_port, 1);
-        if (PAD_BIT(pad_buttons[option_calib_port].pressed.buttons, 9)) {
-            sound_se_play(0xA9010200);
-            option_calib_step = 2;
+        if (PAD_BIT(pad_buttons[option_calib_port].pressed.buttons, PAD_B)) {
+            sound_se_play(SE_MENU_CANCEL);
+            option_calib_step = CALIB_STEP_ADJUST;
             return;
         }
-        if (!((pad_buttons[option_calib_port].pressed.buttons >> 8) & 1)) {
+        if (!((pad_buttons[option_calib_port].pressed.buttons >> PAD_A) & 1)) {
             return;
         }
-        sound_se_play(0xA9010100);
+        sound_se_play(SE_MENU_DECIDE);
         if (option_calib_confirm_cursor == 0) {
             port = option_calib_port;
             switch (option_calib_is_wheel) {
@@ -2250,39 +2116,39 @@ void option_calib_main(void) {
             }
             option_calib_confirm_open = 1;
         }
-        option_calib_step = 0;
+        option_calib_step = CALIB_STEP_WAIT_PORT;
         break;
-    case 4:
+    case CALIB_STEP_DISCONNECTED:
         type = pad_si_types[option_calib_port];
         if (type & (SI_ERROR_UNKNOWN | SI_ERROR_NO_RESPONSE)) {
-            if ((pad_any_buttons.pressed.buttons >> 8) & 1) {
-                sound_se_play(0xA9010100);
-                option_calib_step = 0;
+            if ((pad_any_buttons.pressed.buttons >> PAD_A) & 1) {
+                sound_se_play(SE_MENU_DECIDE);
+                option_calib_step = CALIB_STEP_WAIT_PORT;
             }
             return;
         }
         if (type == SI_GC_CONTROLLER || type == SI_GC_RECEIVER || type == SI_GC_WAVEBIRD || type == SI_GC_STEERING) {
-            sound_se_play(0xA9010100);
-            option_calib_step = 2;
+            sound_se_play(SE_MENU_DECIDE);
+            option_calib_step = CALIB_STEP_ADJUST;
             option_calib_init_port(option_calib_port);
         }
         break;
-    case 5:
+    case CALIB_STEP_DEFAULTS:
         option_calib_confirm_cursor = option_step_selection(option_calib_confirm_cursor, 0, 1, option_calib_port, 1);
-        if (PAD_BIT(pad_buttons[option_calib_port].pressed.buttons, 9)) {
-            sound_se_play(0xA9010200);
-            option_calib_step = 2;
+        if (PAD_BIT(pad_buttons[option_calib_port].pressed.buttons, PAD_B)) {
+            sound_se_play(SE_MENU_CANCEL);
+            option_calib_step = CALIB_STEP_ADJUST;
             return;
         }
-        if (!((pad_buttons[option_calib_port].pressed.buttons >> 8) & 1)) {
+        if (!((pad_buttons[option_calib_port].pressed.buttons >> PAD_A) & 1)) {
             return;
         }
-        sound_se_play(0xA9010100);
+        sound_se_play(SE_MENU_DECIDE);
         if (option_calib_confirm_cursor == 0) {
             option_calib_init_port(option_calib_port);
             option_calib_set_default_ranges(option_calib_port);
         }
-        option_calib_step = 2;
+        option_calib_step = CALIB_STEP_ADJUST;
         break;
     }
 }
@@ -2302,9 +2168,7 @@ u8 option_rumble_drawn_cursor = 0xFFU;
 s16 option_rumble_drawn_screen_state = -1;
 
 #if VERSION != VERSION_JPN
-char option_str_format_player_dots[10] = "%s%d\201c   ";
 
-char option_str_format_player_dots_value[9] = "%s%d\201c%s";
 #endif
 
 void option_rumble_draw_list(u32 cursor, char *caption) {
@@ -2319,7 +2183,7 @@ void option_rumble_draw_list(u32 cursor, char *caption) {
     font_reset();
     font_set_vertex_callback(sprite_outline_callback);
     font_set_vertex_callback_param(5.0f);
-    font_set_align(9);
+    font_set_align(TEXT_CENTER | TEXT_MIDDLE);
     OPTION_FONT_SHADOW();
     width = option_draw_caption(caption);
     height = 24.0f;
@@ -2332,7 +2196,7 @@ void option_rumble_draw_list(u32 cursor, char *caption) {
     font_reset();
     font_set_vertex_callback(sprite_outline_callback);
     font_set_vertex_callback_param(5.0f);
-    font_set_align(9);
+    font_set_align(TEXT_CENTER | TEXT_MIDDLE);
     OPTION_FONT_SHADOW();
     for (i = 0; i < 4; i++) {
         char *text;
@@ -2342,8 +2206,7 @@ void option_rumble_draw_list(u32 cursor, char *caption) {
 #if VERSION == VERSION_PAL
         font_set_scale(0.8f, 0.8f);
 #endif
-        /* MWCC intrinsic __rlwnm: no C form emits retail's rlwnm (measured; owner 2026-12-04). */
-        if (PPC_RLWNM(option_rumble_mask, (32 - i) & 31, 31, 31)) {
+        if (BIT_TEST(option_rumble_mask, i)) {
             text = option_captions_rumble_on[main_language];
         } else {
             text = option_captions_rumble_off[main_language];
@@ -2354,7 +2217,7 @@ void option_rumble_draw_list(u32 cursor, char *caption) {
 #else
         if (main_language != LANGUAGE_JAPANESE) {
             font_set_z(0.205f);
-            sprintf(buf, option_str_format_player_dots, option_captions_controller[main_language], i + 1, text);
+            sprintf(buf, "%s%d\201c   ", option_captions_controller[main_language], i + 1, text);
             font_printf(option_str_format_s, buf);
             font_set_z(0.105000004f);
 #if VERSION == VERSION_PAL
@@ -2384,7 +2247,7 @@ void option_rumble_draw_list(u32 cursor, char *caption) {
             font_set_scale(0.8f, 0.8f);
 #endif
         } else {
-            sprintf(buf, option_str_format_player_dots_value, option_captions_controller[main_language], i + 1, text);
+            sprintf(buf, "%s%d\201c%s", option_captions_controller[main_language], i + 1, text);
             font_printf(option_str_format_s, buf);
         }
 #endif
@@ -2398,7 +2261,7 @@ void option_rumble_draw_list(u32 cursor, char *caption) {
         option_rumble_drawn_cursor = cursor;
         option_rumble_drawn_screen_state = option_rumble_screen_state;
     }
-    if (option_rumble_screen_state == 1) {
+    if (option_rumble_screen_state == RUMBLE_SCREEN_CHANGE) {
 #if VERSION == VERSION_PAL
         s16 offset = 0;
 
@@ -2410,8 +2273,7 @@ void option_rumble_draw_list(u32 cursor, char *caption) {
 #else
         option_draw_cursor_dim(320.0f, (cursor * 2 - 3) * 24 + 280, 0.15f, max, 0.0f, 1.0f);
 #endif
-        /* MWCC intrinsic __rlwnm: no C form emits retail's rlwnm (measured; owner 2026-12-04). */
-        if (PPC_RLWNM(option_rumble_mask, (32 - cursor) & 31, 31, 31)) {
+        if (BIT_TEST(option_rumble_mask, cursor)) {
             scale = 2.0f;
         } else {
             scale = 3.0f;
@@ -2428,7 +2290,7 @@ void option_rumble_draw_list(u32 cursor, char *caption) {
             offset = -38;
             break;
         case LANGUAGE_ENGLISH:
-            if (PPC_RLWNM(option_rumble_mask, (32 - cursor) & 31, 31, 31)) {
+            if (BIT_TEST(option_rumble_mask, cursor)) {
                 scale = 2.0f;
             } else {
                 scale = 3.0f;
@@ -2436,7 +2298,7 @@ void option_rumble_draw_list(u32 cursor, char *caption) {
             offset = -23;
             break;
         case LANGUAGE_FRENCH:
-            if (PPC_RLWNM(option_rumble_mask, (32 - cursor) & 31, 31, 31)) {
+            if (BIT_TEST(option_rumble_mask, cursor)) {
                 scale = 3.5f;
             } else {
                 scale = 3.0f;
@@ -2452,7 +2314,7 @@ void option_rumble_draw_list(u32 cursor, char *caption) {
 #else
         option_draw_mark(320.0 + 24.0 * (5.5 - scale), (cursor * 2 - 3) * 24 + 280, 0.1f, 24.0f * scale);
 #endif
-    } else if (option_rumble_screen_state == 0) {
+    } else if (option_rumble_screen_state == RUMBLE_SCREEN_LIST) {
 #if VERSION == VERSION_PAL
         if (main_language == LANGUAGE_FRENCH) {
             option_draw_cursor(335.0f, (cursor * 2 - 3) * 24 + 280, 0.15f, max, 0.0f, 1.0f);
@@ -2481,18 +2343,18 @@ void option_rumble_disp(void *context) {
     u32 guide_buttons;
 
     switch (option_rumble_screen_state) {
-    case 0:
+    case RUMBLE_SCREEN_LIST:
     default:
         help_text = option_captions_select_controller[main_language];
         title_text = option_captions_rumble_settings[main_language];
         guide_buttons = OPTION_GUIDE_A;
         break;
-    case 1:
+    case RUMBLE_SCREEN_CHANGE:
         help_text = option_captions_change_rumble_help[main_language];
         title_text = option_captions_change_rumble_title[main_language];
-        guide_buttons = 0x20000000;
+        guide_buttons = GUIDE_RETURN;
         break;
-    case 2:
+    case RUMBLE_SCREEN_CONFIRM:
         help_text = option_captions_choose_up_down[main_language];
         option_draw_confirm(option_rumble_confirm_cursor, option_captions_save_changes[main_language]);
         title_text = option_captions_rumble_settings[main_language];
@@ -2511,7 +2373,7 @@ void option_rumble_init(void) {
     option_rumble_saved_mask = enable_mask;
     option_rumble_mask = enable_mask;
     option_rumble_list_cursor = 0;
-    option_rumble_screen_state = 0;
+    option_rumble_screen_state = RUMBLE_SCREEN_LIST;
     event_set_manager(option_main_event_manager);
     RumbleInit();
     new_event = event_set("RumbleMain", RumbleMain, 0, 10);
@@ -2520,13 +2382,12 @@ void option_rumble_init(void) {
     event = event_set("option_rumble_disp", option_rumble_disp, 0, 5);
     option_disp_event = event;
     option_next_submode = 0;
-    fade_begin(1, 15, option_event_manager);
+    fade_begin(SCREEN_FADE_IN, 15, option_event_manager);
 }
 
 void option_rumble_main(void) {
     int flag = 0;
     u16 state;
-
 
     if (option_next_submode != 0) {
         if (fade_is_active() != 0) {
@@ -2539,56 +2400,55 @@ void option_rumble_main(void) {
     }
 
     switch (option_rumble_screen_state) {
-    case 0:
+    case RUMBLE_SCREEN_LIST:
         option_rumble_list_cursor = option_step_selection(option_rumble_list_cursor, 0, 3, -1, 0);
         state = pad_buttons[0].pressed.buttons;
         if (((state >> 8) & 1) != 0) {
-            sound_se_play(0xA9010100);
-            option_rumble_screen_state = 1;
+            sound_se_play(SE_MENU_DECIDE);
+            option_rumble_screen_state = RUMBLE_SCREEN_CHANGE;
         } else if (((state >> 9) & 1) != 0) {
-            sound_se_play(0xA9010200);
+            sound_se_play(SE_MENU_CANCEL);
             if (option_rumble_mask == memcard_game_data.rumble_mask) {
                 RumbleSetEnableMask(option_rumble_saved_mask);
                 option_next_submode = SMD_OPTION_CTRL_MENU;
-                fade_begin(0, 15, option_event_manager);
+                fade_begin(SCREEN_FADE_OUT, 15, option_event_manager);
             } else {
-                option_rumble_screen_state = 2;
+                option_rumble_screen_state = RUMBLE_SCREEN_CONFIRM;
                 option_rumble_confirm_cursor = 0;
             }
         }
         break;
-    case 1:
+    case RUMBLE_SCREEN_CHANGE:
         state = pad_buttons[0].pressed.buttons;
         if (((state >> 9) & 1) != 0) {
-            sound_se_play(0xA9010200);
-            option_rumble_screen_state = 0;
+            sound_se_play(SE_MENU_CANCEL);
+            option_rumble_screen_state = RUMBLE_SCREEN_LIST;
             break;
         }
-        if (PAD_BIT(pad_buttons[0].repeat.buttons, 1) || PAD_BIT(pad_buttons[0].repeat.analog, 1)) {
+        if (PAD_BIT(pad_buttons[0].repeat.buttons, PAD_RIGHT) || PAD_BIT(pad_buttons[0].repeat.analog, PAD_STICK_RIGHT)) {
             option_rumble_mask = (option_rumble_mask &
                 ~(0x80000000u >> (31 - option_rumble_list_cursor)));
-            sound_se_play(0xA9010000);
-        } else if (PAD_BIT(pad_buttons[0].repeat.buttons, 0) || PAD_BIT(pad_buttons[0].repeat.analog, 0)) {
-            sound_se_play(0xA9010000);
-            /* MWCC intrinsic __rlwnm: no C form emits retail's rlwnm (measured; owner 2026-12-04). */
-            flag = !PPC_RLWNM(option_rumble_mask, (32 - option_rumble_list_cursor) & 31, 31, 31);
+            sound_se_play(SE_MENU_MOVE);
+        } else if (PAD_BIT(pad_buttons[0].repeat.buttons, PAD_LEFT) || PAD_BIT(pad_buttons[0].repeat.analog, PAD_STICK_LEFT)) {
+            sound_se_play(SE_MENU_MOVE);
+            flag = !BIT_TEST(option_rumble_mask, option_rumble_list_cursor);
             option_rumble_mask = (option_rumble_mask |
                 (0x80000000u >> (31 - option_rumble_list_cursor)));
         }
         RumbleSetEnableMask(option_rumble_mask);
         if (flag) {
-            RumbleSet(option_rumble_list_cursor, 1, 0x12);
+            RumbleSet(option_rumble_list_cursor, RUMBLE_ON_BRAKE, 0x12);
             force_effect_play_test(option_rumble_list_cursor);
         }
         break;
-    case 2:
+    case RUMBLE_SCREEN_CONFIRM:
         option_rumble_confirm_cursor = option_step_selection(option_rumble_confirm_cursor, 0, 1, -1, 1);
         state = pad_buttons[0].pressed.buttons;
         if (((state >> 9) & 1) != 0) {
-            sound_se_play(0xA9010200);
-            option_rumble_screen_state = 0;
+            sound_se_play(SE_MENU_CANCEL);
+            option_rumble_screen_state = RUMBLE_SCREEN_LIST;
         } else if (((state >> 8) & 1) != 0) {
-            sound_se_play(0xA9010100);
+            sound_se_play(SE_MENU_DECIDE);
             if (option_rumble_confirm_cursor == 0) {
                 memcard_game_data.rumble_mask = option_rumble_mask;
                 option_needs_save = 1;
@@ -2597,7 +2457,7 @@ void option_rumble_main(void) {
             } else {
                 RumbleSetEnableMask(option_rumble_saved_mask);
                 option_next_submode = SMD_OPTION_CTRL_MENU;
-                fade_begin(0, 15, option_event_manager);
+                fade_begin(SCREEN_FADE_OUT, 15, option_event_manager);
             }
         }
         break;
@@ -3234,13 +3094,14 @@ static inline u32 option_pcust_get_binding_mask(s32 kind, s32 field) {
 
 /* Icon placement on the controller picture: the GameCube pad is drawn at 1.40625x from (140, 144). */
 
-#define OPTION_PLACE_GC_PAD_ICON(p)                                 \
-    (p).x = 140.0 + 1.40625 * (p).x;                          \
-    (p).y = 144.0 + 1.40625 * (p).y;                          \
-    (p).scale_x = (p).scale_y = 1.40625 * (p).scale_x
+static inline void option_place_gc_pad_icon(FontDrawPacket *p) {
+    p->x = 140.0 + 1.40625 * p->x;
+    p->y = 144.0 + 1.40625 * p->y;
+    p->scale_x = p->scale_y = 1.40625 * p->scale_x;
+}
 
 #define OPTION_PLACE_CONTROLLER_ICON(p, kind)                              \
-    if (kind == 2) {                                        \
+    if (kind == CONTROLLER_WHEEL) {                                        \
         (p).x = 192.0 + (p).x;                                \
         (p).y = 142.0 + (p).y;                                \
         (p).scale_y = (p).scale_x;                            \
@@ -3266,7 +3127,7 @@ static GXColor option_blink_color(GXColor from, GXColor to, f32 t) {
 void option_pcust_draw_bindings(void) {
     u32 i;
     u32 kind;
-    u32 v;
+    u32 binding_mask;
     u32 bit;
     char *name;
     u8 sel;
@@ -3275,7 +3136,7 @@ void option_pcust_draw_bindings(void) {
     f32 y;
     char buf[256];
     f32 width;
-    FontDrawPacket p;
+    FontDrawPacket packet;
 
     {
         GXColor bg = {0xFF, 0xFF, 0xFF, 0xA0};
@@ -3300,7 +3161,7 @@ void option_pcust_draw_bindings(void) {
                 OPTION_ROW_TEXT(option_controller_kind_names[kind]));
     }
 #else
-    sprintf(buf, option_str_format_player_dots_value, option_captions_controller_socket[main_language], option_pcust_port + 1,
+    sprintf(buf, "%s%d\201c%s", option_captions_controller_socket[main_language], option_pcust_port + 1,
             OPTION_ROW_TEXT(option_controller_kind_names[kind]));
 #endif
     sprite_draw_text_in_window(NULL, 320.0f, 100.0f, 0.05f, 48.0f, 0.8333333f, buf);
@@ -3320,14 +3181,14 @@ void option_pcust_draw_bindings(void) {
         option_pcust_drawn_row = option_pcust_row;
         option_blink_timer = 0;
     }
-    if ((u8)(option_pcust_state - 2) <= 2 || option_pcust_state == 5) {
+    if ((u8)(option_pcust_state - 2) <= 2 || option_pcust_state == PCUST_DEFAULTS) {
         if (option_pcust_row < 9) {
             y = 160.0 + 20.0 * (0.5 + option_pcust_row);
         } else {
             y = 10.0 + (160.0 + 20.0 * (0.5 + option_pcust_row));
         }
         width = VERSION_SELECT(500.0f, 536.0f, 400.0f);
-        if (option_pcust_state == 2) {
+        if (option_pcust_state == PCUST_LIST) {
             option_draw_cursor(320.0f, y, 0.1f, width, 0.0f, 0.8333333f);
         } else {
             option_draw_cursor_dim(320.0f, y, 0.1f, width, 0.0f, 0.8333333f);
@@ -3337,8 +3198,8 @@ void option_pcust_draw_bindings(void) {
     OPTION_FONT_SHADOW();
     for (i = 0; i < 11; i++) {
         if (i < 9) {
-            v = option_pcust_get_binding_mask(kind, i);
-            bit = 31 - PPC_CNTLZW(v);
+            binding_mask = option_pcust_get_binding_mask(kind, i);
+            bit = 31 - PPC_CNTLZW(binding_mask);
             if (i < 4) {
                 if (kind == 1) {
                     name = OPTION_ROW_TEXT(option_pad_axis_action_names[bit]);
@@ -3350,12 +3211,9 @@ void option_pcust_draw_bindings(void) {
             } else {
                 name = OPTION_ROW_TEXT(option_wheel_button_action_names[bit]);
             }
-            if (option_pcust_state == 3 && option_pcust_row == i) {
+            if (option_pcust_state == PCUST_BUTTON && option_pcust_row == i) {
                 font_set_vertex_callback_param(3.0f);
-                {
-                    static const GXColor c = {0xD0, 0x80, 0x80, 0x00};
-                    font_set_color(c);
-                }
+                font_set_color((GXColor){0xD0, 0x80, 0x80, 0x00});
             }
 #if VERSION == VERSION_JPN
             font_printf("%s%s\n", option_pcust_item_names[i], name);
@@ -3394,17 +3252,14 @@ void option_pcust_draw_bindings(void) {
                 font_set_z(0.05f);
             }
 #endif
-            if (option_pcust_state == 3 && option_pcust_row == i) {
+            if (option_pcust_state == PCUST_BUTTON && option_pcust_row == i) {
                 font_set_vertex_callback_param(5.0f);
-                {
-                    static const GXColor c = {0xFF, 0xFF, 0xFF, 0x00};
-                    font_set_color(c);
-                }
+                font_set_color((GXColor){0xFF, 0xFF, 0xFF, 0x00});
             }
         } else if (i == 9) {
             if (kind == 1) {
                 sel = 1;
-            } else if (option_pcust_state == 4) {
+            } else if (option_pcust_state == PCUST_WHEEL) {
                 sel = option_pcust_confirm_cursor;
             } else {
                 sel = 1 - option_pcust_wheel_steering_choice;
@@ -3414,12 +3269,9 @@ void option_pcust_draw_bindings(void) {
             if (kind == 1) {
                 static const GXColor c = {0x80, 0x80, 0x80, 0x00};
                 font_set_color(c);
-            } else if (option_pcust_state == 4 && option_pcust_row == i) {
+            } else if (option_pcust_state == PCUST_WHEEL && option_pcust_row == i) {
                 font_set_vertex_callback_param(3.0f);
-                {
-                    static const GXColor c = {0xD0, 0x80, 0x80, 0x00};
-                    font_set_color(c);
-                }
+                font_set_color((GXColor){0xD0, 0x80, 0x80, 0x00});
             }
 #if VERSION == VERSION_JPN
             font_printf("\202`\202w\221\200\215\354\201c\201c%s", sel == 0 ? "\202n\202m\201@" : "\202n\202e\202e");
@@ -3434,12 +3286,9 @@ void option_pcust_draw_bindings(void) {
 #else
             font_printf("%s\x81\x63%s", option_captions_ax_controls[main_language], option_captions_on_off[sel][main_language]);
 #endif
-            if (kind == 1 || (option_pcust_state == 4 && option_pcust_row == i)) {
+            if (kind == 1 || (option_pcust_state == PCUST_WHEEL && option_pcust_row == i)) {
                 font_set_vertex_callback_param(5.0f);
-                {
-                    static const GXColor c = {0xFF, 0xFF, 0xFF, 0x00};
-                    font_set_color(c);
-                }
+                font_set_color((GXColor){0xFF, 0xFF, 0xFF, 0x00});
             }
             if (sel == 0) {
                 font_save_state();
@@ -3464,12 +3313,9 @@ void option_pcust_draw_bindings(void) {
             }
         } else if (i == 10) {
             font_set_pos(VERSION_SELECT(62.0f, 32.0f, 100.0f), 370.0f);
-            if (option_pcust_state == 5 && option_pcust_row == i) {
+            if (option_pcust_state == PCUST_DEFAULTS && option_pcust_row == i) {
                 font_set_vertex_callback_param(3.0f);
-                {
-                    static const GXColor c = {0xD0, 0x80, 0x80, 0x00};
-                    font_set_color(c);
-                }
+                font_set_color((GXColor){0xD0, 0x80, 0x80, 0x00});
             }
 #if VERSION == VERSION_JPN
             font_print("\217\211\212\372\220\335\222\350\202\311\226\337\202\267");
@@ -3479,12 +3325,9 @@ void option_pcust_draw_bindings(void) {
 #endif
             font_print(option_captions_default_settings[main_language]);
 #endif
-            if (option_pcust_state == 5 && option_pcust_row == i) {
+            if (option_pcust_state == PCUST_DEFAULTS && option_pcust_row == i) {
                 font_set_vertex_callback_param(5.0f);
-                {
-                    static const GXColor c = {0xFF, 0xFF, 0xFF, 0x00};
-                    font_set_color(c);
-                }
+                font_set_color((GXColor){0xFF, 0xFF, 0xFF, 0x00});
             }
 #if VERSION == VERSION_PAL
             font_set_scale(0.8333333f, 0.8333333f);
@@ -3492,99 +3335,99 @@ void option_pcust_draw_bindings(void) {
         }
     }
 
-    v = option_pcust_get_binding_mask(kind, option_pcust_row);
-    bit = 31 - PPC_CNTLZW(v);
+    binding_mask = option_pcust_get_binding_mask(kind, option_pcust_row);
+    bit = 31 - PPC_CNTLZW(binding_mask);
     n = 31 - bit;
-    p = sprite_default_packet;
+    packet = sprite_default_packet;
     switch (kind) {
     case 1:
     default:
-        p.image = 0x9000;
-        p.x = 140.0f;
-        p.y = 144.0f;
-        p.z = 0.35f;
-        p.scale_x = p.scale_y = 1.40625f;
-        SprToBuf(&p);
+        packet.image = BMP_OPT_CONT;
+        packet.x = 140.0f;
+        packet.y = 144.0f;
+        packet.z = 0.35f;
+        packet.scale_x = packet.scale_y = 1.40625f;
+        SprToBuf(&packet);
         draw = 1;
-        p.flags = 10;
-        p.scale_x = 1.0f;
-        p.z = 0.3f;
+        packet.flags = SPRITE_CENTER;
+        packet.scale_x = 1.0f;
+        packet.z = 0.3f;
         {
             static const GXColor from = {0x00, 0xFF, 0xFF, 0x00};
             static const GXColor to = {0x00, 0x80, 0x80, 0x00};
-            SET_BLINK_COLOR(p.color, from, to, 1.0f);
+            SET_BLINK_COLOR(packet.color, from, to, 1.0f);
         }
         if (option_pcust_row < 4) {
             switch (n) {
             case 31:
             case 30:
-                p.image = 0x9006;
-                p.x = 89.0f;
-                p.y = 127.0f;
+                packet.image = BMP_OPT_CONT_JUJI;
+                packet.x = 89.0f;
+                packet.y = 127.0f;
                 break;
             case 29:
-                p.image = 0x9005;
-                p.x = 176.0f;
-                p.y = 88.0f;
-                p.scale_x = 0.6f;
+                packet.image = BMP_OPT_CONT_A;
+                packet.x = 176.0f;
+                packet.y = 88.0f;
+                packet.scale_x = 0.6f;
                 break;
             case 28:
-                p.image = 0x9008;
-                p.x = 231.0f;
-                p.y = 67.0f;
+                packet.image = BMP_OPT_CONT_X;
+                packet.x = 231.0f;
+                packet.y = 67.0f;
                 break;
             case 27:
             case 26:
-                p.image = 0x9005;
-                p.x = 55.0f;
-                p.y = 76.0f;
+                packet.image = BMP_OPT_CONT_A;
+                packet.x = 55.0f;
+                packet.y = 76.0f;
                 break;
             case 25:
             case 24:
-                p.image = 0x9005;
-                p.x = 168.0f;
-                p.y = 126.0f;
+                packet.image = BMP_OPT_CONT_A;
+                packet.x = 168.0f;
+                packet.y = 126.0f;
                 break;
             case 23:
-                p.image = 0x9007;
-                p.x = 47.0f;
-                p.y = 24.0f;
+                packet.image = BMP_OPT_CONT_LR;
+                packet.x = 47.0f;
+                packet.y = 24.0f;
                 break;
             default:
                 draw = 0;
                 break;
             }
             if (draw) {
-                OPTION_PLACE_GC_PAD_ICON(p);
-                SprToBuf(&p);
+                option_place_gc_pad_icon(&packet);
+                SprToBuf(&packet);
             }
-            p.flags = 10;
+            packet.flags = SPRITE_CENTER;
             draw = 1;
-            p.scale_x = 1.0f;
+            packet.scale_x = 1.0f;
             switch (n) {
             case 29:
-                p.image = 0x9005;
-                p.x = 204.0f;
-                p.y = 74.0f;
+                packet.image = BMP_OPT_CONT_A;
+                packet.x = 204.0f;
+                packet.y = 74.0f;
                 break;
             case 28:
-                p.image = 0x9009;
-                p.x = 197.0f;
-                p.y = 48.0f;
+                packet.image = BMP_OPT_CONT_Y;
+                packet.x = 197.0f;
+                packet.y = 48.0f;
                 break;
             case 23:
-                p.image = 0x9007;
-                p.x = 211.0f;
-                p.y = 24.0f;
-                p.flags |= 0x80000;
+                packet.image = BMP_OPT_CONT_LR;
+                packet.x = 211.0f;
+                packet.y = 24.0f;
+                packet.flags |= SPRITE_FLIP_X;
                 break;
             default:
                 draw = 0;
                 break;
             }
             if (draw) {
-                OPTION_PLACE_GC_PAD_ICON(p);
-                SprToBuf(&p);
+                option_place_gc_pad_icon(&packet);
+                SprToBuf(&packet);
             }
         } else {
             switch (n) {
@@ -3592,271 +3435,271 @@ void option_pcust_draw_bindings(void) {
             case 30:
             case 29:
             case 28:
-                p.image = 0x9006;
-                p.x = 89.0f;
-                p.y = 127.0f;
+                packet.image = BMP_OPT_CONT_JUJI;
+                packet.x = 89.0f;
+                packet.y = 127.0f;
                 break;
             case 27:
-                p.image = 0x900A;
-                p.x = 211.0f;
-                p.y = 26.0f;
+                packet.image = BMP_OPT_CONT_Z;
+                packet.x = 211.0f;
+                packet.y = 26.0f;
                 break;
             case 23:
-                p.image = 0x9005;
-                p.x = 204.0f;
-                p.y = 74.0f;
+                packet.image = BMP_OPT_CONT_A;
+                packet.x = 204.0f;
+                packet.y = 74.0f;
                 break;
             case 22:
-                p.image = 0x9005;
-                p.x = 176.0f;
-                p.y = 88.0f;
-                p.scale_x = 0.6f;
+                packet.image = BMP_OPT_CONT_A;
+                packet.x = 176.0f;
+                packet.y = 88.0f;
+                packet.scale_x = 0.6f;
                 break;
             case 21:
-                p.image = 0x9008;
-                p.x = 231.0f;
-                p.y = 67.0f;
+                packet.image = BMP_OPT_CONT_X;
+                packet.x = 231.0f;
+                packet.y = 67.0f;
                 break;
             case 20:
-                p.image = 0x9009;
-                p.x = 197.0f;
-                p.y = 48.0f;
+                packet.image = BMP_OPT_CONT_Y;
+                packet.x = 197.0f;
+                packet.y = 48.0f;
                 break;
             case 19:
             case 18:
             case 17:
             case 16:
-                p.image = 0x9005;
-                p.x = 55.0f;
-                p.y = 76.0f;
+                packet.image = BMP_OPT_CONT_A;
+                packet.x = 55.0f;
+                packet.y = 76.0f;
                 break;
             case 15:
             case 14:
             case 13:
             case 12:
-                p.image = 0x9005;
-                p.x = 168.0f;
-                p.y = 126.0f;
+                packet.image = BMP_OPT_CONT_A;
+                packet.x = 168.0f;
+                packet.y = 126.0f;
                 break;
             case 11:
-                p.image = 0x9007;
-                p.x = 47.0f;
-                p.y = 24.0f;
+                packet.image = BMP_OPT_CONT_LR;
+                packet.x = 47.0f;
+                packet.y = 24.0f;
                 break;
             case 10:
-                p.image = 0x9007;
-                p.x = 211.0f;
-                p.y = 24.0f;
-                p.flags |= 0x80000;
+                packet.image = BMP_OPT_CONT_LR;
+                packet.x = 211.0f;
+                packet.y = 24.0f;
+                packet.flags |= SPRITE_FLIP_X;
                 break;
             default:
                 draw = 0;
                 break;
             }
             if (draw) {
-                OPTION_PLACE_GC_PAD_ICON(p);
-                SprToBuf(&p);
+                option_place_gc_pad_icon(&packet);
+                SprToBuf(&packet);
             }
         }
         break;
     case 2:
     case 3:
-        if (kind == 2) {
-            p.image = 0x9002;
-            p.x = 192.0f;
-            p.y = 142.0f;
-            p.z = 0.35f;
-            SprToBuf(&p);
+        if (kind == CONTROLLER_WHEEL) {
+            packet.image = BMP_OPT_HANDLE;
+            packet.x = 192.0f;
+            packet.y = 142.0f;
+            packet.z = 0.35f;
+            SprToBuf(&packet);
         } else {
-            p.image = 0x9002;
-            p.x = 87.125f;
-            p.y = 173.0f;
-            p.z = 0.35f;
-            p.scale_x = p.scale_y = 0.85f;
-            SprToBuf(&p);
-            p.image = 0x9003;
-            p.x = 328.515f;
-            p.y = 173.0f;
-            p.z = 0.35f;
-            p.scale_x = p.scale_y = 0.85f;
-            SprToBuf(&p);
+            packet.image = BMP_OPT_HANDLE;
+            packet.x = 87.125f;
+            packet.y = 173.0f;
+            packet.z = 0.35f;
+            packet.scale_x = packet.scale_y = 0.85f;
+            SprToBuf(&packet);
+            packet.image = BMP_OPT_PEDAL;
+            packet.x = 328.515f;
+            packet.y = 173.0f;
+            packet.z = 0.35f;
+            packet.scale_x = packet.scale_y = 0.85f;
+            SprToBuf(&packet);
         }
         draw = 1;
-        p.flags = 10;
-        p.scale_x = 1.0f;
-        p.z = 0.3f;
+        packet.flags = SPRITE_CENTER;
+        packet.scale_x = 1.0f;
+        packet.z = 0.3f;
         {
             static const GXColor from = {0x00, 0xFF, 0xFF, 0x00};
             static const GXColor to = {0x00, 0x80, 0x80, 0x00};
-            SET_BLINK_COLOR(p.color, from, to, 1.0f);
+            SET_BLINK_COLOR(packet.color, from, to, 1.0f);
         }
         if (option_pcust_row < 4) {
             switch (n) {
             case 31:
             case 30:
-                p.image = 0x900D;
-                p.x = 59.0f;
-                p.y = 134.0f;
+                packet.image = BMP_OPT_HANDLE_JUJI;
+                packet.x = 59.0f;
+                packet.y = 134.0f;
                 break;
             case 27:
-                p.image = 0x900C;
-                p.x = 128.0f;
-                p.y = 128.0f;
-                p.flags = 11;
+                packet.image = BMP_OPT_HANDLE_HANDLE;
+                packet.x = 128.0f;
+                packet.y = 128.0f;
+                packet.flags = SPRITE_RIGHT;
                 break;
             case 29:
-                p.image = 0x900B;
-                p.x = 194.0f;
-                p.y = 141.0f;
-                p.scale_x = 0.6f;
+                packet.image = BMP_OPT_HANDLE_A;
+                packet.x = 194.0f;
+                packet.y = 141.0f;
+                packet.scale_x = 0.6f;
                 break;
             case 28:
-                p.image = 0x900F;
-                p.x = 189.0f;
-                p.y = 108.0f;
+                packet.image = BMP_OPT_HANDLE_X;
+                packet.x = 189.0f;
+                packet.y = 108.0f;
                 break;
             case 23:
-                p.image = 0x900E;
-                p.x = 60.0f;
-                p.y = 135.0f;
+                packet.image = BMP_OPT_HANDLE_LR;
+                packet.x = 60.0f;
+                packet.y = 135.0f;
                 break;
             default:
                 draw = 0;
                 break;
             }
             if (draw) {
-                OPTION_PLACE_CONTROLLER_ICON(p, kind);
-                SprToBuf(&p);
+                OPTION_PLACE_CONTROLLER_ICON(packet, kind);
+                SprToBuf(&packet);
             }
-            p.flags = 10;
+            packet.flags = SPRITE_CENTER;
             draw = 1;
-            p.scale_x = 1.0f;
+            packet.scale_x = 1.0f;
             switch (n) {
             case 27:
-                p.image = 0x900C;
-                p.x = 128.0f;
-                p.y = 128.0f;
-                p.flags = 0x80009;
+                packet.image = BMP_OPT_HANDLE_HANDLE;
+                packet.x = 128.0f;
+                packet.y = 128.0f;
+                packet.flags = SPRITE_FLIP_X | SPRITE_LEFT;
                 break;
             case 29:
-                p.image = 0x900B;
-                p.x = 189.0f;
-                p.y = 123.0f;
+                packet.image = BMP_OPT_HANDLE_A;
+                packet.x = 189.0f;
+                packet.y = 123.0f;
                 break;
             case 28:
-                p.image = 0x900F;
-                p.x = 174.0f;
-                p.y = 128.0f;
-                p.rotation_z = -0x4000;
+                packet.image = BMP_OPT_HANDLE_X;
+                packet.x = 174.0f;
+                packet.y = 128.0f;
+                packet.rotation_z = -0x4000;
                 break;
             case 23:
-                p.image = 0x900E;
-                p.x = 196.0f;
-                p.y = 135.0f;
-                p.flags |= 0x80000;
+                packet.image = BMP_OPT_HANDLE_LR;
+                packet.x = 196.0f;
+                packet.y = 135.0f;
+                packet.flags |= SPRITE_FLIP_X;
                 break;
             default:
                 draw = 0;
                 break;
             }
             if (draw) {
-                OPTION_PLACE_CONTROLLER_ICON(p, kind);
-                SprToBuf(&p);
+                OPTION_PLACE_CONTROLLER_ICON(packet, kind);
+                SprToBuf(&packet);
             }
         } else {
             switch (n) {
             case 19:
-                p.image = 0x900C;
-                p.x = 128.0f;
-                p.y = 128.0f;
-                p.flags = 11;
+                packet.image = BMP_OPT_HANDLE_HANDLE;
+                packet.x = 128.0f;
+                packet.y = 128.0f;
+                packet.flags = SPRITE_RIGHT;
                 break;
             case 18:
-                p.image = 0x900C;
-                p.x = 128.0f;
-                p.y = 128.0f;
-                p.flags = 0x80009;
+                packet.image = BMP_OPT_HANDLE_HANDLE;
+                packet.x = 128.0f;
+                packet.y = 128.0f;
+                packet.flags = SPRITE_FLIP_X | SPRITE_LEFT;
                 break;
             case 31:
             case 30:
             case 29:
             case 28:
-                p.image = 0x900D;
-                p.x = 59.0f;
-                p.y = 134.0f;
+                packet.image = BMP_OPT_HANDLE_JUJI;
+                packet.x = 59.0f;
+                packet.y = 134.0f;
                 break;
             case 27:
-                p.image = 0x900B;
-                p.x = 63.0f;
-                p.y = 111.0f;
-                p.scale_x = 0.55f;
+                packet.image = BMP_OPT_HANDLE_A;
+                packet.x = 63.0f;
+                packet.y = 111.0f;
+                packet.scale_x = 0.55f;
                 break;
             case 23:
-                p.image = 0x900B;
-                p.x = 189.0f;
-                p.y = 123.0f;
+                packet.image = BMP_OPT_HANDLE_A;
+                packet.x = 189.0f;
+                packet.y = 123.0f;
                 break;
             case 22:
-                p.image = 0x900B;
-                p.x = 194.0f;
-                p.y = 141.0f;
-                p.scale_x = 0.6f;
+                packet.image = BMP_OPT_HANDLE_A;
+                packet.x = 194.0f;
+                packet.y = 141.0f;
+                packet.scale_x = 0.6f;
                 break;
             case 21:
-                p.image = 0x900F;
-                p.x = 189.0f;
-                p.y = 108.0f;
+                packet.image = BMP_OPT_HANDLE_X;
+                packet.x = 189.0f;
+                packet.y = 108.0f;
                 break;
             case 20:
-                p.image = 0x900F;
-                p.x = 174.0f;
-                p.y = 128.0f;
-                p.rotation_z = -0x4000;
+                packet.image = BMP_OPT_HANDLE_X;
+                packet.x = 174.0f;
+                packet.y = 128.0f;
+                packet.rotation_z = -0x4000;
                 break;
             case 11:
-                p.image = 0x900E;
-                p.x = 60.0f;
-                p.y = 135.0f;
+                packet.image = BMP_OPT_HANDLE_LR;
+                packet.x = 60.0f;
+                packet.y = 135.0f;
                 break;
             case 10:
-                p.image = 0x900E;
-                p.x = 196.0f;
-                p.y = 135.0f;
-                p.flags |= 0x80000;
+                packet.image = BMP_OPT_HANDLE_LR;
+                packet.x = 196.0f;
+                packet.y = 135.0f;
+                packet.flags |= SPRITE_FLIP_X;
                 break;
             default:
                 draw = 0;
                 break;
             }
             if (draw) {
-                OPTION_PLACE_CONTROLLER_ICON(p, kind);
-                SprToBuf(&p);
+                OPTION_PLACE_CONTROLLER_ICON(packet, kind);
+                SprToBuf(&packet);
             }
         }
-        if (kind != 2) {
-            p.flags = 10;
-            p.scale_x = p.scale_y = 0.85f;
+        if (kind != CONTROLLER_WHEEL) {
+            packet.flags = SPRITE_CENTER;
+            packet.scale_x = packet.scale_y = 0.85f;
             if (option_pcust_row < 4) {
                 if (n == 22) {
-                    p.image = 0x9011;
-                    p.x = 479.815f;
-                    p.y = 233.35f;
-                    SprToBuf(&p);
-                    p.image = 0x9010;
-                    p.x = 394.815f;
-                    p.y = 226.55f;
-                    SprToBuf(&p);
+                    packet.image = BMP_OPT_PEDAL_B;
+                    packet.x = 479.815f;
+                    packet.y = 233.35f;
+                    SprToBuf(&packet);
+                    packet.image = BMP_OPT_PEDAL_A;
+                    packet.x = 394.815f;
+                    packet.y = 226.55f;
+                    SprToBuf(&packet);
                 }
             } else if (n == 9) {
-                p.image = 0x9011;
-                p.x = 479.815f;
-                p.y = 233.35f;
-                SprToBuf(&p);
+                packet.image = BMP_OPT_PEDAL_B;
+                packet.x = 479.815f;
+                packet.y = 233.35f;
+                SprToBuf(&packet);
             } else if (n == 8) {
-                p.image = 0x9010;
-                p.x = 394.815f;
-                p.y = 226.55f;
-                SprToBuf(&p);
+                packet.image = BMP_OPT_PEDAL_A;
+                packet.x = 394.815f;
+                packet.y = 226.55f;
+                SprToBuf(&packet);
             }
         }
         break;
@@ -3869,19 +3712,19 @@ void option_pcust_disp(void *context) {
     u8 count;
     char buf[512];
     str = option_captions_please_wait[main_language];
-    flags = 0x20000000;
+    flags = GUIDE_RETURN;
     font_reset();
-    font_set_align(1);
+    font_set_align(TEXT_CENTER);
     OPTION_FONT_SHADOW();
     switch (option_pcust_state) {
-    case 0:
+    case PCUST_PRESS_A:
         flags = OPTION_GUIDE_A;
         str = option_captions_press_a_to_adjust[main_language];
         font_set_vertex_callback(sprite_outline_callback);
         font_set_vertex_callback_param(5.0f);
         option_draw_title(240.0f, 0.8f, option_captions_customize_controller[main_language]);
         break;
-    case 1:
+    case PCUST_LEAVE:
         if (option_pcust_changed == 0) {
             flags = 0;
             str = option_captions_please_wait[main_language];
@@ -3891,30 +3734,30 @@ void option_pcust_disp(void *context) {
             option_draw_confirm(option_pcust_confirm_cursor & 1, option_captions_save_changes[main_language]);
         }
         break;
-    case 2:
+    case PCUST_LIST:
         flags = OPTION_GUIDE_A;
         str = option_captions_choose_up_down[main_language];
         option_pcust_draw_bindings();
         break;
-    case 3:
-    case 4:
+    case PCUST_BUTTON:
+    case PCUST_WHEEL:
         flags = OPTION_GUIDE_AB;
         str = option_captions_change_controls[main_language];
         option_pcust_draw_bindings();
         break;
-    case 5:
+    case PCUST_DEFAULTS:
         flags = OPTION_GUIDE_AB;
         str = option_captions_choose_up_down[main_language];
         option_draw_confirm(option_pcust_confirm_cursor, option_captions_return_to_defaults[main_language]);
         option_pcust_draw_bindings();
         break;
-    case 6:
+    case PCUST_ACCEPT:
         flags = OPTION_GUIDE_AB;
         str = option_captions_choose_up_down[main_language];
         option_draw_confirm(option_pcust_confirm_cursor, option_captions_is_this_ok[main_language]);
         option_pcust_draw_bindings();
         break;
-    case 7:
+    case PCUST_NO_PAD:
         count = option_pcust_port;
         str = "";
         flags = 0;
@@ -3935,12 +3778,12 @@ void option_pcust_init(void) {
     option_disp_event = event_set("option_pcust_disp", option_pcust_disp, 0, 5);
     mem_util_copy(option_pcust_saved_config, pad_configs, sizeof(option_pcust_saved_config));
     memcpy(option_pcust_saved_wheel_settings, pad_wheel_steering_settings, sizeof(option_pcust_saved_wheel_settings));
-    option_pcust_state = 0;
-    option_pcust_next_state = 255;
+    option_pcust_state = PCUST_PRESS_A;
+    option_pcust_next_state = 0xFF;
     option_pcust_port = 0;
     option_pcust_changed = 0;
     option_next_submode = 0;
-    fade_begin(1, 15, option_event_manager);
+    fade_begin(SCREEN_FADE_IN, 15, option_event_manager);
 }
 
 static inline u32 option_pcust_get_config_index(s32 type) {
@@ -3997,7 +3840,6 @@ static inline void opt_cfg_set_bit(PadConfig *cfg, s32 type, u8 item, u32 bit) {
     }
 }
 
-
 void option_pcust_main(void) {
     u32 i;
     u8 port;
@@ -4020,49 +3862,49 @@ void option_pcust_main(void) {
         option_pcust_next_state = 0xFF;
     }
     switch (option_pcust_state) {
-    case 0:
-        if (PAD_BIT(pad_buttons[0].pressed.buttons, 9)) {
-            sound_se_play(0xA9010200);
+    case PCUST_PRESS_A:
+        if (PAD_BIT(pad_buttons[0].pressed.buttons, PAD_B)) {
+            sound_se_play(SE_MENU_CANCEL);
             option_pcust_confirm_cursor = 0;
-            option_pcust_state = 1;
+            option_pcust_state = PCUST_LEAVE;
             return;
         }
         for (i = 0; i < 4; i++) {
-            if (PAD_BIT(pad_buttons[i].pressed.buttons, 8)) {
-                sound_se_play(0xA9010100);
+            if (PAD_BIT(pad_buttons[i].pressed.buttons, PAD_A)) {
+                sound_se_play(SE_MENU_DECIDE);
                 port = i;
                 option_pcust_row = 0;
                 option_pcust_port = i;
-                option_pcust_next_state = 2;
+                option_pcust_next_state = PCUST_LIST;
                 mem_util_copy(option_pcust_configs, pad_configs[port], sizeof(option_pcust_configs));
                 option_pcust_wheel_steering_choice = pad_wheel_steering_settings[port];
                 return;
             }
         }
         break;
-    case 1:
+    case PCUST_LEAVE:
         if (option_pcust_changed == 0) {
             option_next_submode = SMD_OPTION_CTRL_MENU;
-            fade_begin(0, 15, option_event_manager);
+            fade_begin(SCREEN_FADE_OUT, 15, option_event_manager);
             return;
         }
         option_pcust_confirm_cursor = option_step_selection(option_pcust_confirm_cursor, 0, 1, -1, 1);
-        if (PAD_BIT(pad_buttons[0].pressed.buttons, 9)) {
-            sound_se_play(0xA9010200);
-            option_pcust_next_state = 0;
+        if (PAD_BIT(pad_buttons[0].pressed.buttons, PAD_B)) {
+            sound_se_play(SE_MENU_CANCEL);
+            option_pcust_next_state = PCUST_PRESS_A;
             return;
         }
-        if (!PAD_BIT(pad_buttons[0].pressed.buttons, 8)) {
+        if (!PAD_BIT(pad_buttons[0].pressed.buttons, PAD_A)) {
             return;
         }
-        sound_se_play(0xA9010100);
+        sound_se_play(SE_MENU_DECIDE);
         switch (option_pcust_confirm_cursor) {
-        case 0:
+        case PCUST_PRESS_A:
             option_needs_save = 1;
             mem_util_copy(memcard_game_data.pad_cfg, pad_configs, sizeof(pad_configs));
             memcpy(memcard_game_data.wheel_steering_settings, pad_wheel_steering_settings, sizeof(pad_wheel_steering_settings));
             break;
-        case 1:
+        case PCUST_LEAVE:
             option_pcust_changed = 0;
             mem_util_copy(pad_configs, option_pcust_saved_config, sizeof(pad_configs));
             memcpy(pad_wheel_steering_settings, option_pcust_saved_wheel_settings, sizeof(pad_wheel_steering_settings));
@@ -4073,80 +3915,78 @@ void option_pcust_main(void) {
             option_next_submode = SMD_OPTION_SAVE_WAIT;
         } else {
             option_next_submode = SMD_OPTION_CTRL_MENU;
-            fade_begin(0, 15, option_event_manager);
+            fade_begin(SCREEN_FADE_OUT, 15, option_event_manager);
         }
         break;
-    case 2:
-        if (pad_si_types[option_pcust_port] & 0x48) {
-            option_pcust_next_state = 7;
+    case PCUST_LIST:
+        if (pad_si_types[option_pcust_port] & (SI_ERROR_NO_RESPONSE | SI_ERROR_UNKNOWN)) {
+            option_pcust_next_state = PCUST_NO_PAD;
             return;
         }
         old = option_pcust_row;
         option_pcust_row = option_step_selection(old, 0, 10, option_pcust_port, 0);
-        if (option_pcust_row == 9 && pad_get_controller_kind(option_pcust_port) == 1) {
+        if (option_pcust_row == 9 && pad_get_controller_kind(option_pcust_port) == CONTROLLER_PAD) {
             if (old > option_pcust_row) {
                 option_pcust_row--;
             } else {
                 option_pcust_row++;
             }
         }
-        if (PAD_BIT(pad_buttons[option_pcust_port].pressed.buttons, 8)) {
-            sound_se_play(0xA9010100);
+        if (PAD_BIT(pad_buttons[option_pcust_port].pressed.buttons, PAD_A)) {
+            sound_se_play(SE_MENU_DECIDE);
             if (option_pcust_row == 10) {
                 option_pcust_confirm_cursor = 1;
-                option_pcust_next_state = 5;
+                option_pcust_next_state = PCUST_DEFAULTS;
                 return;
             }
             if (option_pcust_row == 9) {
                 option_pcust_confirm_cursor = 1 - option_pcust_wheel_steering_choice;
-                option_pcust_next_state = 4;
+                option_pcust_next_state = PCUST_WHEEL;
                 return;
             }
             option_pcust_controller_kind = pad_get_controller_kind(option_pcust_port);
             option_pcust_binding_bit = option_pcust_config_get_bit(option_pcust_configs, option_pcust_controller_kind, option_pcust_row);
-            option_pcust_next_state = 3;
+            option_pcust_next_state = PCUST_BUTTON;
             return;
         }
-        if (PAD_BIT(pad_buttons[option_pcust_port].pressed.buttons, 9)) {
-            sound_se_play(0xA9010200);
+        if (PAD_BIT(pad_buttons[option_pcust_port].pressed.buttons, PAD_B)) {
+            sound_se_play(SE_MENU_CANCEL);
             if (memcmp(option_pcust_configs, pad_configs[option_pcust_port], sizeof(option_pcust_configs)) == 0 &&
                 option_pcust_wheel_steering_choice == pad_wheel_steering_settings[option_pcust_port]) {
-                option_pcust_next_state = 0;
+                option_pcust_next_state = PCUST_PRESS_A;
                 return;
             }
             option_pcust_confirm_cursor = 0;
-            option_pcust_next_state = 6;
+            option_pcust_next_state = PCUST_ACCEPT;
             return;
         }
         break;
-    case 3:
-        if (pad_si_types[option_pcust_port] & 0x48) {
+    case PCUST_BUTTON:
+        if (pad_si_types[option_pcust_port] & (SI_ERROR_NO_RESPONSE | SI_ERROR_UNKNOWN)) {
             if (option_pcust_row != 10 && option_pcust_row != 9) {
                 opt_cfg_set_bit(option_pcust_configs, option_pcust_controller_kind, option_pcust_row, option_pcust_binding_bit);
             }
-            option_pcust_next_state = 7;
+            option_pcust_next_state = PCUST_NO_PAD;
             return;
         }
         type = pad_get_controller_kind(option_pcust_port);
         bit = option_pcust_config_get_bit(option_pcust_configs, type, option_pcust_row);
-        if (PAD_BIT(pad_buttons[option_pcust_port].repeat.buttons, 0) || PAD_BIT(pad_buttons[option_pcust_port].repeat.analog, 0)) {
+        if (PAD_BIT(pad_buttons[option_pcust_port].repeat.buttons, PAD_LEFT) || PAD_BIT(pad_buttons[option_pcust_port].repeat.analog, PAD_STICK_LEFT)) {
             idx = option_pcust_get_config_index(type);
-            sound_se_play(0xA9010300);
+            sound_se_play(SE_MENU_TICK);
             if (option_pcust_row < 4) {
                 do {
                     bit = bit == 0 ? 15 : bit - 1;
-                /* MWCC intrinsic __rlwnm: no C form emits retail's rlwnm (measured; owner 2026-12-04). */
-                } while (!(PPC_RLWNM(option_pcust_axis_allowed_masks[idx], (32 - bit) & 31, 31, 31)));
+                } while (!(BIT_TEST(option_pcust_axis_allowed_masks[idx], bit)));
             } else {
                 do {
                     bit = bit == 0 ? 31 : bit - 1;
-                /* MWCC intrinsic __rlwnm: no C form emits retail's rlwnm (measured; owner 2026-12-04). */
-                } while (!(PPC_RLWNM(option_pcust_button_allowed_masks[idx], (32 - bit) & 31, 31, 31)));
+                } while (!(BIT_TEST(option_pcust_button_allowed_masks[idx], bit)));
             }
             opt_cfg_set_bit(option_pcust_configs, type, option_pcust_row, bit);
-        } else if (PAD_BIT(pad_buttons[option_pcust_port].repeat.buttons, 1) || PAD_BIT(pad_buttons[option_pcust_port].repeat.analog, 1)) {
+        } else if (PAD_BIT(pad_buttons[option_pcust_port].repeat.buttons, PAD_RIGHT) || PAD_BIT(pad_buttons[option_pcust_port].repeat.analog, PAD_STICK_RIGHT)) {
             idx = option_pcust_get_config_index(type);
-            sound_se_play(0xA9010300);
+            sound_se_play(SE_MENU_TICK);
             if (option_pcust_row < 4) {
                 do {
                     if (bit == 15) {
@@ -4154,8 +3994,7 @@ void option_pcust_main(void) {
                     } else {
                         bit++;
                     }
-                /* MWCC intrinsic __rlwnm: no C form emits retail's rlwnm (measured; owner 2026-12-04). */
-                } while (!(PPC_RLWNM(option_pcust_axis_allowed_masks[idx], (32 - bit) & 31, 31, 31)));
+                } while (!(BIT_TEST(option_pcust_axis_allowed_masks[idx], bit)));
             } else {
                 do {
                     if (bit == 31) {
@@ -4163,64 +4002,63 @@ void option_pcust_main(void) {
                     } else {
                         bit++;
                     }
-                /* MWCC intrinsic __rlwnm: no C form emits retail's rlwnm (measured; owner 2026-12-04). */
-                } while (!(PPC_RLWNM(option_pcust_button_allowed_masks[idx], (32 - bit) & 31, 31, 31)));
+                } while (!(BIT_TEST(option_pcust_button_allowed_masks[idx], bit)));
             }
             opt_cfg_set_bit(option_pcust_configs, type, option_pcust_row, bit);
         }
-        if (PAD_BIT(pad_buttons[option_pcust_port].pressed.buttons, 9)) {
-            sound_se_play(0xA9010200);
+        if (PAD_BIT(pad_buttons[option_pcust_port].pressed.buttons, PAD_B)) {
+            sound_se_play(SE_MENU_CANCEL);
             opt_cfg_set_bit(option_pcust_configs, type, option_pcust_row, option_pcust_binding_bit);
-            option_pcust_next_state = 2;
+            option_pcust_next_state = PCUST_LIST;
             return;
         }
-        if (PAD_BIT(pad_buttons[option_pcust_port].pressed.buttons, 8)) {
-            sound_se_play(0xA9010100);
-            option_pcust_next_state = 2;
+        if (PAD_BIT(pad_buttons[option_pcust_port].pressed.buttons, PAD_A)) {
+            sound_se_play(SE_MENU_DECIDE);
+            option_pcust_next_state = PCUST_LIST;
         }
         break;
-    case 4:
-        if (pad_si_types[option_pcust_port] & 0x48) {
-            option_pcust_next_state = 7;
+    case PCUST_WHEEL:
+        if (pad_si_types[option_pcust_port] & (SI_ERROR_NO_RESPONSE | SI_ERROR_UNKNOWN)) {
+            option_pcust_next_state = PCUST_NO_PAD;
             return;
         }
-        if ((PAD_BIT(pad_buttons[option_pcust_port].repeat.buttons, 0) || PAD_BIT(pad_buttons[option_pcust_port].repeat.analog, 0)) && option_pcust_confirm_cursor == 1) {
+        if ((PAD_BIT(pad_buttons[option_pcust_port].repeat.buttons, PAD_LEFT) || PAD_BIT(pad_buttons[option_pcust_port].repeat.analog, PAD_STICK_LEFT)) && option_pcust_confirm_cursor == 1) {
             option_pcust_confirm_cursor = 0;
-            sound_se_play(0xA9010000);
-        } else if ((PAD_BIT(pad_buttons[option_pcust_port].repeat.buttons, 1) || PAD_BIT(pad_buttons[option_pcust_port].repeat.analog, 1)) && option_pcust_confirm_cursor == 0) {
+            sound_se_play(SE_MENU_MOVE);
+        } else if ((PAD_BIT(pad_buttons[option_pcust_port].repeat.buttons, PAD_RIGHT) || PAD_BIT(pad_buttons[option_pcust_port].repeat.analog, PAD_STICK_RIGHT)) && option_pcust_confirm_cursor == 0) {
             option_pcust_confirm_cursor = 1;
-            sound_se_play(0xA9010000);
+            sound_se_play(SE_MENU_MOVE);
         }
-        if (PAD_BIT(pad_buttons[option_pcust_port].pressed.buttons, 9)) {
-            sound_se_play(0xA9010200);
-            option_pcust_next_state = 2;
+        if (PAD_BIT(pad_buttons[option_pcust_port].pressed.buttons, PAD_B)) {
+            sound_se_play(SE_MENU_CANCEL);
+            option_pcust_next_state = PCUST_LIST;
             return;
         }
-        if (PAD_BIT(pad_buttons[option_pcust_port].pressed.buttons, 8)) {
-            sound_se_play(0xA9010100);
+        if (PAD_BIT(pad_buttons[option_pcust_port].pressed.buttons, PAD_A)) {
+            sound_se_play(SE_MENU_DECIDE);
             option_pcust_wheel_steering_choice = 1 - option_pcust_confirm_cursor;
-            option_pcust_next_state = 2;
+            option_pcust_next_state = PCUST_LIST;
         }
         break;
-    case 5:
-        if (pad_si_types[option_pcust_port] & 0x48) {
-            option_pcust_next_state = 7;
+    case PCUST_DEFAULTS:
+        if (pad_si_types[option_pcust_port] & (SI_ERROR_NO_RESPONSE | SI_ERROR_UNKNOWN)) {
+            option_pcust_next_state = PCUST_NO_PAD;
             return;
         }
-        if ((PAD_BIT(pad_buttons[option_pcust_port].repeat.buttons, 0) || PAD_BIT(pad_buttons[option_pcust_port].repeat.analog, 0)) && option_pcust_confirm_cursor == 1) {
+        if ((PAD_BIT(pad_buttons[option_pcust_port].repeat.buttons, PAD_LEFT) || PAD_BIT(pad_buttons[option_pcust_port].repeat.analog, PAD_STICK_LEFT)) && option_pcust_confirm_cursor == 1) {
             option_pcust_confirm_cursor = 0;
-            sound_se_play(0xA9010000);
-        } else if ((PAD_BIT(pad_buttons[option_pcust_port].repeat.buttons, 1) || PAD_BIT(pad_buttons[option_pcust_port].repeat.analog, 1)) && option_pcust_confirm_cursor == 0) {
+            sound_se_play(SE_MENU_MOVE);
+        } else if ((PAD_BIT(pad_buttons[option_pcust_port].repeat.buttons, PAD_RIGHT) || PAD_BIT(pad_buttons[option_pcust_port].repeat.analog, PAD_STICK_RIGHT)) && option_pcust_confirm_cursor == 0) {
             option_pcust_confirm_cursor = 1;
-            sound_se_play(0xA9010000);
+            sound_se_play(SE_MENU_MOVE);
         }
-        if (PAD_BIT(pad_buttons[option_pcust_port].pressed.buttons, 9)) {
-            sound_se_play(0xA9010200);
-            option_pcust_next_state = 2;
+        if (PAD_BIT(pad_buttons[option_pcust_port].pressed.buttons, PAD_B)) {
+            sound_se_play(SE_MENU_CANCEL);
+            option_pcust_next_state = PCUST_LIST;
             return;
         }
-        if (PAD_BIT(pad_buttons[option_pcust_port].pressed.buttons, 8)) {
-            sound_se_play(0xA9010100);
+        if (PAD_BIT(pad_buttons[option_pcust_port].pressed.buttons, PAD_A)) {
+            sound_se_play(SE_MENU_DECIDE);
             if (option_pcust_confirm_cursor == 0) {
                 idx = option_pcust_get_config_index(pad_get_controller_kind(option_pcust_port));
                 mem_util_copy(&option_pcust_configs[idx], &pad_default_config_block[idx], sizeof(PadConfig));
@@ -4228,43 +4066,43 @@ void option_pcust_main(void) {
                     option_pcust_wheel_steering_choice = 1;
                 }
             }
-            option_pcust_next_state = 2;
+            option_pcust_next_state = PCUST_LIST;
         }
         break;
-    case 6:
-        if (pad_si_types[option_pcust_port] & 0x48) {
-            option_pcust_next_state = 7;
+    case PCUST_ACCEPT:
+        if (pad_si_types[option_pcust_port] & (SI_ERROR_NO_RESPONSE | SI_ERROR_UNKNOWN)) {
+            option_pcust_next_state = PCUST_NO_PAD;
             return;
         }
         option_pcust_confirm_cursor = option_step_selection(option_pcust_confirm_cursor, 0, 1, option_pcust_port, 1);
-        if (PAD_BIT(pad_buttons[option_pcust_port].pressed.buttons, 9)) {
-            sound_se_play(0xA9010200);
-            option_pcust_next_state = 2;
+        if (PAD_BIT(pad_buttons[option_pcust_port].pressed.buttons, PAD_B)) {
+            sound_se_play(SE_MENU_CANCEL);
+            option_pcust_next_state = PCUST_LIST;
             return;
         }
-        if (PAD_BIT(pad_buttons[option_pcust_port].pressed.buttons, 8)) {
-            sound_se_play(0xA9010100);
+        if (PAD_BIT(pad_buttons[option_pcust_port].pressed.buttons, PAD_A)) {
+            sound_se_play(SE_MENU_DECIDE);
             if (option_pcust_confirm_cursor == 0) {
                 port = option_pcust_port;
                 mem_util_copy(pad_configs[port], option_pcust_configs, sizeof(option_pcust_configs));
                 pad_wheel_steering_settings[port] = option_pcust_wheel_steering_choice;
                 option_pcust_changed = 1;
             }
-            option_pcust_next_state = 0;
+            option_pcust_next_state = PCUST_PRESS_A;
         }
         break;
-    case 7:
+    case PCUST_NO_PAD:
         v = pad_si_types[option_pcust_port];
-        if (v & 0x48) {
-            if (PAD_BIT(pad_any_buttons.pressed.buttons, 8)) {
-                sound_se_play(0xA9010100);
-                option_pcust_state = 0;
+        if (v & (SI_ERROR_NO_RESPONSE | SI_ERROR_UNKNOWN)) {
+            if (PAD_BIT(pad_any_buttons.pressed.buttons, PAD_A)) {
+                sound_se_play(SE_MENU_DECIDE);
+                option_pcust_state = PCUST_PRESS_A;
             }
             return;
         }
-        if (v == 0x09000000 || v == 0x88000000 || v == 0x8B100000 || v == 0x08000000) {
-            sound_se_play(0xA9010100);
-            option_pcust_state = 2;
+        if (v == SI_GC_CONTROLLER || v == SI_GC_RECEIVER || v == SI_GC_WAVEBIRD || v == SI_GC_STEERING) {
+            sound_se_play(SE_MENU_DECIDE);
+            option_pcust_state = PCUST_LIST;
         }
         break;
     }
@@ -4313,7 +4151,7 @@ void option_ctrl_menu_init(void) {
     event_set_manager(option_event_manager);
     option_disp_event = event_set("option_ctrl_menu_disp", option_ctrl_menu_disp, 0, 5);
     option_next_submode = 0;
-    fade_begin(1, 15, option_event_manager);
+    fade_begin(SCREEN_FADE_IN, 15, option_event_manager);
 }
 
 void option_ctrl_menu_main(void) {
@@ -4326,16 +4164,16 @@ void option_ctrl_menu_main(void) {
         return;
     }
     option_ctrl_menu_cursor = option_step_selection(option_ctrl_menu_cursor, 0, 2, -1, 0);
-    if ((pad_buttons[0].pressed.buttons >> 9) & 1) {
-        sound_se_play(0xA9010200);
+    if ((pad_buttons[0].pressed.buttons >> PAD_B) & 1) {
+        sound_se_play(SE_MENU_CANCEL);
         option_next_submode = SMD_OPTION_MENU;
-    } else if ((pad_buttons[0].pressed.buttons >> 8) & 1) {
-        sound_se_play(0xA9010100);
+    } else if ((pad_buttons[0].pressed.buttons >> PAD_A) & 1) {
+        sound_se_play(SE_MENU_DECIDE);
         option_next_submode = option_ctrl_menu_items[option_ctrl_menu_cursor].id;
     } else {
         return;
     }
-    fade_begin(0, 15, option_event_manager);
+    fade_begin(SCREEN_FADE_OUT, 15, option_event_manager);
 }
 
 // Removes the drawing event.
@@ -4378,7 +4216,7 @@ void option_card_menu_init(void) {
     event_set_manager(option_event_manager);
     option_disp_event = event_set("option_card_menu_disp", option_card_menu_disp, 0, 5);
     option_next_submode = 0;
-    fade_begin(1, 15, option_event_manager);
+    fade_begin(SCREEN_FADE_IN, 15, option_event_manager);
 }
 
 void option_card_menu_main(void) {
@@ -4391,16 +4229,16 @@ void option_card_menu_main(void) {
         }
     } else {
         option_card_menu_cursor = option_step_selection(option_card_menu_cursor, 0, 1, -1, 0);
-        if (PAD_BIT(pad_buttons[0].pressed.buttons, 9)) {
-            sound_se_play(0xA9010200);
+        if (PAD_BIT(pad_buttons[0].pressed.buttons, PAD_B)) {
+            sound_se_play(SE_MENU_CANCEL);
             option_next_submode = SMD_OPTION_MENU;
-        } else if (PAD_BIT(pad_buttons[0].pressed.buttons, 8)) {
-            sound_se_play(0xA9010100);
+        } else if (PAD_BIT(pad_buttons[0].pressed.buttons, PAD_A)) {
+            sound_se_play(SE_MENU_DECIDE);
             option_next_submode = option_card_menu_items[option_card_menu_cursor].id;
         } else {
             return;
         }
-        fade_begin(0, 15, option_event_manager);
+        fade_begin(SCREEN_FADE_OUT, 15, option_event_manager);
     }
 }
 
@@ -4438,7 +4276,7 @@ void option_wide_disp(void *context) {
         flags = OPTION_GUIDE_AB;
     } else {
         font_reset();
-        font_set_align(9);
+        font_set_align(TEXT_CENTER | TEXT_MIDDLE);
         font_set_z(0.05f);
         font_set_vertex_callback(sprite_outline_callback);
         font_set_vertex_callback_param(5.0f);
@@ -4492,7 +4330,7 @@ void option_wide_init(void) {
     option_disp_event = event_set("option_wide_disp", option_wide_disp, 0, 5);
     option_wide_confirms = 0;
     option_next_submode = 0;
-    fade_begin(1, 15, option_event_manager);
+    fade_begin(SCREEN_FADE_IN, 15, option_event_manager);
 }
 
 void option_wide_main(void) {
@@ -4504,11 +4342,11 @@ void option_wide_main(void) {
         }
     } else if (option_wide_confirms != 0) {
         option_wide_confirm_cursor = option_step_selection(option_wide_confirm_cursor, 0, 1, -1, 1);
-        if (PAD_BIT(pad_buttons[0].pressed.buttons, 9)) {
-            sound_se_play(0xA9010200);
+        if (PAD_BIT(pad_buttons[0].pressed.buttons, PAD_B)) {
+            sound_se_play(SE_MENU_CANCEL);
             option_wide_confirms = 0;
-        } else if (PAD_BIT(pad_buttons[0].pressed.buttons, 8)) {
-            sound_se_play(0xA9010100);
+        } else if (PAD_BIT(pad_buttons[0].pressed.buttons, PAD_A)) {
+            sound_se_play(SE_MENU_DECIDE);
             if (option_wide_confirm_cursor == 0) {
                 memcard_game_data.screen_mode = option_wide_applied_mode;
                 option_needs_save = 1;
@@ -4520,30 +4358,30 @@ void option_wide_main(void) {
                 option_next_submode = SMD_OPTION_SAVE_WAIT;
             } else {
                 option_next_submode = SMD_OPTION_MENU;
-                fade_begin(0, 0xF, option_event_manager);
+                fade_begin(SCREEN_FADE_OUT, 0xF, option_event_manager);
             }
         }
     } else {
-        if ((PAD_BIT(pad_buttons[0].repeat.buttons, 0) || PAD_BIT(pad_buttons[0].repeat.analog, 0)) && option_wide_mode_cursor == 1) {
+        if ((PAD_BIT(pad_buttons[0].repeat.buttons, PAD_LEFT) || PAD_BIT(pad_buttons[0].repeat.analog, PAD_STICK_LEFT)) && option_wide_mode_cursor == 1) {
             option_wide_mode_cursor = 0;
-            sound_se_play(0xA9010000);
-        } else if ((PAD_BIT(pad_buttons[0].repeat.buttons, 1) || PAD_BIT(pad_buttons[0].repeat.analog, 1)) && option_wide_mode_cursor == 0) {
+            sound_se_play(SE_MENU_MOVE);
+        } else if ((PAD_BIT(pad_buttons[0].repeat.buttons, PAD_RIGHT) || PAD_BIT(pad_buttons[0].repeat.analog, PAD_STICK_RIGHT)) && option_wide_mode_cursor == 0) {
             option_wide_mode_cursor = 1;
-            sound_se_play(0xA9010000);
+            sound_se_play(SE_MENU_MOVE);
         }
-        if (PAD_BIT(pad_buttons[0].pressed.buttons, 8) && option_wide_mode_cursor != option_wide_applied_mode) {
-            sound_se_play(0xA9010100);
+        if (PAD_BIT(pad_buttons[0].pressed.buttons, PAD_A) && option_wide_mode_cursor != option_wide_applied_mode) {
+            sound_se_play(SE_MENU_DECIDE);
             screen_set_mode(option_wide_mode_cursor);
             option_wide_applied_mode = option_wide_mode_cursor;
         }
-        if (PAD_BIT(pad_buttons[0].pressed.buttons, 9)) {
-            sound_se_play(0xA9010200);
+        if (PAD_BIT(pad_buttons[0].pressed.buttons, PAD_B)) {
+            sound_se_play(SE_MENU_CANCEL);
             if (option_wide_applied_mode != memcard_game_data.screen_mode) {
                 option_wide_confirms = 1;
                 option_wide_confirm_cursor = 0;
             } else {
                 option_next_submode = SMD_OPTION_MENU;
-                fade_begin(0, 0xF, option_event_manager);
+                fade_begin(SCREEN_FADE_OUT, 0xF, option_event_manager);
             }
         }
     }
@@ -4564,7 +4402,7 @@ void option_card_manage_init(void) {
     option_next_submode = 0;
     event_set_manager(option_event_manager);
     option_disp_event = event_set("OptionGhostDisp", OptionGhostDisp, 0, 5);
-    fade_begin(1, 15, option_event_manager);
+    fade_begin(SCREEN_FADE_IN, 15, option_event_manager);
 }
 
 /* Runs the file menu; a result other than 0 is the next submode. */
@@ -4583,7 +4421,7 @@ void option_card_manage_main(void) {
         value = option_card_files_update();
         option_next_submode = value;
         if (value != 0) {
-            fade_begin(0, 15, option_event_manager);
+            fade_begin(SCREEN_FADE_OUT, 15, option_event_manager);
         }
     }
 }
@@ -4607,7 +4445,7 @@ static void option_draw_card_heading(char *text, f32 y) {
     font_reset();
     font_set_scale(0.75f, 0.75f);
     font_set_z(0.009999998f);
-    font_set_align(9);
+    font_set_align(TEXT_CENTER | TEXT_MIDDLE);
     font_set_pos(320.0f, y);
     font_set_spacing(-1.0f, 8.0f);
     OPTION_FONT_SHADOW();
@@ -4626,9 +4464,9 @@ static void option_draw_yes_no(u8 *no) {
     font_reset();
     font_set_scale(0.75f, 0.75f);
     font_set_z(0.009999998f);
-    font_set_align(9);
+    font_set_align(TEXT_CENTER | TEXT_MIDDLE);
     font_set_pos(288.0f, 320.0f);
-    font_set_align(10);
+    font_set_align(TEXT_RIGHT | TEXT_MIDDLE);
     if (*no == 0) {
         static const GXColor white = {0xFF, 0xFF, 0xFF, 0x00};
         font_begin_highlight_bounds();
@@ -4643,7 +4481,7 @@ static void option_draw_yes_no(u8 *no) {
         font_printf(option_str_format_s, option_text_yes[main_language]);
     }
     font_set_pos(352.0f, 320.0f);
-    font_set_align(8);
+    font_set_align(TEXT_LEFT | TEXT_MIDDLE);
     if (*no == 0) {
         static const GXColor grey = {0x70, 0x70, 0x70, 0x00};
         static const GXColor black = {0x00, 0x00, 0x00, 0x00};
@@ -4675,12 +4513,12 @@ void option_card_gdata_disp(void *context) {
     u32 flags = 0;
 
     if (option_next_submode == 0 && memcard_get_busy_slots() == 0) {
-        if (option_card_gdata_step == 3) {
+        if (option_card_gdata_step == GDATA_STEP_NAME_ENTRY) {
             return;
         }
-        if (option_card_gdata_step != 4) {
+        if (option_card_gdata_step != GDATA_STEP_SAVE) {
             font_reset();
-            font_set_align(9);
+            font_set_align(TEXT_CENTER | TEXT_MIDDLE);
             font_set_vertex_callback(sprite_outline_callback);
             font_set_vertex_callback_param(5.0f);
             OPTION_FONT_SHADOW();
@@ -4694,7 +4532,7 @@ void option_card_gdata_disp(void *context) {
                 GXColor shadow = {0xFF, 0xFF, 0xFF, 0xFF};
                 font_draw_window(shadow, 40.0f);
             }
-            if (option_card_gdata_step == 0) {
+            if (option_card_gdata_step == GDATA_STEP_MENU) {
 #if VERSION == VERSION_PAL
                 if (main_language == LANGUAGE_FRENCH || main_language == LANGUAGE_SPANISH) {
                     font_set_scale(0.75f, 0.75f);
@@ -4720,26 +4558,26 @@ void option_card_gdata_disp(void *context) {
 
 void option_card_gdata_init(void) {
     option_card_gdata_cursor = 0;
-    option_card_gdata_step = 0;
+    option_card_gdata_step = GDATA_STEP_MENU;
     event_set_manager(option_event_manager);
     option_disp_event = event_set("option_card_gdata_disp", option_card_gdata_disp, 0, 5);
     option_next_submode = 0;
-    fade_begin(1, 15, option_event_manager);
+    fade_begin(SCREEN_FADE_IN, 15, option_event_manager);
 }
 
 /* Reads the yes / no choice of a memory-card prompt from the first pad. */
 static void option_card_yes_no_input(u8 *no) {
-    if ((pad_buttons[0].repeat.buttons & 1) || (pad_buttons[0].repeat.analog & 1)) {
+    if ((pad_buttons[0].repeat.buttons & (1 << PAD_LEFT)) || (pad_buttons[0].repeat.analog & (1 << PAD_STICK_LEFT))) {
         *no = 0;
-        sound_se_play(0xA9011300);
+        sound_se_play(SE_DIALOG_MOVE);
     }
-    if (((pad_buttons[0].repeat.buttons >> 1) & 1) || ((pad_buttons[0].repeat.analog >> 1) & 1)) {
+    if (((pad_buttons[0].repeat.buttons >> PAD_RIGHT) & 1) || ((pad_buttons[0].repeat.analog >> PAD_STICK_RIGHT) & 1)) {
         *no = 1;
-        sound_se_play(0xA9011300);
+        sound_se_play(SE_DIALOG_MOVE);
     }
-    if ((pad_buttons[0].pressed.buttons >> 9) & 1) {
+    if ((pad_buttons[0].pressed.buttons >> PAD_B) & 1) {
         *no = 1;
-        sound_se_play(0xA9011300);
+        sound_se_play(SE_DIALOG_MOVE);
     }
 }
 
@@ -4761,70 +4599,70 @@ void option_card_gdata_main(void) {
         return;
     }
     switch (option_card_gdata_step) {
-    case 0:
+    case GDATA_STEP_MENU:
         option_card_gdata_cursor = option_step_selection(option_card_gdata_cursor, 0, 1, -1, 0);
-        if ((pad_buttons[0].pressed.buttons >> 8) & 1) {
-            sound_se_play(0xA9010100);
-            option_card_gdata_step = 1;
+        if ((pad_buttons[0].pressed.buttons >> PAD_A) & 1) {
+            sound_se_play(SE_MENU_DECIDE);
+            option_card_gdata_step = GDATA_STEP_START;
         } else {
-            if ((pad_buttons[0].pressed.buttons >> 9) & 1) {
-                sound_se_play(0xA9010200);
-                option_card_gdata_step = 0x63;
+            if ((pad_buttons[0].pressed.buttons >> PAD_B) & 1) {
+                sound_se_play(SE_MENU_CANCEL);
+                option_card_gdata_step = GDATA_STEP_LEAVE;
             }
             break;
         }
-    case 1:
+    case GDATA_STEP_START:
         if (memcard_is_card_inserted(0) == 0) {
             option_card_gdata_message_timer = 0x3C;
-            option_card_gdata_step = 0x62;
+            option_card_gdata_step = GDATA_STEP_NO_CARD;
             break;
         }
         if (option_card_gdata_cursor == 0) {
             mem_util_set(&request, 0, sizeof(request));
-            request.file_type = 1;
+            request.file_type = MEMCARD_FILE_GAME;
             request.flags = 0;
             request.buffer = &memcard_game_data;
-            memcard_start_request(2, 0, &request);
-            option_card_gdata_step = 2;
+            memcard_start_request(CARD_MODE_LOAD, CARD_SLOT_A, &request);
+            option_card_gdata_step = GDATA_STEP_LOADING;
         } else if (option_card_gdata_cursor == 1) {
             if ((option_card_gdata_mount_result = memcard_mount_and_check(0)) != 0) {
                 option_card_gdata_new_file = 1;
                 option_card_gdata_message_timer = 0x3C;
-                option_card_gdata_step = 0x61;
+                option_card_gdata_step = GDATA_STEP_NEW_FILE;
             } else if (memcard_find_existing_files(0) & 2) {
                 option_card_gdata_new_file = 0;
-                option_card_gdata_step = 4;
+                option_card_gdata_step = GDATA_STEP_SAVE;
             } else {
                 option_card_gdata_new_file = 1;
                 option_card_gdata_message_timer = 0x3C;
-                option_card_gdata_step = 0x61;
+                option_card_gdata_step = GDATA_STEP_NEW_FILE;
             }
             memcard_unmount(0);
         }
         break;
-    case 2:
+    case GDATA_STEP_LOADING:
         if (memcard_get_result() == 0) {
             memcard_apply_game_data();
-            option_card_gdata_step = 0x63;
+            option_card_gdata_step = GDATA_STEP_LEAVE;
         } else {
-            option_card_gdata_step = 0;
+            option_card_gdata_step = GDATA_STEP_MENU;
         }
         break;
-    case 3:
+    case GDATA_STEP_NAME_ENTRY:
         if (memcard_is_card_inserted(0) == 0) {
             option_name_entry_exit();
             option_card_gdata_message_timer = 0x78;
-            option_card_gdata_step = 0x62;
+            option_card_gdata_step = GDATA_STEP_NO_CARD;
             break;
         }
         if (option_name_entry_update() != 0) {
             option_card_yes_no_input(&option_yes_no_cursor);
-            if (((pad_buttons[0].pressed.buttons >> 8) & 1) || ((pad_buttons[0].pressed.buttons >> 9) & 1)) {
+            if (((pad_buttons[0].pressed.buttons >> PAD_A) & 1) || ((pad_buttons[0].pressed.buttons >> PAD_B) & 1)) {
                 if (option_yes_no_cursor == 0) {
-                    sound_se_play(0xA9011100);
+                    sound_se_play(SE_DIALOG_DECIDE);
                     option_name_entry_get_name(option_entered_name);
                     option_name_entry_exit();
-                    option_card_gdata_step = 4;
+                    option_card_gdata_step = GDATA_STEP_SAVE;
                 } else {
                     option_name_entry_resume();
                 }
@@ -4839,12 +4677,12 @@ void option_card_gdata_main(void) {
             }
         }
         break;
-    case 4:
+    case GDATA_STEP_SAVE:
         option_saved_game_progress = game_progress;
         sync_game_progress_save();
         mem_util_set(&request, 0, sizeof(request));
         mem_util_set(comment, 0, 0x20);
-        request.file_type = 1;
+        request.file_type = MEMCARD_FILE_GAME;
         request.comment = comment;
         request.buffer = &memcard_game_data;
         if (option_card_gdata_new_file != 0) {
@@ -4860,44 +4698,44 @@ void option_card_gdata_main(void) {
             strcpy(memcard_game_data.name, (char *)option_entered_name);
             memcard_set_game_comment(comment);
             memcard_race_settings->timestamp = memcard_make_timestamp();
-            request.flags = 0x10000;
+            request.flags = CARD_BECOMES_GAME_CARD;
         } else {
             memcard_make_file_comment(1, comment);
             request.flags = 0;
         }
-        memcard_start_request(0, 0, &request);
-        option_card_gdata_step = 5;
+        memcard_start_request(CARD_MODE_SAVE, CARD_SLOT_A, &request);
+        option_card_gdata_step = GDATA_STEP_SAVING;
         break;
-    case 5:
+    case GDATA_STEP_SAVING:
         if (memcard_get_result() == 0) {
             memcard_apply_game_data();
-            option_card_gdata_step = 0x63;
+            option_card_gdata_step = GDATA_STEP_LEAVE;
         } else {
-            option_card_gdata_step = 0;
+            option_card_gdata_step = GDATA_STEP_MENU;
             game_progress = option_saved_game_progress;
         }
         break;
-    case 0x5F:
+    case GDATA_STEP_START_NAME_ENTRY:
         option_name_entry_init(option_main_event_manager, option_event_manager, race_select.port);
-        option_card_gdata_step = 3;
+        option_card_gdata_step = GDATA_STEP_NAME_ENTRY;
         break;
-    case 0x60:
+    case GDATA_STEP_CARD_ERROR:
         memcard_draw_error(0, 0, 1, option_card_gdata_mount_result);
         if (option_card_gdata_message_timer-- < 0) {
-            option_card_gdata_step = 0;
+            option_card_gdata_step = GDATA_STEP_MENU;
         }
         break;
-    case 0x61:
+    case GDATA_STEP_NEW_FILE:
         font_reset();
         if (option_card_gdata_new_file != 0 && memcard_get_game_card_serial(&card) != 0) {
             option_card_yes_no_input(&option_yes_no_cursor);
-            if (((pad_buttons[0].pressed.buttons >> 8) & 1) || ((pad_buttons[0].pressed.buttons >> 9) & 1)) {
+            if (((pad_buttons[0].pressed.buttons >> PAD_A) & 1) || ((pad_buttons[0].pressed.buttons >> PAD_B) & 1)) {
                 if (option_yes_no_cursor == 0) {
-                    sound_se_play(0xA9011100);
+                    sound_se_play(SE_DIALOG_DECIDE);
                     option_yes_no_cursor = 1;
-                    option_card_gdata_step = 0x5F;
+                    option_card_gdata_step = GDATA_STEP_START_NAME_ENTRY;
                 } else {
-                    option_card_gdata_step = 0;
+                    option_card_gdata_step = GDATA_STEP_MENU;
                 }
             }
             font_begin_text_bounds();
@@ -4913,21 +4751,21 @@ void option_card_gdata_main(void) {
         sprite_draw_text_in_window(NULL, 320.0f, 240.0f, 0.1f, 40.0f, 0.9f, option_captions_saving_new_data[main_language]);
         if (option_card_gdata_message_timer-- < 0) {
             option_yes_no_cursor = 1;
-            option_card_gdata_step = 0x5F;
+            option_card_gdata_step = GDATA_STEP_START_NAME_ENTRY;
         }
         break;
-    case 0x62:
+    case GDATA_STEP_NO_CARD:
         font_reset();
         OPTION_FONT_SHADOW();
         sprite_draw_text_in_window(NULL, 320.0f, 240.0f, 0.1f, 40.0f, 0.9f, option_captions_no_card_slot_a[main_language]);
         if (option_card_gdata_message_timer-- < 0) {
-            option_card_gdata_step = 0;
+            option_card_gdata_step = GDATA_STEP_MENU;
         }
         break;
     }
-    if (option_card_gdata_step == 0x63) {
+    if (option_card_gdata_step == GDATA_STEP_LEAVE) {
         option_next_submode = SMD_OPTION_CARD_MENU;
-        fade_begin(0, 15, option_event_manager);
+        fade_begin(SCREEN_FADE_OUT, 15, option_event_manager);
     }
 }
 
@@ -5007,9 +4845,9 @@ void option_save_wait_main(void) {
         if (memcard_get_game_card_serial(&card) != 0) {
             if (option_save_wait_overwrite_prompt != 0) {
                 option_card_yes_no_input(&option_yes_no_cursor);
-                if (((pad_buttons[0].pressed.buttons >> 8) & 1) || ((pad_buttons[0].pressed.buttons >> 9) & 1)) {
+                if (((pad_buttons[0].pressed.buttons >> PAD_A) & 1) || ((pad_buttons[0].pressed.buttons >> PAD_B) & 1)) {
                     if (option_yes_no_cursor == 0) {
-                        sound_se_play(0xA9011100);
+                        sound_se_play(SE_DIALOG_DECIDE);
                     } else {
                         option_save_wait_asks_name = 0;
                         option_save_wait_request_save = 0;
@@ -5049,14 +4887,14 @@ void option_save_wait_main(void) {
             option_next_submode = option_after_save_submode;
             option_entered_name[0] = 0;
             option_save_wait_request_save = 0;
-            fade_begin(0, 15, option_event_manager);
+            fade_begin(SCREEN_FADE_OUT, 15, option_event_manager);
             return;
         }
         if (option_name_entry_update() != 0) {
             option_card_yes_no_input(&option_yes_no_cursor);
-            if (((pad_buttons[0].pressed.buttons >> 8) & 1) || ((pad_buttons[0].pressed.buttons >> 9) & 1)) {
+            if (((pad_buttons[0].pressed.buttons >> PAD_A) & 1) || ((pad_buttons[0].pressed.buttons >> PAD_B) & 1)) {
                 if (option_yes_no_cursor == 0) {
-                    sound_se_play(0xA9011100);
+                    sound_se_play(SE_DIALOG_DECIDE);
                     option_name_entry_get_name(option_entered_name);
                     option_name_entry_exit();
                     option_save_wait_asks_name = 0;
@@ -5081,7 +4919,7 @@ void option_save_wait_main(void) {
         sync_game_progress_save();
         mem_util_set(&request, 0, sizeof(request));
         mem_util_set(comment, 0, 0x20);
-        request.file_type = 1;
+        request.file_type = MEMCARD_FILE_GAME;
         request.comment = comment;
         request.buffer = &memcard_game_data;
         if (option_entered_name[0] != 0) {
@@ -5097,12 +4935,12 @@ void option_save_wait_main(void) {
             strcpy(memcard_game_data.name, (char *)option_entered_name);
             memcard_set_game_comment(comment);
             memcard_race_settings->timestamp = memcard_make_timestamp();
-            request.flags = 0x10000;
+            request.flags = CARD_BECOMES_GAME_CARD;
         } else {
             memcard_make_file_comment(1, comment);
-            request.flags = 4;
+            request.flags = CARD_OVERWRITE;
         }
-        memcard_start_request(0, 0, &request);
+        memcard_start_request(CARD_MODE_SAVE, CARD_SLOT_A, &request);
         option_save_wait_request_save = 0;
         option_next_submode = 0;
         return;
@@ -5113,7 +4951,7 @@ void option_save_wait_main(void) {
         }
         option_needs_save = 0;
         option_next_submode = option_after_save_submode;
-        fade_begin(0, 15, option_event_manager);
+        fade_begin(SCREEN_FADE_OUT, 15, option_event_manager);
     }
 }
 
@@ -5136,26 +4974,26 @@ void option_save_wait_exit(void) {
 
 void option_name_to_half_width(u8 *name) {
     u8 name_copy[32];
-    u8 *p;
+    u8 *cursor;
     u8 *out;
 
     if (main_language != LANGUAGE_JAPANESE) {
         strcpy((char *)name_copy, (char *)name);
-        p = name_copy;
+        cursor = name_copy;
         out = name;
-        while (*p != 0) {
-            u32 c = *p;
-            if (OPTION_IS_ONE_BYTE(c)) {
-                *out = *p;
-                p++;
+        while (*cursor != 0) {
+            u32 first_byte = *cursor;
+            if (OPTION_IS_ONE_BYTE(first_byte)) {
+                *out = *cursor;
+                cursor++;
                 out++;
             } else {
-                u8 *q = option_find_half_width_char(p);
-                if (q != 0) {
-                    *out = *q;
+                u8 *half_width = option_find_half_width_char(cursor);
+                if (half_width != 0) {
+                    *out = *half_width;
                     out++;
                 }
-                p += 2;
+                cursor += 2;
             }
         }
         *out = 0;
@@ -5163,7 +5001,7 @@ void option_name_to_half_width(u8 *name) {
 }
 
 /* Maps a two-byte (SJIS) character to its one-byte equivalent. */
-u8 *option_find_half_width_char(u8 *s) {
+u8 *option_find_half_width_char(u8 *wide) {
 #if VERSION == VERSION_PAL
     static u8 wide_upper_en[] = "\202\140\202\141\202\142\202\143\202\144\202\145\202\146\202\147\202\150\202\151\202\152\202\153\202\154\202\155\202\156\202\157\202\160\202\161\202\162\202\163\202\164\202\165\202\166\202\167\202\170\202\171\201\347\201\350";
     static u8 wide_lower_en[] = "\202\201\202\202\202\203\202\204\202\205\202\206\202\207\202\210\202\211\202\212\202\213\202\214\202\215\202\216\202\217\202\220\202\221\202\222\202\223\202\224\202\225\202\226\202\227\202\230\202\231\202\232\201\347\201\350";
@@ -5254,35 +5092,35 @@ u8 *option_find_half_width_char(u8 *s) {
         break;
     }
     for (i = 0; i < upper_size; i += 2) {
-        if (s[0] == option_wide_upper[i] && s[1] == option_wide_upper[i + 1]) {
+        if (wide[0] == option_wide_upper[i] && wide[1] == option_wide_upper[i + 1]) {
             return &option_half_width_upper[i / 2];
         }
     }
     for (i = 0; i < lower_size; i += 2) {
-        if (s[0] == option_wide_lower[i] && s[1] == option_wide_lower[i + 1]) {
+        if (wide[0] == option_wide_lower[i] && wide[1] == option_wide_lower[i + 1]) {
             return &option_narrow_lower[i / 2];
         }
     }
 #else
 
     for (i = 0; i < 54; i += 2) {
-        if (s[0] == wide_upper[i] && s[1] == wide_upper[i + 1]) {
+        if (wide[0] == wide_upper[i] && wide[1] == wide_upper[i + 1]) {
             return &narrow_upper[i / 2];
         }
     }
     for (i = 0; i < 54; i += 2) {
-        if (s[0] == wide_lower[i] && s[1] == wide_lower[i + 1]) {
+        if (wide[0] == wide_lower[i] && wide[1] == wide_lower[i + 1]) {
             return &narrow_lower[i / 2];
         }
     }
 #endif
     for (i = 0; i < VERSION_SELECT(64, 64, 66); i += 2) {
-        if (s[0] == wide_symbol[i] && s[1] == wide_symbol[i + 1]) {
+        if (wide[0] == wide_symbol[i] && wide[1] == wide_symbol[i + 1]) {
             return &narrow_symbol[i / 2];
         }
     }
     for (i = 0; i < 22; i += 2) {
-        if (s[0] == wide_digit[i] && s[1] == wide_digit[i + 1]) {
+        if (wide[0] == wide_digit[i] && wide[1] == wide_digit[i + 1]) {
             return &narrow_digit[i / 2];
         }
     }
@@ -5301,7 +5139,7 @@ void option_language_disp(void *context) {
     OPTION_FONT_SHADOW();
     option_draw_title(110.0f, 1.0f, option_language_title[main_language]);
     guide = option_captions_choose_up_down[main_language];
-    flags = main_language != option_language_before ? 0x0C000000 : OPTION_GUIDE_AB;
+    flags = main_language != option_language_before ? GUIDE_SAVE_CHANGES | GUIDE_ENTER : OPTION_GUIDE_AB;
     if (option_language_confirm != 0) {
         option_draw_confirm(option_language_confirm_index, option_captions_save_changes[main_language]);
     }
@@ -5317,7 +5155,7 @@ void option_language_init(void) {
     option_disp_event = event_set("option_language_disp", option_language_disp, 0, 5);
     option_language_confirm = 0;
     option_next_submode = 0;
-    fade_begin(1, 15, option_event_manager);
+    fade_begin(SCREEN_FADE_IN, 15, option_event_manager);
 }
 
 /* Picks one of the five PAL languages. Leaving with a changed language asks whether to save it. */
@@ -5330,11 +5168,11 @@ void option_language_main(void) {
         }
     } else if (option_language_confirm != 0) {
         option_language_confirm_index = option_step_selection(option_language_confirm_index, 0, 1, -1, 1);
-        if ((pad_buttons[0].pressed.buttons >> 9) & 1) {
-            sound_se_play(0xA9010200);
+        if ((pad_buttons[0].pressed.buttons >> PAD_B) & 1) {
+            sound_se_play(SE_MENU_CANCEL);
             option_language_confirm = 0;
-        } else if ((pad_buttons[0].pressed.buttons >> 8) & 1) {
-            sound_se_play(0xA9010100);
+        } else if ((pad_buttons[0].pressed.buttons >> PAD_A) & 1) {
+            sound_se_play(SE_MENU_DECIDE);
             if (option_language_confirm_index == 0) {
                 option_needs_save = 1;
                 game_progress_extra->language = main_language;
@@ -5346,37 +5184,37 @@ void option_language_main(void) {
                 option_next_submode = SMD_OPTION_SAVE_WAIT;
             } else {
                 option_next_submode = SMD_OPTION_MENU;
-                fade_begin(0, 15, option_event_manager);
+                fade_begin(SCREEN_FADE_OUT, 15, option_event_manager);
             }
         }
     } else {
-        if (PAD_BIT(pad_buttons[0].repeat.buttons, 3) || PAD_BIT(pad_buttons[0].repeat.analog, 3)) {
-            sound_se_play(0xA9010000);
+        if (PAD_BIT(pad_buttons[0].repeat.buttons, PAD_UP) || PAD_BIT(pad_buttons[0].repeat.analog, PAD_STICK_UP)) {
+            sound_se_play(SE_MENU_MOVE);
             if (option_language_index != 0) {
                 option_language_index--;
             } else {
                 option_language_index = 4;
             }
-        } else if (PAD_BIT(pad_buttons[0].repeat.buttons, 2) || PAD_BIT(pad_buttons[0].repeat.analog, 2)) {
-            sound_se_play(0xA9010000);
+        } else if (PAD_BIT(pad_buttons[0].repeat.buttons, PAD_DOWN) || PAD_BIT(pad_buttons[0].repeat.analog, PAD_STICK_DOWN)) {
+            sound_se_play(SE_MENU_MOVE);
             if (option_language_index < 4) {
                 option_language_index++;
             } else {
                 option_language_index = 0;
             }
         }
-        if (((pad_buttons[0].pressed.buttons >> 8) & 1) && option_language_index != main_language) {
-            sound_se_play(0xA9010100);
+        if (((pad_buttons[0].pressed.buttons >> PAD_A) & 1) && option_language_index != main_language) {
+            sound_se_play(SE_MENU_DECIDE);
             main_set_language(option_language_index);
         }
-        if ((pad_buttons[0].pressed.buttons >> 9) & 1) {
-            sound_se_play(0xA9010200);
+        if ((pad_buttons[0].pressed.buttons >> PAD_B) & 1) {
+            sound_se_play(SE_MENU_CANCEL);
             if (main_language != option_language_before) {
                 option_language_confirm = 1;
                 option_language_confirm_index = 0;
             } else {
                 option_next_submode = SMD_OPTION_MENU;
-                fade_begin(0, 15, option_event_manager);
+                fade_begin(SCREEN_FADE_OUT, 15, option_event_manager);
             }
         }
     }

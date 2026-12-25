@@ -16,8 +16,8 @@ void spline_quat_slerp(Quat *out, Quat *a, Quat *b, f32 t);
 void spline_quat_nlerp(Quat *dst, Quat *a, Quat *b, f32 t);
 
 f32 spline_eval(f32 value, s32 count, f32 *times, f32 *points, f32 *coefs) {
-    s32 lo;
-    s32 hi;
+    s32 low;
+    s32 high;
     s32 mid;
     f32 time_lo;
     f32 coef_lo;
@@ -25,59 +25,59 @@ f32 spline_eval(f32 value, s32 count, f32 *times, f32 *points, f32 *coefs) {
     f32 time_hi;
     f32 value_lo;
     f32 value_hi;
-    f32 t;
-    f32 two;
-    f32 dy;
-    f32 dx;
-    f32 thr;
-    f32 tdy;
-    f32 dz;
-    f32 u;
-    f32 s;
-    f32 v;
-    f32 w;
+    f32 elapsed;
+    f32 double_coef;
+    f32 coef_step;
+    f32 time_step;
+    f32 triple_coef;
+    f32 coef_product;
+    f32 value_step;
+    f32 coef_term;
+    f32 coef_sum;
+    f32 slope;
+    f32 quadratic_sum;
     f32 scaled_coef_sum;
     f32 quadratic_term;
-    f32 r;
+    f32 linear_term;
     f32 sum;
 
-    hi = count - 1;
-    lo = 0;
-    while (lo < hi) {
-        mid = (lo + hi) / 2;
+    high = count - 1;
+    low = 0;
+    while (low < high) {
+        mid = (low + high) / 2;
         if (times[mid] < value) {
-            lo = mid + 1;
+            low = mid + 1;
         } else {
-            hi = mid;
+            high = mid;
         }
     }
-    if (lo > 0) {
-        lo--;
+    if (low > 0) {
+        low--;
     }
 
-    time_lo = times[lo];
-    coef_lo = coefs[lo];
-    coef_hi = coefs[lo + 1];
-    time_hi = times[lo + 1];
-    value_lo = points[lo];
-    value_hi = points[lo + 1];
+    time_lo = times[low];
+    coef_lo = coefs[low];
+    coef_hi = coefs[low + 1];
+    time_hi = times[low + 1];
+    value_lo = points[low];
+    value_hi = points[low + 1];
 
-    t = value - time_lo;
-    two = 2.0f * coef_lo;
-    dy = coef_hi - coef_lo;
-    dx = time_hi - time_lo;
-    tdy = t * dy;
-    thr = 3.0f * coef_lo;
-    dz = value_hi - value_lo;
-    u = tdy / dx;
-    s = two + coef_hi;
-    v = dz / dx;
-    w = thr + u;
-    scaled_coef_sum = dx * s;
-    quadratic_term = t * w;
-    r = v - scaled_coef_sum;
-    sum = quadratic_term + r;
-    sum = t * sum;
+    elapsed = value - time_lo;
+    double_coef = 2.0f * coef_lo;
+    coef_step = coef_hi - coef_lo;
+    time_step = time_hi - time_lo;
+    coef_product = elapsed * coef_step;
+    triple_coef = 3.0f * coef_lo;
+    value_step = value_hi - value_lo;
+    coef_term = coef_product / time_step;
+    coef_sum = double_coef + coef_hi;
+    slope = value_step / time_step;
+    quadratic_sum = triple_coef + coef_term;
+    scaled_coef_sum = time_step * coef_sum;
+    quadratic_term = elapsed * quadratic_sum;
+    linear_term = slope - scaled_coef_sum;
+    sum = quadratic_term + linear_term;
+    sum = elapsed * sum;
     return value_lo + sum;
 }
 
@@ -100,19 +100,19 @@ void spline_init(u32 count, f32 *times, f32 *points, f32 *coefs) {
         slope[i + 1] = (points[i + 1] - points[i]) / diff[i];
     }
 
-    coefs[1] = (slope[2] - slope[1]) - (f32)(diff[0] * coefs[0]);
+    coefs[1] = (slope[2] - slope[1]) - (diff[0] * coefs[0]);
     slope[1] = 2.0f * (times[2] - times[0]);
 
     for (i = 1; i < count - 2; i++) {
         f32 q = diff[i] / slope[i];
-        coefs[i + 1] = (slope[i + 2] - slope[i + 1]) - (f32)(q * coefs[i]);
-        slope[i + 1] = (f32)(2.0f * (times[i + 2] - times[i])) - (f32)(q * diff[i]);
+        coefs[i + 1] = (slope[i + 2] - slope[i + 1]) - (q * coefs[i]);
+        slope[i + 1] = (2.0f * (times[i + 2] - times[i])) - (q * diff[i]);
     }
 
-    coefs[count - 2] -= (f32)(diff[count - 2] * coefs[count - 1]);
+    coefs[count - 2] -= diff[count - 2] * coefs[count - 1];
 
     for (i = count - 2; i > 0; i--) {
-        coefs[i] = (coefs[i] - (f32)(diff[i] * coefs[i + 1])) / slope[i];
+        coefs[i] = (coefs[i] - (diff[i] * coefs[i + 1])) / slope[i];
     }
 
     alloc_free_to_heap(__OSCurrHeap, diff, "spline.c", 0x4c);
@@ -120,7 +120,7 @@ void spline_init(u32 count, f32 *times, f32 *points, f32 *coefs) {
 }
 
 
-void spline_squad_eval(Quat *out, u32 count, f32 value, f32 *times, Quat *q) {
+void spline_squad_eval(Quat *out, u32 count, f32 value, f32 *times, Quat *quats) {
     u32 i;
     u32 index;
     f32 lower;
@@ -140,7 +140,7 @@ void spline_squad_eval(Quat *out, u32 count, f32 value, f32 *times, Quat *q) {
     }
 
     /* Before the first key index is -1: the console reads times[-1], so a 64-bit machine must not zero-extend it. */
-    lower = times[(s32)index];
+    lower = times[index];
     upper = times[index + 1];
     ratio = (value - lower) / (upper - lower);
 
@@ -150,11 +150,11 @@ void spline_squad_eval(Quat *out, u32 count, f32 value, f32 *times, Quat *q) {
     }
 
     if (index < 1 || count - 3 < index) {
-        mathutil_quat_slerp(out, (q + index), (q + index + 1), ratio);
+        mathutil_quat_slerp(out, (quats + index), (quats + index + 1), ratio);
     } else {
-        spline_quat_squad_tangent(&next_tangent, (q + index), (q + index + 1), (q + index + 2));
-        spline_quat_squad_tangent(&tangent, (q + index - 1), (q + index), (q + index + 1));
-        spline_quat_slerp(&point_slerp, (q + index), (q + index + 1), ratio);
+        spline_quat_squad_tangent(&next_tangent, (quats + index), (quats + index + 1), (quats + index + 2));
+        spline_quat_squad_tangent(&tangent, (quats + index - 1), (quats + index), (quats + index + 1));
+        spline_quat_slerp(&point_slerp, (quats + index), (quats + index + 1), ratio);
         spline_quat_slerp(&tangent_slerp, &tangent, &next_tangent, ratio);
         spline_quat_slerp(out, &point_slerp, &tangent_slerp, 2.0f * ratio * (1.0f - ratio));
     }

@@ -99,7 +99,7 @@ typedef struct SFXLibraryWork {
 /* sfx_lib.c */
 s32 SFX_GetStatus(void);
 s32 SFX_GetCcirFx(void);
-void SFX_ReportError(void *handle, void *frame, const char *message);
+void SFX_ReportError(SFXHandle *handle, SFXFrameInfo *frame, const char *message);
 void SFX_Destroy(SFXHandle *handle);
 SFXHandle *SFX_Create(void *buffer, s32 buffer_size);
 void SFX_SetErrFn(SFXErrorCallback callback, void *object);
@@ -143,7 +143,7 @@ void SFXZ_MakeZ16Table(SFXZObject *object, s32 index, u16 *table);
 /* sfx_cnv.c */
 void SFX_CnvFrmZ32(SFXHandle *handle, SFXFrameInfo *frame, void *output);             /* SFX_CnvFrmZ32 */
 void SFX_CnvFrmZ16(SFXHandle *handle, SFXFrameInfo *frame, void *output);             /* SFX_CnvFrmZ16 */
-void SFX_CnvFrmY84C44(SFXHandle *handle, SFXFrameInfo *frame, void *luma, void *chroma);
+void SFX_CnvFrmY84C44(SFXHandle *handle, SFXFrameInfo *frame, void *luma, u32 *chroma);
 void SFX_CnvFrmYUV422(SFXHandle *handle, SFXFrameInfo *frame, void *output);  /* SFX_CnvFrmYUV422 */
 void SFX_CnvFrmARGB8888(SFXHandle *handle, SFXFrameInfo *frame, void *output);               /* SFX_CnvFrmARGB8888 */
 
@@ -163,5 +163,8 @@ void SFXZ_Init(void);
 void SFXZ_Finish(void);
 SFXZObject *SFXZ_Create(void);
 void SFXZ_Destroy(SFXZObject *object);
+
+/* rel/movie_module/sfx_inf.c */
+int SFX_GetCompoType(SFXFrameInfo *frame, const char *tag);
 
 #endif

@@ -1,6 +1,8 @@
 #ifndef REL_MAIN_REL_OBJPUT_API_H
 #define REL_MAIN_REL_OBJPUT_API_H
 
+#include "dolphin/gx/GXStruct.h"
+#include "dol/av_model.h"
 #include "dol/av_callback.h"
 #include "types.h"
 
@@ -23,5 +25,20 @@ AvDrawCallback objput_set_draw_callback(AvDrawCallback callback);
 u32 objput_get_mtx_buffer_count(void);
 void objput_set_dst_alpha(int enable, u8 alpha);
 s32 objput_keep_material(AvDrawCall *call);
+
+void objput_draw_model_at_entry(AvModel *obj, s32 index);
+void objput_draw_model_unsplit(AvModel *obj);
+void objput_queue_model(AvModel *obj);
+void objput_queue_model_at_entry(AvModel *obj, s32 index);
+void objput_draw_model_geometry(AvModel *obj);
+void objput_draw_model_culled_mtxA(AvModel *obj);
+void objput_draw_model_culled(AvModel *obj);
+
+void objput_set_add_color_u8(GXColor *color);
+
+void objput_draw_model_immediate_culled(AvModel *obj);
+void objput_draw_model_immediate_culled_mtxA(AvModel *obj);
+
+void objput_draw_model(AvModel *obj);
 
 #endif

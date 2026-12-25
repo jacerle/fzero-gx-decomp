@@ -1,11 +1,13 @@
 #ifndef REL_MAIN_REL_SCREEN_EFFECT_API_H
 #define REL_MAIN_REL_SCREEN_EFFECT_API_H
 
+#include "game/course_data.h"
+#include "dolphin/gx/GXTexObj.h"
 #include "types.h"
 
 void screen_effect_free_heap(void);
 void screen_effect_set_image(u8 slot, u8 index, void *image);
-void *screen_effect_get_tex_obj(u8 slot, u8 index);
+GXTexObj *screen_effect_get_tex_obj(u8 slot, u8 index);
 void screen_effect_check_image_index(u8 slot, u8 index);
 void screen_effect_init(void);
 void screen_effect_draw_all(void);
@@ -32,7 +34,7 @@ void stage_draw_course_map_image(s32 large);
 void stage_draw_course_map(void);
 void stage_init_objects(void);
 void stage_init_fog(void);
-intptr_t stage_select_lod_model_unit_scale(void *lod_table);
+intptr_t stage_select_lod_model_unit_scale(CourseModelSet *lod_table);
 void stage_update_object_anims(void);
 void stage_calc_object_centers(void);
 void stage_calc_fog_anim(f32 time);
@@ -45,5 +47,7 @@ void stage_preload_select(s32 lock);
 void stage_load_select(u32 course);
 void stage_unload_select(void);
 void stage_draw_select(s32 lit, s32 spin, u32 x, u32 y, u32 w, u32 h, f32 scale);
+
+void screen_effect_set_distort_tex(GXTexObj *obj);
 
 #endif

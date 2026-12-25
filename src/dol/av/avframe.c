@@ -1,4 +1,6 @@
 /* Frame loop: GP sync and time-out, frame-buffer swap and the common vertex formats. */
+#include "dol/av_system_flags.h"
+#include "dolphin/gx/GXEnum.h"
 #include "dolphin/gx/GXInternal.h"
 #include "dol/av.h"
 #include "types.h"
@@ -12,8 +14,6 @@
 #include "dol/av_vertex_format.h"
 #include "dol/gx_state_cache.h"
 
-extern u32 av_system_flags;
-extern u32 av_system_fifo_size;
 
 
 void av_frame_set_default_z_alpha(void);
@@ -72,7 +72,7 @@ void av_frame_begin(void) {
     av_frame_draw_done = 0;
     GXSetDrawDone();
 
-    if ((av_system_flags & 0x04) != 0) {
+    if ((av_system_flags & AV_SYSTEM_SECOND_FIFO) != 0) {
         GXGetFifoPtrs(GXGetGPFifo(), &fifo_read_ptr, &fifo_write_ptr);
         GXSaveCPUFifo(GXGetCPUFifo());
         av_frame_wait_gp_read_idle();
@@ -135,7 +135,7 @@ void av_frame_show_buffer(void) {
     VIFlush();
     VIWaitForRetrace();
 
-    if ((av_system_flags & 0x20) == 0) {
+    if ((av_system_flags & AV_SYSTEM_NO_BUFFER_SWAP) == 0) {
         av_system_display->currentBuffer = av_system_display->frameBuffers[av_system_display->nextBuffer];
         av_system_display->nextBuffer ^= 1;
     }
@@ -145,7 +145,7 @@ void av_frame_show_buffer(void) {
 
 void av_frame_set_buffer_hold(s32 value) {
     if (value != 0 || ((value = av_system_flags) & 0x10) != 0) {
-        av_system_flags |= 0x20;
+        av_system_flags |= AV_SYSTEM_NO_BUFFER_SWAP;
     } else {
         av_system_flags = value & ~0x20;
     }
@@ -176,14 +176,14 @@ u16 av_frame_set_draw_sync(void) {
 }
 
 void av_frame_set_default_z_alpha(void) {
-    gx_cache_set_z_mode(1, 3, 1);
-    GXSetAlphaCompare(7, 0, 0, 7, 0);
+    gx_cache_set_z_mode(1, GX_LEQUAL, 1);
+    GXSetAlphaCompare(GX_ALWAYS, 0, GX_AOP_AND, GX_ALWAYS, 0);
     gx_cache_set_z_comp_loc(1);
 }
 
 s32 av_frame_switch_cpu_fifo(void) {
-    void *fifo;
-    void *cpu_fifo;
+    GXFifoObj *fifo;
+    GXFifoObj *cpu_fifo;
     cpu_fifo = GXGetCPUFifo();
     fifo = av_system_display->fifos[0];
     if (cpu_fifo != fifo) {

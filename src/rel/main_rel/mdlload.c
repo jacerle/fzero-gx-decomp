@@ -1,3 +1,6 @@
+#include "dolphin/gx/GXEnum.h"
+#include "game/main_rel/car_flags.h"
+#include "game/float_constants.h"
 #include "rel/main_rel/camera_api.h"
 #include "dolphin/gx/GXInternal.h"
 #include "dol/av_material.h"
@@ -32,8 +35,6 @@
 #include "mathutil_vec_distance_sq.h"
 #include "game/rand.h"
 
-
-extern u32 game_rand_seed;
 #include "game/game_main.h"
 #include "mathutil_data.h"
 #include "dol/gx_state_cache.h"
@@ -42,14 +43,14 @@ extern u32 game_rand_seed;
 #include "rel/main_rel/car_api.h"
 #include "rel/main_rel/game_api.h"
 #include "minmax.h"
-extern u8 som_lz_header[32];
+#include "rel/main_rel/reset_api.h"
+extern u8 som_lz_header[0x20];
 
 /* SMB1 mathutil_vec_normalize_len (DOL mathutil asm) */
 /* SMB1 mathutil_mtxA_tf_vec (DOL mathutil asm) */
-extern void car_get_ground_normal(s32 car_index, Vec3 *out);
-extern void background_set_add_color(GXColor *color);
+extern void car_get_ground_normal(int index, Vec3 *out);
 
-void *mdlload_count_archive_models(AvModelArchive *model);
+AvModelArchive *mdlload_count_archive_models(AvModelArchive *model);
 void mdlload_count_model(void *resource);
 void bg_lig_init_spot_lights(BgLigWork *work);
 void bg_lig_exit_spot_lights(BgLigWork *work);
@@ -67,33 +68,32 @@ void bg_lig_update_flash(BgLigWork *work);
 void bg_lig_spawn_random_thunder(void);
 void bg_lig_update_spot_lights(BgLigWork *work, u32 view_count_mask);
 void bg_lig_append_rain_road_stages(AvMaterialCall *state);
-void bg_lig_spawn_undrawn_cloud(BgLigCloud *e);
+void bg_lig_spawn_undrawn_cloud(BgLigCloud *cloud);
 
-extern u8 mdlload_model_count;
 s32 bg_lig_rain_road_last_tex_coord;
 s32 bg_lig_rain_road_last_tex_map;
 s32 bg_lig_rain_road_last_tex_mtx;
 s32 bg_lig_rain_road_last_tev_stage;
 s32 bg_lig_rain_road_last_ind_stage;
 
-void *mdlload_model_archive(const char *path, void *texture) {
-    return mdlload_count_archive_models(av_load_model_archive(path, texture));
+AvModelArchive *mdlload_model_archive(const char *path, struct AvTextureList *textures) {
+    return mdlload_count_archive_models(av_load_model_archive(path, textures));
 }
 
-void *mdlload_model_archive_from_memory(void *data, void *base, void *texture) {
-    return mdlload_count_archive_models(av_load_model_archive_from_memory(data, base, texture));
+AvModelArchive *mdlload_model_archive_from_memory(void *data, AvModelArchive *archive, struct AvTextureList *textures) {
+    return mdlload_count_archive_models(av_load_model_archive_from_memory(data, archive, textures));
 }
 
-void *mdlload_model_archive_lz(void *name, void *textures) {
+AvModelArchive *mdlload_model_archive_lz(const char *path, struct AvTextureList *textures) {
     LoadHandle local;
     u32 size1;
     u32 size0;
     void *buffer1;
     u8 *data;
-    void *buffer0;
+    AvModelArchive *buffer0;
     AvModelArchive *object;
 
-    if (load_open(name, &local) == 0) {
+    if (load_open(path, &local) == 0) {
         return 0;
     }
     if (load_read(&local, som_lz_header, 32, 0) < 0) {
@@ -127,14 +127,14 @@ void *mdlload_model_archive_lz(void *name, void *textures) {
 }
 
 // Reads the size from the header and decodes the .lz straight from the file.
-void *mdlload_model_archive_lz_unbuffered(void *name, void *textures) {
+AvModelArchive *mdlload_model_archive_lz_unbuffered(const char *path, struct AvTextureList *textures) {
     LoadHandle buffer;
     u32 data_size;
     AvModelArchive *result;
     u32 aligned_size;
-    void *data;
+    AvModelArchive *data;
 
-    if (load_open(name, &buffer) == 0) {
+    if (load_open(path, &buffer) == 0) {
         return 0;
     }
     if (load_read(&buffer, som_lz_header, 32, 0) < 0) {
@@ -153,31 +153,31 @@ void *mdlload_model_archive_lz_unbuffered(void *name, void *textures) {
         return 0;
     }
 
-    som_decode_file_async(name, result);
+    som_decode_file_async(path, result);
     DCFlushRange(result, aligned_size);
     result = av_load_model_archive_from_memory(result, data, textures);
     result->flags &= ~AV_MODEL_ARCHIVE_CALLER_STORAGE;
     return mdlload_count_archive_models(result);
 }
 
-void *mdlload_texture_list(void *name) {
-    return av_load_texture_list(name);
+struct AvTextureList *mdlload_texture_list(const char *path) {
+    return av_load_texture_list(path);
 }
 
-void *mdlload_texture_list_from_memory(void *data, void *base) {
+struct AvTextureList *mdlload_texture_list_from_memory(struct AvTextureFile *data, struct AvTextureList *base) {
     return av_load_texture_list_from_memory(data, base);
 }
 
-void *mdlload_texture_list_lz(void *name) {
+struct AvTextureList *mdlload_texture_list_lz(const char *path) {
     LoadHandle file;
     u32 size2;
     u32 size;
     void *compressed_data;
     AvTextureFile *aligned;
-    void *data;
+    struct AvTextureList *data;
     struct AvTextureList *result;
 
-    if (load_open(name, &file) == 0) {
+    if (load_open(path, &file) == 0) {
         return 0;
     }
     if (load_read(&file, som_lz_header, 0x20, 0) < 0) {
@@ -212,7 +212,7 @@ void *mdlload_texture_list_lz(void *name) {
     return result;
 }
 
-void *mdlload_texture_list_lz_unbuffered(void *name) {
+struct AvTextureList *mdlload_texture_list_lz_unbuffered(const char *path) {
     LoadHandle buffer;
     AvTextureFile *aligned;
     u32 size;
@@ -220,7 +220,7 @@ void *mdlload_texture_list_lz_unbuffered(void *name) {
     u32 first_header_word;
     u32 unpacked_size;
 
-    if (load_open(name, &buffer) == 0) {
+    if (load_open(path, &buffer) == 0) {
         return 0;
     }
     if (load_read(&buffer, som_lz_header, 32, 0) < 0) {
@@ -239,14 +239,14 @@ void *mdlload_texture_list_lz_unbuffered(void *name) {
         return 0;
     }
 
-    som_decode_file_async(name, aligned);
+    som_decode_file_async(path, aligned);
     DCFlushRange(aligned, size);
     list = av_load_texture_list_from_memory(aligned, list);
     list->flags = 0;
     return list;
 }
 
-void *mdlload_count_archive_models(AvModelArchive *model) {
+AvModelArchive *mdlload_count_archive_models(AvModelArchive *model) {
     s32 index;
 
     if (model != 0 && model > OSGetArenaHi()) {
@@ -265,7 +265,6 @@ void mdlload_count_model(void *resource) {
 
 void bg_lig_load(void) {
 }
-
 
 void bg_lig_init(void) {
     BgLigWork *state = current_background.work;
@@ -320,7 +319,7 @@ void bg_lig_update(void) {
 }
 
 void bg_lig_exit(void) {
-    bg_lig_exit_spot_lights((BgLigWork *)current_background.work);
+    bg_lig_exit_spot_lights(current_background.work);
 }
 
 /* Draws rain and spot lights. */
@@ -350,7 +349,7 @@ s32 bg_lig_is_rain_hidden(void) {
 
     car_index = camera_get_current_view_car();
     if (car_index != -1 && camera_is_view_driving(camera_get_current_view()) != 0 &&
-        (car_get_flags(car_index) & 0x20) != 0) {
+        (car_get_flags(car_index) & BODY_BOOSTING) != 0) {
         return 1;
     }
 
@@ -361,8 +360,6 @@ s32 bg_lig_is_rain_hidden(void) {
     camera_get_view_pos(camera_get_current_view(), &view_pos);
     return coli_get_trigger_area_flags(&view_pos, 1);
 }
-
-
 
 void bg_lig_init_spot_lights(BgLigWork *work) {
     s32 count;
@@ -386,23 +383,22 @@ void bg_lig_exit_spot_lights(BgLigWork *work) {
     }
 }
 
-
 void bg_lig_update_spot_lights(BgLigWork *work, u32 view_count_mask) {
     s32 count;
     SpotLight *light = work->spots.lights;
     for (count = work->spots.count; count > 0; count--, light++) {
-        if ((light->flags >> 28) & 1) {
+        if ((light->flags / SPOT_BLUE) & 1) {
             light->color.x = 0.65f;
             light->color.y = 0.75f;
             light->color.z = 1.0f;
-        } else if ((light->flags >> 29) & 1) {
+        } else if ((light->flags / SPOT_RED) & 1) {
             light->color.x = 1.0f;
             light->color.y = 0.0f;
             light->color.z = 0.0f;
         } else {
-            light->color.x = PPC_FABS(mathutil_sin((182.04444885253906f * game_frame_count)));
-            light->color.y = PPC_FABS(mathutil_sin((0.5 * (182.04444885253906f * game_frame_count))));
-            light->color.z = PPC_FABS(mathutil_sin((2.0 * (182.04444885253906f * game_frame_count))));
+            light->color.x = PPC_FABS(mathutil_sin((ANGLE_PER_DEGREE * game_frame_count)));
+            light->color.y = PPC_FABS(mathutil_sin((0.5 * (ANGLE_PER_DEGREE * game_frame_count))));
+            light->color.z = PPC_FABS(mathutil_sin((2.0 * (ANGLE_PER_DEGREE * game_frame_count))));
         }
         spot_light_update_rot(light, view_count_mask);
     }
@@ -418,7 +414,6 @@ void bg_lig_draw_spot_lights(BgLigWork *work, u32 view_count_mask) {
         spot_light_draw(light, view_count_mask);
     }
 }
-
 
 void bg_lig_spawn_random_thunder(void) {
     CourseFile **root;
@@ -437,7 +432,7 @@ void bg_lig_spawn_random_thunder(void) {
             s32 divisor;
             s32 remainder;
 
-            random_value = (game_rand_seed * 0x676A4B6B + 0x33CB);
+            random_value = game_rand_seed * 0x676A4B6B + 0x33CB;
             game_rand_seed = random_value;
             random_value = (random_value >> 16) & 0x7FFF;
             divisor = (u16)item->rot_x;
@@ -465,7 +460,6 @@ void bg_lig_update_flash(BgLigWork *work) {
     GXColor color;
     GXColor white;
     GXColor pink;
-    GXColor from, to, add_color;
     f32 brightness;
     f32 color_scale;
     LightningWork *lightning = &work->lightning;
@@ -507,24 +501,21 @@ void bg_lig_update_flash(BgLigWork *work) {
     pink.g = 0xB4;
     pink.b = 0xD2;
     pink.a = 0x80;
-    if (brightness > 0.99000001f) {
+    if (brightness > 0.99f) {
         color = white;
-        color.r = (color.r * brightness);
-        color.g = (color.g * brightness);
-        color.b = (color.b * brightness);
-        color.a = (color.a * brightness);
+        color.r = color.r * brightness;
+        color.g = color.g * brightness;
+        color.b = color.b * brightness;
+        color.a = color.a * brightness;
     } else {
-        to = pink;
-        from = white;
-        color = color_blend(&from, &to, ((0.5f) * lightning->brightness));
-        color_scale = lightning->brightness / 1.64999998f;
-        color.r = (color.r * color_scale);
-        color.g = (color.g * color_scale);
-        color.b = (color.b * color_scale);
-        color.a = (color.a * color_scale);
+        color = color_blend(white, pink, (0.5f * lightning->brightness));
+        color_scale = lightning->brightness / 1.65f;
+        color.r = color.r * color_scale;
+        color.g = color.g * color_scale;
+        color.b = color.b * color_scale;
+        color.a = color.a * color_scale;
     }
-    add_color = color;
-    background_set_add_color(&add_color);
+    background_set_add_color(color);
 }
 
 void bg_lig_reset_saved_fog(BgLigWork *work, s32 view) {
@@ -543,7 +534,7 @@ void bg_lig_update_flash_fog(BgLigWork *work, u32 view) {
         if (cached->key.type == -1) {
             *cached = *entry;
         }
-        entry->key.type = 4;
+        entry->key.type = GX_FOG_PERSP_EXP;
         entry->key.start = 0.0f;
         entry->key.end = 3000.0f * (1.0f - work->lightning.brightness) + 100.0f * work->lightning.brightness;
         entry->key.r = 0x17;
@@ -566,24 +557,30 @@ void bg_lig_init_rain_road_textures(BgLigWork *work) {
     int frame, drop, density, y, drop_x;
     mem_util_set(ripples->noise, 0, sizeof(ripples->noise));
     noise = ripples->noise;
-    for (block=0; block<16; block++) {
-        for(row=0;row<8;row++) {
-            for(col=0;col<8;col++) {
-                texel=row*8+col;
-                byte_index=texel/2;
-                odd=texel%2;
-                if(byte_index+block*32<512) {
-                    chance=base_chance[block];
-                    slope=slope_x[block];
-                    if(slope>0) chance+=col*slope;
-                    else chance+=(col-7)*slope;
-                    slope=slope_y[block];
-                    if(slope>0) chance+=row*slope;
-                    else chance+=(row-7)*slope;
-                    if(rand15()%100<chance) {
-                        intensity=rand15()%intensity_range[block];
-                        if(odd) noise[block*32+byte_index]|=intensity;
-                        else noise[block*32+byte_index]|=intensity<<4;
+    for (block = 0; block < 16; block++) {
+        for (row = 0; row < 8; row++) {
+            for (col = 0; col < 8; col++) {
+                texel = row * 8 + col;
+                byte_index = texel / 2;
+                odd = texel % 2;
+                if (byte_index + block * 32 < 512) {
+                    chance = base_chance[block];
+                    slope = slope_x[block];
+                    if (slope > 0)
+                        chance += col * slope;
+                    else
+                        chance += (col - 7) * slope;
+                    slope = slope_y[block];
+                    if (slope > 0)
+                        chance += row * slope;
+                    else
+                        chance += (row - 7) * slope;
+                    if (rand15() % 100 < chance) {
+                        intensity = rand15() % intensity_range[block];
+                        if (odd)
+                            noise[block * 32 + byte_index] |= intensity;
+                        else
+                            noise[block * 32 + byte_index] |= intensity << 4;
                     }
                 }
             }
@@ -591,29 +588,30 @@ void bg_lig_init_rain_road_textures(BgLigWork *work) {
     }
     DCFlushRange(ripples->noise, sizeof(ripples->noise));
     mem_util_set(ripples->frames, 0, sizeof(ripples->frames));
-    for(density=0;density<4;density++) {
-        ripples->densities[density]=density*3+1;
-        for(frame=0;frame<8;frame++) {
-            for(drop=0;drop<ripples->densities[density];drop++) {
-                drop_x=rand15()%16;
-                y=rand15()%16;
-                ripples->frames[density][frame].pixels[drop_x+y*16]=16;
-                ripples->frames[density][(frame+1)%8].pixels[drop_x+y*16]=1;
-                ripples->frames[density][(frame+2)%8].pixels[drop_x+y*16]=17;
+    for (density = 0; density < 4; density++) {
+        ripples->densities[density] = density * 3 + 1;
+        for (frame = 0; frame < 8; frame++) {
+            for (drop = 0; drop < ripples->densities[density]; drop++) {
+                drop_x = rand15() % 16;
+                y = rand15() % 16;
+                ripples->frames[density][frame].pixels[drop_x + y * 16] = 16;
+                ripples->frames[density][(frame + 1) % 8].pixels[drop_x + y * 16] = 1;
+                ripples->frames[density][(frame + 2) % 8].pixels[drop_x + y * 16] = 17;
             }
         }
     }
     DCFlushRange(ripples->frames, sizeof(ripples->frames));
-    GXInitTexObj(&ripples->noise_tex_obj, ripples->noise,32,32,0,1,1,0);
-    GXInitTexObjLOD(&ripples->noise_tex_obj,1,1,0.0f,0.0f,0.0f,0,0,0);
+    GXInitTexObj(&ripples->noise_tex_obj, ripples->noise, 32, 32, GX_TF_I4, GX_REPEAT, GX_REPEAT, 0);
+    GXInitTexObjLOD(&ripples->noise_tex_obj, GX_LINEAR, GX_LINEAR, 0.0f, 0.0f, 0.0f, 0, 0, GX_ANISO_1);
     {
-    int tex_frame, tex_density;
-    for(tex_density=0;tex_density<4;tex_density++) {
-        for(tex_frame=0;tex_frame<8;tex_frame++) {
-            GXInitTexObj(&ripples->frames[tex_density][tex_frame].tex_obj,ripples->frames[tex_density][tex_frame].pixels,16,16,2,1,1,0);
-            GXInitTexObjLOD(&ripples->frames[tex_density][tex_frame].tex_obj,0,0,0.0f,0.0f,0.0f,0,0,0);
+        int tex_frame, tex_density;
+        for (tex_density = 0; tex_density < 4; tex_density++) {
+            for (tex_frame = 0; tex_frame < 8; tex_frame++) {
+                GXInitTexObj(&ripples->frames[tex_density][tex_frame].tex_obj,
+                             ripples->frames[tex_density][tex_frame].pixels, 16, 16, GX_TF_IA4, GX_REPEAT, GX_REPEAT, 0);
+                GXInitTexObjLOD(&ripples->frames[tex_density][tex_frame].tex_obj, GX_NEAR, GX_NEAR, 0.0f, 0.0f, 0.0f, 0, 0, GX_ANISO_1);
+            }
         }
-    }
     }
     GXInvalidateTexAll();
     current_background.material_callbacks[0] = bg_lig_append_rain_road_stages;
@@ -628,7 +626,7 @@ void bg_lig_select_rain_road_drops(BgLigWork *work, u32 view) {
     s32 i;
 
     car_index = camera_get_current_view_car();
-    if (car_index != -1 && camera_is_view_driving(view) && (car_get_flags(car_index) & 0x20)) {
+    if (car_index != -1 && camera_is_view_driving(view) && (car_get_flags(car_index) & BODY_BOOSTING)) {
         ripples->levels[view] = -1;
         return;
     }
@@ -642,18 +640,16 @@ void bg_lig_select_rain_road_drops(BgLigWork *work, u32 view) {
             }
         }
         if ((game_frame_count & 7) == 0) {
-            ripples->offset_s = rand15() / 32767.0f;
-            ripples->offset_t = rand15() / 32767.0f;
+            ripples->offset_s = RAND01();
+            ripples->offset_t = RAND01();
         }
     } else {
         ripples->levels[view] = -1;
     }
 }
 
-
-
-/* Callback stored by bg_lig_init_rain_road_textures in current_background.unk_2C[0]. Does nothing when the sel entry for camera_get_current_view's view is
- * -1, when state->unk_4->unk_15 is 2, or (unless it is 1) when the five state words equal the ones saved last time;
+/* Callback stored by bg_lig_init_rain_road_textures in current_background.material_callbacks[0]. Does nothing when the sel entry for camera_get_current_view's view is
+ * -1, when state->material->id is 2, or (unless it is 1) when the five state words equal the ones saved last time;
  * otherwise saves them, issues the GX setup calls with a 2x4 texture matrix (GXLoadTexMtxImm) and advances the words. */
 void bg_lig_append_rain_road_stages(AvMaterialCall *state) {
     f32 mtx[3][4];
@@ -692,11 +688,11 @@ void bg_lig_append_rain_road_stages(AvMaterialCall *state) {
     bg_lig_rain_road_last_tex_mtx = state->tev.texMtx;
     bg_lig_rain_road_last_tev_stage = state->tev.stage;
     bg_lig_rain_road_last_ind_stage = state->tev.indStage;
-    gx_cache_set_tev_op(tev_stage, 1);
-    gx_cache_set_tev_order(tev_stage, used_tex_coord, second_tex_map, 4);
-    gx_cache_set_tex_coord_gen2(used_tex_coord, 1, 4, used_tex_mtx, 0, 0x7D);
+    gx_cache_set_tev_op(tev_stage, GX_DECAL);
+    gx_cache_set_tev_order(tev_stage, used_tex_coord, second_tex_map, GX_COLOR0A0);
+    gx_cache_set_tex_coord_gen2(used_tex_coord, GX_TG_MTX2x4, GX_TG_TEX0, used_tex_mtx, 0, GX_PTIDENTITY);
     gx_cache_load_tex_obj(&ripples->noise_tex_obj, second_tex_map);
-    gx_cache_set_tev_swap_mode(tev_stage, 0, 0);
+    gx_cache_set_tev_swap_mode(tev_stage, GX_TEV_SWAP0, GX_TEV_SWAP0);
     mtx[0][0] = ripples->scale_s;
     mtx[0][1] = 0.0f;
     mtx[0][2] = 0.0f;
@@ -707,11 +703,11 @@ void bg_lig_append_rain_road_stages(AvMaterialCall *state) {
     mtx[1][1] = ripples->scale_t * scale;
     mtx[1][2] = 0.0f;
     mtx[1][3] = ripples->offset_t;
-    GXLoadTexMtxImm(mtx, used_tex_mtx, 1);
+    GXLoadTexMtxImm(mtx, used_tex_mtx, GX_MTX2x4);
     gx_cache_set_ind_tex_order(ind_stage, used_tex_coord, first_tex_map);
     gx_cache_load_tex_obj(&ripples->frames[ripples->levels[view]][(game_frame_count >> 1) & 7].tex_obj, first_tex_map);
     gx_cache_set_tev_ind_tile(tev_stage, ind_stage, 0x10, 0x10, 0x10, 0x10, 2, 1, 0, 0);
-    gx_cache_set_ind_tex_coord_scale(state->tev.indStage, 4, 4);
+    gx_cache_set_ind_tex_coord_scale(state->tev.indStage, GX_ITS_16, GX_ITS_16);
     state->tev.indStage = end_ind_stage;
     state->tev.stage = end_tev_stage;
     state->tev.coord = end_tex_coord;
@@ -732,7 +728,7 @@ static inline void bg_lig_cloud_rand_range(f32 *out, f32 range, s32 r) {
 }
 
 /* one step of the executable's random generator, game_rand_seed */
-void bg_lig_spawn_undrawn_cloud(BgLigCloud *e) {
+void bg_lig_spawn_undrawn_cloud(BgLigCloud *cloud) {
     Vec3 eye;
     Vec3 prev_eye;
     Vec3 interest;
@@ -743,16 +739,16 @@ void bg_lig_spawn_undrawn_cloud(BgLigCloud *e) {
     Vec3 side;
     Vec3 pos;
     f32 size;
-    f32 s;
-    f32 a;
-    f32 b;
-    f32 c;
-    f32 d;
+    f32 offset;
+    f32 fovy;
+    f32 aspect;
+    f32 near;
+    f32 far;
     s32 car_index;
     f32 base;
     f32 dist;
-    f32 t;
-    s32 r;
+    f32 depth;
+    s32 random;
 
     camera_get_view_pos(0, &eye);
     camera_get_view_prev_pos(0, &prev_eye);
@@ -766,28 +762,28 @@ void bg_lig_spawn_undrawn_cloud(BgLigCloud *e) {
     car_get_body_mtx(car_index, av_system_mathutil_data->mtxA);
     mathutil_mtxA_tf_vec(&dir, &dir);
     mathutil_vec_normalize_len(&dir);
-    get_perspective(&a, &b, &c, &d);
+    get_perspective(&fovy, &aspect, &near, &far);
     pos = eye;
-    t = 1.5f * (rand15() / 32767.0f) - 0.5f;
+    depth = 1.5f * RAND01() - 0.5f;
     base = car_get_speed(car_index) / 10.0f;
-    r = rand15();
-    dist = base + (c + t * (100.0f - c));
+    random = rand15();
+    dist = base + (near + depth * (100.0f - near));
     bg_lig_cloud_offset(&pos, &dir, dist);
-    bg_lig_cloud_rand_range(&s, (dist / 10.0f) * get_perspective_tan(), r);
-    r = rand15();
-    bg_lig_cloud_offset(&pos, &up, s);
+    bg_lig_cloud_rand_range(&offset, (dist / 10.0f) * get_perspective_tan(), random);
+    random = rand15();
+    bg_lig_cloud_offset(&pos, &up, offset);
     mathutil_vec_cross_prod(&dir, &up, &side);
-    bg_lig_cloud_rand_range(&s, b * (dist * get_perspective_tan()), r);
-    bg_lig_cloud_offset(&pos, &side, s);
-    e->pos = pos;
-    size = 136.0f * (1.0f - t);
-    e->scale.x = size;
-    e->scale.y = size;
-    e->scale.z = size;
-    e->value = (90.0f + base) * (0.6f + 0.4f * (rand15() / 32767.0f));
-    e->phase = rand15();
-    e->step = 96.0f * (rand15() / 32767.0f - 0.5f);
-    e->count = 20;
+    bg_lig_cloud_rand_range(&offset, aspect * (dist * get_perspective_tan()), random);
+    bg_lig_cloud_offset(&pos, &side, offset);
+    cloud->pos = pos;
+    size = 136.0f * (1.0f - depth);
+    cloud->scale.x = size;
+    cloud->scale.y = size;
+    cloud->scale.z = size;
+    cloud->value = (90.0f + base) * (0.6f + 0.4f * RAND01());
+    cloud->phase = rand15();
+    cloud->step = 96.0f * (RAND01() - 0.5f);
+    cloud->count = 20;
 }
 
 // bg_lig_init_undrawn_clouds: iterate through 4 structures, calling bg_lig_spawn_undrawn_cloud on each.

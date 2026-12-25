@@ -2,13 +2,6 @@
 #include "dol/runtime.h"
 #include "types.h"
 
-/* --- dol/exit.c --- */
-typedef void (*ExitFunction)(void);
-
-
-
-
-
 
 extern ExitFunction _dtors[];
 

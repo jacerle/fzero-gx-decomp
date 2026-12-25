@@ -29,6 +29,36 @@ typedef struct ViewportScale {
     f32 y;
 } ViewportScale;
 
+/* flags of a GameCamera, a LiveCamera or the free camera */
+#define CAMERA_CUT 0x80000000  /* the view jumped in this frame: nothing is blended with the frame before */
+/* LiveCamera.flags */
+#define LIVE_CAMERA_KEEP_SHOT 0x200000  /* a chosen shot, until hold_timer ends */
+#define LIVE_CAMERA_SHOT_CHANGED 0x100000  /* nothing reads it */
+#define LIVE_CAMERA_LISTED_COURSE 0x80000  /* the course is one of live_camera_course_ids */
+/* CameraManager.flags */
+#define CAMERA_MANAGER_FREE 0x80000000  /* the free camera has the screen; nothing sets it */
+
+/* CameraManager.mode: how the views share the screen */
+#define VIEWS_ONE 0
+#define VIEWS_TWO_STACKED 1  /* one above the other */
+#define VIEWS_TWO_SIDE_BY_SIDE 2
+#define VIEWS_THREE_WIDE_FIRST 3  /* the wide view belongs to this player */
+#define VIEWS_THREE_WIDE_SECOND 4
+#define VIEWS_THREE_WIDE_THIRD 5
+#define VIEWS_THREE_AND_LIVE 6  /* the live camera takes the fourth quarter */
+#define VIEWS_THREE 7  /* a quarter each; nothing sets it */
+#define VIEWS_FOUR 8
+#define VIEWS_LIVE 9  /* one view of the live camera */
+#define VIEWS_LIVE_AND_INSET 10  /* with the first player's view in a corner */
+#define VIEWS_FIX 11
+
+/* CameraManager.type, camera_set_type() */
+#define CAMERA_TYPE_CARS 0  /* follows the players */
+#define CAMERA_TYPE_LIVE 1
+#define CAMERA_TYPE_LIVE_AND_INSET 2
+#define CAMERA_TYPE_FIX 3
+#define CAMERA_TYPE_LIVE_4 4  /* set up like CAMERA_TYPE_LIVE */
+
 /* The camera tasks and the split of the screen (camera_manager). */
 typedef struct CameraManager {
     /* 0x00 */ u32 flags;
@@ -94,6 +124,29 @@ typedef struct GameCamera {
 } GameCamera; /* 0x1FC */
 
 /* The camera of replays and demos, which cuts from shot to shot (live_camera.c). */
+/* LiveCamera.shot and next_shot */
+#define LIVE_SHOT_NONE (-1)
+#define LIVE_SHOT_OFFSET 0
+#define LIVE_SHOT_MOUNTED 1
+#define LIVE_SHOT_SWEEP 2
+#define LIVE_SHOT_RIVAL 3
+#define LIVE_SHOT_COURSE 4
+#define LIVE_SHOT_STAGE 5
+
+/* LiveCamera.mode, by the names that the game shows */
+#define LIVE_MODE_AUTO 0
+#define LIVE_MODE_COURSE 1
+#define LIVE_MODE_MACHINE 2
+#define LIVE_MODE_SELECT 3
+#define LIVE_MODE_MAX 4  /* the number of modes that a player can pick */
+#define LIVE_MODE_OLD_RANDOM 5
+#define LIVE_MODE_TABLE 6
+
+/* LiveCamera.type_select */
+#define LIVE_SELECT_LIVE 0
+#define LIVE_SELECT_GAME 1  /* the camera of the race */
+#define LIVE_SELECT_BOTH 2  /* the live camera with the game camera inset */
+
 typedef struct LiveCamera {
     /* 0x000 */ u8 mode;
     /* 0x001 */ u8 type_select;

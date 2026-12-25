@@ -71,28 +71,28 @@ void MPVUMC_InitFuncTables(void) {
     mpv_umc_luma_funcs[1][1][1] = MPVMC16_OneRefV2;
 }
 
-void MPVUMC_InitOutRfb(MPVContext *m) {
-    s32 width = m->condition_state.picture.width;
-    s32 height = m->condition_state.picture.height;
+void MPVUMC_InitOutRfb(MPVContext *mpv) {
+    s32 width = mpv->condition_state.picture.width;
+    s32 height = mpv->condition_state.picture.height;
     s32 macroblocks_wide;
     s32 macroblocks_high;
     s32 rounded_width;
     s32 luma_stride;
     s32 chroma_stride;
     s32 rounded_height;
-    u8 *output_rfb = (u8 *)m->frame_buffers.output_rfb;
+    u8 *output_rfb = (u8 *)mpv->frame_buffers.output_rfb;
 
     macroblocks_wide = (width + 15) / 16;
     rounded_width = macroblocks_wide * 16;
     luma_stride = (rounded_width + 31) / 32 * 32;
     chroma_stride = (rounded_width / 2 + 31) / 32 * 32;
-    m->output.luma_stride = luma_stride;
-    m->output.chroma_stride = chroma_stride;
+    mpv->output.luma_stride = luma_stride;
+    mpv->output.chroma_stride = chroma_stride;
     macroblocks_high = (height + 15) / 16;
     rounded_height = macroblocks_high * 16;
-    m->output.luma = output_rfb;
-    m->output.chroma0 = m->output.luma + rounded_height * luma_stride;
-    m->output.chroma1 = m->output.chroma0 + (rounded_height / 2) * chroma_stride;
+    mpv->output.luma = output_rfb;
+    mpv->output.chroma0 = mpv->output.luma + rounded_height * luma_stride;
+    mpv->output.chroma1 = mpv->output.chroma0 + (rounded_height / 2) * chroma_stride;
 }
 
 // MPVUMC_Noop: empty in retail (single blr).
@@ -189,7 +189,7 @@ void MPVUMC_ReconstructForward(MPVContext *context) {
     dst->blocks[1].destination = context->output.chroma1 + offsets.chroma;
     dst->blocks[2].destination = context->output.luma + offsets.luma;
     dst->blocks[3].destination = dst->blocks[2].destination + 8;
-    dst->blocks[4].destination = dst->blocks[2].destination + ((s32)context->output.luma_stride << 3);
+    dst->blocks[4].destination = dst->blocks[2].destination + (context->output.luma_stride << 3);
     dst->blocks[5].destination = dst->blocks[4].destination + 8;
     MPVUMC_AddResidualBlocks(sources, dst, context->cbp_mask);
 }
@@ -204,7 +204,7 @@ void MPVUMC_ReconstructBackward(MPVContext *context) {
     dst->blocks[1].destination = context->output.chroma1 + offsets.chroma;
     dst->blocks[2].destination = context->output.luma + offsets.luma;
     dst->blocks[3].destination = dst->blocks[2].destination + 8;
-    dst->blocks[4].destination = dst->blocks[2].destination + ((s32)context->output.luma_stride << 3);
+    dst->blocks[4].destination = dst->blocks[2].destination + (context->output.luma_stride << 3);
     dst->blocks[5].destination = dst->blocks[4].destination + 8;
     MPVUMC_AddResidualBlocks(sources, dst, context->cbp_mask);
 }
@@ -222,7 +222,7 @@ void MPVUMC_ReconstructBidirect(MPVContext *context) {
         dst->blocks[1].destination = context->output.chroma1 + offsets.chroma;
         dst->blocks[2].destination = context->output.luma + offsets.luma;
         dst->blocks[3].destination = dst->blocks[2].destination + 8;
-        dst->blocks[4].destination = dst->blocks[2].destination + ((s32)context->output.luma_stride << 3);
+        dst->blocks[4].destination = dst->blocks[2].destination + (context->output.luma_stride << 3);
         dst->blocks[5].destination = dst->blocks[4].destination + 8;
         MPVUMC_AverageAddResidualBlocks(sources, dst, context->cbp_mask);
     }
@@ -233,7 +233,7 @@ static inline MPVMCFunction *mpvumc_ChromaRow(u32 mc_table, u32 vertical) {
 }
 
 void MPVUMC_PredictMacroblock(MPVContext *context, u8 *destination, MPVBlockOffsets *offsets,
-                 MPVPlaneSet *planes, const MPVMotionInfo *motion) {
+    MPVPlaneSet *planes, const MPVMotionInfo *motion) {
     s32 horizontal;
     s32 vertical;
     s32 chroma_stride;
@@ -489,34 +489,69 @@ void MPVUMC_CopyMacroblock(MPVBlockOffsets *offsets, MPVPlaneSet *source, MPVPla
     if ((offsets->chroma & 0x1F) == 0) {
         s = source->planes[0] + offsets->chroma;
         d = destination->planes[0] + offsets->chroma;
-        ROW2_DCBZ(n); ROW2_DCBZ(n); ROW2_DCBZ(n); ROW2_DCBZ(n);
+        ROW2_DCBZ(n);
+        ROW2_DCBZ(n);
+        ROW2_DCBZ(n);
+        ROW2_DCBZ(n);
         s = source->planes[1] + offsets->chroma;
         d = destination->planes[1] + offsets->chroma;
-        ROW2_DCBZ(n); ROW2_DCBZ(n); ROW2_DCBZ(n); ROW2_DCBZ(n);
+        ROW2_DCBZ(n);
+        ROW2_DCBZ(n);
+        ROW2_DCBZ(n);
+        ROW2_DCBZ(n);
     } else {
         s = source->planes[0] + offsets->chroma;
         d = destination->planes[0] + offsets->chroma;
-        ROW2(n); ROW2(n); ROW2(n); ROW2(n);
+        ROW2(n);
+        ROW2(n);
+        ROW2(n);
+        ROW2(n);
         s = source->planes[1] + offsets->chroma;
         d = destination->planes[1] + offsets->chroma;
-        ROW2(n); ROW2(n); ROW2(n); ROW2(n);
+        ROW2(n);
+        ROW2(n);
+        ROW2(n);
+        ROW2(n);
     }
 
     n = destination->luma_stride / 8;
     if ((offsets->luma & 0x1F) == 0) {
         s = source->planes[2] + offsets->luma;
         d = destination->planes[2] + offsets->luma;
-        ROW16_DCBZ(n); ROW16_DCBZ(n); ROW16_DCBZ(n); ROW16_DCBZ(n);
-        ROW16_DCBZ(n); ROW16_DCBZ(n); ROW16_DCBZ(n); ROW16_DCBZ(n);
-        ROW16_DCBZ(n); ROW16_DCBZ(n); ROW16_DCBZ(n); ROW16_DCBZ(n);
-        ROW16_DCBZ(n); ROW16_DCBZ(n); ROW16_DCBZ(n); ROW16_DCBZ(n);
+        ROW16_DCBZ(n);
+        ROW16_DCBZ(n);
+        ROW16_DCBZ(n);
+        ROW16_DCBZ(n);
+        ROW16_DCBZ(n);
+        ROW16_DCBZ(n);
+        ROW16_DCBZ(n);
+        ROW16_DCBZ(n);
+        ROW16_DCBZ(n);
+        ROW16_DCBZ(n);
+        ROW16_DCBZ(n);
+        ROW16_DCBZ(n);
+        ROW16_DCBZ(n);
+        ROW16_DCBZ(n);
+        ROW16_DCBZ(n);
+        ROW16_DCBZ(n);
     } else {
         s = source->planes[2] + offsets->luma;
         d = destination->planes[2] + offsets->luma;
-        ROW16(n); ROW16(n); ROW16(n); ROW16(n);
-        ROW16(n); ROW16(n); ROW16(n); ROW16(n);
-        ROW16(n); ROW16(n); ROW16(n); ROW16(n);
-        ROW16(n); ROW16(n); ROW16(n); ROW16(n);
+        ROW16(n);
+        ROW16(n);
+        ROW16(n);
+        ROW16(n);
+        ROW16(n);
+        ROW16(n);
+        ROW16(n);
+        ROW16(n);
+        ROW16(n);
+        ROW16(n);
+        ROW16(n);
+        ROW16(n);
+        ROW16(n);
+        ROW16(n);
+        ROW16(n);
+        ROW16(n);
     }
 }
-

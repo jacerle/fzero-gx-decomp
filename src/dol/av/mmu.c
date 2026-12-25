@@ -1,7 +1,9 @@
+#include "dol/av_system_flags.h"
 #include "types.h"
 #include "dolphin/os/OSArena.h"
 #include "msl/string.h"
 #include "dolphin/os/OSError.h"
+#include "dol/av.h"
 
 typedef struct PTE {
     u32 valid : 1;
@@ -31,8 +33,6 @@ u32 mmu_pteg_count;
 u32 mmu_page_table_size;
 u32 mmu_initialized;
 u32 mmu_page_table;
-extern u32 av_system_flags;
-extern uintptr_t av_system_extra_mem_top;
 
 typedef struct Entry {
     u32 valid : 1;
@@ -63,7 +63,7 @@ void mmu_init(void) {
     arena &= ~0x3FFFF;
     OSSetArenaHi((void *)arena);
     mmu_pteg_count = 0x1000;
-    if (av_system_flags & 8) {
+    if (av_system_flags & AV_SYSTEM_DEV_CONSOLE) {
         arena = av_system_extra_mem_top;
         mmu_pteg_count *= 4;
         mmu_page_table_size = mmu_pteg_count * 0x40;
@@ -117,7 +117,7 @@ void mmu_init(void) {
     }
 #endif
 
-    if (av_system_flags & 8) {
+    if (av_system_flags & AV_SYSTEM_DEV_CONSOLE) {
         for (i = 0; i < 0x3000; i++) {
             mmu_map_page(0x80000000 + i * 0x1000, i * 0x1000, 0, 0, 0);
         }
@@ -221,6 +221,7 @@ void mmu_set_write_protect(uintptr_t start_ea, u32 size, u32 protect) {
 
 /* The segment-register read, TLB/cache invalidation and SDR1 hash-table lookup are
  * CodeWarrior asm functions in the original (mfsrin, tlbie/tlbsync, mfsdr1; no compiler frame). */
+/* Original assembly (the routines below): segment, page table and TLB instructions that C cannot express. */
 #ifdef __MWERKS__
 asm u32 mmu_get_vsid(register u32 ea) {
     nofralloc

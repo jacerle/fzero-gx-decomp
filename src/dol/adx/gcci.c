@@ -6,15 +6,12 @@
 #include <dolphin/hw_regs.h>
 
 #include "dol/gcci.h"
+#include "sofdec/gcci_sub.h"
 
 #define GCCI_MAX_HANDLES 40
 #define GCCI_DEFAULT_SECTOR_LENGTH 0x800
 #define GCCI_DVD_PRIORITY 2
 #define GCCI_CANCEL_TIMEOUT_MS 2000
-
-#define DVD_STATE_FATAL_ERROR -1
-#define DVD_STATE_END 0
-#define DVD_STATE_CANCELED 10
 
 #define OSTicksToMilliseconds(ticks) ((ticks) / (OS_TIMER_CLOCK / 1000))
 
@@ -56,11 +53,8 @@ GcCiObject gcci_obj[GCCI_MAX_HANDLES];
 // Retail startup reads and writes this trailing word without changing its value.
 static volatile u32 sGcCiStartupWord;
 
-extern char gcci_root_dir[256];
 
-s32 DVDGetTransferredSize(DVDFileInfo *fileinfo);
 void gcci_rd_cbfn(s32 result, DVDFileInfo *file_info);
-s32 DVDReadAsyncPrio(DVDFileInfo *fileInfo, void *addr, s32 length, s32 offset, void (*callback)(s32, DVDFileInfo *), s32 prio);
 s32 DVDClose(DVDFileInfo *fileInfo);
 s32 DVDOpen(const char *fileName, DVDFileInfo *fileInfo);
 #include "msl/string.h"
@@ -85,7 +79,7 @@ static const char sGcCiSizeCloseFailed[48] = "E0040202:can't close a file.(gcCiG
 
 
 
-static inline void gcci_call_error(const char *message, void *handle) {
+static inline void gcci_call_error(const char *message, GcCiObject *handle) {
     if (gcci_error_callback != 0) {
         gcci_error_callback(gcci_error_object, message, handle);
     }
@@ -141,7 +135,7 @@ static inline void gcci_update_transfer(GcCiObject *handle) {
         gcci_debug.transfer_status = GCCI_STATUS_COMPLETE;
         break;
     case DVD_STATE_CANCELED:
-        read_length = DVDGetTransferredSize(&handle->file_info);
+        read_length = DVDGetTransferredSize(&handle->file_info.cb);
         DCInvalidateRange(handle->transfer_buffer, read_length);
         handle->transfer_length = handle->sector_length * (read_length / handle->sector_length);
         handle->sector_position += read_length / handle->sector_length;
@@ -170,7 +164,7 @@ static inline void gcci_update_table(GcCiObject *table) {
 }
 
 
-static inline void gcci_StopTr(void *object) {
+static inline void gcci_StopTr(GcCiObject *object) {
     GcCiObject *handle;
     int cancel_result;
     u32 start;

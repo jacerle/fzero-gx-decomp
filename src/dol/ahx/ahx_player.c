@@ -2,11 +2,18 @@
 #include "msl/string.h"
 #include "dol/ahx.h"
 
+/* AhxPlayer.state */
+enum {
+    AHX_PLAYER_STOPPED = 0,
+    AHX_PLAYER_WAITS_FOR_HEADER = 1,
+    AHX_PLAYER_DECODING = 2,
+    AHX_PLAYER_ENDED = 3,
+};
+
 extern s32 ahxPlayerRefs;
 extern u32 ahxPlayerTimes[4];
 extern AhxPlayer *ahxPlayerSlots[16];
 
-extern void SJ_SplitChunk(const SJCK *source, int nbyte, SJCK *first, SJCK *remainder);
 
 void AhxPlayerDecodeGranule(AhxPlayer *player);
 
@@ -19,16 +26,16 @@ u32 AhxPlayerGetConsumedBytes(AhxPlayer *player) {
 }
 
 void AhxPlayerExec(AhxPlayer *player) {
-    if (player->state == 2) {
+    if (player->state == AHX_PLAYER_DECODING) {
         AhxPlayerDecodeGranule(player);
-    } else if (player->state == 1) {
+    } else if (player->state == AHX_PLAYER_WAITS_FOR_HEADER) {
         SJ *input = player->input;
 
         if (input->interface->get_num_data(input, 1) >= 36) {
             AhxDecoderReadStreamHeader(player->decoder);
             AhxDecoderReadFrameHeader(player->decoder);
             player->end_on_empty_input = 1;
-            player->state = 2;
+            player->state = AHX_PLAYER_DECODING;
         }
     }
 }
@@ -75,7 +82,7 @@ void AhxPlayerDecodeGranule(AhxPlayer *player) {
         if (!t) {
             t = AhxBitsIsEnd(player->bitstream);
             if (t == 1) {
-                player->state = 3;
+                player->state = AHX_PLAYER_ENDED;
                 return;
             }
         }
@@ -91,7 +98,7 @@ void AhxPlayerDecodeGranule(AhxPlayer *player) {
         ahxPlayerTimes[2] = AhxGetTimeStub();
         t = AhxDecoderReadFrameHeader(decoder);
         if (t == 1) {
-            player->state = 3;
+            player->state = AHX_PLAYER_ENDED;
             return;
         }
         ahxPlayerTimes[3] = AhxGetTimeStub();
@@ -139,7 +146,7 @@ void AhxPlayerDecodeGranule(AhxPlayer *player) {
 
 void AhxPlayerStop(AhxPlayer *player) {
     AhxDecoderStop(player->decoder);
-    player->state = 0;
+    player->state = AHX_PLAYER_STOPPED;
 }
 
 void AhxPlayerStart(AhxPlayer *player) {
@@ -161,7 +168,7 @@ void AhxPlayerStart(AhxPlayer *player) {
     }
     player->bitstream = AhxBitsCreate(player->input);
     AhxDecoderStart(player->decoder, player->bitstream);
-    player->state = 1;
+    player->state = AHX_PLAYER_WAITS_FOR_HEADER;
 }
 
 void AhxPlayerSetInput(AhxPlayer *player, SJ *input) {
@@ -230,7 +237,7 @@ AhxPlayer *AhxPlayerCreate(SJ *input, s32 channels, SJ **output, AhxPlayer *work
     for (i = 0; i < channels; i++) {
         player->output[i] = output[i];
     }
-    player->state = 0;
+    player->state = AHX_PLAYER_STOPPED;
     player->cleared_before_decoded = 0;
     player->decoded = 0;
     player->consumed = 0;

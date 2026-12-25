@@ -7,6 +7,7 @@
 
 /* CRI LSC (linked stream controller): feeds one ADXSTM stream from a ring of sixteen queued file ranges. */
 typedef struct ADXStream ADXStream;
+typedef void (*LscErrFn)(void *object, const char *message);
 
 typedef struct LSCStreamInfo {
     /* 0x00 */ s32 id;
@@ -68,5 +69,15 @@ void LSC_Finish(void);
 void LSC_Init(void);
 /* dol/adx/lsc_svr.c */
 void lsc_ExecHndl(LSCObject *lsc);
+
+/* dol/adx/lsc_ini.c */
+extern LSCObject lsc_obj[16];
+extern const char *const volatile lsc_build;
+
+/* dol/adx/lsc_err.c */
+void LSC_EntryErrFunc(LscErrFn callback, void *object);
+
+/* dol/adx/lsc.c */
+void LSC_Destroy(LSCObject *lsc);
 
 #endif

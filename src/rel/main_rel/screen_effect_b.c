@@ -1,3 +1,11 @@
+#include "game/game_camera.h"
+#include "game/load_command.h"
+#include "game/sprite_flags.h"
+#include "game/hud_flag.h"
+#include "game/image_id.h"
+#include "game/float_constants.h"
+#include "game/inline_math.h"
+#include "game/course_data.h"
 #include "dol/av.h"
 #include "rel/main_rel/stcoli_api.h"
 #include "rel/main_rel/live_camera_api.h"
@@ -42,68 +50,27 @@
 #include "rel/main_rel/background_api.h"
 #include "rel/main_rel/enemy_ctrl_api.h"
 
-
-
-
-
-
-
-typedef float f32;
-
-typedef unsigned char u8;
-
-
-
-
-
-
-typedef struct { u8 head_and_flags[8]; u32 center_x,center_y,center_z; f32 radius; } ObjputModelView;
-
-typedef ObjputModelView ScreenEffectModelView;
-
-
-
-
-typedef struct {
-    void *a;
-    void *b;
-    void *c;
-    u32 d;
-} LoadArgs;
-
-typedef ObjputModelView ScreenEffectModelView;
-extern void stage_init_objects(void);
-extern void stage_init_fog(void);
-extern void stage_find_course_map_model(void);
 extern u8 stage_is_file_load_disabled(void);
-extern void av_load_free_texture_list(void *);
 extern intptr_t stage_select_lod_model(CourseModelSet *manager, u32 *out, s32 coarsest, f32 value);
-extern s32 load_unlock_file(const char *path);
 extern void stage_update_object_anims(void);
 extern void stage_calc_fog_anim(f32 time);
 extern void stage_calc_object_centers(void);
-extern intptr_t stage_select_lod_model_unit_scale(void *lod_table);
+extern intptr_t stage_select_lod_model_unit_scale(CourseModelSet *lod_table);
 extern void mathutil_mtxA_rotate_x(s32);
 #ifdef __MWERKS__
 extern void mathutil_mtxA_rotate_y(s16);
 #else
 extern void mathutil_mtxA_rotate_y(s32);
 #endif
-extern void objput_draw_model_immediate_culled(ObjputModelView *);
-extern void objput_draw_model_immediate_culled_mtxA(ScreenEffectModelView *);
 extern void mathutil_mtxA_rotate_z(s32);
 
-extern void sprite_add_mask(const FontDrawPacket *src);
-extern void sprite_use_mask(void *obj);
 #include "mathutil_data.h"
 #ifdef __MWERKS__
 #else
 #endif
-extern void stage_draw_course_map_image(s32 large);
 extern void gxutil_set_projectionv(f32 *);
 extern AvModelArchive *background_model_archive;
-extern u32 av_disp_calc_tex_size(void *list);
-extern void stcoli_bind_groups(void *);
+extern u32 av_disp_calc_tex_size(struct AvTextureList *list);
 extern u16 sels_get_cup_course(s16 cup, s16 index);
 extern void stage_unload_select(void);
 #include "game/game_main.h"
@@ -112,9 +79,7 @@ extern f32 mathutil_sin(s16);
 #else
 extern f32 mathutil_sin(s32);
 #endif
-extern void *stage_get_last_lod_model(CourseModelSet *table);
-
-
+extern AvModel *stage_get_last_lod_model(CourseModelSet *table);
 
 typedef struct StageFogPreset {
     s8 background;
@@ -246,7 +211,6 @@ CourseMapCamera stage_course_map_cameras[46] __attribute__((aligned(8))) = {
     {30.0f, {2685.91f, 3580.75f, -2473.1f}, {864.345f, -24.278f, -771.26f}},
 };
 
-static char str_grid[8] = "GRID";
 
 static u8 stage_file_load_disabled __attribute__((aligned(32))) = 0;
 static u8 stage_skip_background_load = 0;
@@ -264,7 +228,6 @@ static s32 stage_tex_size;
 static u32 stage_vtx_num;
 static u32 stage_select_spin_angle;
 static u32 stage_pad_0;
-
 
 #include "game/main_rel/car_types.h"
 /* game/vec3.h: inlined above */
@@ -305,7 +268,7 @@ void StageCalc(void *context) {
                     } else {
                         car_get_pos(idx, &pos);
                     }
-                    if (coli_get_trigger_area_flags( &pos, 0x4000) & 0x4000) {
+                    if (coli_get_trigger_area_flags(&pos, VOLUME_AREA_FOG) & VOLUME_AREA_FOG) {
                         src = &stage_area_fog;
                     } else {
                         src = &stage_course_fog;
@@ -380,9 +343,6 @@ void StageCalc(void *context) {
     }
 }
 
-
-
-
 void StageDisp(void *context) {
     CourseFile **coli;
     u32 i;
@@ -393,69 +353,76 @@ void StageDisp(void *context) {
     CourseInstance *inst;
     BackgroundState *background;
     uintptr_t group_model;
-    f32 max_xy,scroll_time,scale_factor;
-    if(stage_state.course_id != -1) {
-        coli=&stcoli_data;
-        if(*coli) {
-            group=(*coli)->cells;
-            runtime=stcoli_cell_states;
-            background=&current_background;
-            i=0;
-            while(i < (*coli)->cell_count) {
-                if(i==0) mathutil_mtxA_from_mtxB();
-                else mathutil_mtxA_from_mtxB_mult_right(runtime->matrix);
+    f32 max_xy, scroll_time, scale_factor;
+    if (stage_state.course_id != -1) {
+        coli = &stcoli_data;
+        if (*coli) {
+            group = (*coli)->cells;
+            runtime = stcoli_cell_states;
+            background = &current_background;
+            i = 0;
+            while (i < (*coli)->cell_count) {
+                if (i == 0)
+                    mathutil_mtxA_from_mtxB();
+                else
+                    mathutil_mtxA_from_mtxB_mult_right(runtime->matrix);
                 gxutil_load_pos_nrm_mtxA();
-                lod_table=group->models;
-                k=0;
-                while(k < group->model_count) {
-                    group_model=stage_select_lod_model_unit_scale(*lod_table);
-                    if(group_model) {
-                        if(group->uv_scroll[0] || group->uv_scroll[1] || group->uv_scroll[2] || group->uv_scroll[3]) {
-                            scale_factor = 0.0166666675f;
-{
-    s32 layer;
-                            layer=0;
-                            do {
-                                f32 *scroll=group->uv_scroll[layer];
-                                if(scroll) {
-                                    scroll_time=scale_factor*background->frames_f32[0];
-                                    objput_set_tex_mtx_from_translate_xy(layer,scroll[0]*scroll_time,scroll[1]*scroll_time);
-                                }
-                                layer++;
-                            }while(layer<4);
-}
-                            objput_draw_model_immediate_culled((ObjputModelView *)group_model);
+                lod_table = group->models;
+                k = 0;
+                while (k < group->model_count) {
+                    group_model = stage_select_lod_model_unit_scale(*lod_table);
+                    if (group_model) {
+                        if (group->uv_scroll[0] || group->uv_scroll[1] || group->uv_scroll[2] || group->uv_scroll[3]) {
+                            scale_factor = 0.016666668f;
+                            {
+                                s32 layer;
+                                layer = 0;
+                                do {
+                                    f32 *scroll = group->uv_scroll[layer];
+                                    if (scroll) {
+                                        scroll_time = scale_factor * background->frames_f32[0];
+                                        objput_set_tex_mtx_from_translate_xy(layer, scroll[0] * scroll_time,
+                                            scroll[1] * scroll_time);
+                                    }
+                                    layer++;
+                                } while (layer < 4);
+                            }
+                            objput_draw_model_immediate_culled((AvModel *)group_model);
                             objput_load_or_clear_tex_mtxs(0);
-                        } else objput_draw_model_immediate_culled((ObjputModelView *)group_model);
+                        } else
+                            objput_draw_model_immediate_culled((AvModel *)group_model);
                     }
-                    k++; lod_table++;
+                    k++;
+                    lod_table++;
                 }
-                inst=(*coli)->cells[i].instances;
+                inst = (*coli)->cells[i].instances;
                 mathutil_mtxA_push();
-                k=0;
-                while(k < (*coli)->cells[i].instance_count) {
+                k = 0;
+                while (k < (*coli)->cells[i].instance_count) {
                     mathutil_mtxA_peek();
                     mathutil_mtxA_translate(&inst->pos);
                     mathutil_mtxA_rotate_z(inst->rot_z);
                     mathutil_mtxA_rotate_y(inst->rot_y);
                     mathutil_mtxA_rotate_x(inst->rot_x);
                     mathutil_mtxA_scale(&inst->scale);
-                    max_xy=MAX(inst->scale.x, inst->scale.y);
-                    scale_factor=MAX(inst->scale.z, max_xy);
+                    max_xy = MAX(inst->scale.x, inst->scale.y);
+                    scale_factor = MAX(inst->scale.z, max_xy);
                     objput_set_cull_radius_scale(scale_factor);
-                    {uintptr_t inst_model=stage_select_lod_model(inst->models, 0, 0, scale_factor);
-                    if(inst_model) objput_draw_model_immediate_culled_mtxA((ScreenEffectModelView *)inst_model);}
-                    k++; inst++;
+                    {
+                        uintptr_t inst_model = stage_select_lod_model(inst->models, 0, 0, scale_factor);
+                        if (inst_model) objput_draw_model_immediate_culled_mtxA((AvModel *)inst_model);
+                    }
+                    k++;
+                    inst++;
                 }
                 mathutil_mtx_stack_drop();
-                i++; runtime++; group++;
+                i++;
+                runtime++;
+                group++;
             }
         }
     }
 }
-
-
-
 
 // Frees the stage files.
 void stage_unload(void) {
@@ -493,7 +460,7 @@ static inline void stage_find_course_map_in_archive(AvModelArchive *models) {
         name = (const u8 *)entries[i].name;
         if (name[0] == 'C' && name[3] == '_' && name[4] == 'M' && name[5] == 'A' && name[6] == 'P' &&
             name[7] == '\0') {
-            stage_course_map_model = (AvModel *)entries[i].model;
+            stage_course_map_model = entries[i].model;
             return;
         }
     }
@@ -505,12 +472,6 @@ void stage_find_course_map_model(void) {
         stage_find_course_map_in_archive(stage_model_archive);
     }
 }
-
-
-
-
-
-
 
 void stage_draw_course_map_image(s32 large) {
     FontDrawPacket packet;
@@ -538,7 +499,7 @@ void stage_draw_course_map_image(s32 large) {
 
     if (large != 0) {
         packet = sprite_default_packet;
-        packet.image = VERSION_SELECT(0x9458, 0x9458, 0x9457);
+        packet.image = BMP_RAC_4P_MASK;
         packet.x = 320.0f;
         packet.y = 240.0f;
         packet.z += 0.03f;
@@ -554,14 +515,14 @@ void stage_draw_course_map_image(s32 large) {
         packet2.x = 0.0f;
         packet2.y = 0.0f;
         packet2.z += 0.02f;
-        packet2.flags |= 0x800000;
+        packet2.flags |= SPRITE_PIXELS;
         packet2.format = format;
         packet2.width = width;
         packet2.height = height;
         packet2.pixels = (void *)(uintptr_t)texture2;
     }
 
-    GXGetTexObjAll((const GXTexObjAllView *)stage_course_map_model->textureObjects,
+    GXGetTexObjAll(stage_course_map_model->textureObjects,
                 &texture, &width, &height, &format, &unused14, &unused10, &flag);
     texture += 0x80000000;
     packet = sprite_default_packet;
@@ -587,7 +548,7 @@ void stage_draw_course_map_image(s32 large) {
     packet.x = x;
     packet.y = y;
     packet.z += 0.02f;
-    packet.flags |= 0x800000;
+    packet.flags |= SPRITE_PIXELS;
     packet.format = format;
     packet.width = width;
     packet.height = height;
@@ -609,11 +570,6 @@ void stage_draw_course_map_image(s32 large) {
     mathutil_set_screen_size(640.0f, 480.0f);
 }
 
-
-
-
-
-
 void stage_draw_course_map(void) {
     f32 mtx[3][4];
     f32 viewport[6];
@@ -629,13 +585,13 @@ void stage_draw_course_map(void) {
     if ((mode_current == MD_GAME || mode_current == MD_STORY) && stage_course_map_model != 0) {
         view_count = 0;
         camera_mode = camera_get_mode();
-        if (camera_mode == 0) {
-            if ((hud_flags[0] >> 23) & 1) {
+        if (camera_mode == VIEWS_ONE) {
+            if (HUD_SHOWS(0, HUD_COURSE_MAP)) {
                 view_count = 1;
             }
-        } else if (camera_mode == 7 || (camera_mode == 6 && camera_get_3p_layout() == 4)) {
+        } else if (camera_mode == VIEWS_THREE || (camera_mode == VIEWS_THREE_AND_LIVE && camera_get_3p_layout() == 4)) {
             for (i = 0; i < camera_get_view_count(); i++) {
-                if ((hud_flags[i] >> 23) & 1) {
+                if (HUD_SHOWS(i, HUD_COURSE_MAP)) {
                     view_count = camera_get_view_count();
                 }
             }
@@ -655,9 +611,6 @@ void stage_draw_course_map(void) {
         }
     }
 }
-
-
-
 
 void stage_init_objects(void) {
     u32 source_flags;
@@ -694,17 +647,9 @@ void stage_init_objects(void) {
     }
 }
 
-
-
-
-
-
-
-
-
 static inline void stage_reset_fog_channel(FogChannel *e) {
     e->key.enabled = 0;
-    e->key.type = 5;
+    e->key.type = GX_FOG_PERSP_EXP2;
     e->key.start = 0.0f;
     e->key.end = 100.0f;
     e->key.r = 0;
@@ -713,7 +658,7 @@ static inline void stage_reset_fog_channel(FogChannel *e) {
 }
 
 void stage_init_fog(void) {
-    FogChannel *e;
+    FogChannel *channel;
     const StageFogPreset *ent;
     s32 i;
 
@@ -725,17 +670,17 @@ void stage_init_fog(void) {
         stage_reset_fog_channel(&stage_course_fog);
     }
 
-    e = &stage_area_fog;
-    stage_reset_fog_channel(e);
+    channel = &stage_area_fog;
+    stage_reset_fog_channel(channel);
     for (ent = stage_fog_presets; ent->background != -1; ent++) {
         if (ent->background == current_background.index) {
-            e->key.enabled = 1;
+            channel->key.enabled = 1;
             stage_area_fog.key.type = ent->type;
-            e->key.start = ent->start;
-            e->key.end = ent->end;
-            e->key.r = ent->r;
-            e->key.g = ent->g;
-            e->key.b = ent->b;
+            channel->key.start = ent->start;
+            channel->key.end = ent->end;
+            channel->key.r = ent->r;
+            channel->key.g = ent->g;
+            channel->key.b = ent->b;
         }
     }
 
@@ -748,10 +693,6 @@ void stage_init_fog(void) {
     }
     FogInit();
 }
-
-
-
-
 
 intptr_t stage_select_lod_model(CourseModelSet *lod_table, u32 *out, s32 coarsest, f32 scale) {
     AvModel *data;
@@ -766,15 +707,15 @@ intptr_t stage_select_lod_model(CourseModelSet *lod_table, u32 *out, s32 coarses
 
     node = lod_table->lods;
     data = node->model;
-    if (((0) == data)) {
+    if ((data == 0)) {
         return 0;
     }
 
     mathutil_mtxA_tf_point(&data->center, &center);
     depth = -center.z;
     origin_depth = -av_system_mathutil_data->mtxA[2][3];
-    if ((lod_table->flags & 2) != 0) {
-        if (origin_depth < 1.1920929e-07f) {
+    if ((lod_table->flags & LODS_BY_DISTANCE) != 0) {
+        if (origin_depth < FLT_EPSILON) {
             index = 0;
         } else {
             for (index = 0; index < lod_table->count; index++, node++) {
@@ -784,7 +725,7 @@ intptr_t stage_select_lod_model(CourseModelSet *lod_table, u32 *out, s32 coarses
             }
         }
     } else {
-        if (depth < 1.1920929e-07f) {
+        if (depth < FLT_EPSILON) {
             index = 0;
         } else {
             diameter = 2.0f * data->radius;
@@ -819,24 +760,14 @@ intptr_t stage_select_lod_model(CourseModelSet *lod_table, u32 *out, s32 coarses
     return 0;
 }
 
-static inline f32 stage_clamp_lod_fade(f32 value, f32 low, f32 high)
-{
-    if (value < low) {
-        return low;
-    }
-    if (value > high) {
-        return high;
-    }
-    return value;
-}
-void *stage_select_lod_model_with_fade(CourseModelSet *lod_table, u32 *out_flags, f32 *outF, s32 coarsest, f32 scale) { s32 draw_lod_count;
+AvModel *stage_select_lod_model_with_fade(CourseModelSet *lod_table, u32 *out_flags, f32 *outF, s32 coarsest, f32 scale) { s32 draw_lod_count;
     s32 lod_count;
     CourseModelSet *tbl;
     struct AvModel *obj;
     CourseModelLod *e;
     s32 i;
-    s32 has1;
-    s32 has40;
+    s32 last_fades;
+    s32 fades_twice;
     s32 count;
     f32 result;
     f32 depth;
@@ -852,16 +783,16 @@ void *stage_select_lod_model_with_fade(CourseModelSet *lod_table, u32 *out_flags
     *outF = 1.0f;
     e = lod_table->lods;
     obj = e->model;
-    if (obj == ((void *)0) ) {
-        return ((void *)0) ;
+    if (obj == NULL) {
+        return NULL;
     }
     tbl = lod_table;
     count = tbl->count;
-    has40 = tbl->flags & 0x40;
-    has1 = tbl->flags & 1;
-    lod_count = has40 ? count - 2 : count;
-    draw_lod_count = has1 ? lod_count - 1 : lod_count;
-    if (tbl->flags & 0x80) {
+    fades_twice = tbl->flags & LODS_SECOND_FADE;
+    last_fades = tbl->flags & LODS_LAST_FADES;
+    lod_count = fades_twice ? count - 2 : count;
+    draw_lod_count = last_fades ? lod_count - 1 : lod_count;
+    if (tbl->flags & LODS_SECOND_BY_DISTANCE) {
         result = 0.0f;
     } else {
         result = main_float_max;
@@ -869,25 +800,25 @@ void *stage_select_lod_model_with_fade(CourseModelSet *lod_table, u32 *out_flags
     mathutil_mtxA_tf_point(&obj->center, &pos);
     depth = -pos.z;
     dist = -av_system_mathutil_data->mtxA[2][3];
-    if (tbl->flags & 2) {
-        if (dist < 1.1920929e-07f) {
+    if (tbl->flags & LODS_BY_DISTANCE) {
+        if (dist < FLT_EPSILON) {
             i = 0;
         } else {
             for (i = 0; i < tbl->count; i++, e++) {
                 if (dist < e->threshold) {
-                    if (has1) {
+                    if (last_fades) {
                         result = dist;
                         p = tbl->lods + lod_count - 1;
                         prev_threshold = p[-1].threshold;
                         t = (dist - prev_threshold) / (p->threshold - prev_threshold);
-                        *outF = stage_clamp_lod_fade(t, 0.0f, 1.0f) ;
+                        *outF = clampf(t, 0.0f, 1.0f) ;
                     }
-                    if (has40) {
-                        if (!(tbl->flags & 0x80)) {
+                    if (fades_twice) {
+                        if (!(tbl->flags & LODS_SECOND_BY_DISTANCE)) {
                             factor = 2.0f * obj->radius;
                             size = factor * size;
                             result = 240.0f * size / (depth * get_perspective_tan());
-                        } else if (!has1) {
+                        } else if (!last_fades) {
                             result = dist;
                         }
                     }
@@ -896,7 +827,7 @@ void *stage_select_lod_model_with_fade(CourseModelSet *lod_table, u32 *out_flags
             }
         }
     } else {
-        if (depth < 1.1920929e-07f) {
+        if (depth < FLT_EPSILON) {
             i = 0;
         } else {
             f32 factorB = 2.0f * obj->radius;
@@ -907,17 +838,17 @@ void *stage_select_lod_model_with_fade(CourseModelSet *lod_table, u32 *out_flags
             for (i = 0; i < draw_lod_count; i++, e++) {
                 t = e->threshold / half_height;
                 if (size > t * k) {
-                    if (has1) {
+                    if (last_fades) {
                         result = 240.0f * size / k;
                         p = tbl->lods + lod_count - 1;
                         prev_threshold = p[-1].threshold;
                         t = (result - prev_threshold) / (p->threshold - prev_threshold);
-                        *outF = stage_clamp_lod_fade(t, 0.0f, 1.0f) ;
+                        *outF = clampf(t, 0.0f, 1.0f) ;
                     }
-                    if (has40) {
-                        if (tbl->flags & 0x80) {
+                    if (fades_twice) {
+                        if (tbl->flags & LODS_SECOND_BY_DISTANCE) {
                             result = dist;
-                        } else if (!has1) {
+                        } else if (!last_fades) {
                             result = 240.0f * size / k;
                         }
                     }
@@ -926,7 +857,7 @@ void *stage_select_lod_model_with_fade(CourseModelSet *lod_table, u32 *out_flags
             }
         }
     }
-    if (e->model != ((void *)0) && i < draw_lod_count) {
+    if (e->model != NULL && i < draw_lod_count) {
         if (coarsest && i != draw_lod_count - 1) {
             s32 j;
             for (j = i; j < draw_lod_count - 1; j++) {
@@ -937,36 +868,36 @@ void *stage_select_lod_model_with_fade(CourseModelSet *lod_table, u32 *out_flags
                 }
             }
         }
-        if (has40) {
+        if (fades_twice) {
             f32 last_threshold;
             if (*outF >= 1.0f) {
                 p = tbl->lods + count - 1;
                 last_threshold = p->threshold;
                 t = (last_threshold - result) / (last_threshold - p[-1].threshold);
-                *outF = stage_clamp_lod_fade(t, 0.0f, 1.0f);
+                *outF = clampf(t, 0.0f, 1.0f);
             }
         }
         if (*outF > 0.0f) {
-            if (out_flags != ((void *)0) ) {
+            if (out_flags != NULL) {
                 *out_flags = e->flags;
             }
             return e->model;
         }
     }
-    if (out_flags != ((void *)0) ) {
+    if (out_flags != NULL) {
         *out_flags = 0;
     }
-    return ((void *)0) ;
+    return NULL;
 }
 
-void *stage_select_lod_model_by_table(CourseModelSet *lod_table, u32 *out_flags, f32 *outF, CourseModelSet *threshold_table, f32 scale) { s32 draw_lod_count;
+AvModel *stage_select_lod_model_by_table(CourseModelSet *lod_table, u32 *out_flags, f32 *outF, CourseModelSet *threshold_table, f32 scale) { s32 draw_lod_count;
     s32 lod_count;
     CourseModelSet *tbl;
     struct AvModel *obj;
     CourseModelLod *e;
     s32 i;
-    s32 has1;
-    s32 has40;
+    s32 last_fades;
+    s32 fades_twice;
     s32 count;
     f32 result;
     f32 depth;
@@ -979,54 +910,54 @@ void *stage_select_lod_model_by_table(CourseModelSet *lod_table, u32 *out_flags,
     Vec3 pos;
     *outF = 1.0f;
     obj = lod_table->lods->model;
-    if (obj == ((void *)0) ) {
-        return ((void *)0) ;
+    if (obj == NULL) {
+        return NULL;
     }
-    if (threshold_table != ((void *)0) ) {
+    if (threshold_table != NULL) {
         tbl = threshold_table;
     } else {
         tbl = lod_table;
     }
     count = tbl->count;
-    has40 = tbl->flags & 0x40;
+    fades_twice = tbl->flags & LODS_SECOND_FADE;
     e = tbl->lods;
-    has1 = tbl->flags & 1;
-    lod_count = has40 ? count - 2 : count;
-    draw_lod_count = has1 ? lod_count - 1 : lod_count;
-    if (tbl->flags & 0x80) {
+    last_fades = tbl->flags & LODS_LAST_FADES;
+    lod_count = fades_twice ? count - 2 : count;
+    draw_lod_count = last_fades ? lod_count - 1 : lod_count;
+    if (tbl->flags & LODS_SECOND_BY_DISTANCE) {
         result = 0.0f;
     } else {
         result = main_float_max;
     }
     mathutil_mtxA_tf_point(&obj->center, &pos);
     depth = -pos.z;
-    if (lod_table->flags & 2) {
+    if (lod_table->flags & LODS_BY_DISTANCE) {
         dist = -av_system_mathutil_data->mtxA[2][3];
     } else {
         dist = depth;
     }
-    if (threshold_table != ((void *)0) ) {
+    if (threshold_table != NULL) {
         dist -= obj->radius;
     }
-    if (tbl->flags & 2) {
-        if (dist < 1.1920929e-07f) {
+    if (tbl->flags & LODS_BY_DISTANCE) {
+        if (dist < FLT_EPSILON) {
             i = 0;
         } else {
             for (i = 0; i < tbl->count; i++, e++) {
                 if (dist < e->threshold) {
-                    if (has1) {
+                    if (last_fades) {
                         result = dist;
                         p = tbl->lods + lod_count - 1;
                         prev_threshold = p[-1].threshold;
                         t = (dist - prev_threshold) / (p->threshold - prev_threshold);
-                        *outF = stage_clamp_lod_fade(t, 0.0f, 1.0f) ;
+                        *outF = clampf(t, 0.0f, 1.0f) ;
                     }
-                    if (has40) {
-                        if (!(tbl->flags & 0x80)) {
+                    if (fades_twice) {
+                        if (!(tbl->flags & LODS_SECOND_BY_DISTANCE)) {
                             factor = 2.0f * obj->radius;
                             scale = factor * scale;
                             result = 240.0f * scale / (depth * get_perspective_tan());
-                        } else if (!has1) {
+                        } else if (!last_fades) {
                             result = dist;
                         }
                     }
@@ -1035,7 +966,7 @@ void *stage_select_lod_model_by_table(CourseModelSet *lod_table, u32 *out_flags,
             }
         }
     } else {
-        if (depth < 1.1920929e-07f) {
+        if (depth < FLT_EPSILON) {
             i = 0;
         } else {
             f32 factorB = 2.0f * obj->radius;
@@ -1046,17 +977,17 @@ void *stage_select_lod_model_by_table(CourseModelSet *lod_table, u32 *out_flags,
             for (i = 0; i < draw_lod_count; i++, e++) {
                 t = e->threshold / half_height;
                 if (scaled > t * k) {
-                    if (has1) {
+                    if (last_fades) {
                         result = 240.0f * scaled / k;
                         p = tbl->lods + lod_count - 1;
                         prev_threshold = p[-1].threshold;
                         t = (result - prev_threshold) / (p->threshold - prev_threshold);
-                        *outF = stage_clamp_lod_fade(t, 0.0f, 1.0f) ;
+                        *outF = clampf(t, 0.0f, 1.0f) ;
                     }
-                    if (has40) {
-                        if (tbl->flags & 0x80) {
+                    if (fades_twice) {
+                        if (tbl->flags & LODS_SECOND_BY_DISTANCE) {
                             result = dist;
-                        } else if (!has1) {
+                        } else if (!last_fades) {
                             result = 240.0f * scaled / k;
                         }
                     }
@@ -1065,59 +996,51 @@ void *stage_select_lod_model_by_table(CourseModelSet *lod_table, u32 *out_flags,
             }
         }
     }
-    if (e->model != ((void *)0) && i < draw_lod_count) {
-        if (threshold_table != ((void *)0) ) {
-            obj = stage_get_last_lod_model( (CourseModelSet *)(lod_table));
+    if (e->model != NULL && i < draw_lod_count) {
+        if (threshold_table != NULL) {
+            obj = stage_get_last_lod_model((CourseModelSet *)(lod_table));
         }
-        if (has40) {
+        if (fades_twice) {
             f32 last_threshold;
             if (*outF >= 1.0f) {
                 p = tbl->lods + count - 1;
                 last_threshold = p->threshold;
                 t = (last_threshold - result) / (last_threshold - p[-1].threshold);
-                *outF = stage_clamp_lod_fade(t, 0.0f, 1.0f);
+                *outF = clampf(t, 0.0f, 1.0f);
             }
         }
-        if (*outF > 0.0f && obj != ((void *)0) ) {
-            if (out_flags != ((void *)0) ) {
+        if (*outF > 0.0f && obj != NULL) {
+            if (out_flags != NULL) {
                 *out_flags = e->flags;
             }
             return obj;
         }
     }
-    if (out_flags != ((void *)0) ) {
+    if (out_flags != NULL) {
         *out_flags = 0;
     }
-    return ((void *)0) ;
+    return NULL;
 }
 
-
-
-
-intptr_t stage_select_lod_model_unit_scale(void *lod_table) {
+intptr_t stage_select_lod_model_unit_scale(CourseModelSet *lod_table) {
     return stage_select_lod_model(lod_table, 0, 0, 1.0f);
 }
 
-
-void *stage_get_last_lod_model(CourseModelSet *table) {
+AvModel *stage_get_last_lod_model(CourseModelSet *table) {
     s32 index;
     CourseModelLod *entry;
 
     index = table->count - 1;
-    if ((table->flags & 1) != 0) {
+    if ((table->flags & LODS_LAST_FADES) != 0) {
         index--;
     }
-    if ((table->flags & 0x40) != 0) {
+    if ((table->flags & LODS_SECOND_FADE) != 0) {
         index -= 2;
     }
     entry = table->lods;
     entry += index;
     return entry->model;
 }
-
-
-
-
 
 void stage_update_object_anims(void) {
     CourseFile **course_file;
@@ -1127,7 +1050,6 @@ void stage_update_object_anims(void) {
     BackgroundCurve *anim;
     f32 t;
     f32 len;
-
 
     course_file = &stcoli_data;
     dst = stcoli_cell_states;
@@ -1139,21 +1061,21 @@ void stage_update_object_anims(void) {
             t = stage_state.time;
             if (!(src->anim_flags & 1)) {
                 len = src->end - src->start;
-                t -= (len * fpscr_floor(t / len));
+                t -= len * fpscr_floor(t / len);
                 t += src->start;
             }
             t /= 60.0f;
             if (anim[0].keys != 0) {
                 dst->previous_rot_x = dst->rot_x;
-                dst->rot_x = 182.044449f * bg_curve_eval(t, anim[0].count, anim[0].keys);
+                dst->rot_x = ANGLE_PER_DEGREE * bg_curve_eval(t, anim[0].count, anim[0].keys);
             }
             if (anim[1].keys != 0) {
                 dst->previous_rot_y = dst->rot_y;
-                dst->rot_y = 182.044449f * bg_curve_eval(t, anim[1].count, anim[1].keys);
+                dst->rot_y = ANGLE_PER_DEGREE * bg_curve_eval(t, anim[1].count, anim[1].keys);
             }
             if (anim[2].keys != 0) {
                 dst->previous_rot_z = dst->rot_z;
-                dst->rot_z = 182.044449f * bg_curve_eval(t, anim[2].count, anim[2].keys);
+                dst->rot_z = ANGLE_PER_DEGREE * bg_curve_eval(t, anim[2].count, anim[2].keys);
             }
             if (anim[3].keys != 0) {
                 dst->previous_offset.x = dst->pos.x - src->origin.x;
@@ -1190,8 +1112,6 @@ void stage_update_object_anims(void) {
     }
 }
 
-
-
 // Transforms the centre of each object.
 void stage_calc_object_centers(void) {
     CourseCellState *entry;
@@ -1212,75 +1132,61 @@ void stage_calc_object_centers(void) {
     }
 }
 
-
-
-
-
-
-
-
-
-
 void stage_calc_fog_anim(f32 time) {
-    BackgroundCurve *c;
-    f32 hi;
-    f32 lo;
+    BackgroundCurve *curves;
+    f32 last_time;
+    f32 first_time;
     f32 t;
     f32 len;
 
-    c = stcoli_data->fog_curves;
-    lo = main_float_max;
-    hi = 0.0f;
-    if (lo > c[0].keys[0].time) {
-        lo = c[0].keys[0].time;
+    curves = stcoli_data->fog_curves;
+    first_time = main_float_max;
+    last_time = 0.0f;
+    if (first_time > curves[0].keys[0].time) {
+        first_time = curves[0].keys[0].time;
     }
-    if (hi < c[0].keys[c[0].count - 1].time) {
-        hi = c[0].keys[c[0].count - 1].time;
+    if (last_time < curves[0].keys[curves[0].count - 1].time) {
+        last_time = curves[0].keys[curves[0].count - 1].time;
     }
-    if (lo > c[1].keys[0].time) {
-        lo = c[1].keys[0].time;
+    if (first_time > curves[1].keys[0].time) {
+        first_time = curves[1].keys[0].time;
     }
-    if (hi < c[1].keys[c[1].count - 1].time) {
-        hi = c[1].keys[c[1].count - 1].time;
+    if (last_time < curves[1].keys[curves[1].count - 1].time) {
+        last_time = curves[1].keys[curves[1].count - 1].time;
     }
-    if (lo > c[2].keys[0].time) {
-        lo = c[2].keys[0].time;
+    if (first_time > curves[2].keys[0].time) {
+        first_time = curves[2].keys[0].time;
     }
-    if (hi < c[2].keys[c[2].count - 1].time) {
-        hi = c[2].keys[c[2].count - 1].time;
+    if (last_time < curves[2].keys[curves[2].count - 1].time) {
+        last_time = curves[2].keys[curves[2].count - 1].time;
     }
-    if (lo > c[3].keys[0].time) {
-        lo = c[3].keys[0].time;
+    if (first_time > curves[3].keys[0].time) {
+        first_time = curves[3].keys[0].time;
     }
-    if (hi < c[3].keys[c[3].count - 1].time) {
-        hi = c[3].keys[c[3].count - 1].time;
+    if (last_time < curves[3].keys[curves[3].count - 1].time) {
+        last_time = curves[3].keys[curves[3].count - 1].time;
     }
-    if (lo > c[4].keys[0].time) {
-        lo = c[4].keys[0].time;
+    if (first_time > curves[4].keys[0].time) {
+        first_time = curves[4].keys[0].time;
     }
-    if (hi < c[4].keys[c[4].count - 1].time) {
-        hi = c[4].keys[c[4].count - 1].time;
+    if (last_time < curves[4].keys[curves[4].count - 1].time) {
+        last_time = curves[4].keys[curves[4].count - 1].time;
     }
-    lo *= 60.0f;
-    hi *= 60.0f;
-    t = time - lo;
-    len = hi - lo;
-    t -= (len * fpscr_floor(t / len));
-    t += lo;
+    first_time *= 60.0f;
+    last_time *= 60.0f;
+    t = time - first_time;
+    len = last_time - first_time;
+    t -= len * fpscr_floor(t / len);
+    t += first_time;
     t /= 60.0f;
-    stage_course_fog.key.start = bg_curve_eval(t, c[0].count, c[0].keys);
-    stage_course_fog.key.end = bg_curve_eval(t, c[1].count, c[1].keys);
-    stage_course_fog.key.r = 255.0f * bg_curve_eval(t, c[2].count, c[2].keys);
-    stage_course_fog.key.g = 255.0f * bg_curve_eval(t, c[3].count, c[3].keys);
-    stage_course_fog.key.b = 255.0f * bg_curve_eval(t, c[4].count, c[4].keys);
+    stage_course_fog.key.start = bg_curve_eval(t, curves[0].count, curves[0].keys);
+    stage_course_fog.key.end = bg_curve_eval(t, curves[1].count, curves[1].keys);
+    stage_course_fog.key.r = 255.0f * bg_curve_eval(t, curves[2].count, curves[2].keys);
+    stage_course_fog.key.g = 255.0f * bg_curve_eval(t, curves[3].count, curves[3].keys);
+    stage_course_fog.key.b = 255.0f * bg_curve_eval(t, curves[4].count, curves[4].keys);
 }
 
-
 #ifndef REL_MAIN_REL_SCREEN_EFFECT_H
-#define REL_MAIN_REL_SCREEN_EFFECT_H
-
-
-/* Non-owning section view; the original member objects keep their definitions. */
 
 // screen_effect_str_screen_effect_c: .data size 0x44, 6 refs from screen_effect.c (own data block)
 
@@ -1289,7 +1195,6 @@ void stage_calc_fog_anim(f32 time) {
 // light_max_objects: .bss size 0x18, 5 refs from screen_effect.c
 
 // screen_effect_mode_images: .data size 0x108, 5 refs from screen_effect.c
-
 
 // stage_model_archive: .bss size 0x4, 4 refs from screen_effect.c
 
@@ -1312,7 +1217,7 @@ static void stage_calc_select_bounds(void) {
     count = 0;
     for (i = 0; i < stage_model_archive->count; i++) {
         model = stage_model_archive->entries[i].model;
-        if (strstr(stage_model_archive->entries[i].name, str_grid) == 0) {
+        if (strstr(stage_model_archive->entries[i].name, "GRID") == 0) {
             radius = MAX(model->radius, radius);
             count++;
             psvec_add(sum, &model->center, sum);
@@ -1327,7 +1232,7 @@ static void stage_calc_select_bounds(void) {
 }
 
 void stage_load(u32 course) {
-    LoadArgs args = {0};
+    AvModelArchive **archives[4] = {0}; /* ends with a null */
     char texture_file[32];
     char file[32];
 
@@ -1347,12 +1252,12 @@ void stage_load(u32 course) {
     if (!stage_skip_background_load) {
         background_load(course);
     }
-    args.a = &stage_model_archive;
-    args.b = &scene_models[SCENE_MODELS_RACE];
+    archives[0] = &stage_model_archive;
+    archives[1] = &scene_models[SCENE_MODELS_RACE];
     if (!stage_skip_background_load) {
-        args.c = &background_model_archive;
+        archives[2] = &background_model_archive;
     }
-    stcoli_bind_groups(&args);
+    stcoli_bind_groups(archives);
     stage_state.course_id = course;
     stage_skip_background_load = 0;
     stage_init_objects();
@@ -1361,9 +1266,6 @@ void stage_load(u32 course) {
     background_init();
     stage_state.frame = 0;
 }
-
-
-
 
 // Returns the loaded course number.
 s16 stage_get_course_id(void) {
@@ -1384,18 +1286,18 @@ void stage_preload(s32 stage, int value) {
     sprintf(text_a, "%sst%02d.tpl.lz", "stage/", stage);
     sprintf(text_b, "%sst%02d.gma.lz", "stage/", stage);
     if (value == 0) {
-        load_queue_file(text_a, 1);
-        load_queue_file(text_b, 1);
+        load_queue_file(text_a, LOAD_CMD_FILE);
+        load_queue_file(text_b, LOAD_CMD_FILE);
         stcoli_preload(stage, 0);
     } else {
-        load_queue_file(text_a, 2);
-        load_queue_file(text_b, 2);
+        load_queue_file(text_a, LOAD_CMD_FILE_LOCKED);
+        load_queue_file(text_b, LOAD_CMD_FILE_LOCKED);
         stcoli_preload(stage, 1);
     }
     load_set_lock_new_slots(value);
     live_camera_preload_data(stage);
     sprintf(text_a, "enemy_line/line%02d.bin", stage);
-    load_queue_file(text_a, 1);
+    load_queue_file(text_a, LOAD_CMD_FILE);
     load_set_lock_new_slots(0);
 }
 
@@ -1412,8 +1314,6 @@ void stage_unlock_files(s32 stage) {
     load_unlock_file(collision_path);
 }
 
-
-
 void stage_preload_select(s32 lock) {
     char text_a[0x20];
     char text_b[0x20];
@@ -1427,11 +1327,11 @@ void stage_preload_select(s32 lock) {
             sprintf(text_a, "%sselst%02d.tpl.lz", "stage/", index);
             sprintf(text_b, "%sselst%02d.gma.lz", "stage/", index);
             if (lock == 0) {
-                load_queue_file(text_a, 1);
-                load_queue_file(text_b, 1);
+                load_queue_file(text_a, LOAD_CMD_FILE);
+                load_queue_file(text_b, LOAD_CMD_FILE);
             } else {
-                load_queue_file(text_a, 2);
-                load_queue_file(text_b, 2);
+                load_queue_file(text_a, LOAD_CMD_FILE_LOCKED);
+                load_queue_file(text_b, LOAD_CMD_FILE_LOCKED);
             }
         }
         i++;
@@ -1474,16 +1374,7 @@ void stage_unload_select(void) {
     stage_state.course_id = -1;
 }
 
-
-
 #include "game/scene_work.h"
-
-
-
-
-
-
-
 
 static inline void stage_draw_select_models(void) {
     s32 i;
@@ -1492,8 +1383,8 @@ static inline void stage_draw_select_models(void) {
     for (i = 0; i < (u32)stage_model_archive->count; i++) {
         model = stage_model_archive->entries[i].model;
         if (mode_current == MD_CUSTOMIZE) {
-            if (strstr(stage_model_archive->entries[i].name, str_grid) == 0) {
-                objput_set_mul_color(0.9960784316062927f, 0.800000011920929f, 0.9411764740943909f, 0.8999999761581421f);
+            if (strstr(stage_model_archive->entries[i].name, "GRID") == 0) {
+                objput_set_mul_color(0.99607843f, 0.8f, 0.9411765f, 0.9f);
                 objput_draw_model_immediate(model);
                 objput_set_mul_color(1.0f, 1.0f, 1.0f, 1.0f);
             }
@@ -1516,7 +1407,7 @@ static void stage_draw_select_model(s32 spin) {
         if (spin == 0) {
             alpha = (stage_select_spin_angle & 0x3F) / 63.0f;
         }
-        mathutil_mtxA_rotate_y((s16)(stage_select_spin_angle + 0x4000));
+        mathutil_mtxA_rotate_y((stage_select_spin_angle + 0x4000));
         mathutil_mtxA_translate_xyz(-stage_select_bounds[0], -stage_select_bounds[1], -stage_select_bounds[2]);
         objput_set_alpha(alpha);
         gxutil_load_pos_nrm_mtxA();
@@ -1529,10 +1420,10 @@ void stage_draw_select(s32 lit, s32 spin, u32 x, u32 y, u32 w, u32 h, f32 scale)
     f32 viewport[6];
     Vec3 at;
     Vec3 eye;
-    u32 sx;
-    u32 sy;
-    u32 sw;
-    u32 sh;
+    u32 scissor_x;
+    u32 scissor_y;
+    u32 scissor_w;
+    u32 scissor_h;
     s32 angle;
     f32 radius;
     f32 half_fov;
@@ -1556,7 +1447,7 @@ void stage_draw_select(s32 lit, s32 spin, u32 x, u32 y, u32 w, u32 h, f32 scale)
     }
     mathutil_mtx_copy(av_system_mathutil_data->mtxB, mtx);
     GXGetViewportv(viewport);
-    GXGetScissor(&sx, &sy, &sw, &sh);
+    GXGetScissor(&scissor_x, &scissor_y, &scissor_w, &scissor_h);
     save_perspective();
     frustum_save();
     angle = (s16)stage_select_spin_angle + 0x4000;
@@ -1570,7 +1461,7 @@ void stage_draw_select(s32 lit, s32 spin, u32 x, u32 y, u32 w, u32 h, f32 scale)
     set_perspective(55.0f, 1.2f, 0.1f, 90000.0f);
     GXSetViewport(x, y, w, h, 0.0f, 1.0f);
     gx_cache_set_scissor(x, y, w, h);
-    half_fov = 5006.22216796875f;
+    half_fov = 5006.222f;
     dist = (scale * radius) / mathutil_tan(half_fov);
     psvec_sub(&eye, &at, &game_scene_work->scratchVec);
     mathutil_vec_normalize_len(&game_scene_work->scratchVec);
@@ -1583,11 +1474,10 @@ void stage_draw_select(s32 lit, s32 spin, u32 x, u32 y, u32 w, u32 h, f32 scale)
     stage_draw_select_model(spin);
     frustum_restore();
     restore_perspective();
-    gx_cache_set_scissor(sx, sy, sw, sh);
+    gx_cache_set_scissor(scissor_x, scissor_y, scissor_w, scissor_h);
     GXSetViewport(viewport[0], viewport[1], viewport[2], viewport[3], viewport[4], viewport[5]);
     mathutil_mtx_copy(mtx, av_system_mathutil_data->mtxB);
 }
-
 
 /* LOST CODE (docs/LOST_CODE.md): the function that used these two strings is gone. Only the strings are left.
  * STRIPPED-FUNCTION STAND-IN, not original code: keeps two .data strings that no function in any region

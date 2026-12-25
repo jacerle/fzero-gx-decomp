@@ -1,3 +1,12 @@
+#include "game/track_id.h"
+#include "game/machine_kinds.h"
+#include "game/race_mode.h"
+#include "game/sound_id.h"
+#include "dolphin/gx/GXEnum.h"
+#include "game/sprite_flags.h"
+#include "game/image_id.h"
+#include "game/screen_rect.h"
+#include "game/float_constants.h"
 #include "rel/main_rel/sprite_api.h"
 #include "game/main_rel/ax_course_record.h"
 #include "rel/main_rel/spline_c_api.h"
@@ -54,10 +63,7 @@
 
 /* pilotpoint.c: the pilot point screen after a race (fze.pilotpoint.rel, one translation unit) */
 
-
 #include "game/game_main.h"
-
-
 
 #include "game/pad.h"
 #include "font_color.h"
@@ -77,27 +83,18 @@ extern f32 mathutil_sin(s32);
 
 #include "game/pilotpoint/pilotpoint_types.h"
 
-
 extern void mathutil_mtxA_rotate_x(s32);
 extern void mathutil_mtxA_rotate_y(s32);
 #include "game/mode.h"
 
 #include "game/sound_streams.h"
 
-
-extern void bitmap_destroy_heap(int);
-extern void game_get_race_state(RaceState *);
-extern void sprite_draw_nine_slice(FontDrawPacket *, f32, f32, f32, f32);
 #include "game/pad_state.h"
 extern s32 memcard_enabled;
-extern void sprite_set_cell(FontDrawPacket *, u32, s16, s16);
 extern int memcard_get_game_card_serial(s64 *serial);
 
 extern u8 pilotpoint_get_player_index(void);
 extern void pilotpoint_result_noop(void);
-
-
-
 
 /* Lap-rank sprite of one score category: name table, position and scale. */
 typedef struct PPScoreSprite {
@@ -132,18 +129,24 @@ typedef struct PPScoreRow {
     s32 wait_frames;
 } PPScoreRow;
 extern u8 pilotpoint_has_password(void);
-extern u32 game_rand_seed;
+#include "game/rand.h"
 
 #include "game/part_info.h"
 
 
+/* PPReward.kind; the three parts are in the order of the part kinds */
+enum {
+    REWARD_COURSE,
+    REWARD_MACHINE,
+    REWARD_BODY,
+    REWARD_COCKPIT,
+    REWARD_BOOSTER,
+    REWARD_MUSIC,
+    REWARD_TICKETS,
+    REWARD_LIST_END = -1,
+};
 
-
-extern void sels_disp_param_graph(s16 x, s16 y, s16 z, void *rec, s32 image, GXColor color, FontVertexCallback callback, f32 alpha);
-
-extern s32 memcard_enabled;
-
-/* one ticket reward: kind -1 ends the list; 0 machine part, 1 character, 2-4 parts, 5 BGM, 6 tickets */
+/* one reward that is shown */
 typedef struct PPReward {
     s16 kind;
     u8 id;
@@ -194,6 +197,22 @@ s16 pilotpoint_get_offer_pilots(s16 *out);
 
 Rob *pilotpoint_get_preview_pilot(void);
 Rob *pilotpoint_get_pilot_not_kept(void);
+/* groups of pilotpoint_garage_texts */
+enum {
+    GARAGE_TEXT_SELECT,
+    GARAGE_TEXT_EXCHANGE,
+    GARAGE_TEXT_PILOT_POINTS,
+    GARAGE_TEXT_BODY_PARTS,
+    GARAGE_TEXT_COCKPIT_PARTS,
+    GARAGE_TEXT_BOOST_PARTS,
+    GARAGE_TEXT_BODY,
+    GARAGE_TEXT_COCKPIT,
+    GARAGE_TEXT_BOOST,
+    GARAGE_TEXT_GRIP,
+    GARAGE_TEXT_PILOT,
+    GARAGE_TEXT_WEIGHT,
+    GARAGE_TEXT_EXIT
+};
 char *pilotpoint_get_text(s16, s16);
 /* names of the link states, for the debug display */
 char *pilotpoint_link_state_names[45] = {
@@ -327,14 +346,14 @@ char *pilotpoint_memcard_texts[29][6] = {
     {"Please insert the Memory Card\nbefore you insert the F-ZERO LICENSE CARD.\n", "Read Write falied GER", "Read Write failed FRA", "Read Write failed SPA", "Read Write failed ITA", "\x83\x81\x83\x82\x83\x8A\x81|\x83J\x81[\x83h\x82\xF0\x82\xB2\x8Eg\x97p\x82\xB7\x82\xE9\x95\xFB\x82\xCD\x83\x81\x83\x82\x83\x8A\x81[\x83J\x81[\x83h\x82\xF0\x90\xE6\x82\xC9\x8D\xB7\x82\xB5\x82\xC4\x82\xAD\x82\xBE\x82\xB3\x82\xA2"},
 };
 PPOffer pilotpoint_offer_templates[8] = {
-    {-1, 0x24},
-    {-1, 0x8},
-    {-1, 0x2A},
-    {-1, 0x8},
-    {-1, 0x2A},
-    {-1, 0x8},
-    {-1, 0x2A},
-    {-1, 0x30},
+    {-1, OFFER_EXIT | OFFER_LAST_OF_ROW},
+    {-1, OFFER_PART},
+    {-1, OFFER_SAME_CHOICE | OFFER_PART | OFFER_LAST_OF_ROW},
+    {-1, OFFER_PART},
+    {-1, OFFER_SAME_CHOICE | OFFER_PART | OFFER_LAST_OF_ROW},
+    {-1, OFFER_PART},
+    {-1, OFFER_SAME_CHOICE | OFFER_PART | OFFER_LAST_OF_ROW},
+    {-1, OFFER_PILOT | OFFER_LAST_OF_ROW},
 };
 PPScoreSprite pilotpoint_parts_gained_sprite = {pilotpoint_label_parts_gained_texts, 533, 337, 0.45f, 0.55f};
 PPScoreSprite pilotpoint_label_sprites[14] = {
@@ -390,13 +409,13 @@ s16 pilotpoint_unused_s16_thirty = 30;
 s16 pilotpoint_part_lod = 1;
 u32 pilotpoint_part_lod_mask = 0x2;
 u32 pilotpoint_unused_u32_bit16 = 0x10000;
-u32 pilotpoint_pilot_lod_mask = 0x40000000;
-u32 pilotpoint_pilot_color_mask = 0x80000000;
+u32 pilotpoint_pilot_lod_mask = ROB_LOD_MASK(1);
+u32 pilotpoint_pilot_color_mask = ROB_COLOR_MASK(0);
 s32 pilotpoint_garage_disp_event = -1;
 s32 pilotpoint_rob_events[6] = {-1, -1, -1, -1, -1, -1};
-u32 pilotpoint_reward_kind0_images[6] = {0x8D00, 0x8D01, 0x8D02, 0x8D03, 0x8D04, 0x8D05};
-u32 pilotpoint_reward_part_images[3] = {0x8D12, 0x8D11, 0x8D13};
-u32 pilotpoint_reward_kind1_images[10] = {0x8D06, 0x8D07, 0x8D08, 0x8D09, 0x8D0A, 0x8D0B, 0x8D0C, 0x8D0D, 0x8D0E, 0x8D0F};
+u32 pilotpoint_reward_kind0_images[6] = {BMP_ITEM_COURSE00, BMP_ITEM_COURSE01, BMP_ITEM_COURSE02, BMP_ITEM_COURSE03, BMP_ITEM_COURSE04, BMP_ITEM_COURSE05};
+u32 pilotpoint_reward_part_images[3] = {BMP_ITEM_PART01, BMP_ITEM_PART00, BMP_ITEM_PART02};
+u32 pilotpoint_reward_kind1_images[10] = {BMP_ITEM_MACHINE00, BMP_ITEM_MACHINE01, BMP_ITEM_MACHINE02, BMP_ITEM_MACHINE03, BMP_ITEM_MACHINE04, BMP_ITEM_MACHINE05, BMP_ITEM_MACHINE06, BMP_ITEM_MACHINE07, BMP_ITEM_MACHINE08, BMP_ITEM_MACHINE09};
 
 s32 pilotpoint_submode_timer = 0;
 s32 pilotpoint_result_skipped = 0;
@@ -404,7 +423,7 @@ s32 pilotpoint_result_frame = 0;
 s32 pilotpoint_result_row_y = 0;
 s32 pilotpoint_result_row_count = 0;
 void *pilotpoint_light_buffer = 0;
-void *pilotpoint_machine_get_ring_model = NULL;
+AvModel *pilotpoint_machine_get_ring_model = NULL;
 TaskManager *pilotpoint_calc_event_manager;
 TaskManager *pilotpoint_disp_event_manager;
 s32 pilotpoint_prepare_frame_width;
@@ -437,7 +456,7 @@ s16 pilotpoint_offer_pilot_count;
 s16 pilotpoint_part_model_count;
 s16 pilotpoint_pilot_model_count;
 MachineRecord pilotpoint_preview_record __attribute__((aligned(32)));
-void *pilotpoint_preview_part_models; /* MachineParts records */
+MachineParts *pilotpoint_preview_part_models; /* MachineParts records */
 MachineParts *pilotpoint_offer_part_models;
 RenderView *pilotpoint_offer_part_views;
 RenderView *pilotpoint_offer_pilot_views;
@@ -448,8 +467,8 @@ RenderView pilotpoint_pilot_view[1];
 s32 pilotpoint_garage_intro_timer;
 s32 pilotpoint_garage_intro_shown;
 CameraState pilotpoint_camera;
-PPRect pilotpoint_offer_pilot_scissor;
-PPRect pilotpoint_preview_pilot_scissor;
+ScreenRect pilotpoint_offer_pilot_scissor;
+ScreenRect pilotpoint_preview_pilot_scissor;
 s32 pilotpoint_next_submode;
 PPReward pilotpoint_rewards[54];
 
@@ -474,10 +493,10 @@ void _prolog(void) {
     event_set("LightMain", LightMain, pilotpoint_light_buffer, 2);
 
     scene_models_load(SCENE_MODELS_SEL);
-    bitmap_create_heap(2);
+    bitmap_create_heap(IMAGE_GROUP_ADVAC);
     load_mode_bitmaps(13);
     load_mode_bitmaps(1);
-    bitmap_cache_open(2, 0);
+    bitmap_cache_open(IMAGE_GROUP_ADVAC, 0);
 
     mode_next_submode = SMD_PP_PREPARE;
     screen_fade_set_alpha(0.0f);
@@ -485,7 +504,7 @@ void _prolog(void) {
     debug_text_clear();
     sound_scene_begin();
 
-    sound_bgm_play(sound_streams->bgm, 0x1F);
+    sound_bgm_play(sound_streams->bgm, TRACK_POINT);
     pilotpoint_get_player_index();
     game_get_race_state(&race);
 }
@@ -497,10 +516,10 @@ void _epilog(void) {
     event_exit();
     event_set_manager(pilotpoint_disp_event_manager);
     event_exit();
-    bitmap_cache_close(2);
+    bitmap_cache_close(IMAGE_GROUP_ADVAC);
     load_free_mode_bitmaps(1);
     load_free_mode_bitmaps(13);
-    bitmap_destroy_heap(2);
+    bitmap_destroy_heap(IMAGE_GROUP_ADVAC);
     scene_models_free(SCENE_MODELS_SEL);
     sound_scene_end();
     alloc_free_to_heap(__OSCurrHeap, pilotpoint_light_buffer, "pilotpoint.c", 860);
@@ -552,10 +571,10 @@ void pilotpoint_prepare_init(void) {
     pilotpoint_prepare_frame_width_step = 16;
     pilotpoint_prepare_frame_height_step = 16;
     pilotpoint_prepare_fade_timer = 12;
-    race_select.flags = old_flags | 0x40000000;
+    race_select.flags = old_flags | SELECT_AX;
     sels_set_time_limit(539);
     race_select.flags = old_flags;
-    sound_se_play(0xA9110000);
+    sound_se_play(SE_CALL_PILOTPOINT_PREPARE);
 }
 /* fzgx:end pilotpoint_prepare_init */
 
@@ -596,15 +615,15 @@ void pilotpoint_prepare_main(void) {
     packet = sprite_default_packet;
     label_x = 167.0f;
     label_y = 38.0f;
-    packet.image = 0x9205;
+    packet.image = BMP_PIL_TOP_POINTS;
     packet.x = label_x;
     packet.y = label_y;
     packet.z = 90.0f;
-    packet.flags = 10;
+    packet.flags = SPRITE_CENTER;
     SprToBuf(&packet);
     packet = sprite_default_packet;
-    packet.image = 0x9E2B;
-    packet.flags = 10;
+    packet.image = BMP_SELAC_DATA_WAKU2;
+    packet.flags = SPRITE_CENTER;
     pilotpoint_prepare_frame_height += pilotpoint_prepare_frame_height_step;
     if (pilotpoint_prepare_frame_height > 190) {
         pilotpoint_prepare_frame_height = 190;
@@ -743,9 +762,9 @@ void pilotpoint_result_point_init(void) {
     pilotpoint_score_counters[0].cur = player->place_points / 10 * 10;
     pilotpoint_score_counters[1].cur = player->destroy_points / 10 * 10;
     pilotpoint_score_counters[2].cur = player->total_time_points / 10 * 10;
-    if (race.mode == 2) {
+    if (race.mode == RACE_MODE_TIME_ATTACK) {
         rank = ranking_get_new_record_index() + 1;
-        if (rank == 0 || (race.flags & 0x1000) == 0) {
+        if (rank == 0 || (race.flags & RACE_FLAG_SHOW_RESULTS) == 0) {
             pilotpoint_score_counters[3].cur = 0;
         } else if (rank == 1) {
             pilotpoint_score_counters[3].cur = 5000;
@@ -779,7 +798,7 @@ void pilotpoint_result_point_init(void) {
     } else {
         pilotpoint_score_counters[8].cur = 0;
     }
-    if (race.mode == 2) {
+    if (race.mode == RACE_MODE_TIME_ATTACK) {
         if (ghost_get_staff_result() == 1 && player->race_places[0] != 254) {
             pilotpoint_score_counters[9].cur = 50000;
         } else {
@@ -789,7 +808,7 @@ void pilotpoint_result_point_init(void) {
         pilotpoint_score_counters[9].cur = 0;
     }
     pilotpoint_score_counters[10].cur = player->special_points / 10 * 10;
-    if (race.mode == 2 && ghost_get_staff_result() == 0 && ghost_get_result() == 1) {
+    if (race.mode == RACE_MODE_TIME_ATTACK && ghost_get_staff_result() == 0 && ghost_get_result() == 1) {
         if (race_select.ghost_choice == 3) {
             pilotpoint_score_counters[10].cur += 3000;
         } else if (race_select.ghost_choice == 2) {
@@ -800,7 +819,7 @@ void pilotpoint_result_point_init(void) {
     }
     race_select.ghost_choice = 0;
     pilotpoint_result_row_count = 0;
-    mask = (race_select.mode == 9) ? 1 : 2;
+    mask = (race_select.mode == SELECT_MODE_AX_RACE) ? 1 : 2;
     for (i = 0, row = pilotpoint_score_rows; i < 14; i++, row++) {
         score = &pilotpoint_score_counters[row->index];
         if (score->cur + score->remaining != 0 || row->hide_if_zero == 0) {
@@ -869,7 +888,7 @@ void pilotpoint_result_point_init(void) {
     pilotpoint_submode_timer = 0x924;
     pilotpoint_result_frame = 0;
     pilotpoint_result_skipped = 0;
-    race_select.flags = oldFlags | 0x40000000;
+    race_select.flags = oldFlags | SELECT_AX;
     sels_set_time_limit(0x923);
     race_select.flags = oldFlags;
 }
@@ -904,15 +923,15 @@ void pilotpoint_result_point_main(void) {
     sels_disp_ac_button_guide(0x1000000, 1);
     sels_disp_message_bar_full(pilotpoint_help_message_texts[main_language]);
     pkt = sprite_default_packet;
-    pkt.image = 0x9205;
+    pkt.image = BMP_PIL_TOP_POINTS;
     pkt.x = 167.0f;
     pkt.y = 38.0f;
     pkt.z = 90.0f;
-    pkt.flags = 10;
+    pkt.flags = SPRITE_CENTER;
     SprToBuf(&pkt);
     frame = sprite_default_packet;
-    frame.image = 0x9E2B;
-    frame.flags = 10;
+    frame.image = BMP_SELAC_DATA_WAKU2;
+    frame.flags = SPRITE_CENTER;
     frame.x = 320.0f;
     frame.y = 96.0f;
     sprite_draw_nine_slice(&frame, 396.0f, 38.0f, 8.0f, 8.0f);
@@ -974,9 +993,9 @@ void pilotpoint_result_point_main(void) {
     frame.y = 380.0f;
     sprite_draw_nine_slice(&frame, 30.0f, 30.0f, 8.0f, 8.0f);
 
-    mask = (race_select.mode == 9) ? 1 : 2;
+    mask = (race_select.mode == SELECT_MODE_AX_RACE) ? 1 : 2;
     font_reset();
-    font_enable_flags(0x80000000);
+    font_enable_flags(FONT_PROPORTIONAL);
     font_set_space_scale(0.5f);
     font_set_style(2);
     if (pilotpoint_rank_up_pending != 0 && pilotpoint_rank_up_timer < 120) {
@@ -990,78 +1009,60 @@ void pilotpoint_result_point_main(void) {
     }
 
     font_set_scale(0.5f, 0.5f);
-    font_set_align(8);
-    {
-        GXColor c = {0xA0, 0xFF, 0x00, 0xFF};
-        font_set_color(c);
-    }
+    font_set_align(TEXT_LEFT | TEXT_MIDDLE);
+    font_set_color((GXColor){0xA0, 0xFF, 0x00, 0xFF});
     font_set_pos(136.0f, 96.0f);
     font_printf("%s ", pilotpoint_name_texts[main_language]);
     font_set_scale(0.5f, 0.55f);
-    {
-        GXColor c = {0xFF, 0xFF, 0xFF, 0x00};
-        font_set_color(c);
-    }
+    font_set_color((GXColor){0xFF, 0xFF, 0xFF, 0x00});
     font_printf_fit_width(108.0f, "%s", pilotpoint_pilot_name);
     font_set_alpha(1.0f);
 
     font_set_scale(0.5f, 0.5f);
-    {
-        GXColor c = {0xA0, 0xFF, 0x00, 0xFF};
-        font_set_color(c);
-    }
+    font_set_color((GXColor){0xA0, 0xFF, 0x00, 0xFF});
     font_set_pos(300.0f, 96.0f);
     font_printf_fit_width(80.0f, "%s ", pilotpoint_pilot_rank_texts[main_language]);
     font_set_scale(0.5f, 0.55f);
-    {
-        GXColor c = {0xFF, 0xFF, 0xFF, 0x00};
-        font_set_color(c);
-    }
+    font_set_color((GXColor){0xFF, 0xFF, 0xFF, 0x00});
     font_set_alpha(alpha);
     font_set_pos(400.0f, 96.0f);
     font_printf_fit_width(108.0f, "%s", pilotpoint_old_title);
     pkt = sprite_default_packet;
-    pkt.image = 0x9500;
+    pkt.image = BMP_RANK_ICON;
     sprite_set_cell_grid(0, 0, 20, 20, 10, 4);
     sprite_set_cell(&pkt, pkt.image, pilotpoint_old_rank % 10, pilotpoint_old_rank / 10);
     pkt.x = 388.0f;
     pkt.y = 97.0f;
     pkt.z = 0.05f;
-    pkt.flags = 10;
+    pkt.flags = SPRITE_CENTER;
     pkt.alpha = alpha;
     SprToBuf(&pkt);
     font_set_alpha(1.0f);
 
     font_set_scale(0.5f, 0.5f);
-    {
-        GXColor c = {0xA0, 0xFF, 0x00, 0xFF};
-        font_set_color(c);
-    }
+    font_set_color((GXColor){0xA0, 0xFF, 0x00, 0xFF});
     font_set_pos(300.0f, 96.0f);
     font_printf_fit_width(80.0f, "%s ", pilotpoint_pilot_rank_texts[main_language]);
     font_set_scale(0.5f, 0.55f);
-    {
-        GXColor c = {0xFF, 0xFF, 0xFF, 0x00};
-        font_set_color(c);
-    }
+    font_set_color((GXColor){0xFF, 0xFF, 0xFF, 0x00});
     alpha = 1.0f - alpha;
     font_set_alpha(alpha);
     font_set_pos(400.0f, 96.0f);
     font_printf_fit_width(108.0f, "%s", pilotpoint_new_title);
     pkt = sprite_default_packet;
-    pkt.image = 0x9500;
+    pkt.image = BMP_RANK_ICON;
     sprite_set_cell_grid(0, 0, 20, 20, 10, 4);
     sprite_set_cell(&pkt, pkt.image, pilotpoint_new_rank % 10, pilotpoint_new_rank / 10);
     pkt.x = 388.0f;
     pkt.y = 97.0f;
     pkt.z = 0.05f;
-    pkt.flags = 10;
+    pkt.flags = SPRITE_CENTER;
     pkt.alpha = alpha;
     SprToBuf(&pkt);
     font_set_alpha(1.0f);
 
     font_reset();
-    font_enable_flags(0x80000000);
+    font_enable_flags(FONT_PROPORTIONAL);
     font_set_space_scale(0.5f);
     row = pilotpoint_score_rows;
     pilotpoint_result_row_y = 139;
@@ -1072,11 +1073,8 @@ void pilotpoint_result_point_main(void) {
         sprite = &pilotpoint_label_sprites[row->index];
         shown = 0;
         if ((score->cur + score->remaining != 0 || row->hide_if_zero == 0) && (row->mask & (u8)mask)) {
-            {
-                GXColor c = {0xA0, 0xFF, 0x00, 0xFF};
-                font_set_color(c);
-            }
-            font_set_align(8);
+            font_set_color((GXColor){0xA0, 0xFF, 0x00, 0xFF});
+            font_set_align(TEXT_LEFT | TEXT_MIDDLE);
             if (sprite->y == 0) {
                 font_set_pos(sprite->x, pilotpoint_result_row_y);
             } else {
@@ -1092,18 +1090,12 @@ void pilotpoint_result_point_main(void) {
             }
             if (t > 0.0f && sprite->x != -1 && sprite->y != -1) {
                 if (t < 1.0f) {
-                    sound_se_play(0xA9010900);
+                    sound_se_play(SE_POINTS_ROW_APPEAR);
                 }
                 if (row->index == 13 && scores[13].cur <= 0) {
-                    {
-                        GXColor c = {0xFF, 0x80, 0x80, 0xFF};
-                        font_set_color(c);
-                    }
+                    font_set_color((GXColor){0xFF, 0x80, 0x80, 0xFF});
                     pilotpoint_draw_points_label(&pilotpoint_parts_gained_sprite, 1.0f);
-                    {
-                        GXColor c = {0xA0, 0xFF, 0x00, 0xFF};
-                        font_set_color(c);
-                    }
+                    font_set_color((GXColor){0xA0, 0xFF, 0x00, 0xFF});
                 } else {
                     pilotpoint_draw_points_label(sprite, t);
                     if (row->index != 11 && (u32)(row->index - 12) > 1) {
@@ -1112,11 +1104,8 @@ void pilotpoint_result_point_main(void) {
                 }
             }
             elapsed += row->sprite_frames;
-            font_set_align(10);
-            {
-                GXColor c = {0xFF, 0xFF, 0xFF, 0x00};
-                font_set_color(c);
-            }
+            font_set_align(TEXT_RIGHT | TEXT_MIDDLE);
+            font_set_color((GXColor){0xFF, 0xFF, 0xFF, 0x00});
             if (score->y == 0) {
                 font_set_pos(score->x, pilotpoint_result_row_y);
             } else {
@@ -1137,7 +1126,7 @@ void pilotpoint_result_point_main(void) {
                             score->cur += score->remaining;
                             scores[11].cur += score->remaining;
                             if (score->step != 0 || score->remaining != 0) {
-                                sound_se_play(0xA9010B00);
+                                sound_se_play(SE_SCORE_COUNT_END);
                             }
                             score->remaining = 0;
                             score->step = 0;
@@ -1145,14 +1134,14 @@ void pilotpoint_result_point_main(void) {
                             score->cur += score->step;
                             scores[11].cur += score->step;
                             score->remaining -= score->step;
-                            sound_se_play(0xA9010A00);
+                            sound_se_play(SE_SCORE_COUNT);
                         }
                     } else {
                         if (score->remaining >= score->step) {
                             score->cur += score->remaining;
                             scores[11].cur += score->remaining;
                             if (score->step != 0 || score->remaining != 0) {
-                                sound_se_play(0xA9010B00);
+                                sound_se_play(SE_SCORE_COUNT_END);
                             }
                             score->remaining = 0;
                             score->step = 0;
@@ -1160,7 +1149,7 @@ void pilotpoint_result_point_main(void) {
                             score->cur += score->step;
                             scores[11].cur += score->step;
                             score->remaining -= score->step;
-                            sound_se_play(0xA9010A00);
+                            sound_se_play(SE_SCORE_COUNT);
                         }
                     }
                 }
@@ -1186,7 +1175,7 @@ void pilotpoint_result_point_main(void) {
                 bank[12].cur += scores[11].cur;
                 pilotpoint_points += scores[11].cur;
                 if (scores[11].step != 0 || scores[11].cur != 0) {
-                    sound_se_play(0xA9010800);
+                    sound_se_play(SE_POINTS_COUNT_END);
                 }
                 scores[11].step = 0;
                 scores[11].cur = 0;
@@ -1194,14 +1183,14 @@ void pilotpoint_result_point_main(void) {
                 bank[12].cur += scores[11].step;
                 scores[11].cur -= scores[11].step;
                 pilotpoint_points += scores[11].step;
-                sound_se_play(0xA9010700);
+                sound_se_play(SE_POINTS_COUNT);
             }
         } else {
             if (scores[11].cur >= scores[11].step) {
                 bank[12].cur += scores[11].cur;
                 pilotpoint_points += scores[11].cur;
                 if (scores[11].step != 0 || scores[11].cur != 0) {
-                    sound_se_play(0xA9010800);
+                    sound_se_play(SE_POINTS_COUNT_END);
                 }
                 scores[11].step = 0;
                 scores[11].cur = 0;
@@ -1209,7 +1198,7 @@ void pilotpoint_result_point_main(void) {
                 bank[12].cur += scores[11].step;
                 scores[11].cur -= scores[11].step;
                 pilotpoint_points += scores[11].step;
-                sound_se_play(0xA9010700);
+                sound_se_play(SE_POINTS_COUNT);
             }
         }
     }
@@ -1220,7 +1209,7 @@ void pilotpoint_result_point_main(void) {
 
     if (pilotpoint_result_frame >= 90.0 + pilotpoint_count_end_frame && pilotpoint_rank_up_timer > 0) {
         if (pilotpoint_rank_up_timer == 240) {
-            sound_se_play(0xA9150300);
+            sound_se_play(SE_PILOT_RANK_UP);
         }
         pilotpoint_rank_up_timer--;
         pilotpoint_result_frame--;
@@ -1243,7 +1232,7 @@ void pilotpoint_result_point_main(void) {
         pilotpoint_draw_pilot_title_up(pilotpoint_title_up_timer);
     }
 
-    if (pilotpoint_result_skipped == 0 && ((pad_any_buttons.pressed.buttons >> 8) & 1)) {
+    if (pilotpoint_result_skipped == 0 && ((pad_any_buttons.pressed.buttons >> PAD_A) & 1)) {
         if (pilotpoint_result_frame < 30.0 + pilotpoint_count_end_frame) {
             pilotpoint_result_frame = 2.0 + (30.0 + pilotpoint_count_end_frame);
             pilotpoint_submode_timer = 540 - pilotpoint_result_frame;
@@ -1272,13 +1261,13 @@ void pilotpoint_result_point_main(void) {
                 }
             }
             oldFlags = race_select.flags;
-            race_select.flags = oldFlags | 0x40000000;
+            race_select.flags = oldFlags | SELECT_AX;
             sels_set_time_limit(pilotpoint_submode_timer);
             race_select.flags = oldFlags;
         } else {
             pilotpoint_result_skipped = 1;
             oldFlags = race_select.flags;
-            race_select.flags = oldFlags | 0x40000000;
+            race_select.flags = oldFlags | SELECT_AX;
             sels_set_time_limit(0);
             race_select.flags = oldFlags;
         }
@@ -1297,13 +1286,13 @@ void pilotpoint_result_point_main(void) {
             result = 0;
             if (memcard_enabled != 0 && memcard_get_game_card_serial(&result) != 0) {
                 mode_next_submode = SMD_PP_MACHINE_GET;
-                sound_fade_flags |= 0x28;
+                sound_fade_flags |= SOUND_FADE_VOICE_OUT | SOUND_FADE_EFFECTS_OUT;
             } else if (pilotpoint_has_password() == 0) {
                 mode_next_submode = SMD_PP_GAMEOVER;
-                sound_fade_flags |= 0x28;
+                sound_fade_flags |= SOUND_FADE_VOICE_OUT | SOUND_FADE_EFFECTS_OUT;
             } else {
                 mode_next_submode = SMD_PP_PASSWORD;
-                sound_fade_flags |= 0x20;
+                sound_fade_flags |= SOUND_FADE_EFFECTS_OUT;
             }
         }
     }
@@ -1346,28 +1335,28 @@ void pilotpoint_init_offers(void) {
     mem_util_set(used, 0, sizeof(used));
     mem_util_set(ids, 0, sizeof(ids));
     ax_get_random_parts_and_car(&ids[0][0], &ids[0][1], &ids[0][2], &ids[1][0], &ids[1][1], &ids[1][2], &ids[2][0], &ids[2][1], &ids[2][2], &machine);
-    ids[0][0] = parts_get_flagged_part_of_kind(ids[0][0], 0, mask);
-    ids[0][1] = parts_get_flagged_part_of_kind(ids[0][1], 0, mask);
-    ids[0][2] = parts_get_flagged_part_of_kind(ids[0][2], 0, mask);
-    ids[1][0] = parts_get_flagged_part_of_kind(ids[1][0], 1, mask);
-    ids[1][1] = parts_get_flagged_part_of_kind(ids[1][1], 1, mask);
-    ids[1][2] = parts_get_flagged_part_of_kind(ids[1][2], 1, mask);
-    ids[2][0] = parts_get_flagged_part_of_kind(ids[2][0], 2, mask);
-    ids[2][1] = parts_get_flagged_part_of_kind(ids[2][1], 2, mask);
-    ids[2][2] = parts_get_flagged_part_of_kind(ids[2][2], 2, mask);
+    ids[0][0] = parts_get_flagged_part_of_kind(ids[0][0], PART_BODY, mask);
+    ids[0][1] = parts_get_flagged_part_of_kind(ids[0][1], PART_BODY, mask);
+    ids[0][2] = parts_get_flagged_part_of_kind(ids[0][2], PART_BODY, mask);
+    ids[1][0] = parts_get_flagged_part_of_kind(ids[1][0], PART_COCKPIT, mask);
+    ids[1][1] = parts_get_flagged_part_of_kind(ids[1][1], PART_COCKPIT, mask);
+    ids[1][2] = parts_get_flagged_part_of_kind(ids[1][2], PART_COCKPIT, mask);
+    ids[2][0] = parts_get_flagged_part_of_kind(ids[2][0], PART_BOOSTER, mask);
+    ids[2][1] = parts_get_flagged_part_of_kind(ids[2][1], PART_BOOSTER, mask);
+    ids[2][2] = parts_get_flagged_part_of_kind(ids[2][2], PART_BOOSTER, mask);
 
     mem_util_set(&pilotpoint_exchange, 0, sizeof(pilotpoint_exchange));
     mem_util_copy(pilotpoint_exchange.offers, pilotpoint_offer_templates, sizeof(pilotpoint_exchange.offers));
     for (k = 0; k < sizeof(pilotpoint_exchange.offers) / sizeof(pilotpoint_exchange.offers[0]); k++) {
-        if (pilotpoint_exchange.offers[k].flags & 8) {
+        if (pilotpoint_exchange.offers[k].flags & OFFER_PART) {
             part_count++;
         }
-        if (pilotpoint_exchange.offers[k].flags & 0x10) {
+        if (pilotpoint_exchange.offers[k].flags & OFFER_PILOT) {
             pilot_count++;
         }
     }
     pilotpoint_exchange.return_cursor = 1;
-    pilotpoint_exchange.flags |= 0x80000000;
+    pilotpoint_exchange.flags |= EXCHANGE_ON_EXIT;
     pilotpoint_offer_part_set_count = part_count / 3;
     pilotpoint_offer_pilot_count = pilot_count;
     pilotpoint_part_model_count = pilotpoint_offer_part_set_count + 1;
@@ -1375,20 +1364,20 @@ void pilotpoint_init_offers(void) {
 
     k = 0;
     for (i = 0; i < sizeof(pilotpoint_exchange.offers) / sizeof(pilotpoint_exchange.offers[0]); i++) {
-        if (pilotpoint_exchange.offers[i].flags & 8) {
+        if (pilotpoint_exchange.offers[i].flags & OFFER_PART) {
             do {
-                pilotpoint_exchange.offers[i].id = parts_get_random_flagged(k, mask, 0x10000000);
+                pilotpoint_exchange.offers[i].id = parts_get_random_flagged(k, mask, PART_NOT_SOLD);
             } while (pilotpoint_exchange.offers[i].id == ids[k][0] ||
                      pilotpoint_exchange.offers[i].id == ids[k][1] ||
                      pilotpoint_exchange.offers[i].id == ids[k][2] ||
                      pilotpoint_exchange.offers[i].id == parts_get_flagged_part_of_kind(ax_get_default_part_or_car(k), k, mask) ||
                      (used[k] & (1 << parts_get_flagged_index_in_kind(pilotpoint_exchange.offers[i].id, k, mask))));
             used[k] |= 1 << parts_get_flagged_index_in_kind(pilotpoint_exchange.offers[i].id, k, mask);
-            if (pilotpoint_exchange.offers[i].flags & 0x20) {
+            if (pilotpoint_exchange.offers[i].flags & OFFER_LAST_OF_ROW) {
                 k++;
             }
         }
-        if (pilotpoint_exchange.offers[i].flags & 0x10) {
+        if (pilotpoint_exchange.offers[i].flags & OFFER_PILOT) {
             do {
                 pilotpoint_exchange.offers[i].id = car_get_random_non_default();
             } while (pilotpoint_exchange.offers[i].id == ax_get_default_part_or_car(3) ||
@@ -1406,7 +1395,7 @@ void pilotpoint_init_offers(void) {
     n = (game_rand_seed >> 16) & 3;
 
     rec = game_get_machine_records_ptr() + pilotpoint_get_player_index();
-    rec->flags |= (1U << 31) | (1U << 30);
+    rec->flags |= MACHINE_IN_USE | MACHINE_FROM_PARTS;
     for (k = 0; k < 3; k++) {
         rec->parts[k].id = parts_get_flagged_part_of_kind(ax_get_default_part_or_car(k), k, mask);
     }
@@ -1414,10 +1403,10 @@ void pilotpoint_init_offers(void) {
 
     for (k = 0; k < 3; k++) {
         for (j = 0; j < 0x19; j++) {
-            if (!(parts_get_flags(parts_get_flagged_part_of_kind(j, k, mask)) & 0x80000000)) {
+            if (!(parts_get_flags(parts_get_flagged_part_of_kind(j, k, mask)) & PART_AX)) {
                 continue;
             }
-            if (parts_get_flags(parts_get_flagged_part_of_kind(j, k, mask)) & 0x10000000) {
+            if (parts_get_flags(parts_get_flagged_part_of_kind(j, k, mask)) & PART_NOT_SOLD) {
                 continue;
             }
             pilotpoint_preview_record.parts[k].id = parts_get_flagged_part_of_kind(j, k, mask);
@@ -1428,23 +1417,23 @@ void pilotpoint_init_offers(void) {
             break;
         }
     }
-    pilotpoint_preview_record.flags |= (1U << 31) | (1U << 30);
+    pilotpoint_preview_record.flags |= MACHINE_IN_USE | MACHINE_FROM_PARTS;
 
     switch (n) {
     case 0:
-        pilotpoint_pilot_color_mask = 0x80000000;
+        pilotpoint_pilot_color_mask = ROB_COLOR_MASK(0);
         break;
     case 1:
-        pilotpoint_pilot_color_mask = 0x40000000;
+        pilotpoint_pilot_color_mask = ROB_COLOR_MASK(1);
         break;
     case 2:
-        pilotpoint_pilot_color_mask = 0x20000000;
+        pilotpoint_pilot_color_mask = ROB_COLOR_MASK(2);
         break;
     case 3:
-        pilotpoint_pilot_color_mask = 0x10000000;
+        pilotpoint_pilot_color_mask = ROB_COLOR_MASK(3);
         break;
     default:
-        pilotpoint_pilot_color_mask = 0x80000000;
+        pilotpoint_pilot_color_mask = ROB_COLOR_MASK(0);
         break;
     }
     pilotpoint_set_flash_time(0xF);
@@ -1460,20 +1449,20 @@ static inline MachineParts *pilotpoint_get_preview_part_models(void) {
 /* fzgx:begin pilotpoint_collect_exchange_results */
 void pilotpoint_collect_exchange_results(void) {
     s16 ids[6];
-    s16 loc_C[2];
-    s16 loc_A;
+    s16 body_part;
+    s16 cockpit_part;
     s16 booster_part;
-    pilotpoint_get_preview_part_slots(loc_C, &loc_A, &booster_part);
-    loc_C[0] = pilotpoint_get_preview_part_models()[loc_C[0]][0].index;
-    loc_A = pilotpoint_get_preview_part_models()[loc_A][1].index;
+    pilotpoint_get_preview_part_slots(&body_part, &cockpit_part, &booster_part);
+    body_part = pilotpoint_get_preview_part_models()[body_part][0].index;
+    cockpit_part = pilotpoint_get_preview_part_models()[cockpit_part][1].index;
     booster_part = pilotpoint_get_preview_part_models()[booster_part][2].index;
     pilotpoint_get_preview_pilot();
-    pilotpoint_get_replaced_part_slots(loc_C, &loc_A, &booster_part);
-    if (loc_C[0] != 15) {
-        loc_C[0] = pilotpoint_get_preview_part_models()[loc_C[0]][0].index;
+    pilotpoint_get_replaced_part_slots(&body_part, &cockpit_part, &booster_part);
+    if (body_part != 15) {
+        body_part = pilotpoint_get_preview_part_models()[body_part][0].index;
     }
-    if (loc_A != 15) {
-        loc_A = pilotpoint_get_preview_part_models()[loc_A][1].index;
+    if (cockpit_part != 15) {
+        cockpit_part = pilotpoint_get_preview_part_models()[cockpit_part][1].index;
     }
     if (booster_part != 15) {
         booster_part = pilotpoint_get_preview_part_models()[booster_part][2].index;
@@ -1494,7 +1483,7 @@ void pilotpoint_collect_exchange_results(void) {
     pilotpoint_get_bought_pilots(ids);
     ids[0] = 41;
     pilotpoint_get_offer_pilots(ids);
-    game_get_machine_records_ptr()[pilotpoint_get_player_index() & 0xFF].flags |= (1U << 31) | (1U << 30);
+    game_get_machine_records_ptr()[pilotpoint_get_player_index() & 0xFF].flags |= MACHINE_IN_USE | MACHINE_FROM_PARTS;
 }
 /* fzgx:end pilotpoint_collect_exchange_results */
 
@@ -1537,17 +1526,17 @@ void pilotpoint_load_offer_models(void) {
     j = 1;
     col = 0;
     for (i = 0; i < sizeof(pilotpoint_exchange.offers) / sizeof(pilotpoint_exchange.offers[0]); i++) {
-        if (pilotpoint_exchange.offers[i].flags & 8) {
+        if (pilotpoint_exchange.offers[i].flags & OFFER_PART) {
             slots[j].indices[col] = pilotpoint_exchange.offers[i].id;
             slots[j].lod_mask = word;
-            if (pilotpoint_exchange.offers[i].flags & 0x20) {
+            if (pilotpoint_exchange.offers[i].flags & OFFER_LAST_OF_ROW) {
                 j = 1;
                 col++;
             } else {
                 j++;
             }
         }
-        if (pilotpoint_exchange.offers[i].flags & 0x10) {
+        if (pilotpoint_exchange.offers[i].flags & OFFER_PILOT) {
             machines[np] = pilotpoint_exchange.offers[i].id;
             np++;
         }
@@ -1616,8 +1605,8 @@ void pilotpoint_get_preview_part_slots(s16 *body_slot, s16 *cockpit_slot, s16 *b
 
     while (i < sizeof(pilotpoint_exchange.offers) / sizeof(pilotpoint_exchange.offers[0])) {
         flags = pilotpoint_exchange.offers[i].flags;
-        if ((flags & 0x8) != 0) {
-            if ((flags & 0x40) != 0 || i == cursor_index) {
+        if ((flags & OFFER_PART) != 0) {
+            if ((flags & OFFER_BOUGHT) != 0 || i == cursor_index) {
                 kind = part_index / pilotpoint_offer_part_set_count;
                 part_slot = part_index % pilotpoint_offer_part_set_count + 1;
                 switch (kind) {
@@ -1652,7 +1641,7 @@ void pilotpoint_get_replaced_part_slots(s16 *body_slot, s16 *cockpit_slot, s16 *
     *body_slot = 15;
 
     while (offer_index < sizeof(pilotpoint_exchange.offers) / sizeof(pilotpoint_exchange.offers[0])) {
-        if ((pilotpoint_exchange.offers[offer_index].flags & 0x8) && (pilotpoint_exchange.offers[offer_index].flags & 0x40)) {
+        if ((pilotpoint_exchange.offers[offer_index].flags & OFFER_PART) && (pilotpoint_exchange.offers[offer_index].flags & OFFER_BOUGHT)) {
             s16 quotient = index / pilotpoint_offer_part_set_count;
             switch (quotient) {
             case 0:
@@ -1678,7 +1667,7 @@ s16 pilotpoint_get_bought_parts(s16 *out) {
 
     count = 0;
     for (i = 0; i < sizeof(pilotpoint_exchange.offers) / sizeof(pilotpoint_exchange.offers[0]); i++) {
-        if ((pilotpoint_exchange.offers[i].flags & 0x8) && (pilotpoint_exchange.offers[i].flags & 0x40)) {
+        if ((pilotpoint_exchange.offers[i].flags & OFFER_PART) && (pilotpoint_exchange.offers[i].flags & OFFER_BOUGHT)) {
             out[count++] = pilotpoint_exchange.offers[i].id;
         }
     }
@@ -1693,7 +1682,7 @@ s16 pilotpoint_get_offer_parts(s16 *out) {
 
     count = 0;
     for (i = 0; i < sizeof(pilotpoint_exchange.offers) / sizeof(pilotpoint_exchange.offers[0]); i++) {
-        if (pilotpoint_exchange.offers[i].flags & 0x8) {
+        if (pilotpoint_exchange.offers[i].flags & OFFER_PART) {
             out[count++] = pilotpoint_exchange.offers[i].id;
         }
     }
@@ -1710,7 +1699,7 @@ s16 pilotpoint_get_bought_pilots(s16 *out) {
     count = 0;
     for (i = 0; i < sizeof(pilotpoint_exchange.offers) / sizeof(pilotpoint_exchange.offers[0]); i++) {
         flags = pilotpoint_exchange.offers[i].flags;
-        if ((flags & 0x10) && (flags & 0x40)) {
+        if ((flags & OFFER_PILOT) && (flags & OFFER_BOUGHT)) {
             out[count++] = pilotpoint_exchange.offers[i].id;
         }
     }
@@ -1725,7 +1714,7 @@ s16 pilotpoint_get_offer_pilots(s16 *out) {
 
     count = 0;
     for (i = 0; i < sizeof(pilotpoint_exchange.offers) / sizeof(pilotpoint_exchange.offers[0]); i++) {
-        if (pilotpoint_exchange.offers[i].flags & 0x10) {
+        if (pilotpoint_exchange.offers[i].flags & OFFER_PILOT) {
             out[count++] = pilotpoint_exchange.offers[i].id;
         }
     }
@@ -1747,8 +1736,8 @@ Rob *pilotpoint_get_preview_pilot(void) {
 
     for (i = 0; i < sizeof(pilotpoint_exchange.offers) / sizeof(pilotpoint_exchange.offers[0]); i++) {
         flags = pilotpoint_exchange.offers[i].flags;
-        if (flags & 0x10) {
-            if ((flags & 0x40) || i == target) {
+        if (flags & OFFER_PILOT) {
+            if ((flags & OFFER_BOUGHT) || i == target) {
                 result = &pilotpoint_offer_pilot_models->robs[count];
                 break;
             }
@@ -1768,7 +1757,7 @@ Rob *pilotpoint_get_pilot_not_kept(void) {
     result = pilotpoint_offer_pilot_models->robs;
     for (i = 0; i < sizeof(pilotpoint_exchange.offers) / sizeof(pilotpoint_exchange.offers[0]); i++) {
         flags = pilotpoint_exchange.offers[i].flags;
-        if ((flags & 0x10) && (flags & 0x40)) {
+        if ((flags & OFFER_PILOT) && (flags & OFFER_BOUGHT)) {
             result = pilotpoint_current_pilot_models;
             break;
         }
@@ -1784,9 +1773,9 @@ static inline s32 pilotpoint_wrap_index(s32 i, s32 min, s32 max) {
 
 static inline s32 pilotpoint_can_afford_offer(u32 flags) {
     s16 cost;
-    if (flags & 4) return 1;
-    if (flags & 8) cost = 15000;
-    else if (flags & 16) cost = 20000;
+    if (flags & OFFER_EXIT) return 1;
+    if (flags & OFFER_PART) cost = 15000;
+    else if (flags & OFFER_PILOT) cost = 20000;
     else cost = -1;
     if (cost > 99900) return 0;
     return 1;
@@ -1814,8 +1803,8 @@ u32 pilotpoint_garage_control(void) {
     vertical = 0;
     old = sel->cursor;
     if (pilotpoint_garage_intro_shown == 1) {
-        if (((pad_buttons[0].pressed.buttons >> 8) & 1) || pilotpoint_garage_intro_timer > 300) {
-            sound_se_play(0xA9010100);
+        if (((pad_buttons[0].pressed.buttons >> PAD_A) & 1) || pilotpoint_garage_intro_timer > 300) {
+            sound_se_play(SE_MENU_DECIDE);
             pilotpoint_garage_intro_shown = 0;
             pilotpoint_garage_intro_timer = 0;
         }
@@ -1823,21 +1812,21 @@ u32 pilotpoint_garage_control(void) {
     }
     intro_fraction_abs = PPC_FABS(intro_fraction);
     if (intro_fraction_abs <= 1.0 && intro_fraction_abs >= 0.0) return 0;
-    if (PAD_BIT(pad_buttons[0].repeat.buttons, 1) || PAD_BIT(pad_buttons[0].repeat.analog, 1)) direction = 1;
-    if (PAD_BIT(pad_buttons[0].repeat.buttons, 0) || PAD_BIT(pad_buttons[0].repeat.analog, 0)) direction--;
-    if (PAD_BIT(pad_buttons[0].repeat.buttons, 3) || PAD_BIT(pad_buttons[0].repeat.analog, 3)) vertical = -1;
-    if (PAD_BIT(pad_buttons[0].repeat.buttons, 2) || PAD_BIT(pad_buttons[0].repeat.analog, 2)) vertical++;
+    if (PAD_BIT(pad_buttons[0].repeat.buttons, PAD_RIGHT) || PAD_BIT(pad_buttons[0].repeat.analog, PAD_STICK_RIGHT)) direction = 1;
+    if (PAD_BIT(pad_buttons[0].repeat.buttons, PAD_LEFT) || PAD_BIT(pad_buttons[0].repeat.analog, PAD_STICK_LEFT)) direction--;
+    if (PAD_BIT(pad_buttons[0].repeat.buttons, PAD_UP) || PAD_BIT(pad_buttons[0].repeat.analog, PAD_STICK_UP)) vertical = -1;
+    if (PAD_BIT(pad_buttons[0].repeat.buttons, PAD_DOWN) || PAD_BIT(pad_buttons[0].repeat.analog, PAD_STICK_DOWN)) vertical++;
     sel->cursor = pilotpoint_wrap_index(sel->cursor + direction, 0, 7);
-    while ((pilotpoint_exchange.offers[sel->cursor].flags & 1) || !pilotpoint_can_afford_offer(pilotpoint_exchange.offers[sel->cursor].flags)) {
+    while ((pilotpoint_exchange.offers[sel->cursor].flags & OFFER_SOLD_OUT) || !pilotpoint_can_afford_offer(pilotpoint_exchange.offers[sel->cursor].flags)) {
         if (!direction) direction = 1;
         sel->cursor = pilotpoint_wrap_index(sel->cursor + direction, 0, 7);
     }
-    pilotpoint_exchange.flags = (pilotpoint_exchange.offers[pilotpoint_exchange.cursor].flags & 4) ? (pilotpoint_exchange.flags | 0x80000000) : (pilotpoint_exchange.flags & 0x7FFFFFFF);
-    if (pilotpoint_exchange.flags & 0x80000000) {
+    pilotpoint_exchange.flags = (pilotpoint_exchange.offers[pilotpoint_exchange.cursor].flags & OFFER_EXIT) ? (pilotpoint_exchange.flags | EXCHANGE_ON_EXIT) : (pilotpoint_exchange.flags & ~EXCHANGE_ON_EXIT);
+    if (pilotpoint_exchange.flags & EXCHANGE_ON_EXIT) {
         if (vertical < 0) {
             candidate = pilotpoint_exchange.return_cursor;
             count = 0;
-            while ((pilotpoint_exchange.offers[candidate].flags & 1) || !pilotpoint_can_afford_offer(pilotpoint_exchange.offers[candidate].flags)) {
+            while ((pilotpoint_exchange.offers[candidate].flags & OFFER_SOLD_OUT) || !pilotpoint_can_afford_offer(pilotpoint_exchange.offers[candidate].flags)) {
                 candidate = pilotpoint_wrap_index(candidate + 1, 1, 7);
                 if (count > 10) { candidate = 0; break; }
                 count++;
@@ -1848,34 +1837,34 @@ u32 pilotpoint_garage_control(void) {
         pilotpoint_exchange.return_cursor = sel->cursor;
         sel->cursor = 0;
     }
-    pilotpoint_exchange.flags = (pilotpoint_exchange.offers[sel->cursor].flags & 4) ? (pilotpoint_exchange.flags | 0x80000000) : (pilotpoint_exchange.flags & 0x7FFFFFFF);
-    if (sel->cursor != old) sound_se_play(0xA9010000);
-    if ((pad_buttons[0].pressed.buttons >> 8) & 1) {
+    pilotpoint_exchange.flags = (pilotpoint_exchange.offers[sel->cursor].flags & OFFER_EXIT) ? (pilotpoint_exchange.flags | EXCHANGE_ON_EXIT) : (pilotpoint_exchange.flags & ~EXCHANGE_ON_EXIT);
+    if (sel->cursor != old) sound_se_play(SE_MENU_MOVE);
+    if ((pad_buttons[0].pressed.buttons >> PAD_A) & 1) {
         parent = sel->cursor;
-        if (pilotpoint_exchange.offers[parent].flags & 4) {
+        if (pilotpoint_exchange.offers[parent].flags & OFFER_EXIT) {
             result = 1;
-            sound_se_play(0xA9010200);
+            sound_se_play(SE_MENU_CANCEL);
         } else if (pilotpoint_can_afford_offer(pilotpoint_exchange.offers[parent].flags) == 1) {
-            pilotpoint_exchange.offers[parent].flags |= 0x40;
-            while (pilotpoint_exchange.offers[parent].flags & 2) parent--;
-            pilotpoint_exchange.offers[parent].flags |= 1;
+            pilotpoint_exchange.offers[parent].flags |= OFFER_BOUGHT;
+            while (pilotpoint_exchange.offers[parent].flags & OFFER_SAME_CHOICE) parent--;
+            pilotpoint_exchange.offers[parent].flags |= OFFER_SOLD_OUT;
             pilotpoint_exchange.flash_start_frame = game_frame_count;
-            pilotpoint_exchange.flags &= ~0x60000000;
-            if (pilotpoint_exchange.offers[sel->cursor].flags & 8) {
-                pilotpoint_exchange.flags |= 0x40000000;
-                sound_se_play(0xA9110400);
+            pilotpoint_exchange.flags &= ~(EXCHANGE_PILOT_FLASHES | EXCHANGE_PART_FLASHES);
+            if (pilotpoint_exchange.offers[sel->cursor].flags & OFFER_PART) {
+                pilotpoint_exchange.flags |= EXCHANGE_PART_FLASHES;
+                sound_se_play(SE_CALL_PARTS_EXCHANGED);
             }
-            if (pilotpoint_exchange.offers[sel->cursor].flags & 16) {
-                pilotpoint_exchange.flags |= 0x20000000;
+            if (pilotpoint_exchange.offers[sel->cursor].flags & OFFER_PILOT) {
+                pilotpoint_exchange.flags |= EXCHANGE_PILOT_FLASHES;
                 sound_play_pilot_exchange_se(pilotpoint_exchange.offers[sel->cursor].id);
             }
         }
     }
     for (i = 0; i < sizeof(pilotpoint_exchange.offers) / sizeof(pilotpoint_exchange.offers[0]); i++) {
-        if (!(pilotpoint_exchange.offers[i].flags & 1)) {
+        if (!(pilotpoint_exchange.offers[i].flags & OFFER_SOLD_OUT)) {
             parent = i;
-            while (pilotpoint_exchange.offers[parent].flags & 2) parent--;
-            if (pilotpoint_exchange.offers[parent].flags & 1) pilotpoint_exchange.offers[i].flags |= 1;
+            while (pilotpoint_exchange.offers[parent].flags & OFFER_SAME_CHOICE) parent--;
+            if (pilotpoint_exchange.offers[parent].flags & OFFER_SOLD_OUT) pilotpoint_exchange.offers[i].flags |= OFFER_SOLD_OUT;
         }
     }
     return result;
@@ -1883,25 +1872,38 @@ u32 pilotpoint_garage_control(void) {
 /* fzgx:end pilotpoint_garage_control */
 
 /* fzgx:begin pilotpoint_offer_part_view_callback */
+/* The menu light, turned by 45 degrees. */
+static inline void pilotpoint_load_light(void) {
+    LightDef light;
+    f32 sc;
+    f32 scaled_dir_x;
+    f32 scaled_dir_y;
+
+    sc = 0.7f;
+    light = light_menu_def;
+    scaled_dir_x = light_menu_def.dir[0] * sc;
+    scaled_dir_y = light_menu_def.dir[1] * sc;
+    light.dir[0] = scaled_dir_x - scaled_dir_y;
+    light.dir[1] = scaled_dir_x + scaled_dir_y;
+    light.dir[2] = light_menu_def.dir[2];
+    CalcSingleLight(&light);
+}
+
 s32 pilotpoint_offer_part_view_callback(void *context) {
     s16 *view_index = context;
     Vec3 *eye;
     s16 slot;
     s16 kind;
     Vec3 *at;
-    LightDef light;
     Vec3 rot;
-    s32 v;
-    s32 q;
-    f32 sc;
-    f32 scaled_dir_x;
-    f32 scaled_dir_y;
+    s32 view;
+    s32 row;
     u32 ang;
 
-    v = *view_index;
-    q = v / pilotpoint_offer_part_set_count;
-    kind = q;
-    slot = v - q * pilotpoint_offer_part_set_count + 1;
+    view = *view_index;
+    row = view / pilotpoint_offer_part_set_count;
+    kind = row;
+    slot = view - row * pilotpoint_offer_part_set_count + 1;
 
     eye = &pilotpoint_camera.pos;
     mem_util_set(eye, 0, sizeof(Vec3));
@@ -1922,19 +1924,12 @@ s32 pilotpoint_offer_part_view_callback(void *context) {
     mathutil_mtxA_from_view_look_at_roll(eye, at, 0);
     mathutil_mtxA_to_mtxB();
 
-    sc = 0.7f;
-    light = light_menu_def;
-    scaled_dir_x = light_menu_def.dir[0] * sc;
-    scaled_dir_y = light_menu_def.dir[1] * sc;
-    light.dir[0] = scaled_dir_x - scaled_dir_y;
-    light.dir[1] = scaled_dir_x + scaled_dir_y;
-    light.dir[2] = light_menu_def.dir[2];
-    CalcSingleLight(&light);
+    pilotpoint_load_light();
     parts_set_color_record(&pilotpoint_preview_record);
     mathutil_mtxA_from_mtxB();
     mathutil_mtxA_rotate_x(0x2000);
     ang = game_frame_count % 360;
-    mathutil_mtxA_rotate_y(182.04445f * ang);
+    mathutil_mtxA_rotate_y(ANGLE_PER_DEGREE * ang);
     {
         static const Vec3 zero = {0.0f, 0.0f, 0.0f};
         void *cockpit_out = 0;
@@ -1963,12 +1958,7 @@ s32 pilotpoint_offer_pilot_view_callback(void *context) {
     s16 *pilot_index = context;
     Rob *obj;
     s16 id;
-    s32 off;
     s16 i;
-    LightDef light;
-    f32 sc;
-    f32 scaled_dir_x;
-    f32 scaled_dir_y;
 
     obj = pilotpoint_offer_pilot_models[*pilot_index].robs;
     id = sels_get_chara_car(obj->character);
@@ -1984,27 +1974,19 @@ s32 pilotpoint_offer_pilot_view_callback(void *context) {
     mathutil_mtxA_from_view_look_at_roll(&pilotpoint_camera.pos, &pilotpoint_camera.at, 0);
     mathutil_mtxA_to_mtxB();
 
-    sc = 0.7f;
-    light = light_menu_def;
-    scaled_dir_x = light_menu_def.dir[0] * sc;
-    scaled_dir_y = light_menu_def.dir[1] * sc;
-    light.dir[0] = scaled_dir_x - scaled_dir_y;
-    light.dir[1] = scaled_dir_x + scaled_dir_y;
-    light.dir[2] = light_menu_def.dir[2];
-    CalcSingleLight(&light);
+    pilotpoint_load_light();
     mathutil_mtxA_from_mtxB();
 
     obj->pos.x = 0.0f;
     obj->pos.y = 0.0f;
     obj->pos.z = 0.0f;
     rob_draw(obj);
-    for (i = 0, off = 0; i < sels_get_partner_num(id); i++) {
-        obj = (Rob *)((u8 *)obj + off + sizeof(*obj));
+    for (i = 0; i < sels_get_partner_num(id); i++) {
+        obj = obj + i + 1;
         obj->pos.x = 0.0f;
         obj->pos.y = 0.0f;
         obj->pos.z = 0.0f;
         rob_draw(obj);
-        off += sizeof(*obj);
     }
     return 0;
 }
@@ -2019,9 +2001,9 @@ s32 pilotpoint_preview_machine_view_callback(void *context) {
     f32 scale;
     void *sel0;
     void *sel1;
-    s16 a;
-    s16 b;
-    s16 c;
+    s16 body_slot;
+    s16 cockpit_slot;
+    s16 booster_slot;
 
     mem_util_set(&pilotpoint_camera.pos, 0, sizeof(Vec3));
     mem_util_set(&pilotpoint_camera.at, 0, sizeof(Vec3));
@@ -2048,34 +2030,34 @@ s32 pilotpoint_preview_machine_view_callback(void *context) {
 
     mathutil_mtxA_from_mtxB();
     mathutil_mtxA_rotate_x(0x2000);
-    mathutil_mtxA_rotate_y(182.04445f * (game_frame_count % 360));
+    mathutil_mtxA_rotate_y(ANGLE_PER_DEGREE * (game_frame_count % 360));
 
     sel0 = 0;
     sel1 = 0;
-    pilotpoint_get_preview_part_slots(&a, &b, &c);
+    pilotpoint_get_preview_part_slots(&body_slot, &cockpit_slot, &booster_slot);
 
-    if (((MachineParts *)pilotpoint_preview_part_models)[a][0].index == parts_get_flagged_part_of_kind(ax_get_default_part_or_car(0), 0, 0x80000000)) {
+    if (pilotpoint_preview_part_models[body_slot][0].index == parts_get_flagged_part_of_kind(ax_get_default_part_or_car(0), PART_BODY, PART_AX)) {
         parts_set_color_record(game_get_machine_records_ptr() + pilotpoint_get_player_index());
     } else {
         parts_set_color_record(&pilotpoint_preview_record);
     }
-    parts_draw_body(((MachineParts *)pilotpoint_preview_part_models)[a], &sel0, &sel1, pilotpoint_part_lod, 1.0f);
+    parts_draw_body(pilotpoint_preview_part_models[body_slot], &sel0, &sel1, pilotpoint_part_lod, 1.0f);
     mathutil_mtxA_push();
 
-    if (((MachineParts *)pilotpoint_preview_part_models)[b][1].index == parts_get_flagged_part_of_kind(ax_get_default_part_or_car(1), 1, 0x80000000)) {
+    if (((MachineParts *)pilotpoint_preview_part_models)[cockpit_slot][1].index == parts_get_flagged_part_of_kind(ax_get_default_part_or_car(1), PART_COCKPIT, PART_AX)) {
         parts_set_color_record(game_get_machine_records_ptr() + pilotpoint_get_player_index());
     } else {
         parts_set_color_record(&pilotpoint_preview_record);
     }
-    parts_draw_cockpit(((MachineParts *)pilotpoint_preview_part_models)[b], sel0, pilotpoint_part_lod, 1.0f);
+    parts_draw_cockpit(pilotpoint_preview_part_models[cockpit_slot], sel0, pilotpoint_part_lod, 1.0f);
     mathutil_mtxA_peek();
 
-    if (((MachineParts *)pilotpoint_preview_part_models)[c][2].index == parts_get_flagged_part_of_kind(ax_get_default_part_or_car(2), 2, 0x80000000)) {
+    if (((MachineParts *)pilotpoint_preview_part_models)[booster_slot][2].index == parts_get_flagged_part_of_kind(ax_get_default_part_or_car(2), PART_BOOSTER, PART_AX)) {
         parts_set_color_record(game_get_machine_records_ptr() + pilotpoint_get_player_index());
     } else {
         parts_set_color_record(&pilotpoint_preview_record);
     }
-    parts_draw_booster(((MachineParts *)pilotpoint_preview_part_models)[c], sel1, pilotpoint_part_lod, 1.0f);
+    parts_draw_booster(pilotpoint_preview_part_models[booster_slot], sel1, pilotpoint_part_lod, 1.0f);
     mathutil_mtx_stack_drop();
     return 0;
 }
@@ -2092,8 +2074,8 @@ static inline Rob *pilotpoint_find_preview_pilot(void) {
 
     for (i = count; i < sizeof(pilotpoint_exchange.offers) / sizeof(pilotpoint_exchange.offers[0]); i++) {
         flags = pilotpoint_exchange.offers[i].flags;
-        if (flags & 0x10) {
-            if ((flags & 0x40) || i == sel) {
+        if (flags & OFFER_PILOT) {
+            if ((flags & OFFER_BOUGHT) || i == sel) {
                 return &pilotpoint_offer_pilot_models->robs[count];
             }
             count++;
@@ -2105,12 +2087,7 @@ static inline Rob *pilotpoint_find_preview_pilot(void) {
 s32 pilotpoint_preview_pilot_view_callback(void *context) {
     Rob *obj;
     s16 id;
-    s32 off;
     s16 i;
-    LightDef light;
-    f32 sc;
-    f32 scaled_dir_x;
-    f32 scaled_dir_y;
 
     obj = pilotpoint_find_preview_pilot();
     id = sels_get_chara_car(obj->character);
@@ -2126,27 +2103,19 @@ s32 pilotpoint_preview_pilot_view_callback(void *context) {
     mathutil_mtxA_from_view_look_at_roll(&pilotpoint_camera.pos, &pilotpoint_camera.at, 0);
     mathutil_mtxA_to_mtxB();
 
-    sc = 0.7f;
-    light = light_menu_def;
-    scaled_dir_x = light_menu_def.dir[0] * sc;
-    scaled_dir_y = light_menu_def.dir[1] * sc;
-    light.dir[0] = scaled_dir_x - scaled_dir_y;
-    light.dir[1] = scaled_dir_x + scaled_dir_y;
-    light.dir[2] = light_menu_def.dir[2];
-    CalcSingleLight(&light);
+    pilotpoint_load_light();
     mathutil_mtxA_from_mtxB();
 
     obj->pos.x = 0.0f;
     obj->pos.y = 0.0f;
     obj->pos.z = 0.0f;
     rob_draw(obj);
-    for (i = 0, off = 0; i < sels_get_partner_num(id); i++) {
-        obj = (Rob *)((u8 *)obj + off + sizeof(*obj));
+    for (i = 0; i < sels_get_partner_num(id); i++) {
+        obj = obj + i + 1;
         obj->pos.x = 0.0f;
         obj->pos.y = 0.0f;
         obj->pos.z = 0.0f;
         rob_draw(obj);
-        off += sizeof(*obj);
     }
     return 0;
 }
@@ -2160,83 +2129,83 @@ void pilotpoint_draw_cursor(s16 x, s16 y, s16 z, s32 mode) {
 
     if (mode == 0) {
         pkt = sprite_default_packet;
-        pkt.flags = 0x5;
+        pkt.flags = SPRITE_TOP_LEFT;
         pkt.x = x - 52;
         pkt.y = y - 43;
         pkt.z = z;
-        pkt.image = 0x8403;
+        pkt.image = BMP_CONF_SELECTOR_W;
         pkt.color = magenta;
         SprToBuf(&pkt);
         pkt = sprite_default_packet;
-        pkt.flags = 0x5;
+        pkt.flags = SPRITE_TOP_LEFT;
         pkt.x = x - 52;
         pkt.y = y - 43;
         pkt.z = z - 1;
-        pkt.image = 0x8402;
+        pkt.image = BMP_CONF_SELECTOR;
         pkt.color = white;
         SprToBuf(&pkt);
-        pkt.flags = 0x80007;
+        pkt.flags = SPRITE_FLIP_X | SPRITE_TOP_RIGHT;
         pkt.x = x + 52;
         pkt.y = y - 43;
         pkt.z = z;
-        pkt.image = 0x8403;
+        pkt.image = BMP_CONF_SELECTOR_W;
         pkt.color = magenta;
         SprToBuf(&pkt);
         pkt = sprite_default_packet;
-        pkt.flags = 0x80007;
+        pkt.flags = SPRITE_FLIP_X | SPRITE_TOP_RIGHT;
         pkt.x = x + 52;
         pkt.y = y - 43;
         pkt.z = z - 1;
-        pkt.image = 0x8402;
-        pkt.color = white;
-        SprToBuf(&pkt);
-        pkt = sprite_default_packet;
-        pkt.flags = 0x10000D;
-        pkt.x = x - 52;
-        pkt.y = y + 43;
-        pkt.z = z;
-        pkt.image = 0x8403;
-        pkt.color = magenta;
-        SprToBuf(&pkt);
-        pkt = sprite_default_packet;
-        pkt.flags = 0x10000D;
-        pkt.x = x - 52;
-        pkt.y = y + 43;
-        pkt.z = z - 1;
-        pkt.image = 0x8402;
+        pkt.image = BMP_CONF_SELECTOR;
         pkt.color = white;
         SprToBuf(&pkt);
         pkt = sprite_default_packet;
-        pkt.flags = 0x18000F;
-        pkt.x = x + 52;
+        pkt.flags = SPRITE_FLIP_Y | SPRITE_BOTTOM_LEFT;
+        pkt.x = x - 52;
         pkt.y = y + 43;
         pkt.z = z;
-        pkt.image = 0x8403;
+        pkt.image = BMP_CONF_SELECTOR_W;
         pkt.color = magenta;
         SprToBuf(&pkt);
         pkt = sprite_default_packet;
-        pkt.flags = 0x18000F;
+        pkt.flags = SPRITE_FLIP_Y | SPRITE_BOTTOM_LEFT;
+        pkt.x = x - 52;
+        pkt.y = y + 43;
+        pkt.z = z - 1;
+        pkt.image = BMP_CONF_SELECTOR;
+        pkt.color = white;
+        SprToBuf(&pkt);
+        pkt = sprite_default_packet;
+        pkt.flags = SPRITE_FLIP_X | SPRITE_FLIP_Y | SPRITE_BOTTOM_RIGHT;
+        pkt.x = x + 52;
+        pkt.y = y + 43;
+        pkt.z = z;
+        pkt.image = BMP_CONF_SELECTOR_W;
+        pkt.color = magenta;
+        SprToBuf(&pkt);
+        pkt = sprite_default_packet;
+        pkt.flags = SPRITE_FLIP_X | SPRITE_FLIP_Y | SPRITE_BOTTOM_RIGHT;
         pkt.x = x + 52;
         pkt.y = y + 43;
         pkt.z = z - 1;
-        pkt.image = 0x8402;
+        pkt.image = BMP_CONF_SELECTOR;
         pkt.color = white;
         SprToBuf(&pkt);
         return;
     }
     pkt = sprite_default_packet;
-    pkt.image = 0x8403;
+    pkt.image = BMP_CONF_SELECTOR_W;
     sprite_set_image_rect(&pkt, pkt.image, 0, 0, 24, 20);
-    pkt.flags = 0x5;
+    pkt.flags = SPRITE_TOP_LEFT;
     pkt.x = x - 111;
     pkt.y = y - 27;
     pkt.z = z;
     pkt.color = magenta;
     SprToBuf(&pkt);
     pkt = sprite_default_packet;
-    pkt.image = 0x8403;
+    pkt.image = BMP_CONF_SELECTOR_W;
     sprite_set_image_rect(&pkt, pkt.image, 24, 0, 8, 20);
-    pkt.flags = 0x5;
+    pkt.flags = SPRITE_TOP_LEFT;
     pkt.x = x - 87;
     pkt.y = y - 27;
     pkt.z = z;
@@ -2244,9 +2213,9 @@ void pilotpoint_draw_cursor(s16 x, s16 y, s16 z, s32 mode) {
     pkt.color = magenta;
     SprToBuf(&pkt);
     pkt = sprite_default_packet;
-    pkt.image = 0x8402;
+    pkt.image = BMP_CONF_SELECTOR;
     sprite_set_image_rect(&pkt, pkt.image, 24, 0, 8, 20);
-    pkt.flags = 0x5;
+    pkt.flags = SPRITE_TOP_LEFT;
     pkt.x = x - 87;
     pkt.y = y - 27;
     pkt.z = z - 1;
@@ -2254,27 +2223,27 @@ void pilotpoint_draw_cursor(s16 x, s16 y, s16 z, s32 mode) {
     pkt.color = white;
     SprToBuf(&pkt);
     pkt = sprite_default_packet;
-    pkt.image = 0x8402;
+    pkt.image = BMP_CONF_SELECTOR;
     sprite_set_image_rect(&pkt, pkt.image, 0, 0, 24, 20);
-    pkt.flags = 0x5;
+    pkt.flags = SPRITE_TOP_LEFT;
     pkt.x = x - 111;
     pkt.y = y - 27;
     pkt.z = z - 1;
     pkt.color = white;
     SprToBuf(&pkt);
     pkt = sprite_default_packet;
-    pkt.image = 0x8403;
+    pkt.image = BMP_CONF_SELECTOR_W;
     sprite_set_image_rect(&pkt, pkt.image, 0, 0, 24, 20);
-    pkt.flags = 0x80007;
+    pkt.flags = SPRITE_FLIP_X | SPRITE_TOP_RIGHT;
     pkt.x = x + 111;
     pkt.y = y - 27;
     pkt.z = z;
     pkt.color = magenta;
     SprToBuf(&pkt);
     pkt = sprite_default_packet;
-    pkt.image = 0x8403;
+    pkt.image = BMP_CONF_SELECTOR_W;
     sprite_set_image_rect(&pkt, pkt.image, 24, 0, 8, 20);
-    pkt.flags = 0x80007;
+    pkt.flags = SPRITE_FLIP_X | SPRITE_TOP_RIGHT;
     pkt.x = x + 87;
     pkt.y = y - 27;
     pkt.z = z;
@@ -2282,9 +2251,9 @@ void pilotpoint_draw_cursor(s16 x, s16 y, s16 z, s32 mode) {
     pkt.color = magenta;
     SprToBuf(&pkt);
     pkt = sprite_default_packet;
-    pkt.image = 0x8402;
+    pkt.image = BMP_CONF_SELECTOR;
     sprite_set_image_rect(&pkt, pkt.image, 24, 0, 8, 20);
-    pkt.flags = 0x80007;
+    pkt.flags = SPRITE_FLIP_X | SPRITE_TOP_RIGHT;
     pkt.x = x + 87;
     pkt.y = y - 27;
     pkt.z = z - 1;
@@ -2292,27 +2261,27 @@ void pilotpoint_draw_cursor(s16 x, s16 y, s16 z, s32 mode) {
     pkt.color = white;
     SprToBuf(&pkt);
     pkt = sprite_default_packet;
-    pkt.image = 0x8402;
+    pkt.image = BMP_CONF_SELECTOR;
     sprite_set_image_rect(&pkt, pkt.image, 0, 0, 24, 20);
-    pkt.flags = 0x80007;
+    pkt.flags = SPRITE_FLIP_X | SPRITE_TOP_RIGHT;
     pkt.x = x + 111;
     pkt.y = y - 27;
     pkt.z = z - 1;
     pkt.color = white;
     SprToBuf(&pkt);
     pkt = sprite_default_packet;
-    pkt.image = 0x8403;
+    pkt.image = BMP_CONF_SELECTOR_W;
     sprite_set_image_rect(&pkt, pkt.image, 0, 0, 24, 20);
-    pkt.flags = 0x10000D;
+    pkt.flags = SPRITE_FLIP_Y | SPRITE_BOTTOM_LEFT;
     pkt.x = x - 111;
     pkt.y = y + 27;
     pkt.z = z;
     pkt.color = magenta;
     SprToBuf(&pkt);
     pkt = sprite_default_packet;
-    pkt.image = 0x8403;
+    pkt.image = BMP_CONF_SELECTOR_W;
     sprite_set_image_rect(&pkt, pkt.image, 24, 0, 8, 20);
-    pkt.flags = 0x10000D;
+    pkt.flags = SPRITE_FLIP_Y | SPRITE_BOTTOM_LEFT;
     pkt.x = x - 87;
     pkt.y = y + 27;
     pkt.z = z;
@@ -2320,9 +2289,9 @@ void pilotpoint_draw_cursor(s16 x, s16 y, s16 z, s32 mode) {
     pkt.color = magenta;
     SprToBuf(&pkt);
     pkt = sprite_default_packet;
-    pkt.image = 0x8402;
+    pkt.image = BMP_CONF_SELECTOR;
     sprite_set_image_rect(&pkt, pkt.image, 24, 0, 8, 20);
-    pkt.flags = 0x10000D;
+    pkt.flags = SPRITE_FLIP_Y | SPRITE_BOTTOM_LEFT;
     pkt.x = x - 87;
     pkt.y = y + 27;
     pkt.z = z - 1;
@@ -2330,27 +2299,27 @@ void pilotpoint_draw_cursor(s16 x, s16 y, s16 z, s32 mode) {
     pkt.color = white;
     SprToBuf(&pkt);
     pkt = sprite_default_packet;
-    pkt.image = 0x8402;
+    pkt.image = BMP_CONF_SELECTOR;
     sprite_set_image_rect(&pkt, pkt.image, 0, 0, 24, 20);
-    pkt.flags = 0x10000D;
+    pkt.flags = SPRITE_FLIP_Y | SPRITE_BOTTOM_LEFT;
     pkt.x = x - 111;
     pkt.y = y + 27;
     pkt.z = z - 1;
     pkt.color = white;
     SprToBuf(&pkt);
     pkt = sprite_default_packet;
-    pkt.image = 0x8403;
+    pkt.image = BMP_CONF_SELECTOR_W;
     sprite_set_image_rect(&pkt, pkt.image, 0, 0, 24, 20);
-    pkt.flags = 0x18000F;
+    pkt.flags = SPRITE_FLIP_X | SPRITE_FLIP_Y | SPRITE_BOTTOM_RIGHT;
     pkt.x = x + 111;
     pkt.y = y + 27;
     pkt.z = z;
     pkt.color = magenta;
     SprToBuf(&pkt);
     pkt = sprite_default_packet;
-    pkt.image = 0x8403;
+    pkt.image = BMP_CONF_SELECTOR_W;
     sprite_set_image_rect(&pkt, pkt.image, 24, 0, 8, 20);
-    pkt.flags = 0x18000F;
+    pkt.flags = SPRITE_FLIP_X | SPRITE_FLIP_Y | SPRITE_BOTTOM_RIGHT;
     pkt.x = x + 87;
     pkt.y = y + 27;
     pkt.z = z;
@@ -2358,9 +2327,9 @@ void pilotpoint_draw_cursor(s16 x, s16 y, s16 z, s32 mode) {
     pkt.color = magenta;
     SprToBuf(&pkt);
     pkt = sprite_default_packet;
-    pkt.image = 0x8402;
+    pkt.image = BMP_CONF_SELECTOR;
     sprite_set_image_rect(&pkt, pkt.image, 24, 0, 8, 20);
-    pkt.flags = 0x18000F;
+    pkt.flags = SPRITE_FLIP_X | SPRITE_FLIP_Y | SPRITE_BOTTOM_RIGHT;
     pkt.x = x + 87;
     pkt.y = y + 27;
     pkt.z = z - 1;
@@ -2368,9 +2337,9 @@ void pilotpoint_draw_cursor(s16 x, s16 y, s16 z, s32 mode) {
     pkt.color = white;
     SprToBuf(&pkt);
     pkt = sprite_default_packet;
-    pkt.image = 0x8402;
+    pkt.image = BMP_CONF_SELECTOR;
     sprite_set_image_rect(&pkt, pkt.image, 0, 0, 24, 20);
-    pkt.flags = 0x18000F;
+    pkt.flags = SPRITE_FLIP_X | SPRITE_FLIP_Y | SPRITE_BOTTOM_RIGHT;
     pkt.x = x + 111;
     pkt.y = y + 27;
     pkt.z = z - 1;
@@ -2381,9 +2350,9 @@ void pilotpoint_draw_cursor(s16 x, s16 y, s16 z, s32 mode) {
 
 /* fzgx:begin pilotpoint_draw_offer_text */
 static inline s16 pilotpoint_get_offer_cost(u32 flags) {
-    if (flags & 8) {
+    if (flags & OFFER_PART) {
         return 15000;
-    } else if (flags & 16) {
+    } else if (flags & OFFER_PILOT) {
         return 20000;
     }
     return -1;
@@ -2397,26 +2366,20 @@ void pilotpoint_draw_offer_text(s16 x, s16 y) {
 
     font_reset();
     font_enable_shadow();
-    font_enable_flags(0x80000000);
+    font_enable_flags(FONT_PROPORTIONAL);
     font_set_style(2);
-    font_set_scale(0.458333343f, 0.458333343f);
-    font_set_align(9);
-    {
-        GXColor c = {0, 255, 0, 0};
-        font_set_color(c);
-    }
+    font_set_scale(0.45833334f, 0.45833334f);
+    font_set_align(TEXT_CENTER | TEXT_MIDDLE);
+    font_set_color((GXColor){0, 255, 0, 0});
     font_set_pos(x + 85, y + 10);
-    font_printf(pilotpoint_get_text(3, 0));
+    font_printf(pilotpoint_get_text(GARAGE_TEXT_BODY_PARTS, 0));
     font_set_pos(x + 251, y + 10);
-    font_printf(pilotpoint_get_text(4, 0));
+    font_printf(pilotpoint_get_text(GARAGE_TEXT_COCKPIT_PARTS, 0));
     font_set_pos(x + 417, y + 10);
-    font_printf(pilotpoint_get_text(5, 0));
+    font_printf(pilotpoint_get_text(GARAGE_TEXT_BOOST_PARTS, 0));
     font_set_pos(x + 545, y + 10);
-    font_printf(pilotpoint_get_text(10, 0));
-    {
-        GXColor c = {255, 255, 255, 0};
-        font_set_color(c);
-    }
+    font_printf(pilotpoint_get_text(GARAGE_TEXT_PILOT, 0));
+    font_set_color((GXColor){255, 255, 255, 0});
     font_set_pos(x + 85, y + 91);
     font_printf("%dpts", pilotpoint_get_offer_cost(pilotpoint_exchange.offers[1].flags));
     font_set_pos(x + 251, y + 91);
@@ -2425,27 +2388,21 @@ void pilotpoint_draw_offer_text(s16 x, s16 y) {
     font_printf("%dpts", pilotpoint_get_offer_cost(pilotpoint_exchange.offers[5].flags));
     font_set_pos(x + 545, y + 91);
     font_printf("%dpts", pilotpoint_get_offer_cost(pilotpoint_exchange.offers[7].flags));
-    {
-        GXColor c = {255, 255, 255, 0};
-        font_set_color(c);
-    }
-    font_set_scale(0.666666687f, 0.666666687f);
+    font_set_color((GXColor){255, 255, 255, 0});
+    font_set_scale(0.6666667f, 0.6666667f);
     font_set_pos(x + 167, y + 121);
-    font_printf(pilotpoint_get_text(12, 0));
+    font_printf(pilotpoint_get_text(GARAGE_TEXT_EXIT, 0));
     cur = pilotpoint_exchange.cursor;
     font_reset();
     font_enable_shadow();
-    font_enable_flags(0x80000000);
+    font_enable_flags(FONT_PROPORTIONAL);
     flags = pilotpoint_exchange.offers[cur].flags;
-    if (flags & 8) {
+    if (flags & OFFER_PART) {
 
         parts_get_info(pilotpoint_exchange.offers[cur].id, &info);
-        font_set_scale(0.616993487f, 0.666666687f);
-        font_set_align(8);
-        {
-            GXColor c = {0, 255, 0, 0};
-            font_set_color(c);
-        }
+        font_set_scale(0.6169935f, 0.6666667f);
+        font_set_align(TEXT_LEFT | TEXT_MIDDLE);
+        font_set_color((GXColor){0, 255, 0, 0});
         font_set_pos(x + 8, y + 156);
         font_enable_uppercase();
         {
@@ -2454,33 +2411,24 @@ void pilotpoint_draw_offer_text(s16 x, s16 y) {
         }
         font_enable_uppercase();
         font_set_pos(x + 87, y + 156);
-        font_set_scale(0.416666657f, 0.833333313f);
-        font_set_align(8);
-        {
-            GXColor c = {255, 255, 255, 0};
-            font_set_color(c);
-        }
+        font_set_scale(0.41666666f, 0.8333333f);
+        font_set_align(TEXT_LEFT | TEXT_MIDDLE);
+        font_set_color((GXColor){255, 255, 255, 0});
         font_printf("%s", parts_get_name(pilotpoint_exchange.offers[cur].id, name, main_language));
         font_set_pos(x + 326, y + 156);
-        font_set_scale(0.486274511f, 0.666666687f);
-        font_set_align(10);
+        font_set_scale(0.4862745f, 0.6666667f);
+        font_set_align(TEXT_RIGHT | TEXT_MIDDLE);
         font_printf("%dkg\n", (s16)info.weight);
-    } else if (flags & 0x10) {
-        font_set_scale(0.616993487f, 0.666666687f);
-        font_set_align(8);
-        {
-            GXColor c = {0, 255, 0, 0};
-            font_set_color(c);
-        }
+    } else if (flags & OFFER_PILOT) {
+        font_set_scale(0.6169935f, 0.6666667f);
+        font_set_align(TEXT_LEFT | TEXT_MIDDLE);
+        font_set_color((GXColor){0, 255, 0, 0});
         font_set_pos(x + 8, y + 156);
-        font_printf(pilotpoint_get_text(10, 0));
+        font_printf(pilotpoint_get_text(GARAGE_TEXT_PILOT, 0));
         font_set_pos(x + 87, y + 156);
-        font_set_scale(0.416666657f, 0.833333313f);
-        font_set_align(8);
-        {
-            GXColor c = {255, 255, 255, 0};
-            font_set_color(c);
-        }
+        font_set_scale(0.41666666f, 0.8333333f);
+        font_set_align(TEXT_LEFT | TEXT_MIDDLE);
+        font_set_color((GXColor){255, 255, 255, 0});
         switch (main_language) {
         case LANGUAGE_JAPANESE:
             font_printf("%s", rob_chara_names_japanese[sels_get_car_chara_id(pilotpoint_exchange.offers[cur].id)]);
@@ -2496,7 +2444,7 @@ void pilotpoint_draw_offer_text(s16 x, s16 y) {
 
 /* fzgx:begin pilotpoint_set_offer_pilot_scissor */
 void pilotpoint_set_offer_pilot_scissor(void) {
-    gx_cache_set_scissor(pilotpoint_offer_pilot_scissor.x, pilotpoint_offer_pilot_scissor.y, pilotpoint_offer_pilot_scissor.w, pilotpoint_offer_pilot_scissor.h);
+    gx_cache_set_scissor(pilotpoint_offer_pilot_scissor.x, pilotpoint_offer_pilot_scissor.y, pilotpoint_offer_pilot_scissor.width, pilotpoint_offer_pilot_scissor.height);
 }
 /* fzgx:end pilotpoint_set_offer_pilot_scissor */
 
@@ -2517,10 +2465,10 @@ void pilotpoint_draw_offers(s16 x, s16 y) {
     scale = screen_get_xfb_height() / 480.0f;
     pilotpoint_offer_pilot_scissor.x = x + 0x202;
     pilotpoint_offer_pilot_scissor.y = (y + 16) * scale;
-    pilotpoint_offer_pilot_scissor.w = 62;
-    pilotpoint_offer_pilot_scissor.h = 62.0f * scale;
+    pilotpoint_offer_pilot_scissor.width = 62;
+    pilotpoint_offer_pilot_scissor.height = 62.0f * scale;
     spr = sprite_default_packet;
-    spr.flags = 10;
+    spr.flags = SPRITE_CENTER;
     spr.y = y + 0x31;
     for (i = 0; (u32)i < 8; i++) {
         spr.x = x + 0x2e + (s32)((u32)i - 1) * 0x4e + ((s32)((u32)i - 1) / 2) * 10;
@@ -2535,31 +2483,31 @@ void pilotpoint_draw_offers(s16 x, s16 y) {
             GXColor white = {255, 255, 255, 255};
             spr.color = white;
         }
-        if ((flags & 1) || !pilotpoint_can_afford_offer(flags)) {
+        if ((flags & OFFER_SOLD_OUT) || !pilotpoint_can_afford_offer(flags)) {
             GXColor gray = {63, 63, 63, 63};
             spr.color = gray;
         }
-        if (pilotpoint_exchange.offers[i].flags & 8) {
+        if (pilotpoint_exchange.offers[i].flags & OFFER_PART) {
             savedY = spr.y;
-            if (parts_get_kind(pilotpoint_exchange.offers[i].id) == 0) {
+            if (parts_get_kind(pilotpoint_exchange.offers[i].id) == PART_BODY) {
                 spr.y += 5.0f;
             }
-            if (parts_get_kind(pilotpoint_exchange.offers[i].id) == 1) {
+            if (parts_get_kind(pilotpoint_exchange.offers[i].id) == PART_COCKPIT) {
                 spr.y += 7.0f;
             }
             render_view_draw_as_sprite(&pilotpoint_offer_part_views[cnt0], &spr, pilotpoint_offer_part_view_callback, &cnt0);
             spr.y = savedY;
             cnt0++;
         }
-        if (pilotpoint_exchange.offers[i].flags & 0x10) {
+        if (pilotpoint_exchange.offers[i].flags & OFFER_PILOT) {
             spr.x = x + 0x221;
-            spr.flags |= 0x4000000;
+            spr.flags |= SPRITE_CALLBACK;
             spr.vertex_callback = (void (*)(const FontDrawPacket *, FontVertex *))pilotpoint_set_offer_pilot_scissor;
             render_view_draw_as_sprite(&pilotpoint_offer_pilot_views[cnt1], &spr, pilotpoint_offer_pilot_view_callback, &cnt1);
             cnt1++;
         }
         if (i == pilotpoint_exchange.cursor) {
-            if (pilotpoint_exchange.offers[i].flags & 4) {
+            if (pilotpoint_exchange.offers[i].flags & OFFER_EXIT) {
                 pilotpoint_draw_cursor(x + 0xa7, y + 0x79, 1.0f + spr.z, 1);
             } else {
                 pilotpoint_draw_cursor(spr.x, spr.y, 1.0f + spr.z, 0);
@@ -2571,7 +2519,7 @@ void pilotpoint_draw_offers(s16 x, s16 y) {
 
 /* fzgx:begin pilotpoint_set_preview_pilot_scissor */
 void pilotpoint_set_preview_pilot_scissor(void) {
-    gx_cache_set_scissor(pilotpoint_preview_pilot_scissor.x, pilotpoint_preview_pilot_scissor.y, pilotpoint_preview_pilot_scissor.w, pilotpoint_preview_pilot_scissor.h);
+    gx_cache_set_scissor(pilotpoint_preview_pilot_scissor.x, pilotpoint_preview_pilot_scissor.y, pilotpoint_preview_pilot_scissor.width, pilotpoint_preview_pilot_scissor.height);
 }
 /* fzgx:end pilotpoint_set_preview_pilot_scissor */
 
@@ -2580,20 +2528,14 @@ void pilotpoint_set_preview_pilot_scissor(void) {
  * caller. The link strips this out-of-line copy (strip_allow.txt); its literals and strings stay here. */
 static void pilotpoint_draw_points_total(f32 label_x, f32 value_x, f32 y, s32 points) {
     font_set_pos(label_x, y);
-    font_set_scale(0.666666687f, 0.666666687f);
-    font_set_align(8);
-    {
-        GXColor c = {0, 255, 0, 0};
-        font_set_color(c);
-    }
-    font_printf(pilotpoint_get_text(2, 0));
+    font_set_scale(0.6666667f, 0.6666667f);
+    font_set_align(TEXT_LEFT | TEXT_MIDDLE);
+    font_set_color((GXColor){0, 255, 0, 0});
+    font_printf(pilotpoint_get_text(GARAGE_TEXT_PILOT_POINTS, 0));
     font_set_pos(value_x, y);
-    font_set_scale(0.480392188f, 0.833333313f);
-    font_set_align(10);
-    {
-        GXColor c = {255, 255, 255, 0};
-        font_set_color(c);
-    }
+    font_set_scale(0.4803922f, 0.8333333f);
+    font_set_align(TEXT_RIGHT | TEXT_MIDDLE);
+    font_set_color((GXColor){255, 255, 255, 0});
     if (PPC_ABS(points) > 1) {
         font_printf("%dpts\n", points);
     } else {
@@ -2610,8 +2552,8 @@ static inline s16 pilotpoint_find_preview_pilot_index(void) {
 
     cur = pilotpoint_exchange.cursor;
     for (i = 0; i < 8U; i++) {
-        if (pilotpoint_exchange.offers[i].flags & 0x10) {
-            if (pilotpoint_exchange.offers[i].flags & 0x40) {
+        if (pilotpoint_exchange.offers[i].flags & OFFER_PILOT) {
+            if (pilotpoint_exchange.offers[i].flags & OFFER_BOUGHT) {
                 break;
             }
             if (i == cur) {
@@ -2640,40 +2582,40 @@ void pilotpoint_draw_pilot_view(void) {
     s = sprite_default_packet;
     scale = screen_get_xfb_height() / 480.0f;
     pilotpoint_preview_pilot_scissor.x = 0x117;
-    pilotpoint_preview_pilot_scissor.w = 0x54;
+    pilotpoint_preview_pilot_scissor.width = 0x54;
     pilotpoint_preview_pilot_scissor.y = 314.0f * scale;
-    pilotpoint_preview_pilot_scissor.h = 84.0f * scale;
+    pilotpoint_preview_pilot_scissor.height = 84.0f * scale;
     s.x = 321.0f;
     s.y = 356.0f;
     s.z = 50.0f;
 
     pilotpoint_find_preview_pilot_index();
 
-    s.flags = 0x0400000A;
+    s.flags = SPRITE_CALLBACK | SPRITE_CENTER;
     s.scale_y = 0.75f;
     s.scale_x = 0.75f;
     s.vertex_callback = (void (*)(const FontDrawPacket *, FontVertex *))pilotpoint_set_preview_pilot_scissor;
     render_view_draw_as_sprite(pilotpoint_pilot_view, &s, pilotpoint_preview_pilot_view_callback, NULL);
 
     {
-    GXColor magenta = {0xFF, 0x00, 0xFF, 0xFF};
-    GXColor c = {0xFF, 0xFF, 0xFF, 0xFF};
-    s = sprite_default_packet;
-    s.image = 18;
-    s.flags = 10;
-    s.x = 321.0f;
-    s.y = 356.0f;
-    s.z = 51.0f;
-    s.color = magenta;
-    s.alpha = 0.3f;
-    if ((pilotpoint_exchange.flags & 0x20000000) && !pilotpoint_is_flash_over()) {
-        if (game_frame_count % 3 != 0) {
-            s.color = c;
+        GXColor magenta = {0xFF, 0x00, 0xFF, 0xFF};
+        GXColor c = {0xFF, 0xFF, 0xFF, 0xFF};
+        s = sprite_default_packet;
+        s.image = BMP_WHITE_MASK8X8;
+        s.flags = SPRITE_CENTER;
+        s.x = 321.0f;
+        s.y = 356.0f;
+        s.z = 51.0f;
+        s.color = magenta;
+        s.alpha = 0.3f;
+        if ((pilotpoint_exchange.flags & EXCHANGE_PILOT_FLASHES) && !pilotpoint_is_flash_over()) {
+            if (game_frame_count % 3 != 0) {
+                s.color = c;
+            }
+            sprite_draw_nine_slice(&s, 88.0f, 88.0f, 2.0f, 2.0f);
+        } else if (pilotpoint_exchange.offers[pilotpoint_exchange.cursor].flags & OFFER_PILOT) {
+            sprite_draw_nine_slice(&s, 88.0f, 88.0f, 2.0f, 2.0f);
         }
-        sprite_draw_nine_slice(&s, 88.0f, 88.0f, 2.0f, 2.0f);
-    } else if (pilotpoint_exchange.offers[pilotpoint_exchange.cursor].flags & 0x10) {
-        sprite_draw_nine_slice(&s, 88.0f, 88.0f, 2.0f, 2.0f);
-    }
     }
 }
 /* fzgx:end pilotpoint_draw_pilot_view */
@@ -2694,8 +2636,8 @@ static inline void pilotpoint_get_bought_part_slots(s16 *pa, s16 *pb, s16 *pc) {
 
     while ((u32)i < 8) {
         flags = pilotpoint_exchange.offers[i].flags;
-        if ((flags & 0x8) != 0) {
-            if ((flags & 0x40) != 0) {
+        if ((flags & OFFER_PART) != 0) {
+            if ((flags & OFFER_BOUGHT) != 0) {
                 div = count / pilotpoint_offer_part_set_count;
                 quot = div;
                 slot = count % pilotpoint_offer_part_set_count + 1;
@@ -2727,7 +2669,7 @@ static inline void draw_selected_graph(s16 x, s16 y, MachineParameterRecord *rec
     a = pilotpoint_get_preview_part_models()[a][0].index;
     b = pilotpoint_get_preview_part_models()[b][1].index;
     c = pilotpoint_get_preview_part_models()[c][2].index;
-    sels_disp_param_graph(x + 0x4B, y + 0x4B, 10, parts_calc_car_parameters(a, b, c, rec), 0x8401, color, 0, 0.3f);
+    sels_disp_param_graph(x + 0x4B, y + 0x4B, 10, parts_calc_car_parameters(a, b, c, rec), BMP_CONF_GRAPH, color, 0, 0.3f);
 }
 
 void pilotpoint_draw_machine_specs(s16 x, s16 y) {
@@ -2756,21 +2698,21 @@ void pilotpoint_draw_machine_specs(s16 x, s16 y) {
     font_enable_shadow();
     font_set_pos(x + 0x92, y + 0xB);
     font_set_scale(0.41666666f, 0.41666666f);
-    font_set_align(8);
+    font_set_align(TEXT_LEFT | TEXT_MIDDLE);
     font_set_space_scale(0.5f);
     font_printf("%s\n", parts_get_car_name(preview_body, preview_cockpit, preview_booster, text, main_language));
     font_set_space_scale(1.0f);
     font_enable_uppercase();
-    font_set_type(0x23);
+    font_set_type(FONT_SEL_CUSTOM_FONT);
     font_set_pos(x + 0x92, y + 0x15);
-    font_set_align(0);
+    font_set_align(TEXT_LEFT);
     font_set_scale(0.92156863f, 1.0f);
     font_printf("%s\n", parts_get_car_name(preview_body, preview_cockpit, preview_booster, text, 0));
     font_disable_uppercase();
 
     font_reset();
     font_enable_shadow();
-    font_enable_flags(0x80000000);
+    font_enable_flags(FONT_PROPORTIONAL);
     font_set_style(2);
     font_set_scale(0.5f, 0.5f);
 
@@ -2778,111 +2720,84 @@ void pilotpoint_draw_machine_specs(s16 x, s16 y) {
     weight = 0;
     weight += info0.weight;
     font_set_pos(x + 0x9E, y + 0x3E);
-    font_set_align(8);
-    font_printf(pilotpoint_get_text(6, 0));
+    font_set_align(TEXT_LEFT | TEXT_MIDDLE);
+    font_printf(pilotpoint_get_text(GARAGE_TEXT_BODY, 0));
     font_set_pos(x + 0xF2, y + 0x3E);
-    font_set_align(9);
-    {
-        GXColor c = {0xFF, 0xFF, 0x00, 0x00};
-        font_set_color(c);
-    }
+    font_set_align(TEXT_CENTER | TEXT_MIDDLE);
+    font_set_color((GXColor){0xFF, 0xFF, 0x00, 0x00});
     font_printf("%s", parts_get_grade_name(info0.grade, text, main_language));
     parts_get_info(bought_body, &info1);
     font_set_pos(x + 0xDC, y + 0x3E);
-    font_set_align(9);
-    {
-        GXColor c = {0xFF, 0x00, 0x00, 0x00};
-        font_set_color(c);
-    }
+    font_set_align(TEXT_CENTER | TEXT_MIDDLE);
+    font_set_color((GXColor){0xFF, 0x00, 0x00, 0x00});
     font_printf("%s", parts_get_grade_name(info1.grade, text, main_language));
     pkt = sprite_default_packet;
-    pkt.image = 0x9A0C;
+    pkt.image = BMP_SEL_SETTING_ARROW_B;
     pkt.x = x + 0xE6;
     pkt.y = y + 0x3E;
     pkt.scale_x *= 0.5f;
     pkt.scale_y *= 0.5f;
-    pkt.flags = 0x8000A;
+    pkt.flags = SPRITE_FLIP_X | SPRITE_CENTER;
     SprToBuf(&pkt);
-    {
-        GXColor c = {0xFF, 0xFF, 0xFF, 0x00};
-        font_set_color(c);
-    }
+    font_set_color((GXColor){0xFF, 0xFF, 0xFF, 0x00});
 
     parts_get_info(preview_booster, &info0);
     weight += info0.weight;
     font_set_pos(x + 0x9E, y + 0x4F);
-    font_set_align(8);
-    font_printf(pilotpoint_get_text(8, 0));
+    font_set_align(TEXT_LEFT | TEXT_MIDDLE);
+    font_printf(pilotpoint_get_text(GARAGE_TEXT_BOOST, 0));
     font_set_pos(x + 0xF2, y + 0x4F);
-    font_set_align(9);
-    {
-        GXColor c = {0xFF, 0xFF, 0x00, 0x00};
-        font_set_color(c);
-    }
+    font_set_align(TEXT_CENTER | TEXT_MIDDLE);
+    font_set_color((GXColor){0xFF, 0xFF, 0x00, 0x00});
     font_printf("%s", parts_get_grade_name(info0.grade, text, main_language));
     parts_get_info(bought_booster, &info1);
     font_set_pos(x + 0xDC, y + 0x4F);
-    font_set_align(9);
-    {
-        GXColor c = {0xFF, 0x00, 0x00, 0x00};
-        font_set_color(c);
-    }
+    font_set_align(TEXT_CENTER | TEXT_MIDDLE);
+    font_set_color((GXColor){0xFF, 0x00, 0x00, 0x00});
     font_printf("%s", parts_get_grade_name(info1.grade, text, main_language));
     pkt = sprite_default_packet;
-    pkt.image = 0x9A0C;
+    pkt.image = BMP_SEL_SETTING_ARROW_B;
     pkt.x = x + 0xE6;
     pkt.y = y + 0x4F;
     pkt.scale_x *= 0.5f;
     pkt.scale_y *= 0.5f;
-    pkt.flags = 0x8000A;
+    pkt.flags = SPRITE_FLIP_X | SPRITE_CENTER;
     SprToBuf(&pkt);
-    {
-        GXColor c = {0xFF, 0xFF, 0xFF, 0x00};
-        font_set_color(c);
-    }
+    font_set_color((GXColor){0xFF, 0xFF, 0xFF, 0x00});
 
     parts_get_info(preview_cockpit, &info0);
     weight += info0.weight;
     font_set_pos(x + 0x9E, y + 0x60);
-    font_set_align(8);
-    font_printf(pilotpoint_get_text(9, 0));
+    font_set_align(TEXT_LEFT | TEXT_MIDDLE);
+    font_printf(pilotpoint_get_text(GARAGE_TEXT_GRIP, 0));
     font_set_pos(x + 0xF2, y + 0x60);
-    font_set_align(9);
-    {
-        GXColor c = {0xFF, 0xFF, 0x00, 0x00};
-        font_set_color(c);
-    }
+    font_set_align(TEXT_CENTER | TEXT_MIDDLE);
+    font_set_color((GXColor){0xFF, 0xFF, 0x00, 0x00});
     font_printf("%s", parts_get_grade_name(info0.grade, text, main_language));
     parts_get_info(bought_cockpit, &info1);
     font_set_pos(x + 0xDC, y + 0x60);
-    font_set_align(9);
-    {
-        GXColor c = {0xFF, 0x00, 0x00, 0x00};
-        font_set_color(c);
-    }
+    font_set_align(TEXT_CENTER | TEXT_MIDDLE);
+    font_set_color((GXColor){0xFF, 0x00, 0x00, 0x00});
     font_printf("%s", parts_get_grade_name(info1.grade, text, main_language));
     pkt = sprite_default_packet;
-    pkt.image = 0x9A0C;
+    pkt.image = BMP_SEL_SETTING_ARROW_B;
     pkt.x = x + 0xE6;
     pkt.y = y + 0x60;
     pkt.scale_x *= 0.5f;
     pkt.scale_y *= 0.5f;
-    pkt.flags = 0x8000A;
+    pkt.flags = SPRITE_FLIP_X | SPRITE_CENTER;
     SprToBuf(&pkt);
-    {
-        GXColor c = {0xFF, 0xFF, 0xFF, 0x00};
-        font_set_color(c);
-    }
+    font_set_color((GXColor){0xFF, 0xFF, 0xFF, 0x00});
 
     font_reset();
     font_enable_shadow();
-    font_enable_flags(0x80000000);
+    font_enable_flags(FONT_PROPORTIONAL);
     font_set_style(2);
-    font_set_align(1);
+    font_set_align(TEXT_CENTER);
     font_set_space_scale(0.5f);
     font_set_pos(x + 0xBD, y + 0x82);
     if (main_language == LANGUAGE_JAPANESE) {
-        font_set_align(2);
+        font_set_align(TEXT_RIGHT);
         font_set_pos(x + 0xF8, y + 0x82);
     }
     switch (main_language) {
@@ -2898,24 +2813,18 @@ void pilotpoint_draw_machine_specs(s16 x, s16 y) {
 
     font_reset();
     font_enable_shadow();
-    font_enable_flags(0x80000000);
+    font_enable_flags(FONT_PROPORTIONAL);
     font_set_style(2);
-    font_set_align(0);
+    font_set_align(TEXT_LEFT);
     font_set_space_scale(0.5f);
     font_set_scale(0.45882353f, 0.5f);
     font_set_pos(x + 0x92, y + 0x6E);
-    font_printf(pilotpoint_get_text(0xB, 0));
+    font_printf(pilotpoint_get_text(GARAGE_TEXT_WEIGHT, 0));
     font_printf(" ");
-    {
-        GXColor c = {0xFF, 0xFF, 0x00, 0x00};
-        font_set_color(c);
-    }
+    font_set_color((GXColor){0xFF, 0xFF, 0x00, 0x00});
     font_set_space_scale(1.0f);
     font_printf("%4d", weight);
-    {
-        GXColor c = {0xFF, 0xFF, 0xFF, 0x00};
-        font_set_color(c);
-    }
+    font_set_color((GXColor){0xFF, 0xFF, 0xFF, 0x00});
     font_printf("kg");
 
     draw_selected_graph(x, y, &disp);
@@ -2923,7 +2832,7 @@ void pilotpoint_draw_machine_specs(s16 x, s16 y) {
     bought_body = pilotpoint_get_preview_part_models()[bought_body][0].index;
     bought_cockpit = pilotpoint_get_preview_part_models()[bought_cockpit][1].index;
     bought_booster = pilotpoint_get_preview_part_models()[bought_booster][2].index;
-    sels_disp_param_graph(x + 0x4B, y + 0x4B, 11, parts_calc_car_parameters(bought_body, bought_cockpit, bought_booster, &disp), 0x8401, active_color, 0, 0.3f);
+    sels_disp_param_graph(x + 0x4B, y + 0x4B, 11, parts_calc_car_parameters(bought_body, bought_cockpit, bought_booster, &disp), BMP_CONF_GRAPH, active_color, 0, 0.3f);
 }
 /* fzgx:end pilotpoint_draw_machine_specs */
 
@@ -2938,28 +2847,28 @@ static void pilotpoint_draw_machine_view(void) {
     s.x = 492.0f;
     s.y = 332.0f;
     s.z = 40.0f;
-    s.flags = 10;
+    s.flags = SPRITE_CENTER;
     render_view_draw_as_sprite(pilotpoint_machine_view, &s, pilotpoint_preview_machine_view_callback, NULL);
 
     {
-    static const GXColor pink = {0xFF, 0x00, 0xFF, 0xFF};
-    GXColor c = {0xFF, 0xFF, 0xFF, 0xFF};
-    s = sprite_default_packet;
-    s.image = 0x8404;
-    s.flags = 10;
-    s.x = 492.0f;
-    s.y = 322.0f;
-    s.z = 41.0f;
-    s.color = pink;
-    s.alpha = 0.3f;
-    if ((pilotpoint_exchange.flags & 0x40000000) && !pilotpoint_is_flash_over()) {
-        if (game_frame_count % 3 != 0) {
-            s.color = c;
+        static const GXColor pink = {0xFF, 0x00, 0xFF, 0xFF};
+        GXColor c = {0xFF, 0xFF, 0xFF, 0xFF};
+        s = sprite_default_packet;
+        s.image = BMP_CONF_W;
+        s.flags = SPRITE_CENTER;
+        s.x = 492.0f;
+        s.y = 322.0f;
+        s.z = 41.0f;
+        s.color = pink;
+        s.alpha = 0.3f;
+        if ((pilotpoint_exchange.flags & EXCHANGE_PART_FLASHES) && !pilotpoint_is_flash_over()) {
+            if (game_frame_count % 3 != 0) {
+                s.color = c;
+            }
+            sprite_draw_nine_slice(&s, 238.0f, 156.0f, 8.0f, 8.0f);
+        } else if (pilotpoint_exchange.offers[pilotpoint_exchange.cursor].flags & OFFER_PART) {
+            sprite_draw_nine_slice(&s, 238.0f, 156.0f, 8.0f, 8.0f);
         }
-        sprite_draw_nine_slice(&s, 238.0f, 156.0f, 8.0f, 8.0f);
-    } else if (pilotpoint_exchange.offers[pilotpoint_exchange.cursor].flags & 8) {
-        sprite_draw_nine_slice(&s, 238.0f, 156.0f, 8.0f, 8.0f);
-    }
     }
 }
 
@@ -2997,11 +2906,11 @@ void pilotpoint_garage_disp(void *context) {
     pilotpoint_calc_garage_intro(&box_width, &text_scale, &box_scale, &text_alpha);
     if (0.0f != box_scale) {
         packet = sprite_default_packet;
-        packet.image = 0x8407;
+        packet.image = BMP_CONF_WAKU_POINT;
         packet.x = 320.0f;
         packet.y = 240.0f;
         packet.z = 0.01f;
-        packet.flags = 10;
+        packet.flags = SPRITE_CENTER;
         sprite_draw_nine_slice(&packet, MAX(box_width * box_scale, 8.001f), MAX(100.0f * box_scale, 8.001f), 8.0f, 8.0f);
         packet.z = 0.02f;
         packet.alpha = 0.5f;
@@ -3009,61 +2918,61 @@ void pilotpoint_garage_disp(void *context) {
     }
     if (0.0f != text_alpha) {
         font_reset();
-        font_set_align(9);
-        font_enable_flags(0x80000000);
+        font_set_align(TEXT_CENTER | TEXT_MIDDLE);
+        font_enable_flags(FONT_PROPORTIONAL);
         font_set_style(2);
         font_set_z(0.0001f);
         font_set_alpha(text_alpha);
-        font_set_scale((16.0f * text_scale) / 24.0f, 0.6666666865348816f);
+        font_set_scale((16.0f * text_scale) / 24.0f, 0.6666667f);
         font_set_pos(320.0f, 240.0f);
-        font_printf(pilotpoint_get_text(1, main_language));
+        font_printf(pilotpoint_get_text(GARAGE_TEXT_EXCHANGE, main_language));
     }
-    pilotpoint_draw_offer_text(24,73);
-    pilotpoint_draw_offers(24,73);
+    pilotpoint_draw_offer_text(24, 73);
+    pilotpoint_draw_offers(24, 73);
     packet = sprite_default_packet;
-    packet.image = 0x8406;
+    packet.image = BMP_CONF_WAKU_PARTS;
     packet.x = 24.0f;
     packet.y = 73.0f;
     packet.z = 90.0f;
     SprToBuf(&packet);
     points_packet = sprite_default_packet;
-    points_packet.image = 0x8407;
+    points_packet.image = BMP_CONF_WAKU_POINT;
     points_packet.x = 368.0f;
     points_packet.y = 193.0f;
     points_packet.z = 90.0f;
     sprite_draw_nine_slice(&points_packet, 248.0f, 36.0f, 8.0f, 8.0f);
     font_reset();
     font_enable_shadow();
-    font_enable_flags(0x80000000);
+    font_enable_flags(FONT_PROPORTIONAL);
     font_set_style(2);
     font_set_space_scale(0.5f);
     pilotpoint_draw_points_total(376.0f, 608.0f, 211.0f, 99900);
     pilotpoint_draw_pilot_view();
     pilotpoint_draw_machine_view();
-    pilotpoint_draw_machine_specs(20,257);
+    pilotpoint_draw_machine_specs(20, 257);
     packet = sprite_default_packet;
-    packet.image = 0x8400;
+    packet.image = BMP_CONF_WAKU_GRAPH;
     packet.x = 20.0f;
     packet.y = 257.0f;
     packet.z = 90.0f;
     SprToBuf(&packet);
     packet = sprite_default_packet;
-    packet.image = 0x8405;
+    packet.image = BMP_CONF_WAKU_DATA;
     packet.x = 176.0f;
     packet.y = 239.0f;
     packet.z = 90.0f;
     SprToBuf(&packet);
     packet = sprite_default_packet;
-    packet.image = 0x9203;
+    packet.image = BMP_PIL_TOP_CONFIG;
     packet.x = 167.0f;
     packet.y = 38.0f;
     packet.z = 90.0f;
-    packet.flags = 10;
+    packet.flags = SPRITE_CENTER;
     SprToBuf(&packet);
-    sels_disp_message_bar(pilotpoint_get_text(0, main_language));
+    sels_disp_message_bar(pilotpoint_get_text(GARAGE_TEXT_SELECT, main_language));
     SelS_DispPolygonBG(0);
     SelS_DispSpriteBG();
-    sels_disp_ac_button_guide(0x40800000,1);
+    sels_disp_ac_button_guide(0x40800000, 1);
     sels_disp_time_left();
 }
 /* fzgx:end pilotpoint_garage_disp */
@@ -3076,10 +2985,10 @@ void pilotpoint_garage_init(void) {
     event_set_manager(pilotpoint_disp_event_manager);
     pilotpoint_garage_disp_event = event_set("pilotpoint_garage_disp", pilotpoint_garage_disp, 0, 8);
     pilotpoint_next_submode = -1;
-    sound_bgm_play(sound_streams->bgm, 15);
+    sound_bgm_play(sound_streams->bgm, TRACK_GARAGE);
     pilotpoint_garage_intro_shown = 1;
     pilotpoint_garage_intro_timer = 0;
-    sound_se_play(0xA9072A00);
+    sound_se_play(SE_CALL_TARGET_MISSED);
 }
 /* fzgx:end pilotpoint_garage_init */
 
@@ -3126,14 +3035,14 @@ void pilotpoint_garage_main(void) {
         } else if ((s16)pilotpoint_garage_control() != 0 || sels_is_time_over() != 0) {
             local = 0;
             for (i = 0; i < 8u; i++) {
-                if (pilotpoint_exchange.offers[i].flags & 4) {
+                if (pilotpoint_exchange.offers[i].flags & OFFER_EXIT) {
                     pilotpoint_exchange.cursor = i;
                     break;
                 }
             }
             if (memcard_enabled != 0 && memcard_get_game_card_serial(&local) != 0) {
                 pilotpoint_next_submode = SMD_PP_MACHINE_GET;
-                sound_fade_flags |= 0x2C;
+                sound_fade_flags |= SOUND_FADE_BGM_OUT | SOUND_FADE_VOICE_OUT | SOUND_FADE_EFFECTS_OUT;
             } else if ((pilotpoint_has_password() & 0xFF) == 0) {
                 mode_next_submode = SMD_PP_GAMEOVER;
             } else {
@@ -3211,43 +3120,34 @@ void pilotpoint_draw_countdown(s16 x_offset, s16 y_offset, s16 frames) {
     font_reset();
     x = 320.0f + x_offset;
     font_set_pos(x, 240.0f + y_offset);
-    font_set_type(0x17);
-    font_set_align(9);
+    font_set_type(FONT_RES_TIME_NUM);
+    font_set_align(TEXT_CENTER | TEXT_MIDDLE);
     font_set_z(5.0f);
     font_set_scale(0.7f, 0.7f);
     font_printf("%d", d = n / 10);
     font_set_pos(x, 240.0f + y_offset);
-    {
-        GXColor c = {0x00, 0x00, 0xFA, 0x00};
-        font_set_color(c);
-    }
+    font_set_color((GXColor){0x00, 0x00, 0xFA, 0x00});
     t = 0.3f + (0.4f * t);
     font_set_alpha(t);
-    font_set_type(0x18);
-    font_set_align(9);
+    font_set_type(FONT_RES_TIME_NUM_S);
+    font_set_align(TEXT_CENTER | TEXT_MIDDLE);
     font_set_scale(0.7f, 0.7f);
     font_set_z(9.0f);
     font_printf("%d", d);
     font_reset();
     x = 20.0f + x;
     font_set_pos(x, 240.0f + y_offset);
-    {
-        GXColor c = {0xFA, 0xFA, 0xFA, 0xFF};
-        font_set_color(c);
-    }
-    font_set_type(0x17);
-    font_set_align(9);
+    font_set_color((GXColor){0xFA, 0xFA, 0xFA, 0xFF});
+    font_set_type(FONT_RES_TIME_NUM);
+    font_set_align(TEXT_CENTER | TEXT_MIDDLE);
     font_set_scale(0.7f, 0.7f);
     font_set_z(5.0f);
     font_printf("%d", d = n % 10);
     font_set_pos(x, 240.0f + y_offset);
-    {
-        GXColor c = {0x00, 0x00, 0xFA, 0x00};
-        font_set_color(c);
-    }
+    font_set_color((GXColor){0x00, 0x00, 0xFA, 0x00});
     font_set_alpha(t);
-    font_set_type(0x18);
-    font_set_align(9);
+    font_set_type(FONT_RES_TIME_NUM_S);
+    font_set_align(TEXT_CENTER | TEXT_MIDDLE);
     font_set_scale(0.7f, 0.7f);
     font_set_z(9.0f);
     font_printf("%d", d);
@@ -3273,7 +3173,7 @@ static inline u8 pilotpoint_add_part_rewards(s16 index, u16 type, s32 kind) {
         bit = 31 - PPC_CNTLZW(mask);
         if (bit < 12) {
             p->kind = type;
-            p->id = parts_get_flagged_part_of_kind(bit, kind, 0x80000000);
+            p->id = parts_get_flagged_part_of_kind(bit, kind, PART_AX);
             p->image = pilotpoint_reward_part_images[kind];
             if (game_progress_is_part_in_shop(p->id) == 0) {
                 game_progress_add_part_to_shop(p->id);
@@ -3290,39 +3190,39 @@ void pilotpoint_machine_get_init(void) {
     s32 n;
     u8 tick;
 
-    bitmap_load(0x8D);
-    bitmap_load(0x97);
+    bitmap_load(IMAGE_GROUP_ITEM);
+    bitmap_load(IMAGE_GROUP_RES);
     mem_util_set(pilotpoint_rewards, 0xFF, sizeof(pilotpoint_rewards));
 
     n = 0;
     tick = OSGetTick() % 6;
-    pilotpoint_rewards[n].kind = 0;
+    pilotpoint_rewards[n].kind = REWARD_COURSE;
     pilotpoint_rewards[n].id = 0x20;
     pilotpoint_rewards[n].image = pilotpoint_reward_kind0_images[tick];
-    n += pilotpoint_rewards[n].image != 0x8D00;
+    n += pilotpoint_rewards[n].image != BMP_ITEM_COURSE00;
 
-    pilotpoint_rewards[(s16)n].kind = 1;
+    pilotpoint_rewards[(s16)n].kind = REWARD_MACHINE;
     pilotpoint_rewards[(s16)n].id = OSGetTick() % 10 + 0x1F;
     pilotpoint_rewards[(s16)n].image = pilotpoint_reward_kind1_images[pilotpoint_rewards[(s16)n].id - 0x1F];
     n += 1;
 
-    n += pilotpoint_add_part_rewards(n, 2, 0);
-    n += pilotpoint_add_part_rewards(n, 3, 1);
-    n += pilotpoint_add_part_rewards(n, 4, 2);
+    n += pilotpoint_add_part_rewards(n, REWARD_BODY, PART_BODY);
+    n += pilotpoint_add_part_rewards(n, REWARD_COCKPIT, PART_COCKPIT);
+    n += pilotpoint_add_part_rewards(n, REWARD_BOOSTER, PART_BOOSTER);
 
-    pilotpoint_rewards[(s16)n].kind = 5;
+    pilotpoint_rewards[(s16)n].kind = REWARD_MUSIC;
     pilotpoint_rewards[(s16)n].id = 0;
-    pilotpoint_rewards[(s16)n].image = 0x8D10;
+    pilotpoint_rewards[(s16)n].image = BMP_ITEM_MUSIC;
     game_progress_reset_shop_music_to_mute_city();
     n = (s16)n + 1;
-    pilotpoint_rewards[(s16)n].kind = 6;
+    pilotpoint_rewards[(s16)n].kind = REWARD_TICKETS;
     pilotpoint_rewards[(s16)n].id = 0;
-    pilotpoint_rewards[(s16)n].image = 0x8D15;
-    pilotpoint_rewards[(s16)n + 1].kind = 0xFFFF;
+    pilotpoint_rewards[(s16)n].image = BMP_ITEM_TICKET;
+    pilotpoint_rewards[(s16)n + 1].kind = REWARD_LIST_END;
     pilotpoint_rewards[(s16)n + 1].id = 0xFF;
     pilotpoint_rewards[(s16)n + 1].image = 0xFFFF;
 
-    sound_bgm_play(sound_streams->bgm, 29);
+    sound_bgm_play(sound_streams->bgm, TRACK_OPENFLAG);
 
     if (main_language == LANGUAGE_JAPANESE) {
         scene_models_load(SCENE_MODELS_OPERATION);
@@ -3340,7 +3240,6 @@ void pilotpoint_machine_get_init(void) {
 
 /* fzgx:begin pilotpoint_machine_get_main */
 #include "rel/main_rel/car_name.h"
-#include "game/rand.h"
 extern int memcard_is_card_inserted(s32 index);
 
 static f32 pp_fade = 1.0f;
@@ -3360,18 +3259,16 @@ s64 pilotpoint_unused_s64 = 0;
 static u8 pp_frame = 0;
 s16 pilotpoint_memcard_disp_event;
 s32 pilotpoint_memcard_save_requested;
-#define MSG(i) pilotpoint_memcard_texts[i][main_language]
-#define KIND pilotpoint_rewards[pp_reward].kind
 
 static void pilotpoint_draw_name_frame(f32 scale) {
     FontDrawPacket pkt;
 
     pkt = sprite_default_packet;
-    pkt.image = 0xC;
+    pkt.image = BMP_COM_WAKU;
     pkt.x = 320.0f;
     pkt.y = 402.0f;
     pkt.z = 10.0f;
-    pkt.flags = 0xA;
+    pkt.flags = SPRITE_CENTER;
     sprite_draw_nine_slice_tiled(&pkt, 7, 7, 400.0f * scale, 36.0f * scale);
 }
 
@@ -3379,11 +3276,11 @@ static void pilotpoint_draw_message_frame(f32 scale, f32 y) {
     FontDrawPacket pkt;
 
     pkt = sprite_default_packet;
-    pkt.image = 0xC;
+    pkt.image = BMP_COM_WAKU;
     pkt.x = 320.0f;
     pkt.y = y;
     pkt.z = 10.0f;
-    pkt.flags = 0xA;
+    pkt.flags = SPRITE_CENTER;
     if (main_language != LANGUAGE_JAPANESE) {
         sprite_draw_nine_slice_tiled(&pkt, 7, 7, 548.0f * scale, 134.0f * scale);
     } else {
@@ -3395,11 +3292,11 @@ static void pilotpoint_draw_ticket_frame(s16 n) {
     FontDrawPacket pkt;
 
     pkt = sprite_default_packet;
-    pkt.image = 0xC;
+    pkt.image = BMP_COM_WAKU;
     pkt.x = 449.0f;
     pkt.y = 329.0f;
     pkt.z = 10.0f;
-    pkt.flags = 0xA;
+    pkt.flags = SPRITE_CENTER;
     sprite_draw_nine_slice_tiled(&pkt, 7, 7, 14.21f * n, 3.2f * n);
 }
 
@@ -3409,13 +3306,13 @@ const GXColor pilotpoint_unused_color_teal = {0x00, 0x80, 0x80, 0xFF};
 #define PILOTPOINT_DRAW_RING_MODEL(v, scale) \
     save_perspective(); \
     set_perspective(45.0f, get_aspect_ratio(), 0.001f, 100.0f); \
-    objput_set_z_mode(1, 7, 1); \
+    objput_set_z_mode(1, GX_ALWAYS, 1); \
     mathutil_mtxA_from_identity(); \
     mathutil_mtxA_translate(v); \
     mathutil_mtxA_scale_uniform(scale); \
     gxutil_load_pos_nrm_mtxA(); \
     objput_draw_model_immediate(pilotpoint_machine_get_ring_model); \
-    objput_set_z_mode(1, 3, 1); \
+    objput_set_z_mode(1, GX_LEQUAL, 1); \
     restore_perspective()
 
 void pilotpoint_machine_get_main(void) {
@@ -3423,7 +3320,7 @@ void pilotpoint_machine_get_main(void) {
 
     SelS_DispPolygonBG(NULL);
     if ((pp_closed == 0 && memcard_is_card_inserted(1) == 0) || pp_timer < 120) {
-        if ((pad_any_buttons.pressed.buttons >> 8 & 1) && pp_timer < 3240 && pp_timer >= 120) {
+        if ((pad_any_buttons.pressed.buttons >> PAD_A & 1) && pp_timer < 3240 && pp_timer >= 120) {
             pp_timer = 119;
             pp_message_fade = 1.0f;
         }
@@ -3438,20 +3335,20 @@ void pilotpoint_machine_get_main(void) {
                 }
                 font_reset();
                 font_set_space_scale(0.5f);
-                font_set_align(9);
+                font_set_align(TEXT_CENTER | TEXT_MIDDLE);
                 font_set_vertex_callback(sprite_outline_callback);
                 font_set_vertex_callback_param(7.0f);
-                font_enable_flags(0x80000000);
+                font_enable_flags(FONT_PROPORTIONAL);
                 if (main_language != LANGUAGE_JAPANESE) {
                     if (pp_fade >= 0.2f) {
                         font_set_scale(0.8f * pp_fade, 0.8f * pp_fade);
                         font_set_pos(320.0f, 370.0f);
-                        font_printf(MSG(9));
+                        font_printf(pilotpoint_memcard_texts[9][main_language]);
                     }
                 } else if (pp_fade >= 0.2f) {
                     font_set_pos(320.0f, 375.0f);
                     font_set_scale(0.8f * pp_fade, 0.8f * pp_fade);
-                    font_printf(MSG(9));
+                    font_printf(pilotpoint_memcard_texts[9][main_language]);
                 }
             }
         } else if (pp_timer > 120) {
@@ -3473,9 +3370,9 @@ void pilotpoint_machine_get_main(void) {
                 font_set_space_scale(0.5f);
                 font_set_vertex_callback(sprite_outline_callback);
                 font_set_vertex_callback_param(7.0f);
-                font_set_align(9);
-                font_enable_flags(0x80000000);
-                font_printf(MSG(11));
+                font_set_align(TEXT_CENTER | TEXT_MIDDLE);
+                font_enable_flags(FONT_PROPORTIONAL);
+                font_printf(pilotpoint_memcard_texts[11][main_language]);
             }
         } else if (pilotpoint_has_password() == 0) {
             mode_next_submode = SMD_PP_GAMEOVER;
@@ -3496,7 +3393,7 @@ void pilotpoint_machine_get_main(void) {
             pp_closed = 1;
         }
     }
-    if (KIND == -1 || pp_skip != 0) {
+    if (pilotpoint_rewards[pp_reward].kind == REWARD_LIST_END || pp_skip != 0) {
         if (pp_fade > 0.1f) {
             Vec3 eye = {0.02f, -8.8f, -60.0f};
             u8 n;
@@ -3534,27 +3431,27 @@ void pilotpoint_machine_get_main(void) {
             pp_frame++;
             return;
         }
-        if (pp_frame >= 65 || (pp_frame < 45 && KIND != -1)) {
+        if (pp_frame >= 65 || (pp_frame < 45 && pilotpoint_rewards[pp_reward].kind != REWARD_LIST_END)) {
             PILOTPOINT_DRAW_RING_MODEL(&eye, 0.23f);
         }
-        if (KIND != -1) {
+        if (pilotpoint_rewards[pp_reward].kind != REWARD_LIST_END) {
             pp_first = 0;
             pilotpoint_draw_name_frame(1.0f);
             pilotpoint_draw_ticket_frame(10);
         }
-        if (pp_frame == 10 && KIND != -1) {
-            sound_se_play(0xA9150200);
+        if (pp_frame == 10 && pilotpoint_rewards[pp_reward].kind != REWARD_LIST_END) {
+            sound_se_play(SE_REWARD_SHOWN);
         }
-        if (KIND != -1) {
+        if (pilotpoint_rewards[pp_reward].kind != REWARD_LIST_END) {
             font_set_pos(383.0f, 321.0f);
             font_set_scale(0.6f, 0.7f);
-            font_enable_flags(0x80000000);
+            font_enable_flags(FONT_PROPORTIONAL);
             font_set_space_scale(0.5f);
             font_printf("Tickets");
         }
-        if (KIND != -1) {
+        if (pilotpoint_rewards[pp_reward].kind != REWARD_LIST_END) {
             font_set_space_scale(1.0f);
-            if (KIND != 6) {
+            if (pilotpoint_rewards[pp_reward].kind != REWARD_TICKETS) {
                 font_set_pos(381.0f, 324.0f);
                 font_set_scale(0.55f, 0.55f);
                 font_printf("\x81\x40%9u\n", game_progress_get_tickets());
@@ -3564,7 +3461,7 @@ void pilotpoint_machine_get_main(void) {
                 if (pp_frame >= 105 && pp_frame < 125) {
                     game_progress_set_tickets(game_progress_get_tickets() + 1);
                     font_printf("\x81\x40%9u\n", game_progress_get_tickets());
-                    sound_se_play(0xA9010700);
+                    sound_se_play(SE_POINTS_COUNT);
                 } else if (pp_frame >= 125) {
                     font_printf("\x81\x40%9u\n", game_progress_get_tickets());
                 } else {
@@ -3572,23 +3469,23 @@ void pilotpoint_machine_get_main(void) {
                 }
             }
         }
-        if (KIND != -1) {
-            s16 kind = KIND;
+        if (pilotpoint_rewards[pp_reward].kind != REWARD_LIST_END) {
+            s16 kind = pilotpoint_rewards[pp_reward].kind;
 
             pkt.image = pilotpoint_rewards[pp_reward].image;
             pkt.x = 320.0f;
             pkt.y = 140.0f;
             pkt.z = 10.0f;
-            pkt.flags = 0xA;
-            if (kind < 2 || kind > 4) {
+            pkt.flags = SPRITE_CENTER;
+            if (kind < REWARD_BODY || kind > REWARD_BOOSTER) {
                 if (pp_frame < 25 && pp_frame >= 10) {
                     pkt.scale_x = pkt.scale_y = 0.1f + 0.06f * (pp_frame - 10);
                 } else if (pp_frame >= 10 && pp_frame < 65) {
                     pkt.scale_x = pkt.scale_y = 1.0f;
-                } else if (pp_frame < 80 && pp_frame >= 65 && kind != 6) {
+                } else if (pp_frame < 80 && pp_frame >= 65 && kind != REWARD_TICKETS) {
                     pkt.scale_x = pkt.scale_y = 1.0f - 0.06f * (pp_frame - 65);
                 }
-                if (kind == 6) {
+                if (kind == REWARD_TICKETS) {
                     if (pp_frame >= 150 && pp_frame < 165) {
                         pkt.scale_x = pkt.scale_y = 1.0f - 0.06f * (pp_frame - 150);
                         SprToBuf(&pkt);
@@ -3606,7 +3503,7 @@ void pilotpoint_machine_get_main(void) {
                 s32 next = 0;
 
                 if (pp_reward > 0) {
-                    prev = pilotpoint_rewards[pp_reward - 1].kind == KIND;
+                    prev = pilotpoint_rewards[pp_reward - 1].kind == pilotpoint_rewards[pp_reward].kind;
                 }
                 if (pp_reward < 54) {
                     next = kind == pilotpoint_rewards[pp_reward + 1].kind;
@@ -3650,7 +3547,7 @@ void pilotpoint_machine_get_main(void) {
 
             dir = pp_reward % 2 == 0 ? 100 : -100;
             t = pp_frame - 25;
-            pkt.image = 0x8D14;
+            pkt.image = BMP_ITEM_SHINE;
             pkt.x = 320.0f + dir * mathutil_sin(32768.0f * (t / 20.0f));
             pkt.y = 140.0f + 10.0f * t;
             pkt.z = 7.0f;
@@ -3662,59 +3559,59 @@ void pilotpoint_machine_get_main(void) {
                 pkt.scale_x = pkt.scale_y = one - 0.1f * (t - 10.0f) * one;
                 pkt.alpha = 0.7f - 0.07f * (t - 10.0f) * one;
             }
-            pkt.flags = 0xA;
+            pkt.flags = SPRITE_CENTER;
             SprToBuf(&pkt);
         } else if (pp_frame < 65 && pp_frame >= 45) {
-            pkt.image = 0x8D14;
+            pkt.image = BMP_ITEM_SHINE;
             pkt.x = 320.0f;
             pkt.y = 340.0f;
             pkt.z = 7.0f;
-            pkt.flags = 0xA;
+            pkt.flags = SPRITE_CENTER;
             if (pp_frame < 65) {
                 s32 k = pp_frame - 45;
-                u8 c;
+                u8 glow;
 
                 pkt.scale_x = pkt.scale_y = 0.01f + 0.1f * k;
                 pkt.alpha = 1.0f - 0.05f * k;
-                c = 12.75f * k;
+                glow = 12.75f * k;
                 pkt.color_add.a = 0;
-                pkt.color_add.b = c;
-                pkt.color_add.g = c;
-                pkt.color_add.r = c;
+                pkt.color_add.b = glow;
+                pkt.color_add.g = glow;
+                pkt.color_add.r = glow;
             }
             if (pp_frame == 51) {
-                sound_se_play(0xA9000800);
+                sound_se_play(SE_REWARD_GAINED);
             }
             SprToBuf(&pkt);
         }
         if (pp_frame >= 45 && pp_frame < 65) {
-            f32 s = mathutil_sin(32768.0f * ((s16)(pp_frame - 45) / 20.0f));
+            f32 wave = mathutil_sin(32768.0f * ((s16)(pp_frame - 45) / 20.0f));
 
             save_perspective();
             set_perspective(45.0f, get_aspect_ratio(), 0.001f, 100.0f);
-            objput_set_z_mode(1, 7, 1);
+            objput_set_z_mode(1, GX_ALWAYS, 1);
             mathutil_mtxA_from_identity();
             mathutil_mtxA_translate(&eye);
             mathutil_mtxA_scale_uniform(0.23f);
             gxutil_load_pos_nrm_mtxA();
-            objput_set_add_color(0.5f * s, 0.5f * s, 0.5f * s, 0.0f);
-            objput_set_alpha(1.0f - 0.2f * s);
+            objput_set_add_color(0.5f * wave, 0.5f * wave, 0.5f * wave, 0.0f);
+            objput_set_alpha(1.0f - 0.2f * wave);
             objput_draw_model_immediate(pilotpoint_machine_get_ring_model);
             objput_set_add_color(0.0f, 0.0f, 0.0f, 0.0f);
-            objput_set_z_mode(1, 3, 1);
+            objput_set_z_mode(1, GX_LEQUAL, 1);
             restore_perspective();
         }
         if (pp_frame >= 25) {
-            f32 sc = 0.2f * (pp_frame - 25);
+            f32 text_scale = 0.2f * (pp_frame - 25);
             char buf[64];
 
-            font_set_align(9);
-            if (sc >= 1.0f) {
-                sc = 1.0f;
+            font_set_align(TEXT_CENTER | TEXT_MIDDLE);
+            if (text_scale >= 1.0f) {
+                text_scale = 1.0f;
             }
-            font_set_scale(sc, sc);
+            font_set_scale(text_scale, text_scale);
             font_set_pos(320.0f, 402.0f);
-            switch (KIND) {
+            switch (pilotpoint_rewards[pp_reward].kind) {
             case 0:
                 font_printf("%s", background_course_names_by_language[pilotpoint_rewards[pp_reward].id][main_language]);
                 break;
@@ -3742,10 +3639,10 @@ void pilotpoint_machine_get_main(void) {
                 break;
             }
         }
-        if ((pp_frame == 105 && KIND != 6) || pp_frame == 225) {
+        if ((pp_frame == 105 && pilotpoint_rewards[pp_reward].kind != REWARD_TICKETS) || pp_frame == 225) {
             pp_frame = 10;
             pp_reward++;
-        } else if (KIND != -1) {
+        } else if (pilotpoint_rewards[pp_reward].kind != REWARD_LIST_END) {
             pp_frame++;
         }
     }
@@ -3756,14 +3653,13 @@ void pilotpoint_machine_get_main(void) {
 extern u8 memcard_get_busy_slots(void);
 extern s32 memcard_get_probe_result(u32);
 extern void memcard_make_file_comment(u32, void *);
-extern void memcard_start_request(u8 kind, u8 slot, MemcardRequest *param);
+extern void memcard_start_request(u8 mode, u8 slot, MemcardRequest *param);
 extern int memcard_has_succeeded(void);
 void pilotpoint_memcard_disp(void *context);
 
-
 void pilotpoint_machine_get_exit(void) {
-    bitmap_free(151);
-    bitmap_free(141);
+    bitmap_free(IMAGE_GROUP_RES);
+    bitmap_free(IMAGE_GROUP_ITEM);
     if (main_language == LANGUAGE_JAPANESE) {
         scene_models_free(SCENE_MODELS_OPERATION);
     } else {
@@ -3774,7 +3670,7 @@ void pilotpoint_machine_get_exit(void) {
 
 /* fzgx:begin pilotpoint_memcard_init */
 void pilotpoint_memcard_init(void) {
-    bitmap_load(151);
+    bitmap_load(IMAGE_GROUP_RES);
     sels_set_time_limit(4800);
     event_set_manager(pilotpoint_disp_event_manager);
     pilotpoint_memcard_disp_event = event_set("pilotpoint_memcard_disp", pilotpoint_memcard_disp, 0, 8);
@@ -3798,11 +3694,11 @@ void pilotpoint_memcard_main(void) {
         if (memcard_get_probe_result(1) == 0 && pilotpoint_memcard_save_requested == 0) {
             sync_game_progress_save();
             memcard_make_file_comment(1, comment);
-            cfg.file_type = 1;
+            cfg.file_type = MEMCARD_FILE_GAME;
             cfg.comment = (char *)comment;
             cfg.buffer = &memcard_game_data;
-            cfg.flags = 0xA004;
-            memcard_start_request(0, 1, &cfg);
+            cfg.flags = CARD_OVERWRITE | CARD_QUIET | CARD_NO_ERRORS;
+            memcard_start_request(CARD_MODE_SAVE, CARD_SLOT_B, &cfg);
             pilotpoint_memcard_save_requested = 1;
             return;
         }
@@ -3815,7 +3711,7 @@ void pilotpoint_memcard_main(void) {
 
 /* fzgx:begin pilotpoint_memcard_exit */
 void pilotpoint_memcard_exit(void) {
-    bitmap_free(151);
+    bitmap_free(IMAGE_GROUP_RES);
     event_set_manager(pilotpoint_disp_event_manager);
     event_remove(pilotpoint_memcard_disp_event);
 }
@@ -3841,7 +3737,6 @@ static u8 pilotpoint_save_succeeded = 0;
 /* Unknown retail object: .rodata 0x384, 4 bytes (colour FF FF FF FF). No code or data in any REL refers to it. */
 const GXColor pilotpoint_unused_color_white = {0xFF, 0xFF, 0xFF, 0xFF};
 
-#define MSG2(i) pilotpoint_memcard_texts[i][main_language]
 
 void pilotpoint_memcard_disp(void *context) {
     char *msg;
@@ -3853,7 +3748,7 @@ void pilotpoint_memcard_disp(void *context) {
         }
         pilotpoint_cleared_on_no_card = 0;
         pilotpoint_unread_card_busy = 0;
-        if ((pad_any_buttons.pressed.buttons >> 8 & 1) && pp_card_delay == 0 && pp_card_timeout > 0) {
+        if ((pad_any_buttons.pressed.buttons >> PAD_A & 1) && pp_card_delay == 0 && pp_card_timeout > 0) {
             pp_card_timeout = 0;
         }
         pilotpoint_draw_message_frame(pp_card_text_fade, 240.0f);
@@ -3870,9 +3765,9 @@ void pilotpoint_memcard_disp(void *context) {
             font_set_scale(0.8f * pp_card_text_fade, 0.8f * pp_card_text_fade);
             font_set_vertex_callback(sprite_outline_callback);
             font_set_vertex_callback_param(7.0f);
-            font_set_align(9);
-            font_enable_flags(0x80000000);
-            msg = MSG2(9);
+            font_set_align(TEXT_CENTER | TEXT_MIDDLE);
+            font_enable_flags(FONT_PROPORTIONAL);
+            msg = pilotpoint_memcard_texts[9][main_language];
             if (pp_card_timer > 0 && pp_card_timer < 15) {
                 pp_card_text_fade -= 0.06f;
             } else if (pp_card_timer == 0) {
@@ -3880,7 +3775,7 @@ void pilotpoint_memcard_disp(void *context) {
             }
             font_set_pos(320.0f, 240.0f);
             font_set_scale(0.8f * pp_card_text_fade, 0.8f * pp_card_text_fade);
-            font_set_align(9);
+            font_set_align(TEXT_CENTER | TEXT_MIDDLE);
             font_set_vertex_callback(sprite_outline_callback);
             font_set_vertex_callback_param(7.0f);
             font_printf(msg);
@@ -3892,9 +3787,9 @@ void pilotpoint_memcard_disp(void *context) {
             font_set_space_scale(0.5f);
             font_set_vertex_callback(sprite_outline_callback);
             font_set_vertex_callback_param(7.0f);
-            font_set_align(9);
-            font_enable_flags(0x80000000);
-            font_printf(MSG2(11));
+            font_set_align(TEXT_CENTER | TEXT_MIDDLE);
+            font_enable_flags(FONT_PROPORTIONAL);
+            font_printf(pilotpoint_memcard_texts[11][main_language]);
             pp_card_timeout--;
             if (pp_card_delay > 0) {
                 pp_card_delay--;
@@ -3911,9 +3806,9 @@ void pilotpoint_memcard_disp(void *context) {
         font_set_space_scale(0.5f);
         font_set_vertex_callback(sprite_outline_callback);
         font_set_vertex_callback_param(7.0f);
-        font_set_align(9);
-        font_enable_flags(0x80000000);
-        msg = MSG2(9);
+        font_set_align(TEXT_CENTER | TEXT_MIDDLE);
+        font_enable_flags(FONT_PROPORTIONAL);
+        msg = pilotpoint_memcard_texts[9][main_language];
         if (pp_card_timer > 0 && pp_card_timer < 15) {
             pp_card_text_fade -= 0.06f;
         } else if (pp_card_timer == 0) {
@@ -3921,7 +3816,7 @@ void pilotpoint_memcard_disp(void *context) {
         }
         font_set_pos(320.0f, 240.0f);
         font_set_scale(0.8f * pp_card_text_fade, 0.8f * pp_card_text_fade);
-        font_set_align(9);
+        font_set_align(TEXT_CENTER | TEXT_MIDDLE);
         font_set_vertex_callback(sprite_outline_callback);
         font_set_vertex_callback_param(7.0f);
         font_printf(msg);
@@ -3934,14 +3829,14 @@ void pilotpoint_memcard_disp(void *context) {
         pilotpoint_draw_countdown(-20, 48, pp_card_timeout);
         font_reset();
         font_set_scale(0.8f * pp_card_fade, 0.8f * pp_card_fade);
-        font_set_align(9);
+        font_set_align(TEXT_CENTER | TEXT_MIDDLE);
         font_set_vertex_callback(sprite_outline_callback);
         font_set_vertex_callback_param(7.0f);
         font_set_space_scale(0.5f);
-        font_enable_flags(0x80000000);
+        font_enable_flags(FONT_PROPORTIONAL);
         font_set_pos(320.0f, 220.0f);
         font_set_z(1.0f);
-        font_printf(MSG2(6));
+        font_printf(pilotpoint_memcard_texts[6][main_language]);
         if (pp_card_timeout > 0) {
             pp_card_timeout--;
         }
@@ -3953,12 +3848,12 @@ void pilotpoint_memcard_disp(void *context) {
         font_reset();
         font_set_pos(320.0f, 240.0f);
         font_set_scale(0.8f * pp_card_fade, 0.8f * pp_card_fade);
-        font_set_align(9);
+        font_set_align(TEXT_CENTER | TEXT_MIDDLE);
         font_set_vertex_callback(sprite_outline_callback);
         font_set_vertex_callback_param(7.0f);
         font_set_space_scale(0.5f);
-        font_enable_flags(0x80000000);
-        font_printf(MSG2(12));
+        font_enable_flags(FONT_PROPORTIONAL);
+        font_printf(pilotpoint_memcard_texts[12][main_language]);
     } else if (memcard_get_busy_slots()) {
         if (pp_card_fade < 1.0f) {
             pp_card_fade += 0.1f;
@@ -3969,12 +3864,12 @@ void pilotpoint_memcard_disp(void *context) {
         font_reset();
         font_set_pos(320.0f, 240.0f);
         font_set_scale(0.8f * pp_card_fade, 0.8f * pp_card_fade);
-        font_set_align(9);
+        font_set_align(TEXT_CENTER | TEXT_MIDDLE);
         font_set_vertex_callback(sprite_outline_callback);
         font_set_vertex_callback_param(7.0f);
         font_set_space_scale(0.5f);
-        font_enable_flags(0x80000000);
-        font_printf(MSG2(12));
+        font_enable_flags(FONT_PROPORTIONAL);
+        font_printf(pilotpoint_memcard_texts[12][main_language]);
     } else if (memcard_has_succeeded()) {
         if (pp_card_timer > 15) {
             pp_card_text_fade = 1.0f;
@@ -3982,12 +3877,12 @@ void pilotpoint_memcard_disp(void *context) {
         pilotpoint_draw_message_frame(pp_card_text_fade, 240.0f);
         font_set_pos(320.0f, 240.0f);
         font_set_scale(0.8f * pp_card_fade, 0.8f * pp_card_fade);
-        font_set_align(9);
+        font_set_align(TEXT_CENTER | TEXT_MIDDLE);
         font_set_vertex_callback(sprite_outline_callback);
         font_set_vertex_callback_param(7.0f);
         font_set_space_scale(0.5f);
-        font_enable_flags(0x80000000);
-        msg = MSG2(13);
+        font_enable_flags(FONT_PROPORTIONAL);
+        msg = pilotpoint_memcard_texts[13][main_language];
         if (pp_card_timer > 0 && pp_card_timer < 15) {
             pp_card_text_fade -= 0.06f;
         } else if (pp_card_timer == 0) {
@@ -3995,7 +3890,7 @@ void pilotpoint_memcard_disp(void *context) {
         }
         font_set_pos(320.0f, 240.0f);
         font_set_scale(0.8f * pp_card_text_fade, 0.8f * pp_card_text_fade);
-        font_set_align(9);
+        font_set_align(TEXT_CENTER | TEXT_MIDDLE);
         font_set_vertex_callback(sprite_outline_callback);
         font_set_vertex_callback_param(7.0f);
         font_printf(msg);
@@ -4006,7 +3901,7 @@ void pilotpoint_memcard_disp(void *context) {
             pp_card_fade += 0.1f;
         }
         if (pp_card_delay == 0) {
-            if ((pad_any_buttons.pressed.buttons >> 8 & 1) && pp_card_timeout > 0) {
+            if ((pad_any_buttons.pressed.buttons >> PAD_A & 1) && pp_card_timeout > 0) {
                 pp_card_timeout = 0;
             }
         } else {
@@ -4022,18 +3917,18 @@ void pilotpoint_memcard_disp(void *context) {
         }
         font_reset();
         font_set_scale(0.8f * pp_card_fade, 0.8f * pp_card_fade);
-        font_set_align(9);
+        font_set_align(TEXT_CENTER | TEXT_MIDDLE);
         font_set_vertex_callback(sprite_outline_callback);
         font_set_vertex_callback_param(7.0f);
         font_set_space_scale(0.5f);
-        font_enable_flags(0x80000000);
+        font_enable_flags(FONT_PROPORTIONAL);
         if (memcard_is_card_inserted(1) == 0 && pilotpoint_save_succeeded != 0) {
             pilotpoint_save_succeeded = 0;
         }
         switch (result) {
         case -4:
             font_set_pos(320.0f, 227.0f);
-            msg = MSG2(2);
+            msg = pilotpoint_memcard_texts[2][main_language];
             break;
         case -5:
             if (main_language != LANGUAGE_JAPANESE) {
@@ -4041,7 +3936,7 @@ void pilotpoint_memcard_disp(void *context) {
             } else {
                 font_set_pos(320.0f, 227.0f);
             }
-            msg = MSG2(5);
+            msg = pilotpoint_memcard_texts[5][main_language];
             break;
         case -6:
         case -124:
@@ -4050,7 +3945,7 @@ void pilotpoint_memcard_disp(void *context) {
             } else {
                 font_set_pos(320.0f, 227.0f);
             }
-            msg = MSG2(3);
+            msg = pilotpoint_memcard_texts[3][main_language];
             break;
         case -13:
             if (main_language != LANGUAGE_JAPANESE) {
@@ -4058,7 +3953,7 @@ void pilotpoint_memcard_disp(void *context) {
             } else {
                 font_set_pos(320.0f, 227.0f);
             }
-            msg = MSG2(4);
+            msg = pilotpoint_memcard_texts[4][main_language];
             break;
         case -119:
             if (main_language != LANGUAGE_JAPANESE) {
@@ -4066,18 +3961,17 @@ void pilotpoint_memcard_disp(void *context) {
             } else {
                 font_set_pos(315.0f, 227.0f);
             }
-            msg = MSG2(8);
+            msg = pilotpoint_memcard_texts[8][main_language];
             break;
         default:
             font_set_pos(320.0f, 227.0f);
-            msg = MSG2(14);
+            msg = pilotpoint_memcard_texts[14][main_language];
             break;
         }
         font_printf(msg);
     }
 }
 /* fzgx:end pilotpoint_memcard_disp */
-
 
 void pilotpoint_draw_card_messages(f32);
 /* font.c defines it as void (s32); retail compares its f1 result with 500.0f */
@@ -4094,7 +3988,7 @@ void pilotpoint_password_init(void) {
     pilotpoint_submode_timer = 480;
     ax_get_dummy_course_record(ax_get_course_index(race_select.course), &pilotpoint_password_record);
     password_encode();
-    sound_se_play(0xA9122800);
+    sound_se_play(SE_CALL_PASSWORD);
 }
 /* fzgx:end pilotpoint_password_init */
 
@@ -4104,9 +3998,9 @@ void pilotpoint_password_main(void) {
     sels_disp_ac_card_icons();
     pilotpoint_draw_password();
     pilotpoint_draw_card_messages(1.0f);
-    if (pilotpoint_submode_timer < 420 && ((pad_any_buttons.pressed.buttons >> 8 & 1) != 0 || pilotpoint_submode_timer < 0)) {
+    if (pilotpoint_submode_timer < 420 && ((pad_any_buttons.pressed.buttons >> PAD_A & 1) != 0 || pilotpoint_submode_timer < 0)) {
         mode_next_submode = SMD_PP_GAMEOVER;
-        sound_fade_flags |= 44;
+        sound_fade_flags |= SOUND_FADE_BGM_OUT | SOUND_FADE_VOICE_OUT | SOUND_FADE_EFFECTS_OUT;
     }
 }
 /* fzgx:end pilotpoint_password_main */
@@ -4136,7 +4030,7 @@ void pilotpoint_draw_password(void) {
     FontDrawPacket pkt;
 
     if (pilotpoint_submode_timer > 450) {
-        dx = 0.03333333507180214f * (640.0f * (30 - (480 - pilotpoint_submode_timer)));
+        dx = 0.033333335f * (640.0f * (30 - (480 - pilotpoint_submode_timer)));
     } else {
         dx = 0.0f;
     }
@@ -4147,19 +4041,19 @@ void pilotpoint_draw_password(void) {
     wave = 0.15f * mathutil_sin(game_frame_count * 0x444);
 
     pkt = sprite_default_packet;
-    pkt.image = 0x9105;
+    pkt.image = BMP_PAS_WAKU;
     pkt.x = 48.0f - dx;
     pkt.y = 87.0f;
     pkt.z = 0.101f;
-    pkt.flags = 5;
+    pkt.flags = SPRITE_TOP_LEFT;
     SprToBuf(&pkt);
 
     pkt = sprite_default_packet;
-    pkt.image = 0x9104;
+    pkt.image = BMP_PAS_W;
     pkt.x = 320.0f - dx;
     pkt.y = 153.0f;
     pkt.z = 0.099f;
-    pkt.flags = 11;
+    pkt.flags = SPRITE_RIGHT;
     pkt.color.r = 0;
     pkt.color.g = 0xFF;
     pkt.color.b = 0xFF;
@@ -4167,11 +4061,11 @@ void pilotpoint_draw_password(void) {
     SprToBuf(&pkt);
 
     pkt = sprite_default_packet;
-    pkt.image = 0x9104;
+    pkt.image = BMP_PAS_W;
     pkt.x = 320.0f - dx;
     pkt.y = 153.0f;
     pkt.z = 0.099f;
-    pkt.flags = 0x80009;
+    pkt.flags = SPRITE_FLIP_X | SPRITE_LEFT;
     pkt.color.r = 0;
     pkt.color.g = 0xFF;
     pkt.color.b = 0xFF;
@@ -4179,78 +4073,72 @@ void pilotpoint_draw_password(void) {
     SprToBuf(&pkt);
 
     pkt = sprite_default_packet;
-    pkt.image = 0x9102;
+    pkt.image = BMP_PAS_GRAPH;
     pkt.x = 346.0f - dx;
     pkt.y = 217.0f;
-    pkt.flags = 10;
+    pkt.flags = SPRITE_CENTER;
     SprToBuf(&pkt);
 
     pkt = sprite_default_packet;
-    pkt.image = 0x9103;
+    pkt.image = BMP_PAS_GRAPH_ARROW;
     pkt.x = (346.0f + ((v - 50) * 15 / 50)) - dx;
     pkt.y = 217.0f;
-    pkt.flags = 10;
+    pkt.flags = SPRITE_CENTER;
     pkt.z -= 0.001f;
     SprToBuf(&pkt);
 
     pkt = sprite_default_packet;
-    pkt.image = 0x9100;
+    pkt.image = BMP_PAS_AREA;
     sprite_set_image_rect(&pkt, pkt.image, 0, course * 36, bitmap_get_image_width(pkt.image), 36);
     pkt.x = 228.0f - dx;
     pkt.y = 105.0f;
     pkt.scale_x *= 0.8f;
     pkt.scale_y *= 0.8f;
-    pkt.flags = 10;
+    pkt.flags = SPRITE_CENTER;
     pkt.z = 0.099f;
     SprToBuf(&pkt);
 
     pkt = sprite_default_packet;
-    pkt.image = 0x9101;
+    pkt.image = BMP_PAS_COURSE;
     sprite_set_image_rect(&pkt, pkt.image, 0, course * 28, bitmap_get_image_width(pkt.image), 28);
     pkt.x = 466.0f - dx;
     pkt.y = 105.0f;
-    pkt.flags = 10;
+    pkt.flags = SPRITE_CENTER;
     pkt.z = 0.099f;
     pkt.scale_x *= 0.8f;
     pkt.scale_y *= 0.8f;
     SprToBuf(&pkt);
 
     pkt = sprite_default_packet;
-    pkt.image = 0x9106;
+    pkt.image = BMP_PAS_VEHICLE_CV0;
     sprite_set_cell_grid(0, 0, 64, 64, 6, 7);
     i = CLAMP_LOW_FIRST(car, 0, 41);
     sprite_set_cell(&pkt, pkt.image, i % 6, i / 6);
     pkt.x = 286.0f - dx;
     pkt.y = 217.0f;
-    pkt.flags = 10;
+    pkt.flags = SPRITE_CENTER;
     pkt.z = 0.099f;
     SprToBuf(&pkt);
 
     font_reset();
-    {
-        GXColor c = {0x00, 0xFF, 0x00, 0x00};
-        font_set_color(c);
-    }
-    font_set_align(9);
+    font_set_color((GXColor){0x00, 0xFF, 0x00, 0x00});
+    font_set_align(TEXT_CENTER | TEXT_MIDDLE);
     font_set_pos(320.0f + dx, 52.0f);
-    font_set_scale(0.6666666865348816f, 0.5833333134651184f);
-    font_enable_flags(0x80000000);
+    font_set_scale(0.6666667f, 0.5833333f);
+    font_enable_flags(FONT_PROPORTIONAL);
     font_printf("Your Record PASSWORD");
     sprite_draw_frame(NULL, 320.0f + dx, 52.0f, 488.0f, 28.0f, 0.101f);
     font_set_pos(226.0f - dx, 189.0f);
-    font_set_scale(0.5f, 0.4166666567325592f);
+    font_set_scale(0.5f, 0.41666666f);
     font_printf("MACHINE DATA");
     font_set_pos(470.0f - dx, 189.0f);
     font_printf("BEST TOTAL TIME");
 
     font_reset();
-    {
-        GXColor c = {0xFF, 0x80, 0x00, 0x00};
-        font_set_color(c);
-    }
-    font_set_align(9);
+    font_set_color((GXColor){0xFF, 0x80, 0x00, 0x00});
+    font_set_align(TEXT_CENTER | TEXT_MIDDLE);
     font_set_pos(320.0f + dx, 280.0f);
-    font_enable_flags(0x80000000);
+    font_enable_flags(FONT_PROPORTIONAL);
     font_set_scale(0.5f, 0.5f);
     if (main_language == LANGUAGE_JAPANESE) {
         /* the same notice in Japanese, as Shift-JIS bytes */
@@ -4267,27 +4155,24 @@ void pilotpoint_draw_password(void) {
 
     font_reset();
     font_enable_shadow();
-    {
-        GXColor c = {0xFF, 0xFF, 0xFF, 0x00};
-        font_set_color(c);
-    }
-    font_set_align(9);
-    font_enable_flags(0x80000000);
+    font_set_color((GXColor){0xFF, 0xFF, 0xFF, 0x00});
+    font_set_align(TEXT_CENTER | TEXT_MIDDLE);
+    font_enable_flags(FONT_PROPORTIONAL);
     font_set_z(0.09f);
     font_set_pos(272.0f + (48.0f - dx), 151.0f);
-    font_set_scale(1.25f, 1.0833333730697632f);
+    font_set_scale(1.25f, 1.0833334f);
     w = font_get_width((const char *)password_get_string());
     if (w > 500.0f) {
-        font_set_scale(30.0f * (500.0f / w) / 24.0f, 1.0833333730697632f);
+        font_set_scale(30.0f * (500.0f / w) / 24.0f, 1.0833334f);
     }
     font_printf("%s", password_get_string());
     font_set_pos(422.0f + (48.0f - dx), 217.0f);
-    font_set_scale(1.0f, 1.0833333730697632f);
+    font_set_scale(1.0f, 1.0833334f);
     font_printf("%01d'%02d\"%03d", ms / 1000 / 60, ms / 1000 % 60, ms % 1000);
     /* through a local: retail converts 217.0f at run time (fctiwz), where a literal argument is folded */
     y = 217.0f;
-    sels_disp_car_name_by_parts(166.0f - dx, y, 10, car, 0.9f, 0.9f, main_language, parts_get_part_of_kind(0, password_get_body()),
-                parts_get_part_of_kind(1, password_get_cockpit()), parts_get_part_of_kind(2, password_get_booster()), 0.1f);
+    sels_disp_car_name_by_parts(166.0f - dx, y, SPRITE_CENTER, car, 0.9f, 0.9f, main_language, parts_get_part_of_kind(PART_BODY, password_get_body()),
+                parts_get_part_of_kind(PART_COCKPIT, password_get_cockpit()), parts_get_part_of_kind(PART_BOOSTER, password_get_booster()), 0.1f);
 }
 /* fzgx:end pilotpoint_draw_password */
 
@@ -4307,89 +4192,89 @@ void pilotpoint_gameover_main(void) {
     f32 alpha;
     FontDrawPacket pkt;
 
-    dx = -5.0f + 10.0f * (rand15() / 32767.0f);
-    dy = -5.0f + 10.0f * (rand15() / 32767.0f);
+    dx = -5.0f + 10.0f * RAND01();
+    dy = -5.0f + 10.0f * RAND01();
     SelS_DispPolygonBG(NULL);
     sels_disp_ac_card_icons();
     sels_disp_ac_button_guide(0, 1);
     if (pilotpoint_submode_timer == 336.0) {
-        sound_se_play(0xA9150100);
+        sound_se_play(SE_GAME_OVER_STEP);
     } else if (pilotpoint_submode_timer == 318.0) {
-        sound_se_play(0xA9150100);
+        sound_se_play(SE_GAME_OVER_STEP);
     } else if (pilotpoint_submode_timer == 306.0) {
-        sound_se_play(0xA9150000);
-        sound_se_play(0xA9110600);
+        sound_se_play(SE_GAME_OVER_STOP);
+        sound_se_play(SE_CALL_GAME_OVER);
     }
     if (pilotpoint_submode_timer > 336.0) {
         t = (f32)(366.0 - pilotpoint_submode_timer) / 29.0;
         pkt = sprite_default_packet;
-        pkt.image = 0x9208;
+        pkt.image = BMP_PIL_GATE_TOP;
         pkt.x = 320.0f;
-        pkt.flags = 14;
+        pkt.flags = SPRITE_BOTTOM;
         y = t * (224.0f * t * t);
         pkt.y = y;
         SprToBuf(&pkt);
         pkt = sprite_default_packet;
-        pkt.image = 0x9207;
+        pkt.image = BMP_PIL_GATE_BOTTOM;
         pkt.x = 320.0f;
         pkt.y = 448.0f - y;
-        pkt.flags = 6;
+        pkt.flags = SPRITE_TOP;
         SprToBuf(&pkt);
     } else if (pilotpoint_submode_timer > 318.0) {
         t = mathutil_sqrt((f32)(336.0 - pilotpoint_submode_timer) / 17.0);
         t = mathutil_sin(16384.0f + 32768.0f * t);
         t = PPC_FABS(t);
         pkt = sprite_default_packet;
-        pkt.image = 0x9208;
+        pkt.image = BMP_PIL_GATE_TOP;
         pkt.x = 320.0f;
         y = 204.0f + 20.0f * t;
         pkt.y = y;
-        pkt.flags = 14;
+        pkt.flags = SPRITE_BOTTOM;
         SprToBuf(&pkt);
         pkt = sprite_default_packet;
-        pkt.image = 0x9207;
+        pkt.image = BMP_PIL_GATE_BOTTOM;
         pkt.x = 320.0f;
         pkt.y = 448.0f - y;
-        pkt.flags = 6;
+        pkt.flags = SPRITE_TOP;
         SprToBuf(&pkt);
     } else if (pilotpoint_submode_timer > 306.0) {
         pkt = sprite_default_packet;
         pkt.x = 320.0f;
         pkt.y = 224.0f;
-        pkt.flags = 14;
-        pkt.image = 0x9208;
+        pkt.flags = SPRITE_BOTTOM;
+        pkt.image = BMP_PIL_GATE_TOP;
         SprToBuf(&pkt);
-        pkt.flags = 6;
-        pkt.image = 0x9207;
+        pkt.flags = SPRITE_TOP;
+        pkt.image = BMP_PIL_GATE_BOTTOM;
         SprToBuf(&pkt);
     } else if (pilotpoint_submode_timer > 300) {
         pkt = sprite_default_packet;
         pkt.x = dx + 320;
         pkt.y = dy + 224;
-        pkt.flags = 14;
-        pkt.image = 0x9208;
+        pkt.flags = SPRITE_BOTTOM;
+        pkt.image = BMP_PIL_GATE_TOP;
         SprToBuf(&pkt);
-        pkt.flags = 6;
-        pkt.image = 0x9207;
+        pkt.flags = SPRITE_TOP;
+        pkt.image = BMP_PIL_GATE_BOTTOM;
         SprToBuf(&pkt);
     } else {
         pkt = sprite_default_packet;
         pkt.x = 320.0f;
         pkt.y = 224.0f;
-        pkt.flags = 14;
-        pkt.image = 0x9208;
+        pkt.flags = SPRITE_BOTTOM;
+        pkt.image = BMP_PIL_GATE_TOP;
         SprToBuf(&pkt);
-        pkt.flags = 6;
-        pkt.image = 0x9207;
+        pkt.flags = SPRITE_TOP;
+        pkt.image = BMP_PIL_GATE_BOTTOM;
         SprToBuf(&pkt);
     }
     if (game_mode_frame_count == 66.0) {
-        sound_bgm_play(sound_streams->bgm, 39);
+        sound_bgm_play(sound_streams->bgm, TRACK_RETIRE);
     }
     font_reset();
     font_enable_shadow();
-    font_set_align(9);
-    font_enable_flags(0x80000000);
+    font_set_align(TEXT_CENTER | TEXT_MIDDLE);
+    font_enable_flags(FONT_PROPORTIONAL);
     alpha = 1.0f;
     if (pilotpoint_submode_timer > 300) {
         alpha = 0.0f;
@@ -4397,16 +4282,13 @@ void pilotpoint_gameover_main(void) {
         alpha -= (f32)((f32)(pilotpoint_submode_timer - 270.0) / 30.0);
     }
     font_set_alpha(alpha);
-    {
-        GXColor c = {0xFF, 0xFF, 0xFF, 0xFF};
-        font_set_color(c);
-    }
+    font_set_color((GXColor){0xFF, 0xFF, 0xFF, 0xFF});
     pilotpoint_draw_card_messages(alpha);
     pkt = sprite_default_packet;
-    pkt.image = 0x9201;
+    pkt.image = BMP_PIL_GAMEOVER;
     pkt.x = 320.0f;
     pkt.y = 224.0f;
-    pkt.flags = 10;
+    pkt.flags = SPRITE_CENTER;
     pkt.z = 0.09f;
     if (pilotpoint_submode_timer > 318.0) {
         pkt.scale_x = 0.0f;
@@ -4430,7 +4312,6 @@ void pilotpoint_gameover_main(void) {
 
 /* fzgx:begin pilotpoint_gameover_exit */
 
-
 void pilotpoint_gameover_exit(void) {
 }
 /* fzgx:end pilotpoint_gameover_exit */
@@ -4438,7 +4319,7 @@ void pilotpoint_gameover_exit(void) {
 /* fzgx:begin pilotpoint_dest_init */
 void pilotpoint_dest_init(void) {
     pilotpoint_submode_timer = 60;
-    sound_fade_flags |= 44;
+    sound_fade_flags |= SOUND_FADE_BGM_OUT | SOUND_FADE_VOICE_OUT | SOUND_FADE_EFFECTS_OUT;
 }
 /* fzgx:end pilotpoint_dest_init */
 
@@ -4449,27 +4330,24 @@ void pilotpoint_dest_main(void) {
     pkt = sprite_default_packet;
     pkt.x = 320.0f;
     pkt.y = 224.0f;
-    pkt.flags = 14;
-    pkt.image = 0x9208;
+    pkt.flags = SPRITE_BOTTOM;
+    pkt.image = BMP_PIL_GATE_TOP;
     SprToBuf(&pkt);
-    pkt.flags = 6;
-    pkt.image = 0x9207;
+    pkt.flags = SPRITE_TOP;
+    pkt.image = BMP_PIL_GATE_BOTTOM;
     SprToBuf(&pkt);
     pkt = sprite_default_packet;
-    pkt.image = 0x9201;
+    pkt.image = BMP_PIL_GAMEOVER;
     pkt.x = 320.0f;
     pkt.y = 224.0f;
-    pkt.flags = 10;
+    pkt.flags = SPRITE_CENTER;
     pkt.z = 0.09f;
     SprToBuf(&pkt);
     font_reset();
     font_enable_shadow();
-    font_set_align(9);
-    font_enable_flags(0x80000000);
-    {
-        GXColor c = {0xFF, 0xFF, 0xFF, 0xFF};
-        font_set_color(c);
-    }
+    font_set_align(TEXT_CENTER | TEXT_MIDDLE);
+    font_enable_flags(FONT_PROPORTIONAL);
+    font_set_color((GXColor){0xFF, 0xFF, 0xFF, 0xFF});
     pilotpoint_draw_card_messages(1.0f);
     if (pilotpoint_submode_timer > 0) {
         screen_fade_set_alpha(1.0f - pilotpoint_submode_timer / 60.0f);
@@ -4587,8 +4465,8 @@ void pilotpoint_draw_pilot_rank_up(s32 frames_left) {
     f32 t;
 
     pkt = sprite_default_packet;
-    pkt.image = 0x9E2B;
-    pkt.flags = 10;
+    pkt.image = BMP_SELAC_DATA_WAKU2;
+    pkt.flags = SPRITE_CENTER;
     pkt.z = 0.09f;
     if (frames_left > 222.0) {
         f32 alpha;
@@ -4601,16 +4479,16 @@ void pilotpoint_draw_pilot_rank_up(s32 frames_left) {
         sprite_draw_nine_slice(&pkt, 300.0f * pkt.alpha, 160.0f * pkt.alpha, 8.0f, 8.0f);
     } else if (frames_left > 18.0) {
         if (222.0 == frames_left) {
-            sound_se_play(0xA9110100);
+            sound_se_play(SE_CALL_PILOT_RANK_UP);
         }
         pkt.x = 320.0f;
         pkt.y = 224.0f;
         sprite_draw_nine_slice(&pkt, 300.0f, 160.0f, 8.0f, 8.0f);
         font_reset();
         font_enable_shadow();
-        font_enable_flags(0x80000000);
+        font_enable_flags(FONT_PROPORTIONAL);
         font_set_space_scale(0.5f);
-        font_set_align(9);
+        font_set_align(TEXT_CENTER | TEXT_MIDDLE);
         font_set_scale(0.7f, 0.7f);
         font_set_pos(320.0f, 207.0f);
         font_printf("%s", pilotpoint_rank_upgraded_texts[main_language]);
@@ -4621,13 +4499,13 @@ void pilotpoint_draw_pilot_rank_up(s32 frames_left) {
             t *= 2.0f;
             pkt = sprite_default_packet;
 #if VERSION == VERSION_JPN
-            pkt.image = 0x944C;
+            pkt.image = BMP_RAC_LIGHT;
 #else
-            pkt.image = 0x944D;
+            pkt.image = BMP_RAC_LIGHT;
 #endif
             pkt.x = 320.0f;
             pkt.y = 264.0f;
-            pkt.flags = 10;
+            pkt.flags = SPRITE_CENTER;
             pkt.scale_x = 5.0f * t * t;
             pkt.scale_y = pkt.scale_x;
             pkt.z = 0.09f - 0.05f;
@@ -4638,13 +4516,13 @@ void pilotpoint_draw_pilot_rank_up(s32 frames_left) {
             font_set_pos(320.0f, 264.0f);
             font_printf("%s", pilotpoint_old_title);
             pkt = sprite_default_packet;
-            pkt.image = 0x9500;
+            pkt.image = BMP_RANK_ICON;
             sprite_set_cell_grid(0, 0, 20, 20, 10, 4);
             sprite_set_cell(&pkt, pkt.image, pilotpoint_old_rank % 10, pilotpoint_old_rank / 10);
             pkt.x = 230.0f;
             pkt.y = 264.0f;
             pkt.z = 0.05f;
-            pkt.flags = 10;
+            pkt.flags = SPRITE_CENTER;
             SprToBuf(&pkt);
             pkt.x = 410.0f;
             SprToBuf(&pkt);
@@ -4652,24 +4530,18 @@ void pilotpoint_draw_pilot_rank_up(s32 frames_left) {
             font_set_style(2);
             font_set_pos(320.0f, 264.0f);
             font_set_scale(0.7f, 0.7f);
-            {
-                GXColor c = {0xFF, 0xFF, 0x40, 0xFF};
-                font_set_color(c);
-            }
+            font_set_color((GXColor){0xFF, 0xFF, 0x40, 0xFF});
             font_printf("%s", pilotpoint_new_title);
             font_set_style(0);
-            {
-                GXColor c = {0xFF, 0xFF, 0xFF, 0xFF};
-                font_set_color(c);
-            }
+            font_set_color((GXColor){0xFF, 0xFF, 0xFF, 0xFF});
             pkt = sprite_default_packet;
-            pkt.image = 0x9500;
+            pkt.image = BMP_RANK_ICON;
             sprite_set_cell_grid(0, 0, 20, 20, 10, 4);
             sprite_set_cell(&pkt, pkt.image, pilotpoint_new_rank % 10, pilotpoint_new_rank / 10);
             pkt.x = 230.0f;
             pkt.y = 264.0f;
             pkt.z = 0.05f;
-            pkt.flags = 10;
+            pkt.flags = SPRITE_CENTER;
             SprToBuf(&pkt);
             pkt.x = 410.0f;
             SprToBuf(&pkt);
@@ -4677,7 +4549,7 @@ void pilotpoint_draw_pilot_rank_up(s32 frames_left) {
         font_set_vertex_callback(sprite_outline_callback);
         font_set_vertex_callback_param(5.0f);
         pkt = sprite_default_packet;
-        pkt.image = 0x9202;
+        pkt.image = BMP_PIL_GREAT;
         pkt.z = 0.07f;
         pkt.x = 320.0f;
         pkt.y = 179.0f;
@@ -4688,7 +4560,7 @@ void pilotpoint_draw_pilot_rank_up(s32 frames_left) {
             fade = frames_left - 204.0;
             fade /= 18.0;
             t = CLAMP_LOW_FIRST(fade, 0.0f, 1.0f);
-            pkt.flags = 10;
+            pkt.flags = SPRITE_CENTER;
             square = 1.0f - t;
             square *= square;
             pkt.alpha = square;
@@ -4712,8 +4584,8 @@ void pilotpoint_draw_points_reached(s32 frames_left) {
     FontDrawPacket pkt;
 
     pkt = sprite_default_packet;
-    pkt.image = 0x9E2B;
-    pkt.flags = 10;
+    pkt.image = BMP_SELAC_DATA_WAKU2;
+    pkt.flags = SPRITE_CENTER;
     pkt.z = 0.09f;
     if (frames_left > 222.0) {
         f32 alpha = (f32)(240 - frames_left) / 18.0;
@@ -4725,23 +4597,23 @@ void pilotpoint_draw_points_reached(s32 frames_left) {
         sprite_draw_nine_slice(&pkt, 300.0f * pkt.alpha, 160.0f * pkt.alpha, 8.0f, 8.0f);
     } else if (frames_left > 18.0) {
         if (222.0 == frames_left) {
-            sound_se_play(0xA9110300);
+            sound_se_play(SE_CALL_POINTS_REACHED);
         }
         pkt.x = 320.0f;
         pkt.y = 224.0f;
         sprite_draw_nine_slice(&pkt, 300.0f, 160.0f, 8.0f, 8.0f);
         font_reset();
         font_enable_shadow();
-        font_enable_flags(0x80000000);
+        font_enable_flags(FONT_PROPORTIONAL);
         font_set_space_scale(0.5f);
-        font_set_align(9);
+        font_set_align(TEXT_CENTER | TEXT_MIDDLE);
         font_set_scale(0.8f, 0.8f);
         font_set_pos(320.0f, 244.0f);
         font_printf(pilotpoint_points_reached_texts[main_language]);
         font_set_vertex_callback(sprite_outline_callback);
         font_set_vertex_callback_param(5.0f);
         pkt = sprite_default_packet;
-        pkt.image = 0x9200;
+        pkt.image = BMP_PIL_CONG;
         pkt.z = 0.07f;
         pkt.x = 320.0f;
         pkt.y = 179.0f;
@@ -4755,7 +4627,7 @@ void pilotpoint_draw_points_reached(s32 frames_left) {
                 f32 square = 1.0f - t;
                 f32 scale;
 
-                pkt.flags = 10;
+                pkt.flags = SPRITE_CENTER;
                 square *= square;
                 pkt.alpha = square;
                 scale = 1.0f + 2.0f * t;
@@ -4777,12 +4649,13 @@ void pilotpoint_draw_points_reached(s32 frames_left) {
 /* fzgx:end pilotpoint_draw_points_reached */
 
 /* fzgx:begin pilotpoint_draw_pilot_title_promoted */
-void pilotpoint_draw_pilot_title_promoted(s32 frames_left) {
+/* The window that says the pilot has a new title: it opens, shows the text under a banner and closes. */
+static inline void pilotpoint_draw_new_title(s32 frames_left, char **texts) {
     FontDrawPacket pkt;
 
     pkt = sprite_default_packet;
-    pkt.image = 0x9E2B;
-    pkt.flags = 10;
+    pkt.image = BMP_SELAC_DATA_WAKU2;
+    pkt.flags = SPRITE_CENTER;
     pkt.z = 0.09f;
     if (frames_left > 222.0) {
         f32 alpha = (f32)(240 - frames_left) / 18.0;
@@ -4794,23 +4667,23 @@ void pilotpoint_draw_pilot_title_promoted(s32 frames_left) {
         sprite_draw_nine_slice(&pkt, 300.0f * pkt.alpha, 160.0f * pkt.alpha, 8.0f, 8.0f);
     } else if (frames_left > 18.0) {
         if (222.0 == frames_left) {
-            sound_se_play(0xA9110200);
+            sound_se_play(SE_CALL_POINTS_NOTICE);
         }
         pkt.x = 320.0f;
         pkt.y = 224.0f;
         sprite_draw_nine_slice(&pkt, 300.0f, 160.0f, 8.0f, 8.0f);
         font_reset();
         font_enable_shadow();
-        font_enable_flags(0x80000000);
+        font_enable_flags(FONT_PROPORTIONAL);
         font_set_space_scale(0.5f);
-        font_set_align(9);
+        font_set_align(TEXT_CENTER | TEXT_MIDDLE);
         font_set_scale(0.8f, 0.8f);
         font_set_pos(320.0f, 244.0f);
-        font_printf(pilotpoint_title_promoted_texts[main_language]);
+        font_printf(texts[main_language]);
         font_set_vertex_callback(sprite_outline_callback);
         font_set_vertex_callback_param(5.0f);
         pkt = sprite_default_packet;
-        pkt.image = 0x9206;
+        pkt.image = BMP_PIL_WONDER;
         pkt.x = 320.0f;
         pkt.y = 179.0f;
         {
@@ -4823,7 +4696,7 @@ void pilotpoint_draw_pilot_title_promoted(s32 frames_left) {
                 f32 square = 1.0f - t;
                 f32 scale;
 
-                pkt.flags = 10;
+                pkt.flags = SPRITE_CENTER;
                 square *= square;
                 pkt.alpha = square;
                 scale = 1.0f + 2.0f * t;
@@ -4843,74 +4716,15 @@ void pilotpoint_draw_pilot_title_promoted(s32 frames_left) {
         sprite_draw_nine_slice(&pkt, 300.0f * pkt.alpha, 160.0f * pkt.alpha, 8.0f, 8.0f);
     }
 }
+
+void pilotpoint_draw_pilot_title_promoted(s32 frames_left) {
+    pilotpoint_draw_new_title(frames_left, pilotpoint_title_promoted_texts);
+}
 /* fzgx:end pilotpoint_draw_pilot_title_promoted */
 
 /* fzgx:begin pilotpoint_draw_pilot_title_up */
 void pilotpoint_draw_pilot_title_up(s32 frames_left) {
-    FontDrawPacket pkt;
-
-    pkt = sprite_default_packet;
-    pkt.image = 0x9E2B;
-    pkt.flags = 10;
-    pkt.z = 0.09f;
-    if (frames_left > 222.0) {
-        f32 alpha = (f32)(240 - frames_left) / 18.0;
-
-        pkt.x = 320.0f;
-        pkt.y = 224.0f;
-        pkt.alpha = alpha;
-        pkt.alpha *= alpha;
-        sprite_draw_nine_slice(&pkt, 300.0f * pkt.alpha, 160.0f * pkt.alpha, 8.0f, 8.0f);
-    } else if (frames_left > 18.0) {
-        if (222.0 == frames_left) {
-            sound_se_play(0xA9110200);
-        }
-        pkt.x = 320.0f;
-        pkt.y = 224.0f;
-        sprite_draw_nine_slice(&pkt, 300.0f, 160.0f, 8.0f, 8.0f);
-        font_reset();
-        font_enable_shadow();
-        font_enable_flags(0x80000000);
-        font_set_space_scale(0.5f);
-        font_set_align(9);
-        font_set_scale(0.8f, 0.8f);
-        font_set_pos(320.0f, 244.0f);
-        font_printf(pilotpoint_title_upgraded_texts[main_language]);
-        font_set_vertex_callback(sprite_outline_callback);
-        font_set_vertex_callback_param(5.0f);
-        pkt = sprite_default_packet;
-        pkt.image = 0x9206;
-        pkt.x = 320.0f;
-        pkt.y = 179.0f;
-        {
-            f32 t = 0.0f;
-            f32 fade = frames_left - 204.0;
-
-            fade /= 18.0;
-            t = CLAMP_LOW_FIRST(fade, 0.0f, 1.0f);
-            {
-                f32 square = 1.0f - t;
-                f32 scale;
-
-                pkt.flags = 10;
-                square *= square;
-                pkt.alpha = square;
-                scale = 1.0f + 2.0f * t;
-                pkt.z = 0.07f;
-                pkt.scale_x = scale;
-                pkt.scale_y = scale;
-                SprToBuf(&pkt);
-            }
-        }
-    } else {
-        f32 alpha = (f32)frames_left / 18.0;
-
-        pkt.x = 320.0f;
-        pkt.y = 224.0f;
-        pkt.alpha = alpha;
-        pkt.alpha *= alpha;
-        sprite_draw_nine_slice(&pkt, 300.0f * pkt.alpha, 160.0f * pkt.alpha, 8.0f, 8.0f);
-    }
+    pilotpoint_draw_new_title(frames_left, pilotpoint_title_upgraded_texts);
 }
 /* fzgx:end pilotpoint_draw_pilot_title_up */
 
@@ -4956,7 +4770,6 @@ static inline GXColor with_alpha(GXColor c, f32 alpha) {
     return c;
 }
 
-
 /* Unknown retail objects: .rodata 0x4F4..0x514, nine colours. No code or data in any REL refers to them. */
 const GXColor pilotpoint_unused_green_white_colors[9] = {
     {0x19, 0xFF, 0x19, 0xFF}, {0xFF, 0xFF, 0xFF, 0xFF}, {0xFF, 0xFF, 0xFF, 0xFF},
@@ -4971,17 +4784,17 @@ void pilotpoint_draw_card_messages(f32 alpha) {
         font_begin_text_bounds();
     } else {
         pkt = sprite_default_packet;
-        pkt.image = 0x9E2B;
+        pkt.image = BMP_SELAC_DATA_WAKU2;
         pkt.x = 320.0f;
         pkt.y = 375.0f;
         pkt.z = 0.08f;
-        pkt.flags = 10;
+        pkt.flags = SPRITE_CENTER;
         pkt.alpha = alpha;
         sprite_draw_nine_slice(&pkt, 428.0f, 130.0f, 8.0f, 8.0f);
         font_reset();
         font_enable_shadow();
-        font_set_align(9);
-        font_enable_flags(0x80000000);
+        font_set_align(TEXT_CENTER | TEXT_MIDDLE);
+        font_enable_flags(FONT_PROPORTIONAL);
     }
     font_set_space_scale(0.5f);
     font_set_z(0.07f);
@@ -4989,10 +4802,7 @@ void pilotpoint_draw_card_messages(f32 alpha) {
         if (pilotpoint_card_expired != 0) {
             font_set_pos(320.0f, 364.0f);
             font_set_scale(0.5416667f, 0.5416667f);
-            {
-                GXColor c = {0xFF, 0xFF, 0xFF, 0xFF};
-                font_set_color(c);
-            }
+            font_set_color((GXColor){0xFF, 0xFF, 0xFF, 0xFF});
             font_printf(pilotpoint_card_expired_texts[main_language]);
             font_printf(pilotpoint_card_renew_texts_1[main_language]);
             font_printf(pilotpoint_card_renew_texts_2[main_language]);
@@ -5000,10 +4810,7 @@ void pilotpoint_draw_card_messages(f32 alpha) {
             font_set_pos(320.0f, 375.0f);
         }
         font_set_scale(0.5416667f, 0.5416667f);
-        {
-            GXColor c = {0xFF, 0xFF, 0xFF, 0xFF};
-            font_set_color(c);
-        }
+        font_set_color((GXColor){0xFF, 0xFF, 0xFF, 0xFF});
         font_printf(pilotpoint_take_memcard_texts[main_language]);
         {
             GXColor unused_green_color = {0x19, 0xFF, 0x19, 0xFF}; /* Not read by any code. Kept as in the retail data order. */
@@ -5013,10 +4820,7 @@ void pilotpoint_draw_card_messages(f32 alpha) {
     } else if (pilotpoint_card_expired != 0) {
         font_set_pos(320.0f, 364.0f);
         font_set_scale(0.5416667f, 0.5416667f);
-        {
-            GXColor c = {0xFF, 0xFF, 0xFF, 0xFF};
-            font_set_color(c);
-        }
+        font_set_color((GXColor){0xFF, 0xFF, 0xFF, 0xFF});
         font_printf(pilotpoint_card_expired_texts[main_language]);
         font_printf(pilotpoint_card_renew_texts_1[main_language]);
         font_printf(pilotpoint_card_renew_texts_2[main_language]);
@@ -5033,7 +4837,7 @@ void pilotpoint_draw_card_messages(f32 alpha) {
 u8 pilotpoint_has_password(void) {
     AxCourseRecord rec;
 
-    if (race_select.mode == 9) {
+    if (race_select.mode == SELECT_MODE_AX_RACE) {
         return 0;
     }
     ax_get_dummy_course_record(ax_get_course_index(race_select.course), &rec);

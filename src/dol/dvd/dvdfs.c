@@ -26,7 +26,6 @@ static char invalidShortName[] __attribute__((aligned(8))) =
     "is a temporary restriction and will be removed soon\n";
 static char fileNotFound[] __attribute__((aligned(8))) = "Warning: DVDOpen(): file '%s' was not found under %s.\n";
 static char readAsyncOutOfRange[] __attribute__((aligned(4))) = "DVDReadAsync(): specified area is out of the file  ";
-static char readOutOfRange[] __attribute__((aligned(4))) = "DVDRead(): specified area is out of the file  ";
 
 int tolower(int c);
 BOOL DVDReadAbsAsyncPrio(DVDCommandBlock *block, void *addr, s32 length, s32 offset,
@@ -119,20 +118,19 @@ s32 DVDConvertPathToEntrynum(const char *pathPtr) {
             }
             if (illegal) {
                 OSPanic("dvdfs.c", VERSION_SELECT(379, 383, 379),
-                        invalidShortName,
-                        origPathPtr);
+                    invalidShortName,
+                    origPathPtr);
             }
         } else {
-            for (ptr = pathPtr; (*ptr != '\0') && (*ptr != '/'); ptr++)
-                ;
+            for (ptr = pathPtr; (*ptr != '\0') && (*ptr != '/'); ptr++);
         }
         isDir = (*ptr == '\0') ? (0) : (1);
         length = (u32)(ptr - pathPtr);
         ptr = pathPtr;
         for (i = dirLookAt + 1; i < (FstStart[dirLookAt].nextEntryOrLength);
-             i = (((FstStart[i].isDirAndStringOff & 0xff000000) == 0) ? (0) : (1))
-                     ? (FstStart[i].nextEntryOrLength)
-                     : (i + 1)) {
+            i = (((FstStart[i].isDirAndStringOff & 0xff000000) == 0) ? (0) : (1))
+                ? (FstStart[i].nextEntryOrLength)
+                : (i + 1)) {
             if (((((FstStart[i].isDirAndStringOff & 0xff000000) == 0) ? (0) : (1)) == 0) &&
                 (isDir == 1)) {
                 continue;
@@ -247,7 +245,7 @@ BOOL DVDChangeDir(char *dirName) {
 }
 
 BOOL DVDReadAsyncPrio(DVDFileInfo *fileInfo, void *addr, int length, int offset,
-                      DVDCallback callback, s32 prio) {
+    DVDCallback callback, s32 prio) {
     if (offset < 0 || (u32)offset >= fileInfo->length) {
         OSPanic("dvdfs.c", VERSION_SELECT(742, 746, 742), readAsyncOutOfRange);
     }
@@ -256,7 +254,7 @@ BOOL DVDReadAsyncPrio(DVDFileInfo *fileInfo, void *addr, int length, int offset,
     }
     fileInfo->callback = callback;
     DVDReadAbsAsyncPrio(&fileInfo->cb, addr, length, (s32)(fileInfo->startAddr + offset),
-                        cbForReadAsync, prio);
+        cbForReadAsync, prio);
     return TRUE;
 }
 
@@ -275,10 +273,10 @@ s32 DVDReadPrio(DVDFileInfo *fileInfo, void *addr, s32 length, s32 offset, s32 p
     BOOL enabled;
     s32 retVal;
     if (!((0 <= offset) && (offset < fileInfo->length))) {
-        OSPanic("dvdfs.c", VERSION_SELECT(812, 816, 812), readOutOfRange);
+        OSPanic("dvdfs.c", VERSION_SELECT(812, 816, 812), "DVDRead(): specified area is out of the file  ");
     }
     if (!((0 <= offset + length) && (offset + length < fileInfo->length + 32))) {
-        OSPanic("dvdfs.c", VERSION_SELECT(818, 822, 818), readOutOfRange);
+        OSPanic("dvdfs.c", VERSION_SELECT(818, 822, 818), "DVDRead(): specified area is out of the file  ");
     }
     block = &fileInfo->cb;
     result =
@@ -298,7 +296,7 @@ s32 DVDReadPrio(DVDFileInfo *fileInfo, void *addr, s32 length, s32 offset, s32 p
             retVal = -1;
             break;
         }
-        if (state == 10) {
+        if (state == DVD_STATE_CANCELED) {
             retVal = -3;
             break;
         }

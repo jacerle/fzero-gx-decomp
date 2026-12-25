@@ -1,3 +1,5 @@
+#include "dol/av_system_flags.h"
+#include "game/load_command.h"
 #include "rel/main_rel/alloc_api.h"
 #include "rel/main_rel/mdlload_api.h"
 #include "dol/av.h"
@@ -15,9 +17,6 @@ typedef struct RelocData {
     uintptr_t values[1];
 } RelocData;
 
-extern void av_load_free_texture_list(void *texture);
-extern s32 DVDConvertPathToEntrynum(char *path);
-extern u32 av_system_flags;
 
 struct AvTextureList *background_texture_list; /* bg/<course>.tpl (background.c) */
 char *scene_model_names[8] = {
@@ -37,7 +36,7 @@ AvModelArchive *effect_models;
 uintptr_t effect_model_textures;
 AvModelArchive *scene_models[SCENE_MODELS_COUNT];
 s32 game_scene_model_entries[7];
-void *scene_model_textures[7];
+struct AvTextureList *scene_model_textures[7];
 AvModelArchive *background_model_archive; /* bg/<course>.gma (background.c) */
 
 void scene_models_preload_named(u32 index, char *name);
@@ -52,8 +51,8 @@ void *scene_models_alloc(u32 size) {
 // Loads the textures and models of init/common.
 void scene_models_load_common(void) {
     AvAllocFn previous;
-    void *decoded_data;
-    if ((av_system_flags & 1) == 0) {
+    struct AvTextureList *decoded_data;
+    if ((av_system_flags & AV_SYSTEM_EXTRA_MEM) == 0) {
         common_model_textures = 0;
         common_models = 0;
         return;
@@ -67,12 +66,12 @@ void scene_models_load_common(void) {
 
 // Queues the two effect model files for loading.
 void scene_models_preload_effects(void) {
-    load_queue_file("init/efcmdl.tpl", 1);
-    load_queue_file("init/efcmdl.gma", 1);
+    load_queue_file("init/efcmdl.tpl", LOAD_CMD_FILE);
+    load_queue_file("init/efcmdl.gma", LOAD_CMD_FILE);
 }
 
 void scene_models_load_effects(void) {
-    void *value;
+    struct AvTextureList *value;
     if (effect_models == 0) {
         value = mdlload_texture_list("init/efcmdl.tpl");
         effect_model_textures = (uintptr_t)value;
@@ -100,9 +99,9 @@ void scene_models_preload(u32 index) {
 void scene_models_preload_named(u32 index, char *name) {
     char buffer[128];
     sprintf(buffer, "%s.tpl", name);
-    load_queue_file(buffer, 1);
+    load_queue_file(buffer, LOAD_CMD_FILE);
     sprintf(buffer, "%s.gma", name);
-    load_queue_file(buffer, 1);
+    load_queue_file(buffer, LOAD_CMD_FILE);
 }
 
 // Loads one scene model set into its slot.
@@ -143,7 +142,7 @@ void offset_table_relocate(RelocData *raw) {
     u32 count = data->count;
     u32 i = 0;
 
-    if (count & ((u32)1 << 31)) {
+    if (count & (1 << 31)) {
         return;
     }
 
@@ -151,7 +150,7 @@ void offset_table_relocate(RelocData *raw) {
         values[i] += (uintptr_t)data;
     }
 
-    data->count |= ((u32)1 << 31);
+    data->count |= 1 << 31;
 }
 
 char *strtable_get(StringTable *table, u32 index) {

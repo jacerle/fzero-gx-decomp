@@ -273,10 +273,10 @@ u32 __OSBusClock = 162000000, __OSCoreClock = 486000000;
 static u8 os_lock;
 int OSDisableInterrupts(void) { return os_lock; }
 int OSRestoreInterrupts(int level) { return level; }
-void *OSGetCurrentThread(void) { return 0; }
+OSThread *OSGetCurrentThread(void) { return 0; }
 void OSRegisterVersion(const char *version) {}
 void OSRegisterResetFunction(void *info) {}
-void OSInitThreadQueue(void *queue) {}
+void OSInitThreadQueue(OSThreadQueue *queue) {}
 void OSReport(const char *format, ...) {}
 void OSPanic(const char *file, int line, const char *format, ...) { printf("    OSPanic %s:%d %s\n", file, line, format); abort(); }
 __OSInterruptHandler __OSSetInterruptHandler(__OSInterrupt interrupt, __OSInterruptHandler handler) { return 0; }
@@ -291,7 +291,7 @@ void av_load_reset_mem_funcs(void) {}
 void av_load_reset_file_funcs(void) {}
 void *av_load_alloc(u32 size) { return malloc(size); }
 void *av_copy_memset_lc(void *dest, s32 fill_byte, u32 size) { return memset(dest, fill_byte, size); }
-void PSMTXIdentity(void *m) { int i; for (i = 0; i < 12; i++) ((f32 *)m)[i] = i % 5 == 0; }
+void PSMTXIdentity(Mtx m) { int i; for (i = 0; i < 12; i++) ((f32 *)m)[i] = i % 5 == 0; }
 void mem_util_copy(void *to, const void *from, u32 size) { memcpy(to, from, size); }
 void mem_util_set(void *p, int value, u32 size) { memset(p, value, size); }
 u32 perf_current_frame, perf_num_events;
@@ -315,8 +315,6 @@ u16 bitmap_get_image_height(u32 image) { return bitmap_records[(image >> 8) & 0x
 
 /* library functions without a header */
 void av_frame_set_default_vtx_fmt(void), av_frame_set_default_z_alpha(void), GXCallDisplayList(void *list, u32 size);
-void GXInitLightPos(void *light, f32 x, f32 y, f32 z), GXInitLightDir(void *light, f32 x, f32 y, f32 z),
-    GXInitLightColor(void *light, GXColor color);
 static void init_library(void) {
     static f32 stack[64][12];
     map_memory();
@@ -688,7 +686,6 @@ static void game_helpers(void) {
 void av_disp_draw_model(AvModel *model), av_disp_draw_model_opaque(AvModel *model), av_disp_draw_model_translucent(AvModel *model);
 u8 *av_disp_init_model(AvModel *model, void *list, u8 *objects, char *name);
 f32 (**av_disp_alloc_mtx_buffers(u32 count, s32 useArena))[3][4];
-f32 (*av_disp_reset_model_mtxs(AvModel *model, void *table))[3][4];
 void av_material_set_mul_color(f32 r, f32 g, f32 b, f32 a), av_material_set_add_color(f32 r, f32 g, f32 b, f32 a), av_disp_set_alpha(f32 alpha),
     mathutil_mtxA_from_mtx(f32 (*m)[4]);
 

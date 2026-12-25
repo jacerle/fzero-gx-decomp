@@ -5,8 +5,7 @@
  * mode of the handle: 0x11 plain, 0x21 alpha in the lower half, 0x31 and 0x41 alpha from the luminance,
  * 0xF1 packed, 0x101 depth in the lower half, 0x1001 full range. */
 
-s32 SFX_GetCompoType();
-void sfxcnv_CnvToArgb8888(SFXHandle *handle, SFXFrameInfo *frame, void *output);
+void sfxcnv_CnvToArgb8888(SFXHandle *handle, SFXFrameInfo *frame, u32 *output);
 void sfxcnv_CnvToArgb8888Fmt1(SFXHandle *handle, SFXFrameInfo *frame, void *output);
 
 static inline s32 sfxcnv_GetZFormat(s32 zbit)
@@ -38,7 +37,7 @@ static inline s32 sfxcnv_IsCnvUpHalf(SFXHandle *handle)
     case 0x101:
         return 1;
     default:
-        SFX_ReportError( 0, 0, ("E201312: sfxcnv_IsCnvUpHalf : compo is invalid."));
+        SFX_ReportError(0, 0, ("E201312: sfxcnv_IsCnvUpHalf : compo is invalid."));
         return 0;
     }
 }
@@ -130,7 +129,7 @@ typedef struct SFXMacroblockFrame {
     s32 height;
 } SFXMacroblockFrame;
 
-static inline void sfxcnv_CnvNormalYcc420plnToArgb8888(SFXHandle *handle, SFXFrameInfo *frame, void *output, s32 use_table)
+static inline void sfxcnv_CnvNormalYcc420plnToArgb8888(SFXHandle *handle, SFXFrameInfo *frame, u32 *output, s32 use_table)
 {
     CFTYcc420Planar source;
     CFTArgb8888Output destination;
@@ -188,8 +187,8 @@ static inline void sfxcnv_CnvNormalYcc420plnToArgb8888(SFXHandle *handle, SFXFra
     }
 }
 
-void SFX_CnvFrmArgb8888(SFXHandle *handle, SFXFrameInfo *frame, void *output);
-void sfxcnv_CnvAlphaYcc420plnToArgb8888(SFXHandle *handle, SFXFrameInfo *frame, void *output);
+void SFX_CnvFrmArgb8888(SFXHandle *handle, SFXFrameInfo *frame, u32 *output);
+void sfxcnv_CnvAlphaYcc420plnToArgb8888(SFXHandle *handle, SFXFrameInfo *frame, u32 *output);
 void sfxcnv_CnvFrmYUV422Field(SFXHandle *handle, SFXFrameInfo *frame, void *output);
 void sfxcnv_CnvFrmYUV422(SFXHandle *handle, SFXFrameInfo *frame, void *output);
 void sfxcnv_CnvToYuv422(SFXHandle *handle, SFXFrameInfo *frame, void *output);
@@ -203,7 +202,7 @@ void SFX_CnvFrmARGB8888(SFXHandle *handle, SFXFrameInfo *frame, void *output)
     SFX_CnvFrmArgb8888(handle, frame, output);
 }
 
-void SFX_CnvFrmArgb8888(SFXHandle *handle, SFXFrameInfo *frame, void *output)
+void SFX_CnvFrmArgb8888(SFXHandle *handle, SFXFrameInfo *frame, u32 *output)
 {
     CFTArgb8888Output destination;
     CFTTiledFrame source;
@@ -249,11 +248,11 @@ void SFX_CnvFrmArgb8888(SFXHandle *handle, SFXFrameInfo *frame, void *output)
     }
 }
 
-void sfxcnv_CnvToArgb8888(SFXHandle *handle, SFXFrameInfo *frame, void *output)
+void sfxcnv_CnvToArgb8888(SFXHandle *handle, SFXFrameInfo *frame, u32 *output)
 {
     switch (handle->composition_mode) {
     case 0x11:
-        if (SFX_GetColAdj( handle) != 1) {
+        if (SFX_GetColAdj(handle) != 1) {
             sfxcnv_CnvNormalYcc420plnToArgb8888(handle, frame, output, 0);
             break;
         }
@@ -291,7 +290,7 @@ void sfxcnv_CnvToArgb8888(SFXHandle *handle, SFXFrameInfo *frame, void *output)
 // 0x00001F84..0x000023CC
 
 /* The first half is the normal conversion without a table, the second half converts the alpha plane. */
-void sfxcnv_CnvAlphaYcc420plnToArgb8888(SFXHandle *handle, SFXFrameInfo *frame, void *output)
+void sfxcnv_CnvAlphaYcc420plnToArgb8888(SFXHandle *handle, SFXFrameInfo *frame, u32 *output)
 {
     CFTYcc420Planar second_source;
     CFTArgb8888Output second_destination;
@@ -313,14 +312,14 @@ void sfxcnv_CnvAlphaYcc420plnToArgb8888(SFXHandle *handle, SFXFrameInfo *frame, 
     second_destination.plane.pixels = output;
     second_destination.plane.width = frame->frame_width;
     second_destination.plane.height = frame->frame_height / 2;
-    if (!(handle->output_pitch)) {
+    if (!handle->output_pitch) {
         second_destination.plane.pitch = frame->y.width * 4;
     }
     else {
         second_destination.plane.pitch = handle->output_pitch;
     }
 
-    if (((s32)SFX_GetCcirFx()) == 1) {
+    if ((SFX_GetCcirFx()) == 1) {
         CFTFX_YToArgb8888AlphaTbl(&second_source, &second_destination, handle->work_buffers[0]);
     }
     else {
@@ -557,7 +556,7 @@ void sfxcnv_CnvNormalYcc420plnToYuv422(SFXHandle *handle, SFXFrameInfo *frame, v
     }
 }
 
-static inline void sfxcnv_CnvToY84C44(SFXHandle *handle, SFXFrameInfo *frame, void *luma, void *chroma)
+static inline void sfxcnv_CnvToY84C44(SFXHandle *handle, SFXFrameInfo *frame, void *luma, u32 *chroma)
 {
     CFTYcc420Planar source;
     s32 width;
@@ -593,7 +592,7 @@ static inline void sfxcnv_CnvToY84C44(SFXHandle *handle, SFXFrameInfo *frame, vo
     }
 }
 
-void SFX_CnvFrmY84C44(SFXHandle *handle, SFXFrameInfo *frame, void *luma, void *chroma)
+void SFX_CnvFrmY84C44(SFXHandle *handle, SFXFrameInfo *frame, void *luma, u32 *chroma)
 {
     s32 format = frame->format;
 
@@ -687,7 +686,7 @@ void sfxcnv_CnvZbitToCftFmt3(SFXHandle *handle, SFXFrameInfo *frame, s32 zbit, v
 
     switch (zbit) {
     case 0x10:
-        make_table = (handle->table_type != 100);
+        make_table = handle->table_type != 100;
         if (make_table == 1) {
             handle->table_type = 11;
             SFXZ_MakeZ16Table(handle->depth, frame->frame_number, (u16 *)handle->work_buffers[0]);
@@ -695,7 +694,7 @@ void sfxcnv_CnvZbitToCftFmt3(SFXHandle *handle, SFXFrameInfo *frame, s32 zbit, v
         CFTFX_NoopA(&source, &destination, handle->work_buffers[0]);
         break;
     case 0x20:
-        make_table = (handle->table_type != 100);
+        make_table = handle->table_type != 100;
         if (make_table == 1) {
             handle->table_type = 13;
             SFXZ_MakeZ32Table(handle->depth, frame->frame_number, (u32 *)handle->work_buffers[0]);
@@ -740,7 +739,7 @@ void sfxcnv_CnvZbitToCftFmt2(SFXHandle *handle, SFXFrameInfo *frame, s32 zbit, v
     case 0x10:
         break;
     case 0x20:
-        make_table = (handle->table_type != 100);
+        make_table = handle->table_type != 100;
         if (make_table == 1) {
             handle->table_type = 13;
             SFXZ_MakeZ32Table(handle->depth, frame->frame_number, (u32 *)handle->work_buffers[0]);

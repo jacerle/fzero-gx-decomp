@@ -1,3 +1,5 @@
+#include "game/float_constants.h"
+#include "game/inline_math.h"
 #include "dol/mathutil_angle.h"
 #include "game/mtx34.h"
 #include "dol/mathutil_quat.h"
@@ -20,7 +22,6 @@
 
 #include "mathutil_data.h"
 
-typedef Vec3 MotVec3;
 
 
 
@@ -47,22 +48,13 @@ void skl_apply_blend_and_scale(Skeleton *skeleton);
 void skl_calc_joint(Skeleton *skeleton, SkeletonJoint *joint, s32 previous);
 void skl_calc_joint_lerp_frames(Skeleton *skeleton, SkeletonJoint *joint, u16 frame_a, u16 frame_b, f32 t);
 s32 skl_eval_tracks(Vec3 *out, SkeletonJoint *joint, u16 track, f32 frame, s32 previous);
-void skl_set_mtxA_rot_from_x_axis(MotVec3 *dir);
+void skl_set_mtxA_rot_from_x_axis(Vec3 *dir);
 void skl_rotate_mtxA_x_axis_to(Vec3 *target);
 void skl_solve_ik(Skeleton *skeleton, SkeletonJoint *joint);
 
 #define MTXA ((f32 *)(LC_BASE + 0x0))
 
-/* squared length of a vector */
-static inline f32 skl_vec_len_sq(const MotVec3 *v) {
-    f32 x = v->x;
-    f32 y = v->y;
-    f32 z = v->z;
-
-    return mathutil_sum_of_sq_3(x, y, z);
-}
-
-static inline void skl_set_vec_one(MotVec3 *v) {
+static inline void skl_set_vec_one(Vec3 *v) {
     v->x = 1.0f;
     v->y = 1.0f;
     v->z = 1.0f;
@@ -78,7 +70,7 @@ typedef struct JointFile {
 } JointFile;
 
 void skl_init(Skeleton *skeleton, SkeletonJoint *joints, u16 *file) {
-    MotVec3 *v;
+    Vec3 *v;
     u8 *p;
     u32 i;
     u32 length;
@@ -93,7 +85,7 @@ void skl_init(Skeleton *skeleton, SkeletonJoint *joints, u16 *file) {
     skeleton->scale.y = 1.0f;
     skeleton->scale.z = 1.0f;
     skeleton->motions = 0;
-    skeleton->flags = 0x100;
+    skeleton->flags = SKELETON_NO_POSE;
     skeleton->blend_frame = 0.0f;
     skeleton->blend_length = 0.0f;
     skeleton->root.x = 0.0f;
@@ -121,7 +113,7 @@ void skl_init(Skeleton *skeleton, SkeletonJoint *joints, u16 *file) {
         skeleton->joints[i].bone.z = ((Vec3 *)p)->z;
         p += sizeof(Vec3);
         v = &skeleton->joints[i].bone;
-        skeleton->joints[i].length = mathutil_sqrt(skl_vec_len_sq(v));
+        skeleton->joints[i].length = mathutil_sqrt(vec3_len_sq(v));
         skeleton->joints[i].fixed_bone = skeleton->joints[i].bone;
         skeleton->joints[i].length_scale = 1.0f;
         skeleton->joints[i].name = (char *)p;
@@ -165,11 +157,11 @@ void skl_set_motion(Skeleton *skeleton, const MotionRange *range, u32 motion) {
     p = skeleton->motions->motions[motion & 0xFFFF];
     skeleton->blend_frame = 0.0f;
     skeleton->blend_length = 0.0f;
-    skeleton->flags &= 0x30A;
+    skeleton->flags &= SKELETON_MIRRORED | SKELETON_FIXED_BONES | SKELETON_NO_POSE | SKELETON_BLEND_LOCAL;
     skeleton->blend_root.x = 0.0f;
     skeleton->blend_root.y = 0.0f;
     skeleton->blend_root.z = 0.0f;
-    if (0 != range) {
+    if (range != 0) {
         if (skeleton->motion.end >= range->end) {
             skeleton->motion.end = range->end;
         } else {
@@ -246,9 +238,9 @@ void skl_set_motion(Skeleton *skeleton, const MotionRange *range, u32 motion) {
     }
     for (i = 0; i < skeleton->count; i++) {
         joint = &skeleton->joints[i];
-        if ((joint->flags & 1) && joint->key_count[JOINT_TRACK_POS] == 0 && joint->key_count[JOINT_TRACK_POS + 1] == 0 &&
+        if ((joint->flags & JOINT_LIMB_END) && joint->key_count[JOINT_TRACK_POS] == 0 && joint->key_count[JOINT_TRACK_POS + 1] == 0 &&
             joint->key_count[JOINT_TRACK_POS + 2] == 0 && skl_has_ik_parent_rot_keys(skeleton->joints, joint)) {
-            joint->flags |= 0x100;
+            joint->flags |= JOINT_NO_LIMB;
         }
     }
 }
@@ -263,7 +255,7 @@ void skl_blend_to_motion(Skeleton *skeleton, const MotionRange *range, u32 motio
     s32 keep;
     u16 mode;
 
-    if (blend == 0 || (skeleton->flags & 0x100)) {
+    if (blend == 0 || (skeleton->flags & SKELETON_NO_POSE)) {
         skl_set_motion(skeleton, range, motion);
         return;
     }
@@ -271,7 +263,7 @@ void skl_blend_to_motion(Skeleton *skeleton, const MotionRange *range, u32 motio
     length = skeleton->motion.end - start;
     progress = (skeleton->motion.frame - start) / length;
     skl_copy_playback(&skeleton->prev_motion, &skeleton->motion);
-    keep = flags & 2;
+    keep = flags & BLEND_FROM_MOTION;
     mode = flags;
     if (keep) {
         for (i = 0; i < skeleton->count; i++) {
@@ -314,33 +306,33 @@ void skl_blend_to_motion(Skeleton *skeleton, const MotionRange *range, u32 motio
         }
     }
     skl_set_motion(skeleton, range, motion);
-    new_length = (skeleton->motion.end - skeleton->motion.start);
+    new_length = skeleton->motion.end - skeleton->motion.start;
     if (keep) {
-        skeleton->flags |= 1;
+        skeleton->flags |= SKELETON_BLEND_KEYS;
         skeleton->prev_motion.speed *= length / new_length;
     }
-    if (mode & 0x20) {
-        skeleton->flags |= 0x400;
+    if (mode & BLEND_EASE_OUT) {
+        skeleton->flags |= SKELETON_EASE_OUT;
     }
-    if (mode & 0x80) {
-        skeleton->flags |= 0x800;
+    if (mode & BLEND_EASE_IN_OUT) {
+        skeleton->flags |= SKELETON_EASE_IN_OUT;
     }
-    if (mode & 0x40) {
-        skeleton->flags |= 0x200;
+    if (mode & BLEND_LOCAL) {
+        skeleton->flags |= SKELETON_BLEND_LOCAL;
     }
-    if (mode & 1) {
+    if (mode & BLEND_SAME_PHASE) {
         f32 offset = new_length * progress;
 
         skeleton->motion.frame = skeleton->motion.start + offset;
     }
-    if (mode & 4) {
-        skeleton->flags |= 0x20;
+    if (mode & BLEND_SNAP_ROOT_X) {
+        skeleton->flags |= SKELETON_SNAP_ROOT_X;
     }
-    if (mode & 8) {
-        skeleton->flags |= 0x40;
+    if (mode & BLEND_SNAP_ROOT_Y) {
+        skeleton->flags |= SKELETON_SNAP_ROOT_Y;
     }
-    if (mode & 0x10) {
-        skeleton->flags |= 0x80;
+    if (mode & BLEND_SNAP_ROOT_Z) {
+        skeleton->flags |= SKELETON_SNAP_ROOT_Z;
     }
     skeleton->blend_length = blend;
     skeleton->blend_root.x = skeleton->joints->mtx[0][3];
@@ -353,7 +345,7 @@ void skl_update(Skeleton *skeleton) {
     SkeletonJoint *joint;
 
     mathutil_mtxA_push();
-    if (skeleton->flags & 1) {
+    if (skeleton->flags & SKELETON_BLEND_KEYS) {
         for (i = 0; i < skeleton->count; i++) {
             skl_calc_joint(skeleton, &skeleton->joints[i], 1);
         }
@@ -375,20 +367,20 @@ void skl_update(Skeleton *skeleton) {
     skeleton->root.z = skeleton->joints->mtx[2][3];
     skl_apply_blend_and_scale(skeleton);
     mathutil_mtxA_pop();
-    if (!(skeleton->flags & 0x10)) {
+    if (!(skeleton->flags & SKELETON_PAUSED)) {
         skl_advance_motions(skeleton);
     }
-    if (skeleton->motion.flags & 2) {
-        skeleton->flags |= 4;
+    if (skeleton->motion.flags & MOTION_ENDED) {
+        skeleton->flags |= SKELETON_ENDED;
     } else {
-        skeleton->flags &= ~4;
+        skeleton->flags &= ~SKELETON_ENDED;
     }
-    skeleton->flags &= ~0x100;
+    skeleton->flags &= ~SKELETON_NO_POSE;
 }
 
 void skl_advance_motions(Skeleton *skeleton) {
     skl_advance_playback(&skeleton->motion, skeleton->step);
-    if (skeleton->flags & 1) {
+    if (skeleton->flags & SKELETON_BLEND_KEYS) {
         skl_advance_playback(&skeleton->prev_motion, skeleton->step);
     }
 }
@@ -406,7 +398,7 @@ void skl_update_lerp_frames(Skeleton *skeleton, u16 frame_a, u16 frame_b, f32 t)
     skeleton->root.z = skeleton->joints->mtx[2][3];
     skl_apply_blend_and_scale(skeleton);
     mathutil_mtxA_pop();
-    skeleton->flags &= ~0x100;
+    skeleton->flags &= ~SKELETON_NO_POSE;
 }
 
 /* Turns a joint towards a point. */
@@ -433,7 +425,7 @@ s32 skl_has_ik_parent_rot_keys(SkeletonJoint *joints, SkeletonJoint *joint) {
 
     entry = &joints[joint->parent];
     count = 0;
-    while (!(entry->flags & 2)) {
+    while (!(entry->flags & JOINT_LIMB_ROOT)) {
         if (count == 2) {
             break;
         }
@@ -469,33 +461,33 @@ void skl_advance_playback(MotionRange *range, f32 speed) {
     f32 end;
     f32 step;
 
-    if (range->flags & 2) {
+    if (range->flags & MOTION_ENDED) {
         return;
     }
     step = speed * range->speed;
     start = range->start;
     end = range->end;
-    range->flags &= ~4;
+    range->flags &= ~MOTION_RESTARTED;
     if ((range->frame += step) > end) {
-        if (range->flags & 1) {
+        if (range->flags & MOTION_ONCE) {
             range->frame = end;
-            range->flags |= 2;
+            range->flags |= MOTION_ENDED;
         } else {
             restart = range->restart;
             range->start = restart;
             range->frame -= end + step - restart;
             range->count++;
-            range->flags |= 4;
+            range->flags |= MOTION_RESTARTED;
         }
     } else if (range->frame < start) {
-        if (range->flags & 1) {
+        if (range->flags & MOTION_ONCE) {
             range->frame = start;
-            range->flags |= 2;
+            range->flags |= MOTION_ENDED;
         } else {
             range->frame += end - step - start;
             range->start = range->restart;
             range->count++;
-            range->flags |= 4;
+            range->flags |= MOTION_RESTARTED;
         }
     }
 }
@@ -522,9 +514,9 @@ void skl_apply_blend_and_scale(Skeleton *skeleton) {
     s32 i;
     SkeletonJoint *parent;
     f32 t;
-    MotVec3 selected_offset;
+    Vec3 selected_offset;
     f32 mtx[3][4];
-    MotVec3 vec;
+    Vec3 vec;
     Quat blend_quat;
     Quat target_quat;
     f32 base;
@@ -534,9 +526,9 @@ void skl_apply_blend_and_scale(Skeleton *skeleton) {
 
     if (skeleton->blend_frame < skeleton->blend_length) {
         t = skeleton->blend_frame / skeleton->blend_length;
-        if (skeleton->flags & 0xC00) {
-            t = mathutil_sin((182.044449f * (90.0f * t)));
-            if (skeleton->flags & 0x800) {
+        if (skeleton->flags & (SKELETON_EASE_OUT | SKELETON_EASE_IN_OUT)) {
+            t = mathutil_sin((ANGLE_PER_DEGREE * (90.0f * t)));
+            if (skeleton->flags & SKELETON_EASE_IN_OUT) {
                 t *= t;
             }
         }
@@ -545,7 +537,7 @@ void skl_apply_blend_and_scale(Skeleton *skeleton) {
         t = 1.0f;
         skeleton->blend_frame = 0.0f;
         skeleton->blend_length = 0.0f;
-        skeleton->flags &= ~1;
+        skeleton->flags &= ~SKELETON_BLEND_KEYS;
     }
 
     joints = skeleton->joints;
@@ -556,15 +548,15 @@ void skl_apply_blend_and_scale(Skeleton *skeleton) {
             vec.x = skeleton->root.x * skeleton->scale.x;
             vec.y = skeleton->root.y * skeleton->scale.y;
             vec.z = skeleton->root.z * skeleton->scale.z;
-            if (!(skeleton->flags & 0x20)) {
+            if (!(skeleton->flags & SKELETON_SNAP_ROOT_X)) {
                 base = skeleton->blend_root.x;
                 vec.x = base + t * (vec.x - base);
             }
-            if (!(skeleton->flags & 0x40)) {
+            if (!(skeleton->flags & SKELETON_SNAP_ROOT_Y)) {
                 base = skeleton->blend_root.y;
                 vec.y = base + t * (vec.y - base);
             }
-            if (!(skeleton->flags & 0x80)) {
+            if (!(skeleton->flags & SKELETON_SNAP_ROOT_Z)) {
                 base = skeleton->blend_root.z;
                 vec.z = base + t * (vec.z - base);
             }
@@ -575,22 +567,22 @@ void skl_apply_blend_and_scale(Skeleton *skeleton) {
                 parent = &joints[joint->parent];
                 mathutil_mtxA_from_mtx(parent->mtx);
             }
-            if (joint->flags & 0x11) {
+            if (joint->flags & (JOINT_LIMB_END | JOINT_FIXED_LENGTH)) {
                 base = joint->length * skeleton->scale.x;
                 vec.y = 0.0f;
                 vec.x = base;
                 vec.z = 0.0f;
-                if (skeleton->flags & 8) {
+                if (skeleton->flags & SKELETON_FIXED_BONES) {
                     vec.x = base * joint->length_scale;
                 }
             } else {
-                if (skeleton->flags & 8) {
+                if (skeleton->flags & SKELETON_FIXED_BONES) {
                     selected_offset = joint->fixed_bone;
                 } else {
                     selected_offset = joint->pos;
                 }
                 vec = selected_offset;
-                if (t < 1.0f && (joint->flags & 0x40)) {
+                if (t < 1.0f && (joint->flags & JOINT_BLEND_POS)) {
                     base = joint->prev_pos.x * (joint->prev_scale.x / joint->scale.x);
                     vec.x = base + t * (vec.x - base);
                     base = joint->prev_pos.y * (joint->prev_scale.y / joint->scale.y);
@@ -607,7 +599,7 @@ void skl_apply_blend_and_scale(Skeleton *skeleton) {
         joint->scale.z *= skeleton->scale.z;
 
         if (t < 1.0f) {
-            if ((skeleton->flags & 0x200) && parent != NULL && joint->parent != 0) {
+            if ((skeleton->flags & SKELETON_BLEND_LOCAL) && parent != NULL && joint->parent != 0) {
                 mathutil_mtxA_from_quat(&joint->prev_rot);
                 mathutil_mtxA_to_mtx(mtx);
                 mathutil_mtxA_from_quat(&parent->prev_rot);
@@ -658,95 +650,93 @@ void skl_calc_joint(Skeleton *skeleton, SkeletonJoint *joint, s32 previous) {
     u16 parent_index;
     SkeletonJoint *source = joint;
     const JointMirror *mirror;
-    MotVec3 scale;
-    MotVec3 rot;
-    MotVec3 pos;
-    {
-        f32 frame;
-        if (previous != 0) {
-            frame = skeleton->prev_motion.frame;
-            track = 3;
-        } else {
-            track = 0;
-            frame = skeleton->motion.frame;
+    Vec3 scale;
+    Vec3 rot;
+    Vec3 pos;
+    f32 frame;
+    if (previous != 0) {
+        frame = skeleton->prev_motion.frame;
+        track = 3;
+    } else {
+        track = 0;
+        frame = skeleton->motion.frame;
+    }
+    parent_index = joint->parent;
+    if (parent_index == 65535) {
+        mathutil_mtxA_from_identity();
+        scale.x = 1.0f;
+        scale.y = 1.0f;
+        scale.z = 1.0f;
+    } else if ((joint->flags & JOINT_NO_INHERIT) != 0) {
+        mathutil_mtxA_set_3x3_identity();
+        scale.x = 1.0f;
+        scale.y = 1.0f;
+        scale.z = 1.0f;
+    } else {
+        SkeletonJoint *parent = &skeleton->joints[parent_index];
+        mathutil_mtxA_from_mtx(parent->mtx);
+        scale = parent->scale;
+    }
+    if ((skeleton->flags & SKELETON_MIRRORED) != 0) {
+        mirror = joint->mirror;
+        if ((mirror->flags & MIRROR_OWN_KEYS) == 0) {
+            source = &skeleton->joints[mirror->joint];
         }
-        parent_index = joint->parent;
-        if (parent_index == 65535) {
-            mathutil_mtxA_from_identity();
-            scale.x = 1.0f;
-            scale.y = 1.0f;
-            scale.z = 1.0f;
-        } else if ((joint->flags & 4) != 0) {
-            mathutil_mtxA_set_3x3_identity();
-            scale.x = 1.0f;
-            scale.y = 1.0f;
-            scale.z = 1.0f;
-        } else {
-            SkeletonJoint *parent = &skeleton->joints[parent_index];
-            mathutil_mtxA_from_mtx(parent->mtx);
-            scale = parent->scale;
+    }
+    if ((joint->flags & JOINT_LIMB_END) != 0) {
+        mathutil_mtxA_tf_point(&joint->bone, &pos);
+        skl_eval_tracks(&pos, source, (u16)(track + JOINT_TRACK_POS), frame, previous);
+        if ((skeleton->flags & SKELETON_MIRRORED) != 0) {
+            if ((joint->mirror->flags & MIRROR_POS_X) != 0) pos.x = -pos.x;
+            if ((joint->mirror->flags & MIRROR_POS_Y) != 0) pos.y = -pos.y;
+            if ((joint->mirror->flags & MIRROR_POS_Z) != 0) pos.z = -pos.z;
         }
-        if ((skeleton->flags & 2) != 0) {
-            mirror = joint->mirror;
-            if ((mirror->flags & 64) == 0) {
-                source = &skeleton->joints[mirror->joint];
-            }
+    } else {
+        pos = joint->bone;
+        skl_eval_tracks(&pos, source, (u16)(track + JOINT_TRACK_POS), frame, previous);
+        if ((skeleton->flags & SKELETON_MIRRORED) != 0) {
+            if ((joint->mirror->flags & MIRROR_POS_X) != 0) pos.x = -pos.x;
+            if ((joint->mirror->flags & MIRROR_POS_Y) != 0) pos.y = -pos.y;
+            if ((joint->mirror->flags & MIRROR_POS_Z) != 0) pos.z = -pos.z;
         }
-        if ((joint->flags & 1) != 0) {
-            mathutil_mtxA_tf_point(&joint->bone, &pos);
-            skl_eval_tracks(&pos, source, (u16)(track + JOINT_TRACK_POS), frame, previous);
-            if ((skeleton->flags & 2) != 0) {
-                if ((joint->mirror->flags & 1) != 0) pos.x = -pos.x;
-                if ((joint->mirror->flags & 2) != 0) pos.y = -pos.y;
-                if ((joint->mirror->flags & 4) != 0) pos.z = -pos.z;
-            }
-        } else {
-            pos = joint->bone;
-            skl_eval_tracks(&pos, source, (u16)(track + JOINT_TRACK_POS), frame, previous);
-            if ((skeleton->flags & 2) != 0) {
-                if ((joint->mirror->flags & 1) != 0) pos.x = -pos.x;
-                if ((joint->mirror->flags & 2) != 0) pos.y = -pos.y;
-                if ((joint->mirror->flags & 4) != 0) pos.z = -pos.z;
-            }
-            mathutil_mtxA_tf_point(&pos, &pos);
-        }
-        mathutil_mtxA_set_translate_at(MTXA, pos.z, pos.y, pos.x);
-        psvec_set(&joint->pos, MTXA[11], MTXA[7], MTXA[3]);
-        vec_set_xyz(&rot, 0.0f, 0.0f, 0.0f);
-        mathutil_mtxA_mult_right(joint->bone_mtx);
-        if ((skeleton->flags & 2) != 0) {
-            mathutil_mtxA_rotate_z((182.044449f * (joint->mirror->rot_z * 45)));
-            mathutil_mtxA_rotate_y((182.044449f * (joint->mirror->rot_y * 45)));
-            mathutil_mtxA_rotate_x((182.044449f * (joint->mirror->rot_x * 45)));
-        }
-        if ((joint->flags & 1) != 0) {
-            mathutil_mtxA_to_mtx(joint->mtx);
-            skl_solve_ik(skeleton, joint);
-        }
-        if (skl_eval_tracks(&rot, source, (u16)(track + JOINT_TRACK_ROT), frame, previous)) {
-            if ((skeleton->flags & 2) != 0) {
-                if ((joint->mirror->flags & 8) != 0) rot.x = -rot.x;
-                if ((joint->mirror->flags & 16) != 0) rot.y = -rot.y;
-                if ((joint->mirror->flags & 32) != 0) rot.z = -rot.z;
-            }
-            mathutil_mtxA_rotate_z((182.044449f * rot.z));
-            mathutil_mtxA_rotate_y((182.044449f * rot.y));
-            mathutil_mtxA_rotate_x((182.044449f * rot.x));
-        } else if ((joint->flags & 4) == 0) {
-            mathutil_mtxA_mult_right(joint->rest_mtx);
-        }
-        vec_set_xyz(&joint->scale, 1.0f, 1.0f, 1.0f);
-        skl_eval_tracks(&joint->scale, source, (u16)track, frame, previous);
-        joint->scale.x *= scale.x;
-        joint->scale.y *= scale.y;
-        joint->scale.z *= scale.z;
+        mathutil_mtxA_tf_point(&pos, &pos);
+    }
+    mathutil_mtxA_set_translate_at(MTXA, pos.z, pos.y, pos.x);
+    psvec_set(&joint->pos, MTXA[11], MTXA[7], MTXA[3]);
+    vec_set_xyz(&rot, 0.0f, 0.0f, 0.0f);
+    mathutil_mtxA_mult_right(joint->bone_mtx);
+    if ((skeleton->flags & SKELETON_MIRRORED) != 0) {
+        mathutil_mtxA_rotate_z((ANGLE_PER_DEGREE * (joint->mirror->rot_z * 45)));
+        mathutil_mtxA_rotate_y((ANGLE_PER_DEGREE * (joint->mirror->rot_y * 45)));
+        mathutil_mtxA_rotate_x((ANGLE_PER_DEGREE * (joint->mirror->rot_x * 45)));
+    }
+    if ((joint->flags & JOINT_LIMB_END) != 0) {
         mathutil_mtxA_to_mtx(joint->mtx);
-        if ((joint->flags & 1) == 0) {
-            parent_index = joint->parent;
-            if (parent_index != 65535) {
-                mathutil_mtxA_from_mtx(skeleton->joints[parent_index].mtx);
-                mathutil_mtxA_rigid_inv_tf_point(&joint->pos, &joint->pos);
-            }
+        skl_solve_ik(skeleton, joint);
+    }
+    if (skl_eval_tracks(&rot, source, (u16)(track + JOINT_TRACK_ROT), frame, previous)) {
+        if ((skeleton->flags & SKELETON_MIRRORED) != 0) {
+            if ((joint->mirror->flags & MIRROR_ROT_X) != 0) rot.x = -rot.x;
+            if ((joint->mirror->flags & MIRROR_ROT_Y) != 0) rot.y = -rot.y;
+            if ((joint->mirror->flags & MIRROR_ROT_Z) != 0) rot.z = -rot.z;
+        }
+        mathutil_mtxA_rotate_z((ANGLE_PER_DEGREE * rot.z));
+        mathutil_mtxA_rotate_y((ANGLE_PER_DEGREE * rot.y));
+        mathutil_mtxA_rotate_x((ANGLE_PER_DEGREE * rot.x));
+    } else if ((joint->flags & JOINT_NO_INHERIT) == 0) {
+        mathutil_mtxA_mult_right(joint->rest_mtx);
+    }
+    vec_set_xyz(&joint->scale, 1.0f, 1.0f, 1.0f);
+    skl_eval_tracks(&joint->scale, source, (u16)track, frame, previous);
+    joint->scale.x *= scale.x;
+    joint->scale.y *= scale.y;
+    joint->scale.z *= scale.z;
+    mathutil_mtxA_to_mtx(joint->mtx);
+    if ((joint->flags & JOINT_LIMB_END) == 0) {
+        parent_index = joint->parent;
+        if (parent_index != 65535) {
+            mathutil_mtxA_from_mtx(skeleton->joints[parent_index].mtx);
+            mathutil_mtxA_rigid_inv_tf_point(&joint->pos, &joint->pos);
         }
     }
 }
@@ -755,18 +745,18 @@ void skl_calc_joint(Skeleton *skeleton, SkeletonJoint *joint, s32 previous) {
  * and z share one constant, so its code fits plain stores as well. With the members stored directly 8 rows differ; a
  * setter written in C fits here as well. */
 void skl_calc_joint_lerp_frames(Skeleton *skeleton, SkeletonJoint *joint, u16 frame_a, u16 frame_b, f32 t) {
-    MotVec3 scale;
-    MotVec3 rot;
-    MotVec3 scale_a;
-    MotVec3 pos;
-    MotVec3 start;
+    Vec3 scale;
+    Vec3 rot;
+    Vec3 scale_a;
+    Vec3 pos;
+    Vec3 start;
     u16 parent;
 
     parent = joint->parent;
     if (parent == 0xFFFF) {
         mathutil_mtxA_from_identity();
         vec_set_xyz(&scale, 1.0f, 1.0f, 1.0f);
-    } else if (joint->flags & 4) {
+    } else if (joint->flags & JOINT_NO_INHERIT) {
         mathutil_mtxA_set_3x3_identity();
         vec_set_xyz(&scale, 1.0f, 1.0f, 1.0f);
     } else {
@@ -775,7 +765,7 @@ void skl_calc_joint_lerp_frames(Skeleton *skeleton, SkeletonJoint *joint, u16 fr
         scale = parentEntry->scale;
     }
 
-    if (joint->flags & 1) {
+    if (joint->flags & JOINT_LIMB_END) {
         mathutil_mtxA_tf_point(&joint->bone, &pos);
         start = pos;
         skl_eval_tracks(&start, joint, JOINT_TRACK_POS, frame_a, 0);
@@ -797,13 +787,13 @@ void skl_calc_joint_lerp_frames(Skeleton *skeleton, SkeletonJoint *joint, u16 fr
     if (skl_eval_tracks(&rot, joint, JOINT_TRACK_ROT, frame_b, 0)) {
         skl_eval_tracks(&start, joint, JOINT_TRACK_ROT, frame_a, 0);
         mathutil_vec_lerp(&start, &rot, &rot, t);
-        if (skeleton->flags & 2) {
+        if (skeleton->flags & SKELETON_MIRRORED) {
             rot.x = -rot.x;
             rot.y = -rot.y;
         }
-        mathutil_mtxA_rotate_z((182.044449f * rot.z));
-        mathutil_mtxA_rotate_y((182.044449f * rot.y));
-        mathutil_mtxA_rotate_x((182.044449f * rot.x));
+        mathutil_mtxA_rotate_z((ANGLE_PER_DEGREE * rot.z));
+        mathutil_mtxA_rotate_y((ANGLE_PER_DEGREE * rot.y));
+        mathutil_mtxA_rotate_x((ANGLE_PER_DEGREE * rot.x));
     } else {
         mathutil_mtxA_mult_right(joint->rest_mtx);
     }
@@ -817,7 +807,7 @@ void skl_calc_joint_lerp_frames(Skeleton *skeleton, SkeletonJoint *joint, u16 fr
     joint->scale.y *= scale.y;
     joint->scale.z *= scale.z;
 
-    if (joint->flags & 1) {
+    if (joint->flags & JOINT_LIMB_END) {
         skl_solve_ik(skeleton, joint);
     } else {
         mathutil_mtxA_to_mtx(joint->mtx);
@@ -858,8 +848,8 @@ void skl_calc_joint_lerp_frames(Skeleton *skeleton, SkeletonJoint *joint, u16 fr
                 a = key[1].value; \
                 b = key[0].slope_out; \
                 c = key[1].slope_in; \
-                switch (key[0].flags & 3) { \
-                case 1: \
+                switch (key[0].flags & KEY_CURVE_MASK) { \
+                case KEY_LINEAR: \
                     value = value + t * (a - value); \
                     break; \
                 case 0: \
@@ -890,10 +880,10 @@ s32 skl_eval_tracks(Vec3 *out, SkeletonJoint *joint, u16 track, f32 frame, s32 p
     return result;
 }
 
-void skl_set_mtxA_rot_from_x_axis(MotVec3 *dir) {
-    MotVec3 side;
-    MotVec3 up;
-    MotVec3 *pu = &up;
+void skl_set_mtxA_rot_from_x_axis(Vec3 *dir) {
+    Vec3 side;
+    Vec3 up;
+    Vec3 *pu = &up;
 
     pu->x = av_system_mathutil_data->mtxA[0][2];
     pu->y = av_system_mathutil_data->mtxA[1][2];
@@ -913,110 +903,110 @@ void skl_set_mtxA_rot_from_x_axis(MotVec3 *dir) {
 }
 
 void skl_rotate_mtxA_x_axis_to(Vec3 *target) {
-    MotVec3 src;
-    MotVec3 v;
-    Quat q;
-    Mtx34 m;
-    Quat *p;
+    Vec3 src;
+    Vec3 translation;
+    Quat turn;
+    Mtx34 old_mtx;
+    Quat *mtx_rows;
 
-    p = (Quat *)av_system_mathutil_data;
-    src.x = p[0].x;
-    src.y = p[1].x;
-    src.z = p[2].x;
+    mtx_rows = (Quat *)av_system_mathutil_data;
+    src.x = mtx_rows[0].x;
+    src.y = mtx_rows[1].x;
+    src.z = mtx_rows[2].x;
 
-    mathutil_mtxA_to_mtx(m.m);
+    mathutil_mtxA_to_mtx(old_mtx.m);
 
-    psvec_set(&v, mathutilData->mtxA[2][3], mathutilData->mtxA[1][3],
+    psvec_set(&translation, mathutilData->mtxA[2][3], mathutilData->mtxA[1][3],
         mathutilData->mtxA[0][3]);
 
-    mathutil_quat_from_two_vecs(&q, &src, target);
-    mathutil_mtxA_from_quat(&q);
-    mathutil_mtxA_mult_right(m.m);
+    mathutil_quat_from_two_vecs(&turn, &src, target);
+    mathutil_mtxA_from_quat(&turn);
+    mathutil_mtxA_mult_right(old_mtx.m);
 
-    mathutilData->mtxA[0][3] = v.x;
-    mathutilData->mtxA[1][3] = v.y;
-    mathutilData->mtxA[2][3] = v.z;
+    mathutilData->mtxA[0][3] = translation.x;
+    mathutilData->mtxA[1][3] = translation.y;
+    mathutilData->mtxA[2][3] = translation.z;
 }
 
 /* skl_set_mtxA_rot_from_x_axis, which MWCC inlines here */
 /* retail translates mtxA in place (each fmadds result in its LC column register) */
 void skl_solve_ik(Skeleton *skeleton, SkeletonJoint *joint) {
     SkeletonJoint *chain[3];
-    MotVec3 v;
-    MotVec3 w;
-    MotVec3 p;
-    MotVec3 *pp = &p;
+    Vec3 to_end;
+    Vec3 bone_dir;
+    Vec3 middle;
+    Vec3 *pp = &middle;
     SkeletonJoint *nodes;
     SkeletonJoint *node;
     SkeletonJoint *root;
-    s32 n;
-    f32 len;
-    f32 a;
-    f32 b;
-    f32 x;
-    f32 h;
+    s32 chain_length;
+    f32 distance;
+    f32 upper_length;
+    f32 lower_length;
+    f32 middle_along;
+    f32 middle_height;
     f32 dx;
     f32 dy;
     f32 dz;
-    f32 bb;
-    f32 s;
+    f32 lower_sq;
+    f32 end_length;
 
     nodes = skeleton->joints;
-    n = 0;
-    if (joint->flags & 0x100) {
+    chain_length = 0;
+    if (joint->flags & JOINT_NO_LIMB) {
         return;
     }
-    for (node = &nodes[joint->parent]; !(node->flags & 2); node = &nodes[node->parent]) {
-        if (n == 2 || node->parent == -1) {
+    for (node = &nodes[joint->parent]; !(node->flags & JOINT_LIMB_ROOT); node = &nodes[node->parent]) {
+        if (chain_length == 2 || node->parent == -1) {
             break;
         }
-        chain[n++] = node;
+        chain[chain_length++] = node;
     }
-    if (n == 0 || (n == 1 && chain[0]->length > 1.1920929e-07f)) {
-        chain[n++] = node;
+    if (chain_length == 0 || (chain_length == 1 && chain[0]->length > FLT_EPSILON)) {
+        chain[chain_length++] = node;
     }
     mathutil_mtxA_from_mtx(node->mtx);
-    v.x = dx = joint->mtx[0][3] - av_system_mathutil_data->mtxA[0][3];
-    v.y = dy = joint->mtx[1][3] - av_system_mathutil_data->mtxA[1][3];
-    v.z = dz = joint->mtx[2][3] - av_system_mathutil_data->mtxA[2][3];
-    len = mathutil_sqrt(mathutil_sum_of_sq_3(dx, dy, dz));
-    mathutil_vec_normalize_len(&v);
-    skl_set_mtxA_rot_from_x_axis(&v);
-    if (n > 1) {
-        a = chain[0]->length;
-        b = joint->length;
-        bb = b * b;
-        x = ((a * a) - bb + len * len) / (2.0f * len);
-        if (a > x) {
-            h = mathutil_sqrt((a * a) - x * x);
+    to_end.x = dx = joint->mtx[0][3] - av_system_mathutil_data->mtxA[0][3];
+    to_end.y = dy = joint->mtx[1][3] - av_system_mathutil_data->mtxA[1][3];
+    to_end.z = dz = joint->mtx[2][3] - av_system_mathutil_data->mtxA[2][3];
+    distance = mathutil_sqrt(mathutil_sum_of_sq_3(dx, dy, dz));
+    mathutil_vec_normalize_len(&to_end);
+    skl_set_mtxA_rot_from_x_axis(&to_end);
+    if (chain_length > 1) {
+        upper_length = chain[0]->length;
+        lower_length = joint->length;
+        lower_sq = lower_length * lower_length;
+        middle_along = ((upper_length * upper_length) - lower_sq + distance * distance) / (2.0f * distance);
+        if (upper_length > middle_along) {
+            middle_height = mathutil_sqrt((upper_length * upper_length) - middle_along * middle_along);
         } else {
-            x = a;
-            h = 0.0f;
+            middle_along = upper_length;
+            middle_height = 0.0f;
         }
-        if (!(chain[0]->flags & 8)) {
-            h = -h;
+        if (!(chain[0]->flags & JOINT_BEND_BACK)) {
+            middle_height = -middle_height;
         }
-        mathutil_mtxA_tf_vec_xyz(&w, x, h, 0.0f);
+        mathutil_mtxA_tf_vec_xyz(&bone_dir, middle_along, middle_height, 0.0f);
         root = chain[1];
-        pp->x = root->mtx[0][3] + w.x;
-        pp->y = root->mtx[1][3] + w.y;
-        pp->z = root->mtx[2][3] + w.z;
-        mathutil_vec_normalize_len(&w);
-        skl_set_mtxA_rot_from_x_axis(&w);
+        pp->x = root->mtx[0][3] + bone_dir.x;
+        pp->y = root->mtx[1][3] + bone_dir.y;
+        pp->z = root->mtx[2][3] + bone_dir.z;
+        mathutil_vec_normalize_len(&bone_dir);
+        skl_set_mtxA_rot_from_x_axis(&bone_dir);
         mathutil_mtxA_to_mtx(root->mtx);
-        w.x = joint->mtx[0][3] - p.x;
-        w.y = joint->mtx[1][3] - p.y;
-        w.z = joint->mtx[2][3] - p.z;
-        mathutil_vec_normalize_len(&w);
-        skl_set_mtxA_rot_from_x_axis(&w);
+        bone_dir.x = joint->mtx[0][3] - middle.x;
+        bone_dir.y = joint->mtx[1][3] - middle.y;
+        bone_dir.z = joint->mtx[2][3] - middle.z;
+        mathutil_vec_normalize_len(&bone_dir);
+        skl_set_mtxA_rot_from_x_axis(&bone_dir);
         mathutil_mtxA_set_translate(pp);
         mathutil_mtxA_to_mtx(chain[0]->mtx);
     } else {
         mathutil_mtxA_to_mtx(chain[0]->mtx);
     }
-    s = joint->length;
-    mathutil_mtxA_translate_x(s);
-    if (joint->flags & 4) {
+    end_length = joint->length;
+    mathutil_mtxA_translate_x(end_length);
+    if (joint->flags & JOINT_NO_INHERIT) {
         mathutil_mtxA_set_3x3_identity();
     }
     mathutil_mtxA_to_mtx(joint->mtx);

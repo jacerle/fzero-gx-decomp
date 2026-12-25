@@ -1,3 +1,5 @@
+#include "dolphin/gx/GXEnum.h"
+#include "game/float_constants.h"
 #include "dol/mtx.h"
 #include "rel/main_rel/car_api.h"
 #include "dol/mathutil_angle.h"
@@ -20,7 +22,7 @@
 #include "rel/main_rel/globals.h"
 #include "rel/main_rel/bg_san.h"
 
-extern void bg_for_queue_green_light(void *context);
+extern void bg_for_queue_green_light(BgForWork *context);
 extern void bg_for_draw_spot_lights(BgForWork *, u32);
 
 void bg_for_load(void) {
@@ -139,8 +141,8 @@ void bg_for_update_spot_lights(BgForWork *container, u32 view_count_mask) {
     saved_arg = view_count_mask;
     entry = container->spots.lights;
     for (count = container->spots.count; count > 0; count--, entry++) {
-        if (((1) & ((entry->flags >> 28)))) {
-            entry->color.x = 0.6499999761581421f;
+        if ((1 & ((entry->flags >> 28)))) {
+            entry->color.x = 0.65f;
             entry->color.y = 0.75f;
             entry->color.z = 1.0f;
         } else if ((entry->flags >> 29) & 1) {
@@ -149,11 +151,11 @@ void bg_for_update_spot_lights(BgForWork *container, u32 view_count_mask) {
             entry->color.z = 0.0f;
         } else {
             entry->color.x = PPC_FABS(mathutil_sin(
-                (182.04444885253906f * game_frame_count)));
+                (ANGLE_PER_DEGREE * game_frame_count)));
             entry->color.y = PPC_FABS(mathutil_sin(
-                ((((game_frame_count) * 182.04444885253906f) * 0.5))));
+                ((((game_frame_count) * ANGLE_PER_DEGREE) * 0.5))));
             entry->color.z = PPC_FABS(mathutil_sin(
-                (2.0 * (182.04444885253906f * game_frame_count))));
+                (2.0 * (ANGLE_PER_DEGREE * game_frame_count))));
         }
         spot_light_update_rot(entry, saved_arg);
     }
@@ -198,7 +200,7 @@ typedef struct BgForGreenLightNode {
 void bg_for_draw_green_light(OrdTblNode *node);
 
 // Queues the draw of the green light.
-void bg_for_queue_green_light(void *context) {
+void bg_for_queue_green_light(BgForWork *context) {
     OrdTblNode *value;
     BgForGreenLightNode *handler;
 
@@ -217,36 +219,15 @@ void bg_for_queue_green_light(void *context) {
 
 
 
-extern void car_get_ground_normal(s32, Vec3 *);
-extern CarProgress *car_get_progress(s32);
+extern void car_get_ground_normal(s32 index, Vec3 *out);
+extern CarProgress *car_get_progress(s32 index);
 
 extern void gxutil_set_projectionv(f32 *);
-
-static inline void bg_for_vec_cross(const Vec3 *a, const Vec3 *b, Vec3 *out) {
-    f32 ax, ay, az, bx, bz, by;
-    f32 x, y, z;
-
-    ay = a->y;
-    bz = b->z;
-    az = a->z;
-    bx = b->x;
-    by = b->y;
-    ax = a->x;
-    x = ay * bz;
-    y = az * bx;
-    z = ax * by;
-    x = x - az * by;
-    y = y - ax * bz;
-    z = z - ay * bx;
-    out->x = x;
-    out->y = y;
-    out->z = z;
-}
 
 /* retail translates mtxA in place (each fmadds result in its column-0 load register), as in skl_solve_ik */
 void bg_for_draw_green_light(OrdTblNode *node) {
     BgForWork *obj = ((BgForGreenLightNode *)node)->work;
-    void *model = obj->green_light_model;
+    AvModel *model = obj->green_light_model;
     s32 view;
     s16 car;
     Vec3 from;
@@ -293,28 +274,28 @@ void bg_for_draw_green_light(OrdTblNode *node) {
         sign = -1;
     }
     side_cos = mathutil_vec_cos_between_unchecked(&side, &dir);
-    wave = 0.85f + (f32)(0.15f * mathutil_sin(65536.0f * (game_frame_count % 60) / 60.0f));
+    wave = 0.85f + (0.15f * mathutil_sin(65536.0f * (game_frame_count % 60) / 60.0f));
     base = 0.0f;
     size = base + (f64)(wave / 2.0f * PPC_FABS(d));
     scale = size * obj->green_light_fade[view] / 30.0f;
     GXGetProjectionv(proj);
     C_MTXOrtho(ortho, 5.0f, -5.0f, -5.0f, 5.0f, 0.1f, 90000.0f);
-    gx_cache_set_projection(ortho, 1);
+    gx_cache_set_projection(ortho, GX_ORTHOGRAPHIC);
     mathutil_mtxA_from_translate_xyz(0.0f, 0.0f, -0.1f);
     gxutil_load_pos_nrm_mtxA();
     objput_set_mul_color(scale, scale, scale, 1.0f);
     av_material_set_blend_override(1, 1);
     x = -(sign * (side_cos + lateral / 60.0f));
-    mathutil_mtxA_from_scale_xyz(1.0 / (1.0 + (f64)(3.0 * PPC_FABS(x))), 1.0f, 1.0f);
+    mathutil_mtxA_from_scale_xyz(1.0 / (1.0 + (3.0 * PPC_FABS(x))), 1.0f, 1.0f);
     t = (x > 0.0f) ? 0.0f : -(3.0f * x);
     mathutil_mtxA_translate_x(t);
     gx_cache_set_alpha_update(0);
-    objput_set_z_mode(1, 3, 0);
+    objput_set_z_mode(1, GX_LEQUAL, 0);
     mathutil_mtxA_to_mtx(mtx);
     objput_set_tex_mtx(0, mtx);
     objput_draw_model_immediate(model);
     gx_cache_set_alpha_update(1);
-    objput_set_z_mode(1, 3, 1);
+    objput_set_z_mode(1, GX_LEQUAL, 1);
     objput_set_mul_color(1.0f, 1.0f, 1.0f, 1.0f);
     av_material_reset_blend_override();
     gxutil_set_projectionv(proj);
@@ -333,7 +314,7 @@ void bg_for_spawn_smoke(void) {
     global = &stcoli_data;
     entry = (*global)->spawns;
     for (i = 0; i < (*global)->spawn_count; i++, entry++) {
-        if (entry->flags & 2) {
+        if (entry->flags & SPAWN_SMOKE) {
             bg_lig_spawn_smoke(&entry->pos, 6.0f);
         }
     }
@@ -341,18 +322,25 @@ void bg_for_spawn_smoke(void) {
 
 #include "rel/main_rel/bg_san.h"
 
+/* the objects by name: indices into background_for_model_rules (background.c) */
+enum {
+    FOR_MODEL_FOR_EFF_HA01,
+    FOR_MODEL_FOR_RENZ_FREA,
+    FOR_MODEL_FOR_EFF_GRNLIG
+};
+
 s32 bg_for_register_model(s32 value, AvModelEntry *entry) {
     BgForWork *obj;
 
     obj = current_background.work;
     switch (value) {
-    case 0:
+    case FOR_MODEL_FOR_EFF_HA01:
         obj->leaf_model = entry->model;
         break;
-    case 1:
+    case FOR_MODEL_FOR_RENZ_FREA:
         obj->flare.model = entry->model;
         break;
-    case 2:
+    case FOR_MODEL_FOR_EFF_GRNLIG:
         obj->green_light_model = entry->model;
         break;
     }

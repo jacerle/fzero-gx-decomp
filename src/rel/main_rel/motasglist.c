@@ -1,3 +1,4 @@
+#include "rel/main_rel/motasglist_api.h"
 #include "rel/main_rel/game_b_api.h"
 #include "dolphin/os_address.h"
 #include "types.h"
@@ -6,23 +7,6 @@
 #include "msl/math.h"
 
 /* A .mal file; the offsets count from its start. */
-typedef struct MotaFile {
-    u8 unused_00[4];
-    u16 motion_count;
-    u8 group_count;
-    u8 unused_byte;
-    u32 motions;
-    u32 key_ranges;
-    u16 key_count;
-    u16 unused_12;
-    u32 keys;
-    u32 copied_18;
-    u32 names;
-    u8 character;
-    u8 slot_count;
-    u16 flags;
-    u32 groups;
-} MotaFile;
 
 typedef struct MotaFileMotion {
     u16 copied_00;
@@ -101,31 +85,31 @@ MotaList *motasglist_create(MotaFile *file) {
         MotaKeyRange *ranges = (MotaKeyRange *)((u8 *)src_file + src_file->key_ranges);
         const MotaFileGroup *e = (const MotaFileGroup *)((u8 *)src_file + src_file->groups);
         for (i = 0; i < src_file->group_count; i++) {
-            MotaGroup *d = &out->groups[i];
-            d->name = out->names + e[i].name;
-            d->motions = out->motions + e[i].first;
-            d->count = e[i].count;
-            d->current = 0;
+            MotaGroup *group = &out->groups[i];
+            group->name = out->names + e[i].name;
+            group->motions = out->motions + e[i].first;
+            group->count = e[i].count;
+            group->current = 0;
         }
         for (i = 0; i < src_file->motion_count; i++) {
-            MotaMotion *d = &out->motions[k = i];
-            d->copied_00 = s[k].copied_00;
-            d->copied_04 = s[k].copied_04;
-            d->copied_05 = s[k].copied_05;
-            d->copied_06 = s[k].copied_06;
-            d->copied_08 = s[k].copied_08;
-            d->copied_0A = s[k].copied_0A;
-            d->copied_0C = s[k].copied_0C;
-            d->copied_0E = s[k].copied_0E;
-            d->copied_float_14 = s[k].copied_float_10;
-            d->copied_float_18 = s[k].copied_float_14;
-            d->name = s[k].name;
-            d->copied_20 = s[k].copied_18;
-            d->copied_24 = s[k].copied_20;
-            d->cleared_10 = 0;
-            d->next = 0;
-            d->cleared_2C = 0;
-            d->key_ranges = ranges + k * src_file->slot_count;
+            MotaMotion *group = &out->motions[k = i];
+            group->copied_00 = s[k].copied_00;
+            group->copied_04 = s[k].copied_04;
+            group->copied_05 = s[k].copied_05;
+            group->copied_06 = s[k].copied_06;
+            group->copied_08 = s[k].copied_08;
+            group->copied_0A = s[k].copied_0A;
+            group->copied_0C = s[k].copied_0C;
+            group->copied_0E = s[k].copied_0E;
+            group->copied_float_14 = s[k].copied_float_10;
+            group->copied_float_18 = s[k].copied_float_14;
+            group->name = s[k].name;
+            group->copied_20 = s[k].copied_18;
+            group->copied_24 = s[k].copied_20;
+            group->cleared_10 = 0;
+            group->next = 0;
+            group->cleared_2C = 0;
+            group->key_ranges = ranges + k * src_file->slot_count;
         }
     }
     return out;
@@ -133,19 +117,18 @@ MotaList *motasglist_create(MotaFile *file) {
 
 /* Frees a motion list. */
 void motasglist_free(MotaList *list) {
-    void *entry_key_ranges;
+    MotaKeyRange *entry_key_ranges;
     void *strings;
-    void *shared_keys;
-    void *node_key_ranges;
-    void *linked_keys;
-    void *tracks;
-    void *ext_tracks;
+    MotaKey *shared_keys;
+    MotaKeyRange *node_key_ranges;
+    MotaKey *linked_keys;
+    MotaGroup *tracks;
+    MotaGroup *ext_tracks;
     void *ext_block;
-    void *cur_keys;
-    void *next_key_buffer;
-    void *owned_skeleton;
+    MotaKey *cur_keys;
+    MotaKey *next_key_buffer;
+    Skeleton *owned_skeleton;
     u16 list_flags;
-    s32 offset;
     MotaMotion *next_node;
     s32 i;
     MotaMotion *node;
@@ -153,8 +136,7 @@ void motasglist_free(MotaList *list) {
     list_flags = list->flags;
     if (list_flags & MOTA_ARRAY) {
         if (!(list_flags & MOTA_FILE)) {
-            offset = 0;
-            for (i = 0; i < list->motion_count; offset += 0x34, i += 1) {
+            for (i = 0; i < list->motion_count; i++) {
                 entry_key_ranges = list->motions[i].key_ranges;
                 if (entry_key_ranges != NULL) {
                     alloc_free_to_heap(__OSCurrHeap, entry_key_ranges, "motasglist.c", 0x123);
@@ -310,7 +292,7 @@ void motasglist_update(MotaList *list) {
             next = &motasglist_null_key;
             current = &motasglist_null_key;
         }
-        if (((0) == ((b->flags & 4)))) {
+        if ((b->flags & MOTA_KEY_KEEP) == 0) {
             motasglist_copy_key(b, current);
         }
         motasglist_copy_key(c, next);
@@ -327,7 +309,7 @@ void motasglist_interp_keys(MotaList *list, u32 slot, MotaPose *pose) {
 
     pose->motion = key->motion;
     pose->next_motion = next->motion;
-    delta = (next->frame - key->frame);
+    delta = next->frame - key->frame;
     if (0.0f == delta) {
         delta = 1.0f;
     }
@@ -384,7 +366,7 @@ MotaKey *motasglist_find_next_key(MotaList *list, s32 slot) {
     MotaGroup *group;
     u16 flags;
     MotaMotion *motion;
-    MotaKeyRange *t;
+    MotaKeyRange *range;
     u8 n;
     MotaKey *keys;
     s32 frame;
@@ -398,7 +380,7 @@ MotaKey *motasglist_find_next_key(MotaList *list, s32 slot) {
     flags = list->flags;
     motion = mota_current_motion(group, flags);
 
-    t = &motion->key_ranges[slot];
+    range = &motion->key_ranges[slot];
     frame = list->skeleton->motion.frame;
     if (list->group >= list->group_count) {
         keys = list->extra_keys;
@@ -406,7 +388,7 @@ MotaKey *motasglist_find_next_key(MotaList *list, s32 slot) {
         keys = list->keys;
     }
 
-    n = t->count;
+    n = range->count;
     if (n != 0 || keys != NULL) {
         if (list->flags & MOTA_FILE) {
             MotaKey *k;
@@ -416,7 +398,7 @@ MotaKey *motasglist_find_next_key(MotaList *list, s32 slot) {
             if (n == 0) {
                 return NULL;
             }
-            base = &keys[t->start];
+            base = &keys[range->start];
             k = base;
             for (j = 0; j < n; j++) {
                 if ((u16)frame < k->frame) {
@@ -429,7 +411,7 @@ MotaKey *motasglist_find_next_key(MotaList *list, s32 slot) {
             }
             return &base[j];
         } else {
-            u16 start = t->start;
+            u16 start = range->start;
             u16 cur;
             MotaKey *k;
             u16 best = 0xFFFF;
@@ -465,7 +447,7 @@ MotaKey *motasglist_find_cur_key(MotaList *list, s32 slot) {
     MotaGroup *group;
     u16 flags;
     MotaMotion *motion;
-    MotaKeyRange *t;
+    MotaKeyRange *range;
     u8 n;
     MotaKey *keys;
     s32 frame;
@@ -479,7 +461,7 @@ MotaKey *motasglist_find_cur_key(MotaList *list, s32 slot) {
     flags = list->flags;
     motion = mota_current_motion(group, flags);
 
-    t = &motion->key_ranges[slot];
+    range = &motion->key_ranges[slot];
     frame = list->skeleton->motion.frame;
     if (list->group >= list->group_count) {
         keys = list->extra_keys;
@@ -487,14 +469,14 @@ MotaKey *motasglist_find_cur_key(MotaList *list, s32 slot) {
         keys = list->keys;
     }
 
-    n = t->count;
+    n = range->count;
     if (n != 0 || keys != NULL) {
         if (list->flags & MOTA_FILE) {
             MotaKey *k;
             MotaKey *base;
             s32 j;
 
-            base = &keys[t->start];
+            base = &keys[range->start];
             k = base;
             for (j = 0; j < n; j++) {
                 if ((u16)frame < k->frame) {
@@ -507,7 +489,7 @@ MotaKey *motasglist_find_cur_key(MotaList *list, s32 slot) {
             }
             return &base[j - 1];
         } else {
-            u16 start = t->start;
+            u16 start = range->start;
             u16 cur;
             MotaKey *k;
             u16 best = 0xFFFF;

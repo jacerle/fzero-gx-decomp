@@ -4,25 +4,16 @@
 #include "ppc_intrinsics.h"
 #include <types.h>
 #include "msl/double_words.h"
+#include "dolphin/os/OSInternal.h"
 
 
-/* --- dol/__close_console.c --- */
-/* --- dol/__close_console.c --- */
-/* --- dol/__close_console.c --- */
 // __close_console: returns a constant.
 
-/* --- dol/__write_console.c --- */
-extern u32 OSGetConsoleType(void);
-
-
-/* --- dol/wchar_io.c --- */
 
 #ifdef __MWERKS__
 #else
 #include <stddef.h>
 #endif
-
-/* --- dol/__ieee754_acos.c --- */
 
 #define NAN MSL_FLOAT_NAN
 #define INFINITY MSL_FLOAT_HUGE

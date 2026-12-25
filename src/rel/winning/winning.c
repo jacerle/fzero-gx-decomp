@@ -1,3 +1,15 @@
+#include "game/track_id.h"
+#include "dol/snd_message.h"
+#include "game/cup.h"
+#include "game/sound_id.h"
+#include "dolphin/gx/GXEnum.h"
+#include "game/sprite_flags.h"
+#include "game/main_rel/car_flags.h"
+#include "game/image_id.h"
+#include "game/course_id.h"
+#include "game/inline_math.h"
+#include "game/rand.h"
+#include "sofdec/adxt.h"
 #include "rel/main_rel/sprite_api.h"
 #include "dolphin/gx/GXLightObj.h"
 #include "rel/main_rel/sel_static_api.h"
@@ -79,6 +91,8 @@
 
 
 #include "game/winning/winning_types.h"
+#include "rel/main_rel/get_line_api.h"
+#include "dolphin/gx/GXInternal.h"
 
 typedef struct ResultAnimation {
     f32 ease;
@@ -96,7 +110,6 @@ typedef struct ResultAnimationRow {
     ResultAnimation anim;
 } ResultAnimationRow;
 
-extern u32 game_rand_seed;
 #include "game/game_main.h"
 #include "game/pad_state.h"
 #include "game/pad.h"
@@ -111,27 +124,32 @@ extern u8 game_menu_ports[4];
 
 #include "rel/main_rel/task_manager.h"
 #include "minmax.h"
-extern void game_get_race_state(RaceState *);
-extern void light_load_obj(GXLightObj *, int);
+
+/* winning_flags */
+#define WINNING_RUN 0x1  /* every sequence has it */
+#define WINNING_AX_ENDING 0x2
+#define WINNING_AX_FIRST 0x4
+#define WINNING_FIRST 0x8
+#define WINNING_SECOND 0x10
+#define WINNING_THIRD 0x20
+#define WINNING_NOT_PLACED 0x40
+#define WINNING_ANY_PLACE 0x78  /* after a grand prix */
+#define WINNING_VS_BATTLE 0x80
+#define WINNING_SEQUENCE_MASK 0xFE
+#define WINNING_ROBS_SHOWN 0x4000000
+#define WINNING_FADES_OUT 0x10000000
+#define WINNING_DEBUG_MENU 0x20000000
+#define WINNING_CPU_DRIVERS 0x40000000
+#define WINNING_DEBUG_VIEW 0x80000000
 extern void light_load_spec(Vec3 *);
-extern void car_create_update_event(u32 *, TaskManager *, void *);
-extern Car *car_get_data(s8);
 extern void sound_scene_begin(void);
 extern void sound_scene_end(void);
-extern void sound_bgm_play(void *, u8);
+extern void sound_bgm_play(ADXTHandle *, u8);
 #ifdef __MWERKS__
 extern void sound_stream_fade(s32, s16);
 #else
 extern void sound_stream_fade(u32, s32);
 #endif
-extern void enemy_ctrl_init(void *);
-extern void EnemyTotalControlMain(void *cars);
-extern void get_line_update(void *);
-extern void GXInitLightSpot(void *lt_obj, f32 cutoff, u32 spot_func);
-extern void GXInitLightPos(GXLightObj *, f32, f32, f32);
-extern void GXInitLightDir(GXLightObj *, f32, f32, f32);
-extern void GXInitLightColor(GXLightObj *, GXColor);
-extern void GXInitLightDistAttn(void *lt_obj, f32 ref_dist, f32 ref_br, u32 dist_func);
 
 void winning_mode_main(void);
 void winning_mode_draw(void);
@@ -247,10 +265,10 @@ void _prolog(void) {
     event_init(winning_calc_event_manager, 0x80);
     event_init(winning_disp_event_manager, 0x80);
     load_mode_bitmaps(0xE);
-    bitmap_load(0x8C);
-    bitmap_load(0xBB);
+    bitmap_load(IMAGE_GROUP_INT);
+    bitmap_load(IMAGE_GROUP_VIEW);
     winning_flags = 0;
-    winning_flags |= 0x40000000;
+    winning_flags |= WINNING_CPU_DRIVERS;
     winning_frame = 0;
     winning_exit_delay = 30;
     winning_input_enabled = 1;
@@ -258,7 +276,7 @@ void _prolog(void) {
     winning_prize_message_started = 0;
     winning_long_exit_fade = 0;
     mode_next_submode = SMD_WIN_MENU;
-    fade_begin(1, 30, winning_disp_event_manager);
+    fade_begin(SCREEN_FADE_IN, 30, winning_disp_event_manager);
     memcard_init_game_save();
     rel_loader_mode_main = winning_mode_main;
     rel_loader_mode_draw = winning_mode_draw;
@@ -269,14 +287,14 @@ void _prolog(void) {
 /* fzgx:begin _epilog */
 void _epilog(void) {
     screen_fade_set_alpha(0.0f);
-    sound_fade_flags &= ~0x28;
+    sound_fade_flags &= ~(SOUND_FADE_VOICE_OUT | SOUND_FADE_EFFECTS_OUT);
     event_set_manager(winning_calc_event_manager);
     event_exit();
     event_set_manager(winning_disp_event_manager);
     event_exit();
     load_free_mode_bitmaps(0xE);
-    bitmap_free(0x8C);
-    bitmap_free(0xBB);
+    bitmap_free(IMAGE_GROUP_INT);
+    bitmap_free(IMAGE_GROUP_VIEW);
     alloc_free_to_heap(__OSCurrHeap, winning_calc_event_manager, "winning.c", 0x192);
     alloc_free_to_heap(__OSCurrHeap, winning_disp_event_manager, "winning.c", 0x193);
 }
@@ -291,12 +309,12 @@ const GXColor winning_unused_green_grey_white_colors[3] = {
 };
 
 void winning_mode_main(void) {
-    if (winning_flags & 0x10000000) {
+    if (winning_flags & WINNING_FADES_OUT) {
         if (winning_exit_delay != 0) {
             winning_exit_delay--;
         }
         if (winning_exit_delay == 0) {
-            winning_flags &= ~0x10000000;
+            winning_flags &= ~WINNING_FADES_OUT;
             winning_go_next();
         }
     }
@@ -376,7 +394,7 @@ void winning_menu_init(void) {
     if (mode_prev == MD_TITLE) {
         memset(winning_result, 0, sizeof(RaceResult));
         winning_car_count = 3;
-        winning_flags |= 0x20000000;
+        winning_flags |= WINNING_DEBUG_MENU;
         winning_result->player_count = 3;
         winning_class = 0;
         winning_diamond_cup_unlocked = 1;
@@ -402,29 +420,29 @@ void winning_menu_init(void) {
             slot->color = 0x10;
         }
     } else {
-        winning_flags &= ~0xFE;
-        winning_flags |= 1;
+        winning_flags &= ~(WINNING_AX_ENDING | WINNING_AX_FIRST | WINNING_FIRST | WINNING_SECOND | WINNING_THIRD | WINNING_NOT_PLACED | WINNING_VS_BATTLE);
+        winning_flags |= WINNING_RUN;
         winning_class = game_get_class();
-        if (winning_result->flags & 2) {
-            winning_flags |= 0x80;
+        if (winning_result->flags & RACE_RESULT_VS_BATTLE) {
+            winning_flags |= WINNING_VS_BATTLE;
             winning_winner_count = winning_result->player_count;
         } else {
             switch (result->player.rank) {
             case 0:
-                winning_flags |= 0x8;
+                winning_flags |= WINNING_FIRST;
                 break;
             case 1:
-                winning_flags |= 0x10;
+                winning_flags |= WINNING_SECOND;
                 break;
             case 2:
-                winning_flags |= 0x20;
+                winning_flags |= WINNING_THIRD;
                 break;
             default:
-                winning_flags |= 0x40;
+                winning_flags |= WINNING_NOT_PLACED;
                 break;
             }
         }
-        winning_car_count = (winning_flags & 0x40) ? 1 : 3;
+        winning_car_count = (winning_flags & WINNING_NOT_PLACED) ? 1 : 3;
         mode_next_submode = SMD_WIN_WINNING;
     }
 }
@@ -441,22 +459,22 @@ void winning_menu_main(void) {
     s16 id;
     char *character;
 
-    if (!(winning_flags & 0x20000000)) {
+    if (!(winning_flags & WINNING_DEBUG_MENU)) {
         return;
     }
     entry = winning_result;
-    if (PAD_BIT(pad_buttons[0].repeat.buttons, 3) || PAD_BIT(pad_buttons[0].repeat.analog, 3)) {
+    if (PAD_BIT(pad_buttons[0].repeat.buttons, PAD_UP) || PAD_BIT(pad_buttons[0].repeat.analog, PAD_STICK_UP)) {
         dir = -1;
-    } else if (PAD_BIT(pad_buttons[0].repeat.buttons, 2) || PAD_BIT(pad_buttons[0].repeat.analog, 2)) {
+    } else if (PAD_BIT(pad_buttons[0].repeat.buttons, PAD_DOWN) || PAD_BIT(pad_buttons[0].repeat.analog, PAD_STICK_DOWN)) {
         dir = 1;
     } else {
         dir = 0;
     }
     winning_debug_menu_cursor = (winning_debug_menu_cursor + dir + 9) % 9;
 
-    if (PAD_BIT(pad_buttons[0].repeat.buttons, 0) || PAD_BIT(pad_buttons[0].repeat.analog, 0)) {
+    if (PAD_BIT(pad_buttons[0].repeat.buttons, PAD_LEFT) || PAD_BIT(pad_buttons[0].repeat.analog, PAD_STICK_LEFT)) {
         dir = -1;
-    } else if (PAD_BIT(pad_buttons[0].repeat.buttons, 1) || PAD_BIT(pad_buttons[0].repeat.analog, 1)) {
+    } else if (PAD_BIT(pad_buttons[0].repeat.buttons, PAD_RIGHT) || PAD_BIT(pad_buttons[0].repeat.analog, PAD_STICK_RIGHT)) {
         dir = 1;
     } else {
         dir = 0;
@@ -469,7 +487,7 @@ void winning_menu_main(void) {
         } else {
             switch (winning_debug_menu_cursor - 4) {
             case 0:
-                winning_flags ^= 0x80000000;
+                winning_flags ^= WINNING_DEBUG_VIEW;
                 break;
             case 1:
                 break;
@@ -511,7 +529,7 @@ void winning_menu_main(void) {
         }
         switch (i - 4) {
         case 0:
-            if (winning_flags & 0x80000000) {
+            if (winning_flags & WINNING_DEBUG_VIEW) {
                 debug_text_puts("SEL: ON\n");
             } else {
                 debug_text_puts("SEL: OFF\n");
@@ -533,19 +551,19 @@ void winning_menu_main(void) {
     }
     debug_text_set_color(255);
 
-    if (((pad_any_buttons.pressed.buttons >> 8) & 1) && !memcard_get_busy_slots()) {
-        winning_flags &= 0xFFFFFF01;
+    if (((pad_any_buttons.pressed.buttons >> PAD_A) & 1) && !memcard_get_busy_slots()) {
+        winning_flags &= ~(WINNING_AX_ENDING | WINNING_AX_FIRST | WINNING_FIRST | WINNING_SECOND | WINNING_THIRD | WINNING_NOT_PLACED | WINNING_VS_BATTLE);
         game_race_result.flags = 0;
         switch (winning_debug_menu_cursor - 4) {
         case 1:
-            winning_flags |= 9;
-            game_race_result.flags |= 1;
+            winning_flags |= WINNING_RUN | WINNING_FIRST;
+            game_race_result.flags |= RACE_RESULT_GRAND_PRIX;
             mode_next_submode = SMD_WIN_WINNING;
             winning_input_enabled = 1;
             break;
         case 2:
-            winning_flags |= 0x81;
-            game_race_result.flags |= 2;
+            winning_flags |= WINNING_RUN | WINNING_VS_BATTLE;
+            game_race_result.flags |= RACE_RESULT_VS_BATTLE;
             winning_winner_count = winning_result->player_count;
             mode_next_submode = SMD_WIN_WINNING;
             winning_input_enabled = 1;
@@ -554,30 +572,30 @@ void winning_menu_main(void) {
             }
             break;
         case 3:
-            winning_flags |= 5;
+            winning_flags |= WINNING_RUN | WINNING_AX_FIRST;
             mode_next_submode = SMD_WIN_WINNING;
             winning_input_enabled = 1;
             break;
         case 4:
-            winning_flags |= 3;
-            game_race_result.flags |= 1;
+            winning_flags |= WINNING_RUN | WINNING_AX_ENDING;
+            game_race_result.flags |= RACE_RESULT_GRAND_PRIX;
             mode_next_submode = SMD_WIN_WINNING;
             winning_input_enabled = 0;
             break;
         default:
-            winning_flags &= ~1;
+            winning_flags &= ~WINNING_RUN;
             winning_input_enabled = 1;
             break;
         }
-        if ((winning_flags & 0x78) == 0) {
-            fade_begin(1, 30, winning_disp_event_manager);
+        if ((winning_flags & (WINNING_FIRST | WINNING_SECOND | WINNING_THIRD | WINNING_NOT_PLACED)) == 0) {
+            fade_begin(SCREEN_FADE_IN, 30, winning_disp_event_manager);
         } else {
-            fade_begin(0, 0, winning_disp_event_manager);
+            fade_begin(SCREEN_FADE_OUT, 0, winning_disp_event_manager);
         }
         mode_next_submode = SMD_WIN_WINNING;
     }
-    if (((pad_any_buttons.pressed.buttons >> 12) & 1) && !memcard_get_busy_slots() && winning_input_enabled &&
-        (winning_flags & 0x20000000) && mode_current_submode == SMD_WIN_MENU) {
+    if (((pad_any_buttons.pressed.buttons >> PAD_START) & 1) && !memcard_get_busy_slots() && winning_input_enabled &&
+        (winning_flags & WINNING_DEBUG_MENU) && mode_current_submode == SMD_WIN_MENU) {
         mode_next = MD_TITLE;
     }
 }
@@ -592,9 +610,9 @@ void winning_menu_exit(void) {
 void winning_go_next(void) {
     GamePlayer result;
 
-    sound_fade_flags &= ~0x28;
-    if (!(winning_flags & 0x20000000)) {
-        if (winning_flags & 0x80) {
+    sound_fade_flags &= ~(SOUND_FADE_VOICE_OUT | SOUND_FADE_EFFECTS_OUT);
+    if (!(winning_flags & WINNING_DEBUG_MENU)) {
+        if (winning_flags & WINNING_VS_BATTLE) {
             mode_next = winning_result->next_game_mode;
         } else {
             result = winning_result->player;
@@ -604,7 +622,7 @@ void winning_go_next(void) {
                 winning_thanks_phase = 1;
                 winning_frame = winning_timeline.thanks_frame;
                 free_camera_disable_control();
-                camera_set_type(3, 0);
+                camera_set_type(CAMERA_TYPE_FIX, 0);
                 {
                     Vec3 pos = {-345.869f, 504.895f, 656.313f};
                     Vec3 look = {-346.419f, 508.693f, 656.996f};
@@ -612,18 +630,18 @@ void winning_go_next(void) {
 
                     fix_camera_set_pose(&pos, &look, &up);
                 }
-                fade_begin(1, 30, winning_disp_event_manager);
+                fade_begin(SCREEN_FADE_IN, 30, winning_disp_event_manager);
             } else {
                 mode_next = winning_result->next_game_mode;
             }
         }
-    } else if (winning_flags & 0x80) {
+    } else if (winning_flags & WINNING_VS_BATTLE) {
         mode_next_submode = SMD_WIN_MENU;
     } else if (winning_thanks_phase < 1) {
         winning_thanks_phase = 1;
         winning_frame = winning_timeline.thanks_frame;
         free_camera_disable_control();
-        camera_set_type(3, 0);
+        camera_set_type(CAMERA_TYPE_FIX, 0);
         {
             Vec3 pos = {-345.869f, 504.895f, 656.313f};
             Vec3 look = {-346.419f, 508.693f, 656.996f};
@@ -631,7 +649,7 @@ void winning_go_next(void) {
 
             fix_camera_set_pose(&pos, &look, &up);
         }
-        fade_begin(1, 30, winning_disp_event_manager);
+        fade_begin(SCREEN_FADE_IN, 30, winning_disp_event_manager);
     } else {
         mode_next_submode = SMD_WIN_MENU;
     }
@@ -646,34 +664,34 @@ void winning_begin_exit(void) {
     if (fade_is_active() != 0) {
         return;
     }
-    if ((winning_flags & 0x10000000) == 0 && ((winning_flags & 1) == 0 || winning_frame >= 60)) {
+    if ((winning_flags & WINNING_FADES_OUT) == 0 && ((winning_flags & WINNING_RUN) == 0 || winning_frame >= 60)) {
         if ((winning_diamond_cup_unlocked != 0 || winning_master_class_unlocked != 0) && winning_unlock_message_pending != 0 && winning_thanks_phase >= 1) {
             return;
         }
         result = winning_result->player;
         time = (winning_long_exit_fade != 0) ? 480 : 30;
-        if ((result.rank == 0 && winning_has_custom_machine == 0) || winning_thanks_phase < 1 || (winning_flags & 0x80) != 0) {
-            if ((winning_flags & 0x10000000) == 0) {
+        if ((result.rank == 0 && winning_has_custom_machine == 0) || winning_thanks_phase < 1 || (winning_flags & WINNING_VS_BATTLE) != 0) {
+            if ((winning_flags & WINNING_FADES_OUT) == 0) {
                 winning_exit_delay = (s16)time;
-                winning_flags |= 0x10000000;
+                winning_flags |= WINNING_FADES_OUT;
             }
-            sound_fade_flags |= 0xAC;
-            sound_stream_fade(12, time);
-            fade_begin(0, time, winning_disp_event_manager);
+            sound_fade_flags |= SOUND_FADE_BGM_OUT | SOUND_FADE_VOICE_OUT | SOUND_FADE_EFFECTS_OUT | SOUND_FADE_NOT_BANK_0;
+            sound_stream_fade(SOUND_FADE_BGM_OUT | SOUND_FADE_VOICE_OUT, time);
+            fade_begin(SCREEN_FADE_OUT, time, winning_disp_event_manager);
         } else {
             if (winning_prize_message_started == 0) {
                 game_start_prize_message(winning_calc_event_manager, winning_disp_event_manager);
             }
             winning_prize_message_started = 1;
             if ((s32)game_prize_message.active == 0 && memcard_update_game_save() == 0 && memcard_get_busy_slots() == 0) {
-                if ((winning_flags & 0x10000000) == 0) {
+                if ((winning_flags & WINNING_FADES_OUT) == 0) {
                     winning_exit_delay = (s16)time;
-                    winning_flags |= 0x10000000;
+                    winning_flags |= WINNING_FADES_OUT;
                 }
-                winning_flags |= 0x10000000;
-                sound_fade_flags |= 0xAC;
-                sound_stream_fade(12, time);
-                fade_begin(0, time, winning_disp_event_manager);
+                winning_flags |= WINNING_FADES_OUT;
+                sound_fade_flags |= SOUND_FADE_BGM_OUT | SOUND_FADE_VOICE_OUT | SOUND_FADE_EFFECTS_OUT | SOUND_FADE_NOT_BANK_0;
+                sound_stream_fade(SOUND_FADE_BGM_OUT | SOUND_FADE_VOICE_OUT, time);
+                fade_begin(SCREEN_FADE_OUT, time, winning_disp_event_manager);
                 winning_prize_message_started = 0;
             }
         }
@@ -693,7 +711,7 @@ void winning_run_init(void) {
     winning_diamond_cup_notice_alpha = 0.0f;
     winning_master_class_notice_alpha = 0.0f;
     free_camera_enable_control();
-    if (winning_flags & 6) {
+    if (winning_flags & (WINNING_AX_ENDING | WINNING_AX_FIRST)) {
         car = winning_run_cars;
         for (i = 0; i < winning_car_count; i++, car++) {
             mem_util_copy(&param, &machine_parameters.entries[6], sizeof(MachineParameterRecord));
@@ -703,10 +721,10 @@ void winning_run_init(void) {
             car->accel = 0.0f;
             cpu_driver->accel = 0.0f;
             car->start_charge = 0.0f;
-            car->flags |= 0x100000 | 0x8001;
+            car->flags |= BODY_LAUNCHED | 0x8001;
         }
     }
-    if (winning_flags & 2) {
+    if (winning_flags & WINNING_AX_ENDING) {
         StaffRollInit(1, 1, 1.0f);
         event_set_manager(winning_calc_event_manager);
         event_set("StaffRollMain", StaffRollMain, NULL, 2);
@@ -717,36 +735,26 @@ void winning_run_init(void) {
     winning_highlight_active = 0;
     winning_winner_robs_visible = 0;
     winning_unread_winner_robs_loaded = 0;
-    if (winning_flags & 0x78) {
-        winning_flags &= ~0x04000000;
-        winning_flags |= 0x40000000;
-        camera_set_type(0, 0);
-    } else if (winning_flags & 0x80) {
-        winning_flags |= 0x04000000;
-        camera_set_type(4, 0);
+    if (winning_flags & (WINNING_FIRST | WINNING_SECOND | WINNING_THIRD | WINNING_NOT_PLACED)) {
+        winning_flags &= ~WINNING_ROBS_SHOWN;
+        winning_flags |= WINNING_CPU_DRIVERS;
+        camera_set_type(CAMERA_TYPE_CARS, 0);
+    } else if (winning_flags & WINNING_VS_BATTLE) {
+        winning_flags |= WINNING_ROBS_SHOWN;
+        camera_set_type(CAMERA_TYPE_LIVE_4, 0);
     } else {
-        winning_flags &= ~0x44000000;
-        camera_set_type(0, 0);
+        winning_flags &= ~(WINNING_ROBS_SHOWN | WINNING_CPU_DRIVERS);
+        camera_set_type(CAMERA_TYPE_CARS, 0);
     }
     winning_reset_result_page();
     bg_win_gx_hide_podium();
     ADXT_Pause(sound_streams->bgm, 0);
-    SndSendCommand(0xA91A0000);
-    SndSendCommand(0xA91A0200);
+    SndSendCommand(SE_WINNING_RUN_1);
+    SndSendCommand(SE_WINNING_RUN_2);
 }
 /* fzgx:end winning_run_init */
 
 /* fzgx:begin winning_run_update */
-static inline f32 winning_clamp(f32 value, f32 low, f32 high) {
-    if (value < low) {
-        return low;
-    } else if (value > high) {
-        return high;
-    } else {
-        return value;
-    }
-}
-
 void winning_run_update(void) {
     CarBody *car;
     s16 index;
@@ -757,21 +765,21 @@ void winning_run_update(void) {
     f32 fade;
     s32 message_shown;
 
-    if (winning_flags & 0x78) {
+    if (winning_flags & (WINNING_FIRST | WINNING_SECOND | WINNING_THIRD | WINNING_NOT_PLACED)) {
         camera_set_view_state(0, 2);
     } else {
         camera_set_view_state(0, 2);
     }
-    if (winning_flags & 0x78) {
+    if (winning_flags & (WINNING_FIRST | WINNING_SECOND | WINNING_THIRD | WINNING_NOT_PLACED)) {
         winning_draw_results();
     }
-    if (winning_flags & 0x10000000) {
+    if (winning_flags & WINNING_FADES_OUT) {
         return;
     }
 
-    if (winning_flags & 4) {
+    if (winning_flags & WINNING_AX_FIRST) {
         for (first_car = winning_run_cars, first_index = 0; (s16)first_index < winning_car_count; ++first_index, ++first_car) {
-            first_car->flags |= 0x100000;
+            first_car->flags |= BODY_LAUNCHED;
             if (winning_frame <= 350) {
                 first_car->accel = 0.0f;
                 first_car->start_charge = 0.0f;
@@ -779,29 +787,29 @@ void winning_run_update(void) {
         }
         if (winning_frame == 1) {
             for (car = winning_run_cars, index = 0; index < winning_winner_count; ++index, ++car) {
-                car->flags |= 0x400;
+                car->flags |= BODY_RUNNING;
             }
             winning_input_enabled = 1;
         }
         if (winning_frame == 350) {
             for (car = winning_run_cars, index = 0; index < winning_car_count; ++index, ++car) {
-                car->flags &= ~0x8000;
+                car->flags &= ~BODY_START_HOLD;
             }
-            winning_flags |= 0x40000000;
+            winning_flags |= WINNING_CPU_DRIVERS;
         }
         if (winning_frame == 1029) {
-            fade_begin(0, 12, winning_disp_event_manager);
+            fade_begin(SCREEN_FADE_OUT, 12, winning_disp_event_manager);
         }
         if (winning_frame == 1041) {
             winning_run_free_cars();
-            camera_set_type(4, 0);
+            camera_set_type(CAMERA_TYPE_LIVE_4, 0);
         }
         if (winning_frame == 1044) {
             if (load_is_busy() == 0) {
                 winning_load_other_robs();
             }
-            camera_set_type(4, 0);
-            fade_begin(1, 15, winning_disp_event_manager);
+            camera_set_type(CAMERA_TYPE_LIVE_4, 0);
+            fade_begin(SCREEN_FADE_IN, 15, winning_disp_event_manager);
             winning_activate_robs();
             bg_win_gx_hide_all();
             bg_win_gx_show_podium();
@@ -809,9 +817,9 @@ void winning_run_update(void) {
             winning_winner_robs_visible = 1;
         }
         if (winning_frame == 2280) {
-            fade_begin(0, 120, winning_disp_event_manager);
-            sound_fade_flags |= 0xAC;
-            sound_stream_fade(12, 120);
+            fade_begin(SCREEN_FADE_OUT, 120, winning_disp_event_manager);
+            sound_fade_flags |= SOUND_FADE_BGM_OUT | SOUND_FADE_VOICE_OUT | SOUND_FADE_EFFECTS_OUT | SOUND_FADE_NOT_BANK_0;
+            sound_stream_fade(SOUND_FADE_BGM_OUT | SOUND_FADE_VOICE_OUT, 120);
         }
         if (winning_frame == 2400) {
             winning_go_next();
@@ -824,9 +832,9 @@ void winning_run_update(void) {
             winning_highlight_active = 1;
             winning_highlight_place = 0;
         }
-    } else if (winning_flags & 2) {
+    } else if (winning_flags & WINNING_AX_ENDING) {
         for (car = winning_run_cars, index = 0; index < winning_car_count; ++index, ++car) {
-            car->flags |= 0x100000;
+            car->flags |= BODY_LAUNCHED;
             if (winning_frame <= 350) {
                 car->accel = 0.0f;
                 car->start_charge = 0.0f;
@@ -834,25 +842,25 @@ void winning_run_update(void) {
         }
         if (winning_frame == 1) {
             for (car = winning_run_cars, index = 0; index < winning_winner_count; ++index, ++car) {
-                car->flags |= 0x400;
+                car->flags |= BODY_RUNNING;
             }
         }
         if (winning_frame == 350) {
             for (car = winning_run_cars, index = 0; index < winning_car_count; ++index, ++car) {
-                car->flags &= ~0x8000;
+                car->flags &= ~BODY_START_HOLD;
             }
-            winning_flags |= 0x40000000;
+            winning_flags |= WINNING_CPU_DRIVERS;
         }
         if (winning_frame == 523) winning_input_enabled = 1;
-        if (winning_frame == 3292) fade_begin(0, 12, winning_disp_event_manager);
+        if (winning_frame == 3292) fade_begin(SCREEN_FADE_OUT, 12, winning_disp_event_manager);
         if (winning_frame == 3304) {
             winning_run_free_cars();
-            camera_set_type(4, 0);
+            camera_set_type(CAMERA_TYPE_LIVE_4, 0);
         }
         if (winning_frame == 3307) {
             if (load_is_busy() == 0) winning_load_other_robs();
-            camera_set_type(4, 0);
-            fade_begin(1, 15, winning_disp_event_manager);
+            camera_set_type(CAMERA_TYPE_LIVE_4, 0);
+            fade_begin(SCREEN_FADE_IN, 15, winning_disp_event_manager);
             winning_activate_robs();
             bg_win_gx_hide_all();
             bg_win_gx_show_podium();
@@ -863,22 +871,22 @@ void winning_run_update(void) {
         if (winning_frame == winning_timeline.thanks_frame) winning_begin_exit();
         if (winning_frame == 3662) winning_highlight_active = 1;
         if (winning_frame == 4011) winning_highlight_active = 0;
-    } else if (winning_flags & 0x78) {
+    } else if (winning_flags & (WINNING_FIRST | WINNING_SECOND | WINNING_THIRD | WINNING_NOT_PLACED)) {
         winning_input_enabled = 1;
-        if (winning_frame == 15) fade_begin(1, 244, winning_disp_event_manager);
-        if (winning_frame == 3292) fade_begin(0, 12, winning_disp_event_manager);
-        if (winning_frame == 3304 && !(winning_flags & 0x40)) {
+        if (winning_frame == 15) fade_begin(SCREEN_FADE_IN, 244, winning_disp_event_manager);
+        if (winning_frame == 3292) fade_begin(SCREEN_FADE_OUT, 12, winning_disp_event_manager);
+        if (winning_frame == 3304 && !(winning_flags & WINNING_NOT_PLACED)) {
             winning_run_free_cars();
-            camera_set_type(4, 0);
+            camera_set_type(CAMERA_TYPE_LIVE_4, 0);
         }
         if (winning_frame == 3307) {
-            if (winning_flags & 0x40) {
+            if (winning_flags & WINNING_NOT_PLACED) {
                 winning_go_next();
                 return;
             }
-            if (load_is_busy() == 0 && !(winning_flags & 0x40)) winning_load_other_robs();
-            camera_set_type(4, 0);
-            fade_begin(1, 15, winning_disp_event_manager);
+            if (load_is_busy() == 0 && !(winning_flags & WINNING_NOT_PLACED)) winning_load_other_robs();
+            camera_set_type(CAMERA_TYPE_LIVE_4, 0);
+            fade_begin(SCREEN_FADE_IN, 15, winning_disp_event_manager);
             winning_activate_robs();
             bg_win_gx_hide_all();
             bg_win_gx_show_podium();
@@ -888,7 +896,7 @@ void winning_run_update(void) {
         if (winning_frame == 4680) bg_win_gx_hide_podium_spot();
         if (winning_frame == winning_timeline.thanks_frame) {
             result = winning_result->player;
-            if (result.rank == 0 && winning_has_custom_machine == 0 && !(winning_flags & 0x20000000)) {
+            if (result.rank == 0 && winning_has_custom_machine == 0 && !(winning_flags & WINNING_DEBUG_MENU)) {
                 winning_long_exit_fade = 1;
                 winning_begin_exit();
             } else {
@@ -901,27 +909,27 @@ void winning_run_update(void) {
             if (free_camera_is_control_enabled()) {
                 live_camera_get()->roll += 2;
             }
-                fade = winning_clamp(1.0f - (winning_timeline.thanks_frame + 30 - winning_frame) / 30.0f, 0.0f, 1.0f);
+                fade = clampf(1.0f - (winning_timeline.thanks_frame + 30 - winning_frame) / 30.0f, 0.0f, 1.0f);
             if (winning_frame >= winning_timeline.unlock_notice_frame && (winning_diamond_cup_unlocked || winning_master_class_unlocked)) {
-                fade = winning_clamp((winning_timeline.unlock_notice_frame + 30 - winning_frame) / 30.0f, 0.0f, 1.0f);
+                fade = clampf((winning_timeline.unlock_notice_frame + 30 - winning_frame) / 30.0f, 0.0f, 1.0f);
             }
             winning_thanks_light_scale += 0.01 * (2.0f - winning_thanks_light_scale);
             packet = sprite_default_packet;
             packet.x = 320.0f;
             packet.y = 240.0f;
             packet.z = 20.0f;
-            packet.image = 0x8C04;
-            packet.flags = 0xA;
+            packet.image = BMP_INT_THANKS;
+            packet.flags = SPRITE_CENTER;
             packet.alpha = fade;
             SprToBuf(&packet);
 
-            packet.image = 0x8C06;
+            packet.image = BMP_INT_LIGHT;
             packet.z = 10.0f;
             if (winning_frame > winning_timeline.thanks_frame + 20) {
                 packet.scale_x = 2.0f * winning_thanks_light_scale;
                 packet.scale_y = packet.scale_x;
                 if (packet.scale_y > 2.0f) {
-                    packet.scale_y = winning_clamp(2.0f - (packet.scale_x - 2.0f), 0.0f, 2.0f);
+                    packet.scale_y = clampf(2.0f - (packet.scale_x - 2.0f), 0.0f, 2.0f);
                 }
             } else {
                 packet.scale_x = 0.0f;
@@ -931,7 +939,7 @@ void winning_run_update(void) {
             SprToBuf(&packet);
 
             packet.z = 30.0f;
-            packet.image = 0x8C06;
+            packet.image = BMP_INT_LIGHT;
             {
                 static const GXColor gold = {0xFF, 0xC8, 0x00, 0xFF};
                 packet.color = gold;
@@ -940,7 +948,7 @@ void winning_run_update(void) {
                 packet.scale_x = 3.0f * winning_thanks_light_scale;
                 packet.scale_y = packet.scale_x;
                 if (packet.scale_y > 3.0f) {
-                    packet.scale_y = winning_clamp(3.0f - (packet.scale_x - 3.0f), 0.0f, 3.0f);
+                    packet.scale_y = clampf(3.0f - (packet.scale_x - 3.0f), 0.0f, 3.0f);
                 }
             } else {
                 packet.scale_x = 0.0f;
@@ -950,24 +958,24 @@ void winning_run_update(void) {
             SprToBuf(&packet);
             if (winning_frame == winning_timeline.thanks_frame + 60) {
                 ADXT_SetOutVol(sound_streams->voice, 0);
-                SndSendSystemCommand(VERSION_SELECT(3, 1, 3), 0xA0100000, 0x7F);
-                sound_se_play(0xA91A0600);
+                SndSendSystemCommand(VERSION_SELECT(3, 1, 3), SND_BANK_VOLUME, 0x7F);
+                sound_se_play(SE_UNLOCK_NOTICE_1);
             }
         } else {
             winning_thanks_light_scale = 0.0f;
         }
         if (winning_frame == winning_timeline.unlock_notice_frame + 40 && (winning_diamond_cup_unlocked || winning_master_class_unlocked)) {
-            sound_se_play(0xA91A0700);
+            sound_se_play(SE_UNLOCK_NOTICE_2);
         }
         if (winning_frame >= winning_timeline.unlock_notice_frame && winning_diamond_cup_unlocked) {
             message_shown = game_prize_message.active;
             if (winning_frame >= winning_timeline.unlock_notice_shown_frame) {
                 winning_unlock_message_pending = 0;
             } else {
-                winning_diamond_cup_notice_alpha = winning_clamp(1.0f - (winning_timeline.unlock_notice_frame + 30 - winning_frame) / 30.0f, 0.0f, 1.0f);
+                winning_diamond_cup_notice_alpha = clampf(1.0f - (winning_timeline.unlock_notice_frame + 30 - winning_frame) / 30.0f, 0.0f, 1.0f);
             }
             if (message_shown) {
-                winning_diamond_cup_notice_alpha = winning_clamp(winning_diamond_cup_notice_alpha - 0.04f, 0.0f, 1.0f);
+                winning_diamond_cup_notice_alpha = clampf(winning_diamond_cup_notice_alpha - 0.04f, 0.0f, 1.0f);
             }
             winning_draw_diamond_cup_unlocked(winning_diamond_cup_notice_alpha);
         }
@@ -976,10 +984,10 @@ void winning_run_update(void) {
             if (winning_frame >= winning_timeline.unlock_notice_shown_frame) {
                 winning_unlock_message_pending = 0;
             } else {
-                winning_master_class_notice_alpha = winning_clamp(1.0f - (winning_timeline.unlock_notice_frame + 30 - winning_frame) / 30.0f, 0.0f, 1.0f);
+                winning_master_class_notice_alpha = clampf(1.0f - (winning_timeline.unlock_notice_frame + 30 - winning_frame) / 30.0f, 0.0f, 1.0f);
             }
             if (message_shown) {
-                winning_master_class_notice_alpha = winning_clamp(winning_master_class_notice_alpha - 0.04f, 0.0f, 1.0f);
+                winning_master_class_notice_alpha = clampf(winning_master_class_notice_alpha - 0.04f, 0.0f, 1.0f);
             }
             winning_draw_master_class_unlocked(winning_master_class_notice_alpha);
         }
@@ -990,7 +998,7 @@ void winning_run_update(void) {
         }
         if (winning_frame == 3517) winning_highlight_active = 1;
         if (winning_frame == 3866) winning_highlight_active = 0;
-    } else if (winning_flags & 0x80) {
+    } else if (winning_flags & WINNING_VS_BATTLE) {
         bg_win_gx_hide_all();
         bg_win_gx_show_podium();
         bg_win_gx_show_ground();
@@ -1005,13 +1013,13 @@ void winning_run_update(void) {
 
 /* fzgx:begin winning_winning_init */
 void winning_winning_init(void) {
-    if ((winning_flags & 0x78) == 0) {
-        fade_begin(1, 30, winning_disp_event_manager);
+    if ((winning_flags & (WINNING_FIRST | WINNING_SECOND | WINNING_THIRD | WINNING_NOT_PLACED)) == 0) {
+        fade_begin(SCREEN_FADE_IN, 30, winning_disp_event_manager);
     } else {
-        fade_begin(0, 0, winning_disp_event_manager);
+        fade_begin(SCREEN_FADE_OUT, 0, winning_disp_event_manager);
     }
     winning_init(winning_calc_event_manager, winning_disp_event_manager);
-    if (winning_flags & 1) {
+    if (winning_flags & WINNING_RUN) {
         winning_run_init();
     }
 }
@@ -1022,16 +1030,17 @@ void winning_winning_main(void) {
     s32 message_shown;
     s32 pressed;
 
-    if (winning_flags & 1) {
+    if (winning_flags & WINNING_RUN) {
         winning_run_update();
     }
-    if ((((pad_buttons[game_menu_ports[0]].pressed.buttons >> 8) & 1) || ((pad_buttons[game_menu_ports[0]].pressed.buttons >> 12) & 1)) &&
-        memcard_get_busy_slots() == 0 && winning_input_enabled != 0 || winning_prize_message_started != 0) {
+    if ((((pad_buttons[game_menu_ports[0]].pressed.buttons >> PAD_A) & 1) || ((pad_buttons[game_menu_ports[0]].pressed.buttons >> PAD_START) & 1)) &&
+            memcard_get_busy_slots() == 0 && winning_input_enabled != 0 ||
+        winning_prize_message_started != 0) {
         winning_begin_exit();
     }
     message_shown = game_prize_message.active;
     if (message_shown != 0) {
-        pressed = (pad_buttons[game_menu_ports[0]].pressed.buttons >> 8) & 1;
+        pressed = (pad_buttons[game_menu_ports[0]].pressed.buttons >> PAD_A) & 1;
         if (game_prize_message.active != 0 && pressed != 0 &&
             game_prize_message.timer >= 15 && game_prize_message.timer <= 120) {
             game_prize_message.timer = 120;
@@ -1043,7 +1052,7 @@ void winning_winning_main(void) {
 /* fzgx:begin winning_winning_exit */
 void winning_winning_exit(void) {
     winning_exit(winning_calc_event_manager, winning_disp_event_manager);
-    if (winning_flags & 1) {
+    if (winning_flags & WINNING_RUN) {
         free_camera_enable_control();
     }
 }
@@ -1061,7 +1070,7 @@ void winning_init(TaskManager *calc_manager, TaskManager *disp_manager) {
     winning_scene_calc_event_manager = calc_manager;
     winning_scene_disp_event_manager = disp_manager;
     winning_load_winner_robs();
-    if (!(winning_flags & 0x80)) {
+    if (!(winning_flags & WINNING_VS_BATTLE)) {
         winning_preload_other_robs();
     }
     winning_light_buffer = alloc_from_heap(__OSCurrHeap, light_calc_buf_size(0x20, 0x20, 0x40), "winning.c", 0x647);
@@ -1093,18 +1102,18 @@ void winning_init(TaskManager *calc_manager, TaskManager *disp_manager) {
         sound_streams->voice = ADXT_Create(2, sound_streams->voice_work, sizeof(sound_streams->voice_work));
     }
     ADXT_AttachAHX(sound_streams->voice, sound_streams->ahx_work, sizeof(sound_streams->ahx_work));
-    sound_bgm_play(sound_streams->bgm, 0x35);
+    sound_bgm_play(sound_streams->bgm, TRACK_WININGRUN);
     ADXT_Pause(sound_streams->bgm, 1);
     winning_debug_bgm_index = 0;
     ADXT_SetOutVol(sound_streams->bgm, -0x50);
     ADXT_SetOutVol(sound_streams->voice, -0x50);
     camera_set_wide_pers_level(1);
     camera_manager_create(calc_manager, disp_manager);
-    if (!(winning_flags & 1)) {
-        camera_set_type(4, 0);
+    if (!(winning_flags & WINNING_RUN)) {
+        camera_set_type(CAMERA_TYPE_LIVE_4, 0);
     }
     background_start();
-    if (!(winning_flags & 0x80)) {
+    if (!(winning_flags & WINNING_VS_BATTLE)) {
         winning_run_load_cars();
     }
 }
@@ -1112,7 +1121,7 @@ void winning_init(TaskManager *calc_manager, TaskManager *disp_manager) {
 
 /* fzgx:begin WinningCalc */
 void WinningCalc(void *context) {
-    if (winning_flags & 0x80000000) {
+    if (winning_flags & WINNING_DEBUG_VIEW) {
         winning_debug_control();
     }
     winning_update_winner_robs();
@@ -1125,7 +1134,7 @@ void WinningCalc(void *context) {
 
 /* fzgx:begin WinningDisp */
 void WinningDisp(void *context) {
-    if (winning_flags & 0x80000000) {
+    if (winning_flags & WINNING_DEBUG_VIEW) {
         winning_debug_draw();
     }
     switch (winning_debug_color_index) {
@@ -1158,7 +1167,7 @@ void WinningDisp(void *context) {
     if (winning_cars_active != 0) {
         winning_run_draw_cars();
     }
-    if (winning_flags & 0x80) {
+    if (winning_flags & WINNING_VS_BATTLE) {
         winning_draw_player_tags();
     }
 }
@@ -1171,7 +1180,7 @@ void winning_exit(TaskManager *calc_manager, TaskManager *disp_manager) {
     ADXT_Stop(sound_streams->voice);
     sound_scene_end();
     winning_free_winner_robs();
-    if (!(winning_flags & 0x80)) {
+    if (!(winning_flags & WINNING_VS_BATTLE)) {
         winning_free_other_robs();
     }
     winning_exit_stage();
@@ -1217,8 +1226,8 @@ void winning_load_winner_rob(s16 id, s16 slot, s16 index, u32 lod_mask) {
     }
     winning_winner_robs[slot] = alloc_zeroed_from_heap(__OSCurrHeap, sizeof(Rob), "winning.c", 0x719);
     rob = winning_winner_robs[slot];
-    if (lod_mask == 0x30000000 || lod_mask == 0x30000000) {
-        if (winning_flags & 0x80) {
+    if (lod_mask == (ROB_LOD_MASK(2) | ROB_LOD_MASK(3)) || lod_mask == (ROB_LOD_MASK(2) | ROB_LOD_MASK(3))) {
+        if (winning_flags & WINNING_VS_BATTLE) {
             rob_load_without_arc(rob, id, lod_mask, color);
         } else {
             rob_load(rob, id, lod_mask, color);
@@ -1227,7 +1236,7 @@ void winning_load_winner_rob(s16 id, s16 slot, s16 index, u32 lod_mask) {
         rob_load(rob, id, lod_mask, color);
     }
     rob_set_motion_by_name(rob, &rob->slots[ROB_BODY], winning_place_motion_names[index]);
-    rob->flags |= 0xC0000000U;
+    rob->flags |= ROB_STOPPED | ROB_HIDDEN;
     rob->winner = index;
     event_set_manager(winning_scene_calc_event_manager);
     event_set("RobExec", RobExec, rob, 10);
@@ -1261,7 +1270,7 @@ void winning_update_winner_rob(Rob *rob) {
         }
         break;
     default:
-        if ((winning_flags & 0x04000000) && !(winning_flags & 0x80)) {
+        if ((winning_flags & WINNING_ROBS_SHOWN) && !(winning_flags & WINNING_VS_BATTLE)) {
             if (winning_highlight_active != 0 && rob->winner == winning_highlight_place) {
                 rob->lod = 1;
             } else {
@@ -1273,9 +1282,9 @@ void winning_update_winner_rob(Rob *rob) {
         break;
     }
     if (winning_winner_robs_visible != 0) {
-        rob->flags &= ~0x20000000;
+        rob->flags &= ~ROB_NO_ACCESSORY_UPDATE;
     } else {
-        rob->flags |= 0x20000000;
+        rob->flags |= ROB_NO_ACCESSORY_UPDATE;
     }
     bit = 31 - PPC_CNTLZW(winning_result->entries[rob->winner].color);
     switch (bit & 3) {
@@ -1321,7 +1330,7 @@ void set_winner_rank(Rob *rob) {
         rob->pos.y -= 0.5f;
         break;
     }
-    if (winning_flags & 0x80) {
+    if (winning_flags & WINNING_VS_BATTLE) {
         switch (winning_result->player_count) {
         case 4:
             switch (rob->winner) {
@@ -1372,7 +1381,7 @@ void set_winner_rank(Rob *rob) {
     rob->scale = 1.0f;
     winning_update_winner_rob(rob);
     if (rob->character == CHARA_JODY) {
-        rob->flags |= 0x20000000;
+        rob->flags |= ROB_NO_ACCESSORY_UPDATE;
     }
 }
 /* fzgx:end set_winner_rank */
@@ -1411,17 +1420,17 @@ void winning_load_winner_robs(void) {
         switch (sels_get_partner_num(c)) {
         case 2:
             k = winning_winner_count + i * 2;
-            winning_load_winner_rob(c, i, i, 0x30000000);
-            winning_load_winner_rob(sels_get_partner_chara_id(c, 0), k, i, 0x30000000);
-            winning_load_winner_rob(sels_get_partner_chara_id(c, 1), k + 1, i, 0x30000000);
+            winning_load_winner_rob(c, i, i, ROB_LOD_MASK(2) | ROB_LOD_MASK(3));
+            winning_load_winner_rob(sels_get_partner_chara_id(c, 0), k, i, ROB_LOD_MASK(2) | ROB_LOD_MASK(3));
+            winning_load_winner_rob(sels_get_partner_chara_id(c, 1), k + 1, i, ROB_LOD_MASK(2) | ROB_LOD_MASK(3));
             break;
         case 1:
             k = winning_winner_count + i * 2;
-            winning_load_winner_rob(c, i, i, 0x30000000);
-            winning_load_winner_rob(sels_get_partner_chara_id(c, 0), k, i, 0x30000000);
+            winning_load_winner_rob(c, i, i, ROB_LOD_MASK(2) | ROB_LOD_MASK(3));
+            winning_load_winner_rob(sels_get_partner_chara_id(c, 0), k, i, ROB_LOD_MASK(2) | ROB_LOD_MASK(3));
             break;
         case 0:
-            winning_load_winner_rob(c, i, i, 0x60000000);
+            winning_load_winner_rob(c, i, i, ROB_LOD_MASK(1) | ROB_LOD_MASK(2));
             break;
         }
     }
@@ -1518,16 +1527,16 @@ void winning_preload_other_robs(void) {
         switch (sels_get_partner_num(c)) {
         case 2:
             winning_other_robs_have_trio = 1;
-            rob_preload(c, 0x10000000, 0x80000000);
-            rob_preload(sels_get_partner_chara_id(c, 0), 0x10000000, 0x80000000);
-            rob_preload(sels_get_partner_chara_id(c, 1), 0x10000000, 0x80000000);
+            rob_preload(c, ROB_LOD_MASK(3), ROB_COLOR_MASK(0));
+            rob_preload(sels_get_partner_chara_id(c, 0), ROB_LOD_MASK(3), ROB_COLOR_MASK(0));
+            rob_preload(sels_get_partner_chara_id(c, 1), ROB_LOD_MASK(3), ROB_COLOR_MASK(0));
             break;
         case 1:
-            rob_preload(c, 0x10000000, 0x80000000);
-            rob_preload(sels_get_partner_chara_id(c, 0), 0x10000000, 0x80000000);
+            rob_preload(c, ROB_LOD_MASK(3), ROB_COLOR_MASK(0));
+            rob_preload(sels_get_partner_chara_id(c, 0), ROB_LOD_MASK(3), ROB_COLOR_MASK(0));
             break;
         case 0:
-            rob_preload(c, 0x10000000, 0x80000000);
+            rob_preload(c, ROB_LOD_MASK(3), ROB_COLOR_MASK(0));
             break;
         }
     }
@@ -1543,7 +1552,7 @@ void winning_load_other_robs(void) {
     racers = winning_result->entries;
     for (i = 0; i < winning_other_rob_count; i++) {
         id = racers[i + winning_winner_count].car;
-        if (id >= 41) {
+        if (id >= CAR_GARAGE) {
             id = racers[i + winning_winner_count].machine->car;
         }
         winning_load_other_rob(id);
@@ -1587,9 +1596,9 @@ static inline void winning_rob_create(s16 id) {
 
     winning_other_robs[winning_other_rob_index] = alloc_zeroed_from_heap(__OSCurrHeap, sizeof(Rob), "winning.c", 0x993);
     rob = winning_other_robs[winning_other_rob_index];
-    rob_load_without_arc(rob, id, 0x10000000, 0x80000000);
+    rob_load_without_arc(rob, id, ROB_LOD_MASK(3), ROB_COLOR_MASK(0));
     rob_set_motion_by_name(rob, &rob->slots[ROB_BODY], "WIN_WAIT");
-    rob->flags |= 0xC0000000U;
+    rob->flags |= ROB_STOPPED | ROB_HIDDEN;
     rob->winner = winning_other_rob_place;
     event_set_manager(winning_scene_calc_event_manager);
     event_set("RobExec", RobExec, rob, 10);
@@ -1647,12 +1656,12 @@ void winning_activate_robs(void) {
     Rob *rob;
     s16 i;
 
-    winning_flags |= 0x04000000;
+    winning_flags |= WINNING_ROBS_SHOWN;
     p = winning_winner_robs;
     for (i = 0; i < 12; i++) {
         rob = *p;
         if (rob != NULL) {
-            rob->flags &= 0x3FFFFFFF;
+            rob->flags &= ~(ROB_STOPPED | ROB_HIDDEN);
         }
         p++;
     }
@@ -1660,7 +1669,7 @@ void winning_activate_robs(void) {
     for (i = 0; i < 29; i++) {
         rob = *p;
         if (rob != NULL) {
-            rob->flags &= 0x3FFFFFFF;
+            rob->flags &= ~(ROB_STOPPED | ROB_HIDDEN);
         }
         p++;
     }
@@ -1678,7 +1687,7 @@ void winning_init_stage(void) {
     event_set("StageDisp", StageDisp, NULL, 7);
     event_set("BackGroundDisp", BackGroundDisp, NULL, 10);
     FogOff();
-    stage_load(50);
+    stage_load(COURSE_WINNING);
 }
 /* fzgx:end winning_init_stage */
 
@@ -1746,7 +1755,7 @@ void winning_run_load_cars(void) {
     entry = entries;
     for (i = 0; i < winning_car_count; i++) {
         car_init_load_entry(racer->car, entry);
-        if (winning_flags & 0x40) {
+        if (winning_flags & WINNING_NOT_PLACED) {
             slot = win->player.rank;
         } else {
             slot = i;
@@ -1757,27 +1766,27 @@ void winning_run_load_cars(void) {
         bit = 31 - PPC_CNTLZW(entry->color_mask);
         switch (bit & 3) {
         case 0:
-            entry->color_mask = 0x10;
+            entry->color_mask = CAR_COLOR_SV(0);
             break;
         case 1:
-            entry->color_mask = 0x20;
+            entry->color_mask = CAR_COLOR_SV(1);
             break;
         case 2:
-            entry->color_mask = 0x40;
+            entry->color_mask = CAR_COLOR_SV(2);
             break;
         case 3:
-            entry->color_mask = 0x80;
+            entry->color_mask = CAR_COLOR_SV(3);
             break;
         default:
-            entry->color_mask = 0x10;
+            entry->color_mask = CAR_COLOR_SV(0);
             break;
         }
-        entry->lod_mask = 2;
-        if (entry->car >= 41) {
+        entry->lod_mask = 1 << CARLOD_MHI;
+        if (entry->car >= CAR_GARAGE) {
             machine = racers[slot].machine;
-            if (machine != NULL && (machine->flags & 0x80000000)) {
+            if (machine != NULL && (machine->flags & MACHINE_IN_USE)) {
                 mem_util_set(&entry->parts, 0, sizeof(entry->parts));
-                if (machine->flags & 0x40000000) {
+                if (machine->flags & MACHINE_FROM_PARTS) {
                     winning_has_custom_machine = 1;
                     if (slot == 0) {
                         if (game_progress_is_diamond_cup_new()) {
@@ -1791,7 +1800,7 @@ void winning_run_load_cars(void) {
                             game_progress_clear_master_class_new();
                         }
                     }
-                    entry->flags |= 0x4000000;
+                    entry->flags |= CAR_FLAG_CUSTOM;
                     entry->parts.indices[0] = machine->parts[0].id;
                     entry->parts.indices[1] = machine->parts[1].id;
                     entry->parts.indices[2] = machine->parts[2].id;
@@ -1809,9 +1818,9 @@ void winning_run_load_cars(void) {
     winning_run_cars = car_init_bodies(winning_car_calc_event_manager, winning_car_disp_event_manager, entries, winning_car_count);
     car_init_models(winning_car_calc_event_manager, winning_car_disp_event_manager, entries, winning_car_count, 1);
     car_create_update_event(winning_car_event_params, winning_car_calc_event_manager, NULL);
-    if (!(winning_flags & 1)) {
+    if (!(winning_flags & WINNING_RUN)) {
         car_place_on_start_grid_at_speed(1000.0f);
-    } else if (winning_flags & 0x78) {
+    } else if (winning_flags & (WINNING_FIRST | WINNING_SECOND | WINNING_THIRD | WINNING_NOT_PLACED)) {
         car_place_on_start_grid_at_speed(0.0f);
     } else {
         car_place_on_start_grid_at_speed(0.0f);
@@ -1819,10 +1828,10 @@ void winning_run_load_cars(void) {
     }
     enemy_ctrl_init(car_get_body(0));
     event_set_manager(winning_car_calc_event_manager);
-    event_set("EnemyTotalControlMain", EnemyTotalControlMain, car_get_body(0), 2);
+    event_set("EnemyTotalControlMain", (TaskCallback)EnemyTotalControlMain, car_get_body(0), 2);
     event_set_level_skip_mask(0);
     car_reset_cpu_drivers();
-    if (winning_flags & 0x40000000) {
+    if (winning_flags & WINNING_CPU_DRIVERS) {
         enemy_ctrl_set_enabled(1);
     }
 
@@ -1831,11 +1840,11 @@ void winning_run_load_cars(void) {
         cpu_driver = car->cpu_driver;
         rcar = car_get_data(j);
         rcar->lod = CARLOD_MHI;
-        if (!(winning_flags & 0x78)) {
+        if (!(winning_flags & (WINNING_FIRST | WINNING_SECOND | WINNING_THIRD | WINNING_NOT_PLACED))) {
             cpu_driver->accel = 0.0f;
         }
-        rcar->flags |= 0x40000;
-        cpu_driver->flags |= 2;
+        rcar->flags |= CAR_FLAG_NO_FLASH;
+        cpu_driver->flags |= CPU_IN_FORMATION;
         switch (j) {
         case 0:
             cpu_driver->mode = 0x22;
@@ -1865,7 +1874,7 @@ void winning_run_load_cars(void) {
 
 /* fzgx:begin winning_run_update_enemy_ctrl */
 void winning_run_update_enemy_ctrl(void) {
-    if (winning_flags & 0x40000000) {
+    if (winning_flags & WINNING_CPU_DRIVERS) {
         enemy_ctrl_set_enabled(1);
     } else {
         enemy_ctrl_set_enabled(0);
@@ -1903,9 +1912,9 @@ void winning_debug_control(void) {
 
     camera = free_camera_get();
 
-    if (PAD_BIT(pad_any_buttons.repeat.buttons, 3)) {
+    if (PAD_BIT(pad_any_buttons.repeat.buttons, PAD_UP)) {
         dir = -1;
-    } else if (PAD_BIT(pad_any_buttons.repeat.buttons, 2)) {
+    } else if (PAD_BIT(pad_any_buttons.repeat.buttons, PAD_DOWN)) {
         dir = 1;
     } else {
         dir = 0;
@@ -1914,10 +1923,10 @@ void winning_debug_control(void) {
     winning_debug_cursor = (winning_debug_cursor + dir + (winning_winner_count + 3)) % (winning_winner_count + 3);
     winning_debug_entry_index = CLAMP_LOW_FIRST(winning_debug_cursor, 0, winning_winner_count - 1);
 
-    if (!PAD_BIT(pad_any_buttons.held.buttons, 11)) {
-        if (PAD_BIT(pad_any_buttons.repeat.buttons, 0)) {
+    if (!PAD_BIT(pad_any_buttons.held.buttons, PAD_Y)) {
+        if (PAD_BIT(pad_any_buttons.repeat.buttons, PAD_LEFT)) {
             dir = -1;
-        } else if (PAD_BIT(pad_any_buttons.repeat.buttons, 1)) {
+        } else if (PAD_BIT(pad_any_buttons.repeat.buttons, PAD_RIGHT)) {
             dir = 1;
         } else {
             dir = 0;
@@ -1944,13 +1953,13 @@ void winning_debug_control(void) {
             winning_debug_bgm_index += dir;
             switch (winning_debug_bgm_index % 3) {
             case 0:
-                sound_bgm_play(sound_streams->bgm, 0x11);
+                sound_bgm_play(sound_streams->bgm, TRACK_HYOSHO_AC);
                 break;
             case 1:
-                sound_bgm_play(sound_streams->bgm, 0x35);
+                sound_bgm_play(sound_streams->bgm, TRACK_WININGRUN);
                 break;
             default:
-                sound_bgm_play(sound_streams->bgm, 0x42);
+                sound_bgm_play(sound_streams->bgm, TRACK_THEME_CAPTAINFALCON);
                 break;
             }
             break;
@@ -2339,8 +2348,8 @@ void winning_draw_results(void) {
     f32 ease;
     f32 title_x;
 
-    if (!(winning_flags & 0x78)) return;
-    if (winning_flags & 0x20000000) {
+    if (!(winning_flags & (WINNING_FIRST | WINNING_SECOND | WINNING_THIRD | WINNING_NOT_PLACED))) return;
+    if (winning_flags & WINNING_DEBUG_MENU) {
         cup = 1;
     } else {
         game_get_race_state(&snapshot);
@@ -2348,16 +2357,16 @@ void winning_draw_results(void) {
     }
     if (winning_frame >= 300 && winning_frame < 600) {
         if (winning_frame > 540.0f) {
-            alpha = winning_clamp(1.0f - (winning_frame - 540.0f) / 60.0f, 0.0f, 1.0f);
+            alpha = clampf(1.0f - (winning_frame - 540.0f) / 60.0f, 0.0f, 1.0f);
         } else {
-            alpha = winning_clamp((winning_frame - 300) / 60.0f, 0.0f, 1.0f);
+            alpha = clampf((winning_frame - 300) / 60.0f, 0.0f, 1.0f);
         }
         switch (cup) {
-        case 1: image = 0xA102; break;
-        case 2: image = 0xA103; break;
-        case 3: image = 0xA104; break;
-        case 4: image = 0xA105; break;
-        default: image = 0xA106; break;
+        case CUP_RUBY: image = BMP_SELGF_CUP_ICON_A; break;
+        case CUP_SAPPHIRE: image = BMP_SELGF_CUP_ICON_B; break;
+        case CUP_EMERALD: image = BMP_SELGF_CUP_ICON_C; break;
+        case CUP_DIAMOND: image = BMP_SELGF_CUP_ICON_D; break;
+        default: image = BMP_SELGF_CUP_ICON_E; break;
         }
         sprite_save_wide_anchor();
         sprite_set_wide_anchor(320);
@@ -2366,15 +2375,15 @@ void winning_draw_results(void) {
         packet.x = 320.0f;
         packet.y = 234.0f;
         packet.z = 11.0f;
-        packet.flags = 10;
+        packet.flags = SPRITE_CENTER;
         packet.alpha = alpha;
         SprToBuf(&packet);
         sels_disp_cup_glow_at_brightness(cup, packet.x, packet.y, 10, 1.0f, alpha);
         sprite_restore_wide_anchor();
         font_reset();
-        font_set_type(6);
-        font_enable_flags(0xC0000000U); 
-        font_set_align(1);
+        font_set_type(FONT_ASC_18x18_TIME);
+        font_enable_flags(FONT_SHADOW | FONT_PROPORTIONAL);
+        font_set_align(TEXT_CENTER);
         font_set_space_scale(0.5f);
         font_set_scale(1.5f, 1.5f);
         font_set_pos(320.0f, 142.0f);
@@ -2396,8 +2405,8 @@ void winning_draw_results(void) {
         packet.x = 320.0f;
         packet.y = 240.0f;
         packet.z = 20.0f;
-        packet.flags = 10;
-        packet.image = 2;
+        packet.flags = SPRITE_CENTER;
+        packet.image = BMP_COM_WINDOW;
         packet.alpha = alpha;
         sprite_draw_nine_slice_tiled(&packet, 18, 45, 940, 234);
     }
@@ -2417,7 +2426,7 @@ void winning_draw_results(void) {
         if (winning_result_page == 5) {
             memcpy(winning_result_rows, WINNING_TEXT(winning_total_result_rows), count * sizeof(ResultAnimationRow));
             sprintf(winning_result_rows[0].anim.label, "%s", WINNING_TEXT(winning_cup_names)[cup]);
-            if (!(winning_flags & 0x20000000)) {
+            if (!(winning_flags & WINNING_DEBUG_MENU)) {
                 total = &winning_result->player;
                 sprintf(winning_result_rows[1].anim.value, "%d", total->rank + 1);
                 sprintf(winning_result_rows[2].anim.value, "%d", total->total_points);
@@ -2425,14 +2434,14 @@ void winning_draw_results(void) {
             }
         } else {
             memcpy(winning_result_rows, WINNING_TEXT(winning_course_result_rows), count * sizeof(ResultAnimationRow));
-            sprintf(winning_result_rows[0].anim.label, "%s", background_course_names_by_language[sels_get_cup_course(cup,winning_result_page)][main_language]);
-            if (!(winning_flags & 0x20000000)) {
+            sprintf(winning_result_rows[0].anim.label, "%s", background_course_names_by_language[sels_get_cup_course(cup, winning_result_page)][main_language]);
+            if (!(winning_flags & WINNING_DEBUG_MENU)) {
                 player = &winning_result->player;
                 sprintf(winning_result_rows[1].anim.value, "%d", player->race_places[winning_result_page] + 1);
                 time = player->race_times[winning_result_page];
-                sprintf(winning_result_rows[2].anim.value, "%02d'%02d\"%03d", (time>>20)&255, (time>>12)&255, time&0xFFF);
+                sprintf(winning_result_rows[2].anim.value, "%02d'%02d\"%03d", (time >> 20) & 255, (time >> 12) & 255, time & 0xFFF);
                 time = player->best_lap_times[winning_result_page];
-                sprintf(winning_result_rows[3].anim.value, "%02d'%02d\"%03d", (time>>20)&255, (time>>12)&255, time&0xFFF);
+                sprintf(winning_result_rows[3].anim.value, "%02d'%02d\"%03d", (time >> 20) & 255, (time >> 12) & 255, time & 0xFFF);
                 sprintf(winning_result_rows[4].anim.value, "%d", player->max_speeds[winning_result_page]);
                 sprintf(winning_result_rows[5].anim.value, "%d", player->race_points[winning_result_page]);
                 sprintf(winning_result_rows[6].anim.value, "%d", player->race_destroy_counts[winning_result_page]);
@@ -2461,9 +2470,9 @@ void winning_draw_results(void) {
 #if VERSION == VERSION_PAL
                 font_enable_uppercase();
 #endif
-                font_set_type(6);
-                font_enable_flags(0xC0000000U); 
-                font_set_align(9);
+                font_set_type(FONT_ASC_18x18_TIME);
+                font_enable_flags(FONT_SHADOW | FONT_PROPORTIONAL);
+                font_set_align(TEXT_CENTER | TEXT_MIDDLE);
                 font_set_space_scale(0.5f);
                 font_set_scale(1.44f, 1.44f);
                 font_set_pos(row_x, 160.0f + y);
@@ -2473,32 +2482,39 @@ void winning_draw_results(void) {
                 title_x = anim->x;
                 coord = 211.0f + anim->y;
                 font_set_scale(0.84f, 0.84f);
-                font_set_pos(title_x,coord);
+                font_set_pos(title_x, coord);
                 font_printf("%s", WINNING_TEXT(winning_class_names)[winning_class]);
 #if VERSION == VERSION_PAL
                 font_disable_uppercase();
 #endif
             } else {
-                switch (background_index_by_course[sels_get_cup_course(cup,winning_result_page)]) {
-                case 1: case 17: case 18: icon = 0; break;
-                case 2: case 3: icon = 1; break;
-                case 4: case 5: icon = 2; break;
-                case 6: case 7: icon = 3; break;
-                case 8: case 9: icon = 4; break;
-                case 10: icon = 5; break;
-                case 11: case 12: icon = 6; break;
-                case 13: icon = 7; break;
-                case 14: icon = 8; break;
-                case 15: icon = 9; break;
-                case 16: icon = 10; break;
-                case 19: icon = 11; break;
+                switch (background_index_by_course[sels_get_cup_course(cup, winning_result_page)]) {
+                case BACKGROUND_MUT:
+                case BACKGROUND_COM:
+                case BACKGROUND_COM_S: icon = 0; break;
+                case BACKGROUND_POR:
+                case BACKGROUND_POR_S: icon = 1; break;
+                case BACKGROUND_BIG:
+                case BACKGROUND_BIG_S: icon = 2; break;
+                case BACKGROUND_LIG:
+                case BACKGROUND_LIG_S: icon = 3; break;
+                case BACKGROUND_SAN:
+                case BACKGROUND_SAN_S: icon = 4; break;
+                case BACKGROUND_FOR: icon = 5; break;
+                case BACKGROUND_FIR:
+                case BACKGROUND_FIR_S: icon = 6; break;
+                case BACKGROUND_CAS: icon = 7; break;
+                case BACKGROUND_MET: icon = 8; break;
+                case BACKGROUND_TOW: icon = 9; break;
+                case BACKGROUND_ELE: icon = 10; break;
+                case BACKGROUND_RAI: icon = 11; break;
                 }
                 course_packet = sprite_default_packet;
-                course_packet.image = 0xBB00;
-                sprite_set_image_rect(&course_packet, course_packet.image, 0, icon * 36, bitmap_get_image_width(0xBB00), 36);
+                course_packet.image = BMP_VIEW_AREA;
+                sprite_set_image_rect(&course_packet, course_packet.image, 0, icon * 36, bitmap_get_image_width(BMP_VIEW_AREA), 36);
                 course_packet.x = row_x;
                 course_packet.y = coord;
-                course_packet.flags = 6;
+                course_packet.flags = SPRITE_TOP;
                 SprToBuf(&course_packet);
                 hud_draw_outlined_text(anim->x, 141.0f + anim->y, anim->label, 1.0f);
             }
@@ -2515,17 +2531,17 @@ void winning_draw_results(void) {
                 panel_y_offset = 23.0f;
             }
             font_reset();
-            font_enable_flags(0xC0000000U); 
-            font_set_type(6);
-            font_set_scale(1.3f,1.3f);
+            font_enable_flags(FONT_SHADOW | FONT_PROPORTIONAL);
+            font_set_type(FONT_ASC_18x18_TIME);
+            font_set_scale(1.3f, 1.3f);
             y = 23.0f + y;
-            font_set_pos(coord,y);
-            font_set_align(18);
+            font_set_pos(coord, y);
+            font_set_align(TEXT_RIGHT | TEXT_BOTTOM);
             font_set_color((GXColor){0x00, 0xFF, 0xFF, 0xFF});
             font_printf("%s", anim->label);
             font_set_space_scale(0.5f);
-            font_set_pos(coord,y);
-            font_set_align(16);
+            font_set_pos(coord, y);
+            font_set_align(TEXT_LEFT | TEXT_BOTTOM);
             font_set_color((GXColor){0xFF, 0xFF, 0xFF, 0xFF});
             font_printf(" : %s", anim->value);
             if (i == 1) {
@@ -2577,20 +2593,20 @@ void winning_draw_results(void) {
                 packet.x = 320.0f;
                 packet.y = 240.0f + panel_y_offset;
                 packet.z = 20.0f;
-                packet.flags = 10;
-                packet.image = 2;
+                packet.flags = SPRITE_CENTER;
+                packet.image = BMP_COM_WINDOW;
                 alpha = PPC_FABS(winning_result_rows[0].anim.x - 320.0f) / 320.0;
-                alpha = winning_clamp(1.0f - alpha, 0.0f, 1.0f);
+                alpha = clampf(1.0f - alpha, 0.0f, 1.0f);
                 packet.alpha = alpha;
-                sprite_draw_nine_slice_tiled(&packet,18,45,width,panel_height * alpha);
+                sprite_draw_nine_slice_tiled(&packet, 18, 45, width, panel_height * alpha);
             }
             if (winning_result_page == 5 && i == 1) {
                 switch (cup) {
-                case 1: cup_image = 0xA102; break;
-                case 2: cup_image = 0xA103; break;
-                case 3: cup_image = 0xA104; break;
-                case 4: cup_image = 0xA105; break;
-                default: cup_image = 0xA106; break;
+                case CUP_RUBY: cup_image = BMP_SELGF_CUP_ICON_A; break;
+                case CUP_SAPPHIRE: cup_image = BMP_SELGF_CUP_ICON_B; break;
+                case CUP_EMERALD: cup_image = BMP_SELGF_CUP_ICON_C; break;
+                case CUP_DIAMOND: cup_image = BMP_SELGF_CUP_ICON_D; break;
+                default: cup_image = BMP_SELGF_CUP_ICON_E; break;
                 }
                 sprite_save_wide_anchor();
                 sprite_set_wide_anchor(320);
@@ -2602,7 +2618,7 @@ void winning_draw_results(void) {
                 packet.scale_x = 1.56f * alpha;
                 packet.scale_y = 1.56f * alpha;
                 packet.alpha = alpha = 0.4f * alpha;
-                packet.flags = 10;
+                packet.flags = SPRITE_CENTER;
                 SprToBuf(&packet);
                 sels_disp_cup_glow_at_brightness(cup, packet.x, packet.y, 10, 1.56f, alpha);
                 sprite_restore_wide_anchor();
@@ -2619,9 +2635,9 @@ void mot_light_calc(void *context) {
     light_load_spec(&winning_light_pos);
     GXInitLightPos(&winning_light_obj, winning_light_pos.x, winning_light_pos.y, winning_light_pos.z);
     GXInitLightDir(&winning_light_obj, winning_light_pos.x, winning_light_pos.y, winning_light_pos.z);
-    GXInitLightSpot(&winning_light_obj, 0.0f, 0);
+    GXInitLightSpot(&winning_light_obj, 0.0f, GX_SP_OFF);
     GXInitLightColor(&winning_light_obj, color);
-    GXInitLightDistAttn(&winning_light_obj, 0.0f, 0.0f, 0);
+    GXInitLightDistAttn(&winning_light_obj, 0.0f, 0.0f, GX_DA_OFF);
     light_load_obj(&winning_light_obj, 1);
     light_set_mask(1);
 }
@@ -2652,14 +2668,14 @@ void winning_draw_diamond_cup_unlocked(f32 alpha) {
     sprite_save_wide_anchor();
     sprite_set_wide_anchor(320);
     packet = sprite_default_packet;
-    packet.image = 0xA105;
+    packet.image = BMP_SELGF_CUP_ICON_D;
     packet.x = 320.0f;
     packet.y = 238.0f + offset;
     packet.z = 3.0f;
     packet.scale_x = 1.0f;
     packet.scale_y = 1.0f;
     packet.alpha = alpha;
-    packet.flags = 10;
+    packet.flags = SPRITE_CENTER;
     SprToBuf(&packet);
     sels_disp_cup_glow_at_brightness(4, packet.x, packet.y, 2, 1.0f, alpha);
     sprite_restore_wide_anchor();
@@ -2667,9 +2683,9 @@ void winning_draw_diamond_cup_unlocked(f32 alpha) {
 #if VERSION == VERSION_PAL
     font_enable_uppercase();
 #endif
-    font_set_type(6);
-    font_enable_flags(0xC0000000U);
-    font_set_align(1);
+    font_set_type(FONT_ASC_18x18_TIME);
+    font_enable_flags(FONT_SHADOW | FONT_PROPORTIONAL);
+    font_set_align(TEXT_CENTER);
     font_set_space_scale(0.5f);
     font_set_scale(1.4f, 1.4f);
     font_set_pos(320.0f, 146.0f + offset);
@@ -2740,9 +2756,9 @@ void winning_draw_diamond_cup_unlocked(f32 alpha) {
 /* fzgx:begin winning_draw_master_class_unlocked */
 void winning_draw_master_class_unlocked(f32 alpha) {
     font_reset();
-    font_set_type(6);
-    font_enable_flags(0xC0000000U);
-    font_set_align(1);
+    font_set_type(FONT_ASC_18x18_TIME);
+    font_enable_flags(FONT_SHADOW | FONT_PROPORTIONAL);
+    font_set_align(TEXT_CENTER);
 #if VERSION == VERSION_PAL
     font_enable_uppercase();
 #endif

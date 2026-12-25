@@ -1,5 +1,7 @@
 /* Built with -inline auto,deferred, like sasnd_ctrl.c: functions are in reverse source order, and callers inline
  * functions that come after them in .text (SndKillVoices inlines SndKillVoice). */
+#include "dol/snd_message.h"
+#include "sasnd/sasnd_modes.h"
 #include "dol/mix.h"
 #include "msl/stdlib.h"
 #include "dolphin/ax.h"
@@ -85,16 +87,9 @@ void SndKillVoice(u32 voiceIndex);
 extern s32 SndCalcPitchBend(u8, u8, u8);
 extern s32 SndAllocVoice(u8);
 extern f64 log10(f64);
-extern void AXSetVoiceAdpcmLoop(void *, u16 *);
-extern void AXSetVoiceAddr(void *, SndVoiceParams *);
-extern void AXSetVoiceAdpcm(void *, SndAdpcm *);
-extern void AXSetVoiceSrcType(void *, s32);
 #if VERSION == VERSION_PAL
 extern void AXSetVoiceLpf(void *, SndLpf *);
 #endif
-extern void AXSetVoiceState(void *, u16);
-extern void AXSetVoicePriority(void *, u32);
-extern void AXFreeVoice(void *);
 
 extern void SndUpdateMatchingVoices(u16, u32);
 extern void SndExecPartEvent(u32);
@@ -110,12 +105,7 @@ extern void SndSetFx(u8, u8);
 extern void SndExecTrackCommand(void);
 extern void SndExecFxCommand(void);
 #else
-#ifdef __MWERKS__
 extern void SndExecTrackCommand(void);
-#else
-extern void SndExecTrackCommand(void);
-#define SndExecTrackCommand() (SndExecTrackCommand)()
-#endif
 #endif
 extern void SndSetSlotProgram(u8, u8);
 
@@ -216,7 +206,7 @@ static inline s16 Pitch(u8 slot, u8 *program, u8 key, SndLayer *layer, s16 *rnd,
 #if VERSION == VERSION_PAL
 /* Leaves Pro Logic II: its four-channel reverb cannot run in the other modes. */
 static inline void StopDpl2Reverb(void) {
-    if (AXGetMode() == 2 && sndState->auxAFxType == 4) {
+    if (AXGetMode() == AX_MODE_DPL2 && sndState->auxAFxType == SND_FX_REVERB_HI_DPL2) {
         SndSetFx(0, 127);
     }
 }
@@ -289,38 +279,38 @@ void SndExecCommand(u32 message) {
                 case 0:
                     switch (value) {
                     case 1:
-                        SndKillVoices(0xa0000100);
+                        SndKillVoices(SND_STOP_ALL);
                         SndReleaseAllTracks();
                         break;
                     case 2:
-                        SndKillVoices(0xa0000200);
+                        SndKillVoices(SND_STOP_NOTES);
                         break;
                     case 3:
-                        SndKillVoices(0xa0000300);
+                        SndKillVoices(SND_STOP_SOUNDS);
                         break;
                     case 4:
                         SndReleaseAllTracks();
                         break;
                     case 8:
                         sndState->stereo = 1;
-                        sndState->outputMode = 1;
-                        if (AXGetMode() != 0) AXSetMode(0);
-                        if (MIXGetSoundMode() != 1) MIXSetSoundMode(1);
+                        sndState->outputMode = SND_OUTPUT_STEREO;
+                        if (AXGetMode() != AX_MODE_STEREO) AXSetMode(AX_MODE_STEREO);
+                        if (MIXGetSoundMode() != MIX_SOUND_MODE_STEREO) MIXSetSoundMode(MIX_SOUND_MODE_STEREO);
                         break;
                     case 9:
                         sndState->stereo = 0;
-                        sndState->outputMode = 0;
-                        if (AXGetMode() != 0) AXSetMode(0);
-                        if (MIXGetSoundMode() != 1) MIXSetSoundMode(1);
+                        sndState->outputMode = SND_OUTPUT_MONO;
+                        if (AXGetMode() != AX_MODE_STEREO) AXSetMode(AX_MODE_STEREO);
+                        if (MIXGetSoundMode() != MIX_SOUND_MODE_STEREO) MIXSetSoundMode(MIX_SOUND_MODE_STEREO);
                         break;
                     case 0x11:
-                        SndKillVoices(0xa0001100);
+                        SndKillVoices(SND_STOP_ALL_OF_BANK);
                         break;
                     case 0x12:
-                        SndKillVoices(0xa0001200);
+                        SndKillVoices(SND_STOP_NOTES_OF_BANK);
                         break;
                     case 0x13:
-                        SndKillVoices(0xa0001300);
+                        SndKillVoices(SND_STOP_SOUNDS_OF_BANK);
                         break;
                     case 0x18:
                     case 0x19:
@@ -328,15 +318,15 @@ void SndExecCommand(u32 message) {
                         break;
                     case 0x28:
                         sndState->stereo = 1;
-                        sndState->outputMode = 2;
-                        if (AXGetMode() != 1) AXSetMode(1);
-                        if (MIXGetSoundMode() != 2) MIXSetSoundMode(2);
+                        sndState->outputMode = SND_OUTPUT_SURROUND;
+                        if (AXGetMode() != AX_MODE_SURROUND) AXSetMode(AX_MODE_SURROUND);
+                        if (MIXGetSoundMode() != MIX_SOUND_MODE_SURROUND) MIXSetSoundMode(MIX_SOUND_MODE_SURROUND);
                         break;
                     case 0x29:
                         sndState->stereo = 1;
-                        sndState->outputMode = 3;
-                        if (AXGetMode() != 2) AXSetMode(2);
-                        if (MIXGetSoundMode() != 3) MIXSetSoundMode(3);
+                        sndState->outputMode = SND_OUTPUT_DPL2;
+                        if (AXGetMode() != AX_MODE_DPL2) AXSetMode(AX_MODE_DPL2);
+                        if (MIXGetSoundMode() != MIX_SOUND_MODE_DPL2) MIXSetSoundMode(MIX_SOUND_MODE_DPL2);
                         break;
                     }
                     break;
@@ -354,14 +344,12 @@ void SndExecCommand(u32 message) {
                 case 4:
                 case 5:
                 case 0x10:
-                case 0x11:
-                    {
-                        u32 id = event + 0xa000;
-                        SndSetBankParam(id, 0xa004);
-                        SndUpdateTargetSlots(0xa004);
-                        SndUpdateTargetVoices((u16)id);
-                    }
-                    break;
+                case 0x11: {
+                    u32 id = event + 0xa000;
+                    SndSetBankParam(id, 0xa004);
+                    SndUpdateTargetSlots(0xa004);
+                    SndUpdateTargetVoices((u16)id);
+                } break;
                 case 7:
                     SndUpdateTargetSlots(0xa007);
                     SndUpdateTargetVoices(0xa007);
@@ -379,22 +367,18 @@ void SndExecCommand(u32 message) {
                     sndState->mix[(u8)bankIndex].bankVolume = snd_mix_value_curve[value];
                     SndUpdateMatchingVoices(0xa01c, 0xf);
                     break;
-                case 0x24:
-                    {
-                        void (*callback)(u32, u32) = sndState->commandCallback;
-                        if (callback != 0) callback(bankIndex, value);
-                    }
-                    break;
+                case 0x24: {
+                    void (*callback)(u32, u32) = sndState->commandCallback;
+                    if (callback != 0) callback(bankIndex, value);
+                } break;
                 case 0x28:
-                case 0x29:
-                    {
-                        u8 i;
-                        for (i = 0; i < 4; i++) {
-                            u8 index = sndState->slotMap[(u8)bankIndex][(u8)value][i];
-                            if (index != 0xff) sndState->slot[index].cullWhenSilent = 0x29 - event;
-                        }
+                case 0x29: {
+                    u8 i;
+                    for (i = 0; i < 4; i++) {
+                        u8 index = sndState->slotMap[(u8)bankIndex][(u8)value][i];
+                        if (index != 0xff) sndState->slot[index].cullWhenSilent = 0x29 - event;
                     }
-                    break;
+                } break;
                 case 0x30:
                     sndState->budget = value;
                     break;
@@ -420,10 +404,10 @@ void SndExecCommand(u32 message) {
                 break;
             case 4:
                 switch (command) {
-                case (s32)0xa4000000:
+                case (s32)SND_FX_START:
                     SndSetFx(sndState->fxBankId, value);
                     break;
-                case (s32)0xa4700000:
+                case (s32)SND_FX_BANK:
                     sndState->fxBankId = value;
                     break;
                 }
@@ -449,13 +433,11 @@ void SndExecCommand(u32 message) {
                 SndExecPartEvent(0xb000);
                 break;
             case 1:
-            case 2:
-                {
-                    u32 id = event + 0xb000;
-                    SndExecPartEvent((u16)id);
-                    SndUpdateMatchingVoices(id, 0x0f00000f);
-                }
-                break;
+            case 2: {
+                u32 id = event + 0xb000;
+                SndExecPartEvent((u16)id);
+                SndUpdateMatchingVoices(id, 0x0f00000f);
+            } break;
             case 7:
                 SndExecPartEvent(0xb007);
                 SndUpdateMatchingVoices(0xb007, 0x0f00000f);
@@ -499,29 +481,28 @@ void SndExecCommand(u32 message) {
                 break;
             }
             break;
-        case 0xc0:
+        case 0xc0: {
+            u8 scan;
+            u32 bank;
+            u32 bankOffset;
+            u32 sub;
+            u8 *data;
+            u32 word;
+            SndState *obj;
+            u32 indexOffset;
+            u8 i;
+            u8 *table;
+            s32 index;
+            word = (obj = sndState)->command;
+            bank = word & 0xf;
+            bankOffset = bank << 6;
             {
-                u8 scan;
-                u32 bank;
-                u32 bankOffset;
-                u32 sub;
-                u8 *data;
-                u32 word;
-                SndState *obj;
-                u32 indexOffset;
-                u8 i;
-                u8 *table;
-                s32 index;
-                word = (obj = sndState)->command;
-                bank = word & 0xf;
-                bankOffset = bank << 6;
-                {
-                    data = (u8 *)obj->bankState[bank].bank;
-                    index = obj->slotMap[0][0][bankOffset + (sub = (word >> 22) & 0x3c)];
-                }
-                if (index != 0xff) {
-                    indexOffset = (u8)index * sizeof(SndSlot);
-                    if (!(obj->slot[(u8)index].flags & 2)) {
+                data = (u8 *)obj->bankState[bank].bank;
+                index = obj->slotMap[0][0][bankOffset + (sub = (word >> 22) & 0x3c)];
+            }
+            if (index != 0xff) {
+                indexOffset = (u8)index * sizeof(SndSlot);
+                if (!(obj->slot[(u8)index].flags & SND_SLOT_COMMON_PROGRAM)) {
                     scan = 0;
                     table = data + *(u32 *)(data + 0x1c);
                     for (data = table; scan <= (&obj->slot[0].partAndProgram[1])[indexOffset]; scan++) {
@@ -534,10 +515,9 @@ void SndExecCommand(u32 message) {
                             if (n != 0xff) SndSetSlotProgram(bank, n);
                         }
                     }
-                    }
                 }
             }
-            break;
+        } break;
         case 0xe0:
             SndExecPartEvent(0xe000);
             SndUpdateMatchingVoices(0xe000, 0x0f00000f);
@@ -614,7 +594,7 @@ void SndExecProgramChange(void) {
     u16 *offset;
 
     if (index != 0xff) {
-        if (!(sndState->slot[(u8)index].flags & 2)) {
+        if (!(sndState->slot[(u8)index].flags & SND_SLOT_COMMON_PROGRAM)) {
             table = (u8 *)bank + bank->programOffset;
             offset = (u16 *)table;
             for (i = 0; i <= sndState->slot[(u8)index].partAndProgram[1]; i++) {
@@ -680,20 +660,20 @@ void SndExecDriverCommand(void) {
 #endif
 
 void SndKillVoice(u32 voiceIndex) {
-    if (sndState->voice[voiceIndex].type != 0xFF) {
+    if (sndState->voice[voiceIndex].type != SND_VOICE_FREE) {
         AXSetVoiceState(sndState->voice[voiceIndex].obj,
                     0);
         MIXReleaseChannel(sndState->voice[voiceIndex].obj);
         AXFreeVoice(sndState->voice[voiceIndex].obj);
         sndState->voice[voiceIndex].obj = 0;
-        if (sndState->voice[voiceIndex].type == 3) {
+        if (sndState->voice[voiceIndex].type == SND_VOICE_TRACK) {
             SndDetachTrackVoice(voiceIndex);
         } else {
             AXARTRemoveSound(&sndState->voice[voiceIndex].sound);
         }
-        sndState->voice[voiceIndex].type = 0xFF;
+        sndState->voice[voiceIndex].type = SND_VOICE_FREE;
         sndState->voice[voiceIndex].startCommand = 0;
-        sndState->voice[voiceIndex].playState = 0;
+        sndState->voice[voiceIndex].playState = SND_PLAY_STOPPED;
         if (sndState->voice[voiceIndex].link0 == voiceIndex) {
             sndState->voice[voiceIndex].link0 = 0xFF;
         } else {
@@ -707,9 +687,9 @@ void SndKillVoice(u32 voiceIndex) {
 void SndReleaseVoice(u32 index) {
     s16 value;
 
-    if (sndState->voice[index].type != 0xFF) {
-        sndState->voice[index].playState = 2;
-        if (sndState->voice[index].type == 3) {
+    if (sndState->voice[index].type != SND_VOICE_FREE) {
+        sndState->voice[index].playState = SND_PLAY_RELEASING;
+        if (sndState->voice[index].type == SND_VOICE_TRACK) {
             sndState->voice[index].step = -960 / sndState->voice[index].releaseCountOrStage;
             if (sndState->voice[index].step == 0) {
                 sndState->voice[index].step = -1;
@@ -733,10 +713,10 @@ void SndReleaseVoice(u32 index) {
 
 void SndStartLayerVoice(u16 *layerOffset, u8 slotIndex) {
     SndWave local_wave;
-    SndAdpcm adpcm;
-    SndVoiceParams params;
-    SndVoiceParams params2;
-    u16 loop_ps[3];
+    AXPBADPCM adpcm;
+    AXPBADDR params;
+    AXPBADDR params2;
+    AXPBADPCMLOOP adpcm_loop;
     s32 volModDepth;
     u8 bps;
     SndWave *wave;
@@ -766,7 +746,6 @@ void SndStartLayerVoice(u16 *layerOffset, u8 slotIndex) {
     u32 i;
     s32 j;
     s32 k;
-    u16 *d;
     u8 p;
     u8 vel;
     s16 left;
@@ -855,7 +834,7 @@ void SndStartLayerVoice(u16 *layerOffset, u8 slotIndex) {
     if (note->sample == 0) {
         return;
     }
-    if (sndState->slot[slotIndex].flags & 1) {
+    if (sndState->slot[slotIndex].flags & SND_SLOT_OWN_LEVEL) {
         if (note->prio == 10) {
             prio = 11;
         } else {
@@ -889,29 +868,29 @@ void SndStartLayerVoice(u16 *layerOffset, u8 slotIndex) {
         return;
     }
 
-    if (sndState->slot[slotIndex].flags & 1) {
-        sndState->voice[voice].type = 2;
+    if (sndState->slot[slotIndex].flags & SND_SLOT_OWN_LEVEL) {
+        sndState->voice[voice].type = SND_VOICE_NOTE_OWN_LEVEL;
     } else {
-        sndState->voice[voice].type = 1;
+        sndState->voice[voice].type = SND_VOICE_NOTE;
     }
     sndState->voice[voice].startCommand = sndState->command;
     sndState->voice[voice].slot = slotIndex;
     sndState->voice[voice].note = note;
     sndState->voice[voice].layer = layer;
     sndState->voice[voice].rnd = rnd;
-    vflags = 0x80;
-    if (sndState->slot[slotIndex].flags & 1) {
-        vflags |= 0x40;
+    vflags = SND_VOICE_IN_USE;
+    if (sndState->slot[slotIndex].flags & SND_SLOT_OWN_LEVEL) {
+        vflags |= SND_VOICE_HAS_OWN_LEVEL;
     }
     if (note->flags & 0x80) {
-        vflags |= 8;
+        vflags |= SND_VOICE_IGNORES_KEY_OFF;
     }
     sndState->voice[voice].flags = vflags;
     if (sndState->slot[slotIndex].sustain != 0) {
-        sndState->voice[voice].flags |= 1;
+        sndState->voice[voice].flags |= SND_VOICE_SUSTAINED;
     }
     sndState->voice[voice].exclusiveGroup = note->exclusiveGroup;
-    if (sndState->slot[slotIndex].flags & 1) {
+    if (sndState->slot[slotIndex].flags & SND_SLOT_OWN_LEVEL) {
         if (note->prio == 10) {
             sndState->voice[voice].prio = 0x8B;
         } else {
@@ -1015,33 +994,36 @@ void SndStartLayerVoice(u16 *layerOffset, u8 slotIndex) {
         params.format = 10;
         bps = 2;
         adpcm.gain = 0x800;
-        for (i = 0; i < 16; i++) {
-            adpcm.coef[i] = 0;
+        for (j = 0; j < 8; j++) {
+            for (k = 0; k < 2; k++) {
+                adpcm.a[j][k] = 0;
+            }
         }
-        adpcm.ps = 0;
+        adpcm.pred_scale = 0;
         adpcm.yn1 = 0;
         adpcm.yn2 = 0;
     } else if ((wave->format & 3) == 1) {
         params.format = 25;
         bps = 1;
         adpcm.gain = 0x100;
-        for (i = 0; i < 16; i++) {
-            adpcm.coef[i] = 0;
+        for (j = 0; j < 8; j++) {
+            for (k = 0; k < 2; k++) {
+                adpcm.a[j][k] = 0;
+            }
         }
-        adpcm.ps = 0;
+        adpcm.pred_scale = 0;
         adpcm.yn1 = 0;
         adpcm.yn2 = 0;
     } else {
         params.format = 0;
         bps = 4;
         adpcm.gain = wave->gain;
-        d = adpcm.coef;
         for (j = 0; j < 8; j++) {
             for (k = 0; k < 2; k++) {
-                *d++ = wave->coef[j * 2 + k];
+                adpcm.a[j][k] = wave->coef[j * 2 + k];
             }
         }
-        adpcm.ps = wave->ps;
+        adpcm.pred_scale = wave->ps;
         adpcm.yn1 = wave->yn1;
         adpcm.yn2 = wave->yn2;
     }
@@ -1059,23 +1041,23 @@ void SndStartLayerVoice(u16 *layerOffset, u8 slotIndex) {
         cur = start + 2;
     }
     if (wave->format & 4) {
-        params.loop = 1;
+        params.loopFlag = 1;
         if (bps != 4) {
             loop_start = start + wave->loop_start;
             loop_end = LOOP_END(start, wave);
-            loop_ps[0] = 0;
-            loop_ps[1] = 0;
-            loop_ps[2] = 0;
+            adpcm_loop.loop_pred_scale = 0;
+            adpcm_loop.loop_yn1 = 0;
+            adpcm_loop.loop_yn2 = 0;
         } else {
             loop_start = start + wave->loop_start;
             loop_end = start + wave->loop_end;
-            loop_ps[0] = wave->loop_ps;
-            loop_ps[1] = wave->loop_yn1;
-            loop_ps[2] = wave->loop_yn2;
+            adpcm_loop.loop_pred_scale = wave->loop_ps;
+            adpcm_loop.loop_yn1 = wave->loop_yn1;
+            adpcm_loop.loop_yn2 = wave->loop_yn2;
         }
-        AXSetVoiceAdpcmLoop(sndState->voice[voice].obj, loop_ps);
+        AXSetVoiceAdpcmLoop(sndState->voice[voice].obj, &adpcm_loop);
     } else {
-        params.loop = 0;
+        params.loopFlag = 0;
         if (bps != 4) {
             loop_start = sndState->silenceAddr / bps;
             loop_end = LOOP_END(start, wave);
@@ -1084,12 +1066,12 @@ void SndStartLayerVoice(u16 *layerOffset, u8 slotIndex) {
             loop_end = start + wave->loop_end;
         }
     }
-    params.loop_hi = loop_start >> 16;
-    params.loop_lo = loop_start;
-    params.end_hi = loop_end >> 16;
-    params.end_lo = loop_end;
-    params.cur_hi = cur >> 16;
-    params.cur_lo = cur;
+    params.loopAddressHi = loop_start >> 16;
+    params.loopAddressLo = loop_start;
+    params.endAddressHi = loop_end >> 16;
+    params.endAddressLo = loop_end;
+    params.currentAddressHi = cur >> 16;
+    params.currentAddressLo = cur;
     AXSetVoiceAddr(sndState->voice[voice].obj, &params);
     AXSetVoiceAdpcm(sndState->voice[voice].obj, &adpcm);
     AXSetVoiceSrcType(sndState->voice[voice].obj, SRC_TYPE(note));
@@ -1205,7 +1187,7 @@ void SndStartLayerVoice(u16 *layerOffset, u8 slotIndex) {
                 start *= 2;
             }
             if (wave->format & 4) {
-                params2.loop = 1;
+                params2.loopFlag = 1;
                 if (bps != 4) {
                     loop_start = start + wave->loop_start;
                     loop_end = LOOP_END(start, wave);
@@ -1213,9 +1195,9 @@ void SndStartLayerVoice(u16 *layerOffset, u8 slotIndex) {
                     loop_start = start + wave->loop_start;
                     loop_end = LOOP_END(start, wave);
                 }
-                AXSetVoiceAdpcmLoop(sndState->voice[voice2].obj, loop_ps);
+                AXSetVoiceAdpcmLoop(sndState->voice[voice2].obj, &adpcm_loop);
             } else {
-                params2.loop = 0;
+                params2.loopFlag = 0;
                 if (bps != 4) {
                     loop_start = sndState->silenceAddr / bps;
                     loop_end = LOOP_END(start, wave);
@@ -1224,12 +1206,12 @@ void SndStartLayerVoice(u16 *layerOffset, u8 slotIndex) {
                     loop_end = LOOP_END(start, wave);
                 }
             }
-            params2.loop_hi = loop_start >> 16;
-            params2.loop_lo = loop_start;
-            params2.end_hi = loop_end >> 16;
-            params2.end_lo = loop_end;
-            params2.cur_hi = start >> 16;
-            params2.cur_lo = start;
+            params2.loopAddressHi = loop_start >> 16;
+            params2.loopAddressLo = loop_start;
+            params2.endAddressHi = loop_end >> 16;
+            params2.endAddressLo = loop_end;
+            params2.currentAddressHi = start >> 16;
+            params2.currentAddressLo = start;
             AXARTInitArtPanning(&sndState->voice[voice2].panArt);
             AXARTInitArtPitch(&sndState->voice[voice2].pitchArt);
             AXARTInitArtVolume(&sndState->voice[voice2].volArt);
@@ -1310,7 +1292,7 @@ void SndStartLayerVoice(u16 *layerOffset, u8 slotIndex) {
             AXSetVoiceAdpcm(sndState->voice[voice2].obj, &adpcm);
             AXSetVoiceSrcType(sndState->voice[voice2].obj, SRC_TYPE(note));
             AXSetVoiceState(sndState->voice[voice2].obj, 1);
-            sndState->voice[voice2].playState = 1;
+            sndState->voice[voice2].playState = SND_PLAY_PLAYING;
             if (sndState->voice[voice2].prio >= 2 && !(sndState->voice[voice2].prio & 0x80)) {
                 sndState->voice[voice2].prio--;
                 AXSetVoicePriority(sndState->voice[voice2].obj, sndState->voice[voice2].prio);
@@ -1332,7 +1314,7 @@ void SndStartLayerVoice(u16 *layerOffset, u8 slotIndex) {
 
     if (ok) {
         AXSetVoiceState(sndState->voice[voice].obj, 1);
-        sndState->voice[voice].playState = 1;
+        sndState->voice[voice].playState = SND_PLAY_PLAYING;
         if (sndState->voice[voice].prio >= 2 && !(sndState->voice[voice].prio & 0x80)) {
             sndState->voice[voice].prio--;
             AXSetVoicePriority(sndState->voice[voice].obj, sndState->voice[voice].prio);
@@ -1376,46 +1358,46 @@ s32 SndCheckExclusiveGroup(SndNote *note) {
     u32 flags = note->exclusiveMode & 0x8F;
     /* Share the common return path used by all command branches. */
     if (flags == 0) goto end;
-    if (flags == 0x80) {
+    if (flags == SND_EXCLUSIVE) {
         for (i = 0; i < 64; i++) {
-            if ((sndState->voice[i].type == 1 || sndState->voice[i].type == 2) &&
-                sndState->voice[i].exclusiveMode == 0x80 &&
+            if ((sndState->voice[i].type == SND_VOICE_NOTE || sndState->voice[i].type == SND_VOICE_NOTE_OWN_LEVEL) &&
+                sndState->voice[i].exclusiveMode == SND_EXCLUSIVE &&
                 (sndState->voice[i].startCommand & 0x0F7F00FF) == (sndState->command & 0x0F7F00FF)) {
                 SndReleaseVoice(i);
             }
         }
-    } else if (flags & 1) {
+    } else if (flags & SND_EXCLUSIVE_SLOT_REPLACES) {
         for (i = 0; i < 64; i++) {
-            if ((sndState->voice[i].type == 1 || sndState->voice[i].type == 2) &&
-                sndState->voice[i].exclusiveMode == 0x81 &&
+            if ((sndState->voice[i].type == SND_VOICE_NOTE || sndState->voice[i].type == SND_VOICE_NOTE_OWN_LEVEL) &&
+                sndState->voice[i].exclusiveMode == (SND_EXCLUSIVE | SND_EXCLUSIVE_SLOT_REPLACES) &&
                 (sndState->voice[i].startCommand & 0x0F00000F) == (sndState->command & 0x0F00000F) &&
                 sndState->voice[i].exclusiveGroup == note->exclusiveGroup) {
                 SndReleaseVoice(i);
             }
         }
-    } else if (flags & 2) {
+    } else if (flags & SND_EXCLUSIVE_SLOT_REFUSED) {
         for (i = 0; i < 64; i++) {
-            if ((sndState->voice[i].type == 1 || sndState->voice[i].type == 2) &&
-                sndState->voice[i].exclusiveMode == 0x82 &&
+            if ((sndState->voice[i].type == SND_VOICE_NOTE || sndState->voice[i].type == SND_VOICE_NOTE_OWN_LEVEL) &&
+                sndState->voice[i].exclusiveMode == (SND_EXCLUSIVE | SND_EXCLUSIVE_SLOT_REFUSED) &&
                 (sndState->voice[i].startCommand & 0x0F00000F) == (sndState->command & 0x0F00000F) &&
                 sndState->voice[i].exclusiveGroup == note->exclusiveGroup) {
                 result = 1;
                 break;
             }
         }
-    } else if (flags & 4) {
+    } else if (flags & SND_EXCLUSIVE_BANK_REPLACES) {
         for (i = 0; i < 64; i++) {
-            if ((sndState->voice[i].type == 1 || sndState->voice[i].type == 2) &&
-                sndState->voice[i].exclusiveMode == 0x84 &&
+            if ((sndState->voice[i].type == SND_VOICE_NOTE || sndState->voice[i].type == SND_VOICE_NOTE_OWN_LEVEL) &&
+                sndState->voice[i].exclusiveMode == (SND_EXCLUSIVE | SND_EXCLUSIVE_BANK_REPLACES) &&
                 (sndState->voice[i].startCommand & 0x0F000000) == (sndState->command & 0x0F000000) &&
                 sndState->voice[i].exclusiveGroup == note->exclusiveGroup) {
                 SndReleaseVoice(i);
             }
         }
-    } else if (flags & 8) {
+    } else if (flags & SND_EXCLUSIVE_BANK_REFUSED) {
         for (i = 0; i < 64; i++) {
-            if ((sndState->voice[i].type == 1 || sndState->voice[i].type == 2) &&
-                sndState->voice[i].exclusiveMode == 0x88 &&
+            if ((sndState->voice[i].type == SND_VOICE_NOTE || sndState->voice[i].type == SND_VOICE_NOTE_OWN_LEVEL) &&
+                sndState->voice[i].exclusiveMode == (SND_EXCLUSIVE | SND_EXCLUSIVE_BANK_REFUSED) &&
                 (sndState->voice[i].startCommand & 0x0F000000) == (sndState->command & 0x0F000000) &&
                 sndState->voice[i].exclusiveGroup == note->exclusiveGroup) {
                 result = 1;
@@ -1466,7 +1448,7 @@ s16 SndCalcSlotVolume(SndLayer *layer, SndNote *info, u8 slot, u8 velocity, f32 
         } else {
             level = -960.0f;
         }
-        if (sndState->slot[slot].flags & 1) {
+        if (sndState->slot[slot].flags & SND_SLOT_OWN_LEVEL) {
             result = sndState->flaggedSlotLevel[sndState->curBank];
         } else {
             v = sndState->mix[sndState->curBank].bankVolume;
@@ -1592,14 +1574,14 @@ void SndExecSystemCommand(void) {
 void SndExecModeCommand(void) {
     switch ((sndState->command >> 8) & 0x7F) {
     case 1:
-        SndKillVoices(0xa0000100);
+        SndKillVoices(SND_STOP_ALL);
         SndReleaseAllTracks();
         break;
     case 2:
-        SndKillVoices(0xa0000200);
+        SndKillVoices(SND_STOP_NOTES);
         break;
     case 3:
-        SndKillVoices(0xa0000300);
+        SndKillVoices(SND_STOP_SOUNDS);
         break;
     case 4:
         SndReleaseAllTracks();
@@ -1607,25 +1589,25 @@ void SndExecModeCommand(void) {
     case 8:
         StopDpl2Reverb();
         sndState->stereo = 1;
-        sndState->outputMode = 1;
-        if (AXGetMode() != 0) AXSetMode(0);
-        if (MIXGetSoundMode() != 1) MIXSetSoundMode(1);
+        sndState->outputMode = SND_OUTPUT_STEREO;
+        if (AXGetMode() != AX_MODE_STEREO) AXSetMode(AX_MODE_STEREO);
+        if (MIXGetSoundMode() != MIX_SOUND_MODE_STEREO) MIXSetSoundMode(MIX_SOUND_MODE_STEREO);
         break;
     case 9:
         StopDpl2Reverb();
         sndState->stereo = 0;
-        sndState->outputMode = 0;
-        if (AXGetMode() != 0) AXSetMode(0);
-        if (MIXGetSoundMode() != 1) MIXSetSoundMode(1);
+        sndState->outputMode = SND_OUTPUT_MONO;
+        if (AXGetMode() != AX_MODE_STEREO) AXSetMode(AX_MODE_STEREO);
+        if (MIXGetSoundMode() != MIX_SOUND_MODE_STEREO) MIXSetSoundMode(MIX_SOUND_MODE_STEREO);
         break;
     case 0x11:
-        SndKillVoices(0xa0001100);
+        SndKillVoices(SND_STOP_ALL_OF_BANK);
         break;
     case 0x12:
-        SndKillVoices(0xa0001200);
+        SndKillVoices(SND_STOP_NOTES_OF_BANK);
         break;
     case 0x13:
-        SndKillVoices(0xa0001300);
+        SndKillVoices(SND_STOP_SOUNDS_OF_BANK);
         break;
     case 0x18:
     case 0x19:
@@ -1634,15 +1616,15 @@ void SndExecModeCommand(void) {
     case 0x28:
         StopDpl2Reverb();
         sndState->stereo = 1;
-        sndState->outputMode = 2;
-        if (AXGetMode() != 1) AXSetMode(1);
-        if (MIXGetSoundMode() != 2) MIXSetSoundMode(2);
+        sndState->outputMode = SND_OUTPUT_SURROUND;
+        if (AXGetMode() != AX_MODE_SURROUND) AXSetMode(AX_MODE_SURROUND);
+        if (MIXGetSoundMode() != MIX_SOUND_MODE_SURROUND) MIXSetSoundMode(MIX_SOUND_MODE_SURROUND);
         break;
     case 0x29:
         sndState->stereo = 1;
-        sndState->outputMode = 3;
-        if (AXGetMode() != 2) AXSetMode(2);
-        if (MIXGetSoundMode() != 3) MIXSetSoundMode(3);
+        sndState->outputMode = SND_OUTPUT_DPL2;
+        if (AXGetMode() != AX_MODE_DPL2) AXSetMode(AX_MODE_DPL2);
+        if (MIXGetSoundMode() != MIX_SOUND_MODE_DPL2) MIXSetSoundMode(MIX_SOUND_MODE_DPL2);
         break;
     }
 }
@@ -1654,36 +1636,36 @@ void SndKillVoices(u32 event) {
     u32 bankIndex = sndState->command & 0x1F;
 
     for (i = 0; i < 64; i++) {
-        if (event == 0xA0000100) {
+        if (event == SND_STOP_ALL) {
             if (!(sndState->voice[i].prio & 0x80)) {
                 SndKillVoice(i);
             }
-        } else if (event == 0xA0000200) {
-            if (sndState->voice[i].type == 1) {
+        } else if (event == SND_STOP_NOTES) {
+            if (sndState->voice[i].type == SND_VOICE_NOTE) {
                 SndKillVoice(i);
             }
-        } else if (event == 0xA0000300) {
-            if (sndState->voice[i].type == 2 && !(sndState->voice[i].prio & 0x80)) {
+        } else if (event == SND_STOP_SOUNDS) {
+            if (sndState->voice[i].type == SND_VOICE_NOTE_OWN_LEVEL && !(sndState->voice[i].prio & 0x80)) {
                 SndKillVoice(i);
             }
-        } else if (event == 0xA0001100) {
+        } else if (event == SND_STOP_ALL_OF_BANK) {
             if ((sndState->voice[i].startCommand & 0xF) == bankIndex && !(sndState->voice[i].prio & 0x80)) {
                 SndKillVoice(i);
             }
-        } else if (event == 0xA0001200) {
-            if (sndState->voice[i].type == 1 && (sndState->voice[i].startCommand & 0xF) == bankIndex) {
+        } else if (event == SND_STOP_NOTES_OF_BANK) {
+            if (sndState->voice[i].type == SND_VOICE_NOTE && (sndState->voice[i].startCommand & 0xF) == bankIndex) {
                 SndKillVoice(i);
             }
-        } else if (event == 0xA0001300) {
-            if (sndState->voice[i].type == 2 && (sndState->voice[i].startCommand & 0xF) == bankIndex &&
+        } else if (event == SND_STOP_SOUNDS_OF_BANK) {
+            if (sndState->voice[i].type == SND_VOICE_NOTE_OWN_LEVEL && (sndState->voice[i].startCommand & 0xF) == bankIndex &&
                 !(sndState->voice[i].prio & 0x80)) {
                 SndKillVoice(i);
             }
         }
     }
-    if (event == 0xA0000100) {
+    if (event == SND_STOP_ALL) {
         SndUpdateAllSlots(1);
-    } else if (event == 0xA0001100) {
+    } else if (event == SND_STOP_ALL_OF_BANK) {
         SndUpdateBankSlots(17, bankIndex);
     }
     if (!(sndState->command & 0x40)) {

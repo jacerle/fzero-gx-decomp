@@ -7,10 +7,8 @@
 #include "dolphin/hw_regs.h"
 #include "ppc_intrinsics.h"
 
-extern u32 gx_cpu_fifo;
 
 
-extern u32 gx_gp_fifo;
 
 
 static void __GXXfVtxSpecs(void) {
@@ -102,7 +100,7 @@ void GXSetVtxDesc(GXAttr attr, GXAttrType type) {
     } else {
         SET_REG_FIELD(gx->vcdLo, 2, 11, 0);
     }
-    gx->dirtyState |= 8;
+    gx->dirtyState |= GX_DIRTY_VCD;
 }
 
 void GXSetVtxDescv(const GXVtxDescList *attrPtr) {
@@ -117,7 +115,7 @@ void GXSetVtxDescv(const GXVtxDescList *attrPtr) {
     } else {
         SET_REG_FIELD(gx->vcdLo, 2, 11, 0);
     }
-    gx->dirtyState |= 8;
+    gx->dirtyState |= GX_DIRTY_VCD;
 }
 
 // Hardware or OS state can change asynchronously.
@@ -271,7 +269,7 @@ void GXClearVtxDesc(void) {
     gx->vcdHi = 0;
     gx->hasNrms = 0;
     gx->hasBiNrms = 0;
-    gx->dirtyState |= 8;
+    gx->dirtyState |= GX_DIRTY_VCD;
 }
 
 static inline void SETVAT(u32* va, u32* vb, u32* vc, GXAttr attr, GXCompCnt cnt, GXCompType type, u8 shft) {
@@ -354,7 +352,7 @@ void GXSetVtxAttrFmt(GXVtxFmt vtxfmt, GXAttr attr, GXCompCnt cnt, GXCompType typ
     vc = &gx->vatC[vtxfmt];
     SETVAT(va, vb, vc, attr, cnt, type, frac);
 
-    gx->dirtyState |= 0x10;
+    gx->dirtyState |= GX_DIRTY_VAT;
     gx->dirtyVAT |= (u8)(1 << (u8)vtxfmt);
 }
 
@@ -372,7 +370,7 @@ void GXSetVtxAttrFmtv(GXVtxFmt vtxfmt, const GXVtxAttrFmtList* list) {
         SETVAT(va, vb, vc, list->attr, list->cnt, list->type, list->frac);
         list++;
     }
-    gx->dirtyState |= 0x10;
+    gx->dirtyState |= GX_DIRTY_VAT;
     gx->dirtyVAT |= (u8)(1 << (u8)vtxfmt);
 }
 
@@ -643,5 +641,5 @@ void GXSetTexCoordGen2(GXTexCoordID dst_coord, GXTexGenType func, GXTexGenSrc sr
 void GXSetNumTexGens(u8 nTexGens) {
     SET_REG_FIELD(gx->genMode, 4, 0, nTexGens);
     GX_WRITE_XF_REG(0x3F, nTexGens);
-    gx->dirtyState |= 4;
+    gx->dirtyState |= GX_DIRTY_GEN_MODE;
 }

@@ -4,15 +4,10 @@
 #include <dolphin/card/CARDPriv.h>
 #include "sdk_addresses.h"
 
-/* --- dol/CARDCreate.c --- */
 AT_EXTERN u32 __OSBusClock AT_ADDRESS(FZGX_ADDR___OSBusClock);
 
 
-
-
 extern CARDControl __CARDBlock[2];
-
-/* --- dol/__CARDSeek.c --- */
 
 s32 __CARDSeek(CARDFileInfo *fileInfo, s32 length, s32 offset, CARDControl **pcard) {
     CARDControl *card;
@@ -56,8 +51,6 @@ s32 __CARDSeek(CARDFileInfo *fileInfo, s32 length, s32 offset, CARDControl **pca
     return 0;
 }
 
-/* --- dol/ReadCallback.c --- */
-
 void ReadCallback(s32 chan, s32 result) {
     CARDControl *card;
     CARDCallback callback;
@@ -100,12 +93,10 @@ error:
     callback(chan, result);
 }
 
-/* --- dol/CARDReadAsync.c --- */
-
 void ReadCallback(s32 chan, s32 result);
 
 s32 CARDReadAsync(CARDFileInfo *fileInfo, void *buf, s32 length, s32 offset,
-                  CARDCallback callback) {
+    CARDCallback callback) {
     CARDControl *card;
     s32 result;
     CARDDir *dir;
@@ -135,12 +126,11 @@ s32 CARDReadAsync(CARDFileInfo *fileInfo, void *buf, s32 length, s32 offset,
     offset = (s32)(((u32)(fileInfo->offset) & ((card->sectorSize) - 1)));
     length = (length < card->sectorSize - offset) ? length : card->sectorSize - offset;
     result = __CARDRead(fileInfo->chan, card->sectorSize * (u32)fileInfo->iBlock + offset, length,
-                        buf, ReadCallback);
+        buf, ReadCallback);
     if (result < 0)
         __CARDPutControlBlock(card, result);
     return result;
 }
-
 
 s32 CARDRead(CARDFileInfo *fileInfo, void *buf, s32 length, s32 offset) {
     s32 result = CARDReadAsync(fileInfo, buf, length, offset, __CARDSyncCallback);

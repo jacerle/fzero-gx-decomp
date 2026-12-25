@@ -1,6 +1,7 @@
 #ifndef GAME_MAIN_REL_COURSE_WORK_H
 #define GAME_MAIN_REL_COURSE_WORK_H
 
+#include "dol/av_model_archive.h"
 #include "types.h"
 #include "dolphin/gx/GXTexObj.h"
 #include "layout_check.h"
@@ -95,7 +96,7 @@ typedef struct CourseFlagLink {
 
 typedef struct CourseFlag {
     u32 cleared_word_00;
-    void *model;
+    AvModelArchive *model;
     u32 cleared_word_08;
     u32 node_count;
     u32 link_count;
@@ -175,9 +176,9 @@ CHECK_OFFSET(BgPorWork, rain, 0x142A0);
 /* bg_for (bg_san_d.c, bg_for.c) */
 typedef struct BgForWork {
     SpotLightList spots;
-    void *leaf_model;
+    AvModel *leaf_model;
     CourseFlare flare;
-    void *green_light_model;
+    AvModel *green_light_model;
     s16 green_light_fade[4];
 } BgForWork;
 
@@ -303,7 +304,7 @@ typedef struct {
     f32 window_tex_t[64];
     f32 window_tex2_t[64];
     Mtx windowMtx[64];
-    void *model;
+    AvModel *model;
     BgTowSearch search;
 } BgTowWork;
 

@@ -8,7 +8,6 @@
 
 extern CARDControl __CARDBlock[2];
 
-/* --- dol/FormatCallback.c --- */
 void FormatCallback(s32 chan, s32 result);
 
 void FormatCallback(s32 chan, s32 result) {
@@ -44,9 +43,6 @@ error:
     callback(chan, result);
 }
 
-/* --- dol/__CARDFormatRegionAsync.c --- */
-
-OSSramEx *__OSLockSramEx();
 void FormatCallback(s32 chan, s32 result);
 
 s32 __CARDFormatRegionAsync(s32 chan, u16 encode, CARDCallback callback) {

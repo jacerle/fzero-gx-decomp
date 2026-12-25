@@ -1,3 +1,4 @@
+#include "sofdec/adx_status.h"
 #include "types.h"
 #include "byte_order.h"
 #include "msl/string.h"
@@ -53,7 +54,7 @@ void ADXB_ExecOneWav4(AdxBasicDecoder *decoder) {
     s32 count;
     params = &decoder->decode;
     input = (const u8 *)params->input;
-    if (decoder->status == 1 && ADXPD_GetStat(decoder->expander) == 0) {
+    if (decoder->status == ADXB_STATUS_START && ADXPD_GetStat(decoder->expander) == ADXPD_STATUS_STOP) {
         decoder->get_write_info(decoder->get_write_object, &params->write_position, &params->room,
                                 &params->loop_samples);
         count = params->pcm_size - params->write_position;
@@ -78,12 +79,12 @@ void ADXB_ExecOneWav4(AdxBasicDecoder *decoder) {
         }
         decoder->decoded_samples = count;
         decoder->decoded_data_length = count * 2 * decoder->channel_count;
-        decoder->status = 2;
+        decoder->status = ADXB_STATUS_DECODING;
     }
-    if (decoder->status == 2) {
+    if (decoder->status == ADXB_STATUS_DECODING) {
         decoder->add_write_info(decoder->add_write_object, decoder->decoded_data_length,
                                 decoder->decoded_samples);
-        decoder->status = 3;
+        decoder->status = ADXB_STATUS_DONE;
     }
 }
 
@@ -97,7 +98,7 @@ void ADXB_ExecOneWav8(AdxBasicDecoder *decoder) {
     s32 count;
     params = &decoder->decode;
     input = (const u8 *)params->input;
-    if (decoder->status == 1 && ADXPD_GetStat(decoder->expander) == 0) {
+    if (decoder->status == ADXB_STATUS_START && ADXPD_GetStat(decoder->expander) == ADXPD_STATUS_STOP) {
         decoder->get_write_info(decoder->get_write_object, &params->write_position, &params->room,
                                 &params->loop_samples);
         count = params->pcm_size - params->write_position;
@@ -122,12 +123,12 @@ void ADXB_ExecOneWav8(AdxBasicDecoder *decoder) {
         }
         decoder->decoded_samples = count;
         decoder->decoded_data_length = count * decoder->channel_count;
-        decoder->status = 2;
+        decoder->status = ADXB_STATUS_DECODING;
     }
-    if (decoder->status == 2) {
+    if (decoder->status == ADXB_STATUS_DECODING) {
         decoder->add_write_info(decoder->add_write_object, decoder->decoded_data_length,
                                 decoder->decoded_samples);
-        decoder->status = 3;
+        decoder->status = ADXB_STATUS_DONE;
     }
 }
 
@@ -138,7 +139,7 @@ void ADXB_ExecOneWav16(AdxBasicDecoder *decoder) {
     s32 i;
     s32 count;
     input = decoder->decode.input;
-    if (decoder->status == 1 && ADXPD_GetStat(decoder->expander) == 0) {
+    if (decoder->status == ADXB_STATUS_START && ADXPD_GetStat(decoder->expander) == ADXPD_STATUS_STOP) {
         decoder->get_write_info(decoder->get_write_object, &decoder->decode.write_position,
                                 &decoder->decode.room, &decoder->decode.loop_samples);
         count = decoder->decode.pcm_size - decoder->decode.write_position;
@@ -164,12 +165,12 @@ void ADXB_ExecOneWav16(AdxBasicDecoder *decoder) {
         }
         decoder->decoded_samples = count;
         decoder->decoded_data_length = count * 2 * decoder->channel_count;
-        decoder->status = 2;
+        decoder->status = ADXB_STATUS_DECODING;
     }
-    if (decoder->status == 2) {
+    if (decoder->status == ADXB_STATUS_DECODING) {
         decoder->add_write_info(decoder->add_write_object, decoder->decoded_data_length,
                                 decoder->decoded_samples);
-        decoder->status = 3;
+        decoder->status = ADXB_STATUS_DONE;
     }
 }
 
@@ -201,7 +202,7 @@ s32 ADXB_DecodeHeaderWav(AdxBasicDecoder *decoder, u8 *input, s32 length) {
     decoder->decode.pcm_distance = decoder->pcm_distance;
     decoder->current_write_position = 0;
     decoder->total_decoded_samples = 0;
-    decoder->format_type = 1;
+    decoder->format_type = ADX_FORMAT_WAV;
     return local;
 }
 
@@ -210,25 +211,13 @@ s32 ADXB_DecodeHeaderWav(AdxBasicDecoder *decoder, u8 *input, s32 length) {
 #define WAV_SWAP32(x) \
     LE_SWAPPED(x, (((x) >> 24) & 0xFF) | (((x) >> 8) & 0xFF00) | (((x) << 8) & 0xFF0000) | ((x) << 24))
 
-/* WARNING: compiler-diff device, not original code (suspected CRI compiler difference, docs/CRI_COMPILER.md): this
- * pragma, the copies of the stack parameters and the unused value `escaped`. They mark the parameters' slots as escaped,
- * which gives retail's load order, and emit nothing. */
-#pragma opt_dead_assignments off
 s32 ADX_DecodeInfoWav(u8 *buf, s32 size, s16 *dataOffset, s8 *encoding, s8 *bits, s8 *blockAlign,
-                s8 *channels, s32 *sampleRate, s32 *sampleCount, s32 *samplesPerBlock,
-                s16 *codec) {
+    s8 *channels, s32 *sampleRate, s32 *sampleCount, s32 *samplesPerBlock,
+    s16 *codec) {
     WavFormat *fmt;
     s32 i;
     s32 dataSize;
-    s16 *cd;
-    s32 *perBlock;
-    s32 *count;
-    s32 escaped;
 
-    count = sampleCount;
-    perBlock = samplesPerBlock;
-    cd = codec;
-    escaped = (intptr_t)&sampleCount ^ (intptr_t)&samplesPerBlock ^ (intptr_t)&codec;
     for (i = 0; i < size; i++) {
         if (memcmp(&buf[i], adxb_wav_fmt_id, 4) == 0) {
             break;
@@ -259,18 +248,18 @@ s32 ADX_DecodeInfoWav(u8 *buf, s32 size, s16 *dataOffset, s8 *encoding, s8 *bits
     *channels = WAV_SWAP16(fmt->channels);
     *bits = WAV_SWAP16(fmt->bitsPerSample);
     *blockAlign = WAV_SWAP16(fmt->blockAlign);
-    *count = dataSize / *blockAlign;
-    *perBlock = 1;
+    *sampleCount = dataSize / *blockAlign;
+    *samplesPerBlock = 1;
     if (*bits == 16) {
-        *cd = 0;
+        *codec = 0;
     } else if (*bits == 8) {
-        *cd = 1;
+        *codec = 1;
     } else if (*bits == 4) {
         *blockAlign = *channels * 2;
-        *perBlock = 4;
-        *count = dataSize / 2 / *channels;
+        *samplesPerBlock = 4;
+        *sampleCount = dataSize / 2 / *channels;
         *bits = 16;
-        *cd = 2;
+        *codec = 2;
     }
     if (*bits == 0) {
         return -1;
@@ -283,4 +272,3 @@ s32 ADX_DecodeInfoWav(u8 *buf, s32 size, s16 *dataOffset, s8 *encoding, s8 *bits
     }
     return *sampleRate == 0 ? -1 : 0;
 }
-#pragma opt_dead_assignments reset

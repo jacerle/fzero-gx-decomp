@@ -17,12 +17,7 @@
 #include "rel/main_rel/sel_static_api.h"
 #include "rel/main_rel/sound_api.h"
 #include "game/car_id.h"
-
-extern u8 ac_setup_magcard_state[8];
-
-
-extern s32 ranking_get_course_records(u32 id, TimeRecord *time, TimeRecord *max_speed, TimeRecord *best_lap);
-extern TimeRecord ranking_top_record;
+#include "rel/main_rel/game_api.h"
 
 
 /* --- Owned .data --- */
@@ -673,7 +668,6 @@ s32 ranking_load_course(s32 value) {
     return 1;
 }
 
-extern void game_get_race_state(RaceState *);
 
 static inline s32 ranking_clamp_count(s32 n) {
     return CLAMP_LOW_FIRST(n, 0, 10);
@@ -681,25 +675,25 @@ static inline s32 ranking_clamp_count(s32 n) {
 
 static inline void ranking_fill_blank_entries(s32 count, u8 car_filter, RankEntry *dst) {
     s32 i;
-        for (i = ranking_clamp_count(count); i < 10; i++) {
-            dst[i].total_time = 0x0633B3E7;
-            dst[i].best_lap_time = 0x0633B3E7;
-            strncpy(dst[i].name, ranking_str_asterisks, strlen(ranking_str_asterisks));
-            dst[i].max_speed = 0;
-            if (car_filter == 0x29) {
-                dst[i].car = 0x29;
-            } else if (car_filter == 0x2A) {
-                dst[i].car = CAR_BFALCON;
-            } else {
-                dst[i].car = car_filter;
-            }
-            dst[i].stock_car = dst[i].car;
-            dst[i].balance = 0x32;
-            dst[i].body = 0;
-            dst[i].cockpit = 0;
-            dst[i].booster = 0;
-            dst[i].copied_byte = 0xFF;
+    for (i = ranking_clamp_count(count); i < 10; i++) {
+        dst[i].total_time = 0x0633B3E7;
+        dst[i].best_lap_time = 0x0633B3E7;
+        strncpy(dst[i].name, ranking_str_asterisks, strlen(ranking_str_asterisks));
+        dst[i].max_speed = 0;
+        if (car_filter == 0x29) {
+            dst[i].car = 0x29;
+        } else if (car_filter == 0x2A) {
+            dst[i].car = CAR_BFALCON;
+        } else {
+            dst[i].car = car_filter;
         }
+        dst[i].stock_car = dst[i].car;
+        dst[i].balance = 0x32;
+        dst[i].body = 0;
+        dst[i].cockpit = 0;
+        dst[i].booster = 0;
+        dst[i].copied_byte = 0xFF;
+    }
 }
 
 void ranking_filter_and_sort(u8 car_filter, u8 sort_key) {
@@ -708,14 +702,14 @@ void ranking_filter_and_sort(u8 car_filter, u8 sort_key) {
     RaceState buf;
     u8 arg0_local = car_filter;
     s32 i;
-    RankEntry *e;
+    RankEntry *entry;
     s32 count;
     s32 front;
     s32 back;
     u32 x;
     RankEntry *list;
     u32 y;
-    TimeRecord *r;
+    TimeRecord *time;
 
     if (ranking_entries[0] == 0) {
         return;
@@ -723,42 +717,42 @@ void ranking_filter_and_sort(u8 car_filter, u8 sort_key) {
 
     ranking_load_course(ranking_course_id);
 
-    e = ranking_entries[0];
+    entry = ranking_entries[0];
     count = 0;
-    for (i = 0; i < 10; i++, e++) {
-        if (arg0_local == 0x2A && e->total_time != 0) {
-            e->flag = 1;
+    for (i = 0; i < 10; i++, entry++) {
+        if (arg0_local == 0x2A && entry->total_time != 0) {
+            entry->flag = 1;
             count++;
         } else {
-            e->flag = 0;
+            entry->flag = 0;
         }
     }
 
     if (arg0_local != 0x2A) {
-        e = ranking_entries[0];
+        entry = ranking_entries[0];
         count = 0;
-        for (i = 0; i < 10; i++, e++) {
+        for (i = 0; i < 10; i++, entry++) {
             if (arg0_local == 0x29) {
-                if (e->car > 0x29) {
-                    e->flag = 1;
+                if (entry->car > 0x29) {
+                    entry->flag = 1;
                     count++;
                 }
-            } else if (e->car == arg0_local && e->total_time != 0) {
-                e->flag = 1;
+            } else if (entry->car == arg0_local && entry->total_time != 0) {
+                entry->flag = 1;
                 count++;
             }
         }
     }
 
-    e = ranking_entries[0];
+    entry = ranking_entries[0];
     front = 0;
     back = 9;
-    for (i = 0; i < 10; i++, e++) {
-        if (e->flag == 1) {
-            partitioned[front] = *e;
+    for (i = 0; i < 10; i++, entry++) {
+        if (entry->flag == 1) {
+            partitioned[front] = *entry;
             front++;
         } else {
-            partitioned[back] = *e;
+            partitioned[back] = *entry;
             back--;
         }
     }
@@ -767,60 +761,54 @@ void ranking_filter_and_sort(u8 car_filter, u8 sort_key) {
     list = ranking_entries[0];
     switch (sort_key) {
     case 0:
-    default:
-        {
-            s32 i;
-            s32 j;
+    default: {
+        s32 i;
+        s32 j;
 
-            for (i = 0; i < count - 1; i++) {
-                for (j = i + 1; j < count; j++) {
-                    x = list[i].total_time;
-                    y = list[j].total_time;
-                    if (x > y || (x == 0 && y != 0)) {
-                        t = list[i];
-                        list[i] = list[j];
-                        list[j] = t;
-                    }
+        for (i = 0; i < count - 1; i++) {
+            for (j = i + 1; j < count; j++) {
+                x = list[i].total_time;
+                y = list[j].total_time;
+                if (x > y || (x == 0 && y != 0)) {
+                    t = list[i];
+                    list[i] = list[j];
+                    list[j] = t;
                 }
             }
         }
-        break;
-    case 1:
-        {
-            s32 i;
-            s32 j;
+    } break;
+    case 1: {
+        s32 i;
+        s32 j;
 
-            for (i = 0; i < count - 1; i++) {
-                for (j = i + 1; j < count; j++) {
-                    x = list[i].max_speed;
-                    y = list[j].max_speed;
-                    if (x < y || (x == 0 && y != 0)) {
-                        t = list[i];
-                        list[i] = list[j];
-                        list[j] = t;
-                    }
+        for (i = 0; i < count - 1; i++) {
+            for (j = i + 1; j < count; j++) {
+                x = list[i].max_speed;
+                y = list[j].max_speed;
+                if (x < y || (x == 0 && y != 0)) {
+                    t = list[i];
+                    list[i] = list[j];
+                    list[j] = t;
                 }
             }
         }
-        break;
-    case 2:
-        {
-            s32 i;
-            s32 j;
+    } break;
+    case 2: {
+        s32 i;
+        s32 j;
 
-            for (i = 0; i < count - 1; i++) {
-                for (j = i + 1; j < count; j++) {
-                    x = list[i].best_lap_time;
-                    y = list[j].best_lap_time;
-                    if (x > y || (x == 0 && y != 0)) {
-                        t = list[i];
-                        list[i] = list[j];
-                        list[j] = t;
-                    }
+        for (i = 0; i < count - 1; i++) {
+            for (j = i + 1; j < count; j++) {
+                x = list[i].best_lap_time;
+                y = list[j].best_lap_time;
+                if (x > y || (x == 0 && y != 0)) {
+                    t = list[i];
+                    list[i] = list[j];
+                    list[j] = t;
                 }
             }
         }
-        break;
+    } break;
     }
 
     mem_util_set(ranking_sorted_entries.entries, 0, 0x230);
@@ -847,13 +835,11 @@ void ranking_filter_and_sort(u8 car_filter, u8 sort_key) {
     ranking_new_record_found = 0;
     ranking_new_record_index = -1;
     game_get_race_state(&buf);
-    if (buf.flags & 0x1000) {
-        r = &buf.new_record;
-        e = ranking_entries[0];
+    if (buf.flags & RACE_FLAG_SHOW_RESULTS) {
+        time = &buf.new_record;
+        entry = ranking_entries[0];
         for (i = 9; i >= 0; i--) {
-            if (r->time == e[i].total_time && r->speed == e[i].max_speed && r->car == e[i].car
-                && r->stock_car == e[i].stock_car && r->balance == e[i].balance && r->body == e[i].body
-                && r->cockpit == e[i].cockpit && r->booster == e[i].booster) {
+            if (time->time == entry[i].total_time && time->speed == entry[i].max_speed && time->car == entry[i].car && time->stock_car == entry[i].stock_car && time->balance == entry[i].balance && time->body == entry[i].body && time->cockpit == entry[i].cockpit && time->booster == entry[i].booster) {
                 ranking_new_record_index = i;
                 ranking_new_record_found = 1;
                 break;
@@ -878,42 +864,32 @@ void ranking_set_new_record_index(u32 value) {
     ranking_new_record_index = value;
 }
 
-
 typedef unsigned char u8;
 typedef unsigned short u16;
 
 typedef float f32;
 typedef double f64;
 
-
-
-extern void game_get_race_state(RaceState *);
 void ranking_set_new_record_name(char *name) {
     RaceState buf;
-    TimeRecord *r;
+    TimeRecord *time;
     RankEntry *list;
     s32 i;
 
     strncpy(ranking_player_name, name, 0x10);
     ranking_player_name[0x10] = 0;
     game_get_race_state(&buf);
-    if (buf.flags & 0x1000) {
-        r = &buf.new_record;
+    if (buf.flags & RACE_FLAG_SHOW_RESULTS) {
+        time = &buf.new_record;
         list = ranking_entries[0];
         for (i = 9; i >= 0; i--) {
-            if (list[i].total_time == r->time && list[i].max_speed == r->speed && list[i].car == r->car
-                && list[i].stock_car == r->stock_car && list[i].balance == r->balance && list[i].body == r->body
-                && list[i].cockpit == r->cockpit && list[i].booster == r->booster) {
+            if (list[i].total_time == time->time && list[i].max_speed == time->speed && list[i].car == time->car && list[i].stock_car == time->stock_car && list[i].balance == time->balance && list[i].body == time->body && list[i].cockpit == time->cockpit && list[i].booster == time->booster) {
                 strncpy(list[i].name, name, 0x10);
                 break;
             }
         }
         for (i = 9; i >= 0; i--) {
-            if (ranking_sorted_entries.entries[i].total_time == r->time && ranking_sorted_entries.entries[i].max_speed == r->speed
-                && ranking_sorted_entries.entries[i].car == r->car
-                && ranking_sorted_entries.entries[i].stock_car == r->stock_car && ranking_sorted_entries.entries[i].balance == r->balance
-                && ranking_sorted_entries.entries[i].body == r->body
-                && ranking_sorted_entries.entries[i].cockpit == r->cockpit && ranking_sorted_entries.entries[i].booster == r->booster) {
+            if (ranking_sorted_entries.entries[i].total_time == time->time && ranking_sorted_entries.entries[i].max_speed == time->speed && ranking_sorted_entries.entries[i].car == time->car && ranking_sorted_entries.entries[i].stock_car == time->stock_car && ranking_sorted_entries.entries[i].balance == time->balance && ranking_sorted_entries.entries[i].body == time->body && ranking_sorted_entries.entries[i].cockpit == time->cockpit && ranking_sorted_entries.entries[i].booster == time->booster) {
                 strncpy(ranking_sorted_entries.entries[i].name, name, 0x10);
                 break;
             }
@@ -1042,7 +1018,6 @@ void ac_setup_calibration_main(void) {
 
 void ac_setup_calibration_exit(void) {
 }
-
 
 // Forget all wheels and effects.
 void force_effect_init(void) {
@@ -1260,9 +1235,9 @@ void force_effect_update_cornering(ForceEffectWheel *wheel) {
     negative = force < 0.0f;
     magnitude = PPC_FABS(force);
     if (magnitude > 30.0f) {
-        magnitude = (f32)(1.5f * (magnitude - 30.0f)) + 30.0f;
+        magnitude = (1.5f * (magnitude - 30.0f)) + 30.0f;
         if (magnitude > 170.0f) {
-            magnitude = (f32)(0.5f * (magnitude - 170.0f)) + 170.0f;
+            magnitude = (0.5f * (magnitude - 170.0f)) + 170.0f;
             if (magnitude > 248.0f) magnitude = 248.0f;
         }
     }
@@ -1302,7 +1277,7 @@ void force_effect_update_engine(ForceEffectWheel *wheel)
         if ((v = 10.0f * wheel->car.engine_speed) > 60.0f) {
             v = 60.0f;
         }
-        idx = ((10.0f + v) * c);
+        idx = (10.0f + v) * c;
     }
 
     wave = ranking_force_effect_table[wheel->car.engine_wave_index % 5];

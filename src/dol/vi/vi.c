@@ -1,4 +1,5 @@
 /* Dolphin SDK VI library: vi.c (build of Sep  5 2002). */
+#include "dolphin/vi.h"
 #include "dolphin/os/OSInternal.h"
 #include "dolphin/os/OSRtc.h"
 #include "dolphin/os/OSInterrupt.h"
@@ -23,15 +24,6 @@ typedef volatile u64 vu64; // fzgx-allow: S2 SDK asynchronous state
 #define VI_PROGRESSIVE 2
 #define VI_3D 3
 
-#define VI_NTSC 0
-#define VI_PAL 1
-#define VI_MPAL 2
-#define VI_DEBUG 3
-#define VI_DEBUG_PAL 4
-#define VI_EURGB60 5
-#define VI_GCA 6
-
-typedef void (*VIRetraceCallback)(u32 retraceCount);
 
 typedef struct timing_s {
     u8 equ;
@@ -587,7 +579,7 @@ static void setInterruptRegs(timing_s *tm) {
 }
 
 static void setPicConfig(u16 fbSizeX, VIXFBMode xfbMode, u16 panPosX, u16 panSizeX, u8 *wordPerLine, u8 *std,
-                         u8 *wpl, u8 *xof) {
+    u8 *wpl, u8 *xof) {
     *wordPerLine = (fbSizeX + 15) / 16;
     *std = (xfbMode == VI_XFBMODE_SF) ? *wordPerLine : (u8)(*wordPerLine * 2);
     *xof = panPosX % 16;
@@ -630,7 +622,7 @@ static void setScalingRegs(u16 panSizeX, u16 dispSizeX, BOOL threeD) {
 }
 
 static void calcFbbs(uintptr_t bufAddr, u16 panPosX, u16 panPosY, u8 wordPerLine, VIXFBMode xfbMode, u16 dispPosY,
-                     u32 *tfbb, u32 *bfbb) {
+    u32 *tfbb, u32 *bfbb) {
     u32 bytesPerLine, xoffInWords;
 
     xoffInWords = (u32)panPosX / 16;
@@ -705,7 +697,7 @@ static void setHorizontalRegs(timing_s *tm, u16 dispPosX, u16 dispSizeX) {
 }
 
 static void setVerticalRegs(u16 dispPosY, u16 dispSizeY, u8 equ, u16 acv, u16 prbOdd, u16 prbEven, u16 psbOdd,
-                            u16 psbEven, BOOL black) {
+    u16 psbEven, BOOL black) {
     u16 actualPrbOdd, actualPrbEven, actualPsbOdd, actualPsbEven, actualAcv, c, d;
 
     if (regs[VI_CLK_SEL] & 1) {

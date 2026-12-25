@@ -1,11 +1,11 @@
 /* Built with -inline auto,deferred: functions are in reverse source order (as in sasnd_core.c), and SndExecPartEvent
  * inlines SndSetSlotProgram, which comes after it in .text. */
+#include "sasnd/sasnd_modes.h"
 #include "dol/sasnd.h"
 #include "sasnd/sasnd.h"
 #include "dolphin/ax.h"
 
 extern void *AXAcquireVoice(u32 priority, void (*callback)(void *), u32 user_context);
-extern void AXFreeVoice(void *);
 #if VERSION == VERSION_PAL
 #endif
 
@@ -120,7 +120,7 @@ void SndSelectList(u32 force) {
                 if (index != 0xFF) {
                     u8 isSelected = 0;
 
-                    if (!(sndState->slot[index].flags & 1)) {
+                    if (!(sndState->slot[index].flags & SND_SLOT_OWN_LEVEL)) {
                         isSelected = 1;
                     }
                     if (isSelected) {
@@ -160,7 +160,7 @@ static s16 SndMixVolume(u8 k, u8 bankIndex) {
     u8 level;
     s16 sum;
 
-    if ((s8)sndState->slot[k].flags & 2) {
+    if ((s8)sndState->slot[k].flags & SND_SLOT_COMMON_PROGRAM) {
         level = sndState->mix[bankIndex].defaultVolume;
         if (sndState->mix[bankIndex].defaultVolumeBias != 0x40) {
             offset = ((s8)sndState->mix[bankIndex].defaultVolumeBias - 0x40) * 2;
@@ -192,7 +192,7 @@ void SndLoadListSlots(u8 bankIndex, u8 *list) {
     count = list[0];
     for (n = 0; n <= count; record++, n++) {
         index = 0xFF;
-        if (record->flags & 0x80) {
+        if (record->flags & SND_SLOT_IN_USE) {
             for (i = 0; i < 64; i++) {
                 if (sndState->slot[i].used == 0) {
                     index = i;
@@ -233,7 +233,7 @@ void SndLoadListSlots(u8 bankIndex, u8 *list) {
 void SndSetSlotProgram(u8 bankIndex, u8 index) {
     SndBank *bank = sndState->bankState[bankIndex].bank;
 
-    if (sndState->slot[index].flags & 2) {
+    if (sndState->slot[index].flags & SND_SLOT_COMMON_PROGRAM) {
         if (bank->commonOffset != 0) {
             sndState->slot[index].program = (u8 *)bank + bank->commonOffset;
         } else {
@@ -275,7 +275,7 @@ void SndFreeBankSlots(u8 bankIndex, u8 kind) {
                 continue;
             }
             flag = 0;
-            if (sndState->slot[idx].flags & 1) {
+            if (sndState->slot[idx].flags & SND_SLOT_OWN_LEVEL) {
                 if (kind == 0) {
                     flag = 1;
                 }
@@ -294,13 +294,13 @@ void SndUpdateMatchingVoices(u16 event, u32 mask) {
     u32 i;
 
     for (i = 0; i < 0x40; i++) {
-        if (sndState->voice[i].type == 0xFF) {
+        if (sndState->voice[i].type == SND_VOICE_FREE) {
             continue;
         }
-        if (sndState->voice[i].type == 3) {
+        if (sndState->voice[i].type == SND_VOICE_TRACK) {
             continue;
         }
-        if (sndState->voice[i].type == 4) {
+        if (sndState->voice[i].type == SND_VOICE_UNUSED_KIND) {
             continue;
         }
         if ((sndState->command & mask) != (sndState->voice[i].startCommand & mask)) {
@@ -308,14 +308,14 @@ void SndUpdateMatchingVoices(u16 event, u32 mask) {
         }
         switch (event) {
         case 0x8000:
-            if (sndState->voice[i].playState != 1) {
+            if (sndState->voice[i].playState != SND_PLAY_PLAYING) {
                 break;
             }
-            if ((sndState->voice[i].flags & 8) == 8) {
+            if ((sndState->voice[i].flags & SND_VOICE_IGNORES_KEY_OFF) == SND_VOICE_IGNORES_KEY_OFF) {
                 break;
             }
-            if (sndState->voice[i].flags & 1) {
-                sndState->voice[i].flags |= 2;
+            if (sndState->voice[i].flags & SND_VOICE_SUSTAINED) {
+                sndState->voice[i].flags |= SND_VOICE_RELEASE_WAITS;
             } else {
                 SndReleaseVoice(i);
             }
@@ -330,7 +330,7 @@ void SndUpdateMatchingVoices(u16 event, u32 mask) {
             SndUpdateVoiceVolume(i);
             break;
         case 0xA002:
-            if (sndState->voice[i].type == 1) {
+            if (sndState->voice[i].type == SND_VOICE_NOTE) {
                 SndKillVoice(i);
             }
             break;
@@ -338,7 +338,7 @@ void SndUpdateMatchingVoices(u16 event, u32 mask) {
             SndUpdateVoicePitch(i);
             break;
         case 0xA01C:
-            if (sndState->voice[i].type == 1) {
+            if (sndState->voice[i].type == SND_VOICE_NOTE) {
                 SndUpdateVoiceVolume(i);
             }
             break;
@@ -369,10 +369,10 @@ void SndUpdateMatchingVoices(u16 event, u32 mask) {
             }
             break;
         case 0xB040:
-            sndState->voice[i].flags &= 0xFE;
+            sndState->voice[i].flags &= ~SND_VOICE_SUSTAINED;
             if (sndState->slot[sndState->voice[i].slot].sustain != 0) {
-                sndState->voice[i].flags |= 1;
-            } else if (sndState->voice[i].flags & 2) {
+                sndState->voice[i].flags |= SND_VOICE_SUSTAINED;
+            } else if (sndState->voice[i].flags & SND_VOICE_RELEASE_WAITS) {
                 SndReleaseVoice(i);
             }
             break;
@@ -392,13 +392,13 @@ void SndUpdateMatchingVoices(u16 event, u32 mask) {
 s32 SndAllocVoice(u8 priority) {
     s32 result_index;
     u8 i;
-    void *result;
+    AXVPB *result;
 
     result_index = -1;
     result = AXAcquireVoice(priority & 0xFF, (void (*)(void *))SndVoiceDropCallback, sndState->voiceSerial);
     if (result != 0) {
         for (i = 0; i < 0x40; i++) {
-            if (sndState->voice[i].type == 0xFF) {
+            if (sndState->voice[i].type == SND_VOICE_FREE) {
                 result_index = i;
                 sndState->voice[i].obj = result;
                 sndState->voice[i].serial = sndState->voiceSerial;
@@ -417,16 +417,16 @@ s32 SndVoiceDropCallback(AXVPB *object) {
     u8 i;
 
     for (i = 0; i < 0x40; i++) {
-        if (sndState->voice[i].serial == object->userContext && sndState->voice[i].type != 0xFF) {
-            if (sndState->voice[i].type == 3) {
+        if (sndState->voice[i].serial == object->userContext && sndState->voice[i].type != SND_VOICE_FREE) {
+            if (sndState->voice[i].type == SND_VOICE_TRACK) {
                 SndDetachTrackVoice(i);
             } else {
                 AXARTRemoveSound(&sndState->voice[i].sound);
             }
             sndState->voice[i].obj = 0;
-            sndState->voice[i].type = 0xFF;
+            sndState->voice[i].type = SND_VOICE_FREE;
             sndState->voice[i].startCommand = 0;
-            sndState->voice[i].playState = 0;
+            sndState->voice[i].playState = SND_PLAY_STOPPED;
             if (sndState->voice[i].link0 != 0xFF || sndState->voice[i].link1 != 0xFF) {
                 if (sndState->voice[i].link0 == i) {
                     sndState->voice[sndState->voice[i].link1].link0 = 0xFF;
@@ -480,7 +480,7 @@ void SndExecPartEvent(u32 cmd) {
         switch (event) {
         case 0x9000: {
             slotOffset = ((u8)slot) * sizeof(SndSlot);
-            if ((((SndState *)((u8 *)sndState + slotOffset))->slot[0].flags & 0x80) && ((SndState *)((u8 *)sndState + slotOffset))->slot[0].program != NULL) {
+            if ((((SndState *)((u8 *)sndState + slotOffset))->slot[0].flags & SND_SLOT_IN_USE) && ((SndState *)((u8 *)sndState + slotOffset))->slot[0].program != NULL) {
                 layerOffset = &((u16 *)((SndState *)((u8 *)sndState + slotOffset))->slot[0].program)[4];
                 SndStartLayerVoice(layerOffset, slot);
                 layerOffset = &((u16 *)((SndState *)((u8 *)sndState + slotOffset))->slot[0].program)[5];
@@ -632,7 +632,7 @@ void SndUpdateAllSlots(u16 event) {
 static void SndSlotRestore(u8 k) {
     SndListRecord *record;
 
-    if ((s8)sndState->slot[k].flags & 1) {
+    if ((s8)sndState->slot[k].flags & SND_SLOT_OWN_LEVEL) {
         return;
     }
     sndState->slot[k].pitchBend = 0x40;
@@ -667,7 +667,7 @@ void SndUpdateBankSlots(u16 event, u8 bankIndex) {
                     SndMixVolume(sndState->slotMap[bankIndex][i][j], bankIndex);
                 break;
             case 0xA007:
-                if (!((s8)sndState->slot[sndState->slotMap[bankIndex][i][j]].flags & 1)) {
+                if (!((s8)sndState->slot[sndState->slotMap[bankIndex][i][j]].flags & SND_SLOT_OWN_LEVEL)) {
                     sndState->slot[sndState->slotMap[bankIndex][i][j]].coarse =
                         sndState->slot[sndState->slotMap[bankIndex][i][j]].baseCoarse + delta;
                 }

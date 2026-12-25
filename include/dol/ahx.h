@@ -135,7 +135,7 @@ void AhxDecoderFinish(void);
 u32 AhxDecoderInit(const char *version);
 
 /* ahx_synth.c, ahx_synthobj.c, ahx_transform.c */
-void AhxSynthApplyMatrix(f32 *in, f32 *m, f32 *out);
+void AhxSynthApplyMatrix(f32 *in, f32 *matrix, f32 *out);
 int AhxGetTimeStub(void);
 void AhxSynthDestroy(AhxSynth *synth);
 AhxSynth *AhxSynthCreate(AhxSynth *synth, u32 size);
@@ -174,5 +174,18 @@ void AhxSynthWindowPos3(f32 *ring, f32 *window, s16 *out);
 void AhxSynthWindowPos2(f32 *ring, f32 *window, s16 *out);
 void AhxSynthWindowPos1(f32 *ring, f32 *window, s16 *out);
 void AhxSynthWindowPos0(f32 *ring, f32 *window, s16 *out);
+
+/* dol/ahx/ahx_bits.c */
+extern u32 ahxBitsReadCount;
+u32 AhxGetBitAllocTable(u32 index, MpaAllocEntry (**table)[16]);
+/* dol/ahx/ahx_table.c */
+extern u32 ahxBitMasks[];
+extern s32 ahxStereoBounds[3][4];
+extern s32 ahxSampleRates[2][4];
+extern s8 ahxUngroup3[];
+extern s8 ahxUngroup5[];
+extern s8 ahxUngroup9[];
+extern f32 ahxSynthWindowTable[512 + 32];
+extern AhxSynthFn ahxSynthWindowFuncs[16];
 
 #endif

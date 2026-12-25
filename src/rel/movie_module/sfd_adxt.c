@@ -1,3 +1,4 @@
+#include "sofdec/adx_status.h"
 #include "sofdec/adxt.h"
 #include "sofdec/muldiv.h"
 #include "sofdec/sfd_lib.h"
@@ -19,37 +20,35 @@ typedef struct ADXTHandle ADXTHandle;
 #define SFADXT_WORK(handle) ((SfadxtWork *)(handle)->transports[3].context)
 #define SFADXT_TEST(handle) (&(handle)->timer_state.test_work)
 
-void ADXT_Init(void);                                                   /* ADXT_Init */
-void ADXT_Finish(void);
-ADXTHandle *ADXT_Create(int maximum_channels, void *work, int work_size); /* ADXT_Create */
-void ADXT_Destroy(ADXTHandle *adxt);                                       /* ADXT_Destroy */
-void ADXT_StartSj(ADXTHandle *adxt, SJ *sj);                               /* ADXT_StartSj */
-void ADXT_Stop(ADXTHandle *adxt);
-void ADXT_Pause(ADXTHandle *adxt, int paused);
-void ADXT_SetAutoRcvr(ADXTHandle *adxt, int enabled);                          /* ADXT_SetAutoRcvr */
-void ADXGC_SetAdjsfreqFlg(ADXTHandle *adxt, int enabled);                          /* ADXGC_SetAdjsfreqFlg */
+extern void ADXT_Init(void);
+extern void ADXT_Finish(void);
+extern ADXTHandle *ADXT_Create(int maximum_channels, void *work, int work_size);
+extern void ADXT_Destroy(ADXTHandle *adxt);
+extern void ADXT_StartSj(ADXTHandle *handle, SJ *input);
+extern void ADXT_Stop(ADXTHandle *adxt);
+extern void ADXT_Pause(ADXTHandle *adxt, int paused);
+extern void ADXT_SetAutoRcvr(ADXTHandle *adxt, int enabled);
+extern void ADXGC_SetAdjsfreqFlg(ADXTHandle *adxt, int enabled);
 extern int ADXT_GetStat(ADXTHandle *adxt);
-int ADXT_GetErrCode(ADXTHandle *adxt);                                        /* ADXT_GetErrCode */
+extern int ADXT_GetErrCode(ADXTHandle *adxt);
 extern int ADXT_GetSfreq(ADXTHandle *adxt);
-int ADXT_GetNumSmpl(ADXTHandle *adxt);                                        /* ADXT_GetNumSmpl */
+extern int ADXT_GetNumSmpl(ADXTHandle *adxt);
 extern int ADXT_GetNumChan(ADXTHandle *adxt);
-void ADXT_GetTime(ADXTHandle *adxt, s32 *value, s32 *scale);               /* ADXT_GetTime */
-int ADXT_DiscardSmpl(ADXTHandle *adxt, int samples);                           /* ADXT_DiscardSmpl */
-void ADXT_SetSvrFreq(ADXTHandle *adxt, int frequency);                        /* ADXT_SetSvrFreq */
+extern void ADXT_GetTime(ADXTHandle *adxt, s32 *value, s32 *scale);
+extern int ADXT_DiscardSmpl(ADXTHandle *adxt, int samples);
+extern void ADXT_SetSvrFreq(ADXTHandle *adxt, int frequency);
 int ADXT_IsHeader(const u8 *data, int size, int *header_size);
 int ADXT_IsEndcode(const u8 *data, int size, int *end_size);
-void ADXT_InsertHdrSfa(ADXTHandle *adxt, int channels, int sample_rate, int samples);
-void ADXT_SetTimeOfst(ADXTHandle *adxt, int offset);
-int ADXT_InsertSilence(ADXTHandle *adxt, int channels, int samples);
+extern void ADXT_InsertHdrSfa(ADXTHandle *adxt, int channels, int sample_rate, int samples);
+extern void ADXT_SetTimeOfst(ADXTHandle *adxt, int offset);
+extern int ADXT_InsertSilence(ADXTHandle *adxt, int channels, int samples);
 extern void ADXT_SetTranspose(ADXTHandle *handle, int semitones, int cents);
-int ADXT_GetOutVol(ADXTHandle *adxt);                                        /* ADXT_GetOutVol */
-void ADXT_SetOutVol(ADXTHandle *adxt, int volume);                           /* ADXT_SetOutVol */
-s32 ADXT_GetOutPan(ADXTHandle *adxt, s32 channel);                           /* ADXT_GetOutPan */
-void ADXT_SetOutPan(ADXTHandle *adxt, int channel, int pan);
-void SFA_Init(void);                                                   /* SFA_Init */
-void SFA_Finish(void);                                                   /* SFA_Finish */
-SJ *SJRBF_Create(void *buffer, int buffer_size, int extra_size);           /* SJRBF_Create */
-void SJ_SplitChunk(SJCK *chunk, int size, SJCK *first, SJCK *second);       /* SJ_SplitChunk */
+extern int ADXT_GetOutVol(ADXTHandle *adxt);
+extern void ADXT_SetOutVol(ADXTHandle *adxt, int volume);
+extern s32 ADXT_GetOutPan(ADXTHandle *adxt, s32 channel);
+extern void ADXT_SetOutPan(ADXTHandle *adxt, int channel, int pan);
+extern void SFA_Init(void);
+extern void SFA_Finish(void);
 #ifdef __MWERKS__
 #else
 #endif
@@ -257,7 +256,7 @@ static SfdSeeAudio *sfadxt_GetSeek(SfdHandle *handle, SfadxtWork *work) {
 static int sfadxt_IsDecoded(ADXTHandle *decoder) {
     int status = ADXT_GetStat(decoder);
 
-    if (status == 0 || status == 1) {
+    if (status == ADXT_STATUS_STOP || status == ADXT_STATUS_DECODING_HEADER) {
         return 0;
     }
     return 1;

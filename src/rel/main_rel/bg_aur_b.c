@@ -1,3 +1,5 @@
+#include "game/car_id.h"
+#include "game/machine_kinds.h"
 #include "dol/av.h"
 #include "dol/av_material.h"
 #include "rel/main_rel/car_api.h"
@@ -12,23 +14,21 @@
 #include "rel/main_rel/spline_api.h"
 #include "thp_decoder.h"
 
-extern int JpegDecReadInfo(void *data, void *info);
-extern int JpegDecReadHeader(void *ctx, void *status, void *work, void *data, void *info);
 
 
 
 
 void parts_color_callback(AvMaterialCall *call);
 
-int jpeg_decode(void *jpeg, int mode, void *image, void *u_or_width, void *v_or_height, void *work) {
+int jpeg_decode(void *jpeg, int mode, void *image, void *u_or_width, void *v_or_height, THPDecoder *work) {
     u8 status[4];
     JpegCtx ctx;
-    u8 jpeg_info[8];
+    JpegInfo jpeg_info;
 
-    if (JpegDecReadInfo(jpeg, jpeg_info) == 0) {
+    if (JpegDecReadInfo(jpeg, &jpeg_info) == 0) {
         return 0;
     }
-    if (JpegDecReadHeader(&ctx, status, work, jpeg, jpeg_info) == 0) {
+    if (JpegDecReadHeader(&ctx, status, work, jpeg, &jpeg_info) == 0) {
         return 0;
     }
     switch (mode) {
@@ -162,7 +162,7 @@ void parts_color_callback(AvMaterialCall *call) {
     data = parts_color_record;
     idx = parts_color_kind;
     for (i = 0; i < 1; i++) {
-        if (data == NULL || (data->flags & 0x80000000) == 0 || (data->flags & 0x40000000) == 0) {
+        if (data == NULL || (data->flags & MACHINE_IN_USE) == 0 || (data->flags & MACHINE_FROM_PARTS) == 0) {
             color = parts_get_default_color(parts_color_part_id, i);
         } else {
             color = data->parts[idx].colors[i];
@@ -181,7 +181,7 @@ void parts_color_callback(AvMaterialCall *call) {
 }
 
 u32 parts_get_color_byte(u32 value, s16 index) {
-    u32 result = (u32)-1;
+    u32 result = -1;
 
     switch (index) {
     case 0:
@@ -203,13 +203,13 @@ u32 parts_get_color_byte(u32 value, s16 index) {
 void parts_set_color_byte(u32 *value, s16 index, int byte) {
     switch (index) {
     case 0:
-        *value = (*value & 0x00FFFFFF) | ((u32)byte << 24);
+        *value = (*value & 0x00FFFFFF) | (byte << 24);
         break;
     case 1:
-        *value = (*value & 0xFF00FFFF) | ((u32)byte << 16);
+        *value = (*value & 0xFF00FFFF) | (byte << 16);
         break;
     case 2:
-        *value = (*value & 0xFFFF00FF) | ((u32)byte << 8);
+        *value = (*value & 0xFFFF00FF) | (byte << 8);
         break;
     case 3:
         *value = (*value & 0xFFFFFF00) | byte;
@@ -237,8 +237,8 @@ void car_map_init_sel(s16 *ids, s16 id_count, CarMapCell *table, s16 rows, s16 c
         col = i % cols;
         table[row * cols + col].id = ids[i];
         table[row * cols + col].flags = 0;
-        if (table[row * cols + col].id >= 0x29) {
-            table[row * cols + col].flags |= 0x20000000;
+        if (table[row * cols + col].id >= CAR_GARAGE) {
+            table[row * cols + col].flags |= CELL_CUSTOM;
             table[row * cols + col].flags |= CELL_LOCKED;
             continue;
         }
@@ -248,10 +248,10 @@ void car_map_init_sel(s16 *ids, s16 id_count, CarMapCell *table, s16 rows, s16 c
         if (!car_is_available_as_rival(table[row * cols + col].id)) {
             table[row * cols + col].flags |= CELL_LOCKED;
         }
-        if ((race_select.flags & 0x40000000) != 0 && !car_is_owned(table[row * cols + col].id)) {
+        if ((race_select.flags & SELECT_AX) != 0 && !car_is_owned(table[row * cols + col].id)) {
             table[row * cols + col].flags |= CELL_LOCKED;
         }
-        if ((race_select.flags & 0x02000000) != 0 && table[row * cols + col].id != 6 &&
+        if ((race_select.flags & SELECT_FOR_STORY) != 0 && table[row * cols + col].id != 6 &&
             (table[row * cols + col].flags & CELL_UNAVAILABLE) == 0) {
             table[row * cols + col].flags |= CELL_UNAVAILABLE;
         }
@@ -268,7 +268,7 @@ void car_map_init_fzcar_sel(s16 *ids, s16 id_count, CarMapCell *table, s16 rows,
 
     found = 0;
     for (i = 0; i < 41; i++) {
-        if ((car_get_kind_flags(i) & 0x10000000) && game_progress_is_car_owned(i) != 0) {
+        if ((car_get_kind_flags(i) & CAR_KIND_AX) && game_progress_is_car_owned(i) != 0) {
             found = 1;
             break;
         }
@@ -289,13 +289,13 @@ void car_map_init_fzcar_sel(s16 *ids, s16 id_count, CarMapCell *table, s16 rows,
         table[row * cols + col].flags = 0;
         if (found == 1) {
             table[row * cols + col].flags |= CELL_UNAVAILABLE;
-        } else if ((car_get_kind_flags(table[row * cols + col].id) & 0x10000000) != 0) {
+        } else if ((car_get_kind_flags(table[row * cols + col].id) & CAR_KIND_AX) != 0) {
             table[row * cols + col].flags |= CELL_LOCKED;
         } else {
             table[row * cols + col].flags |= CELL_UNAVAILABLE;
         }
         if (game_progress_is_car_owned(table[row * cols + col].id) != 0) {
-            table[row * cols + col].flags &= 0x3FFFFFFF;
+            table[row * cols + col].flags &= ~(CELL_LOCKED | CELL_UNAVAILABLE);
         }
     }
 }
@@ -310,7 +310,7 @@ void car_map_init_car_shop(s16 *ids, s16 id_count, CarMapCell *table, s16 rows, 
 
     found = 0;
     for (i = 0; i < 41; i++) {
-        if ((car_get_kind_flags(i) & 0x10000000) && game_progress_is_car_owned_or_in_shop(i) != 0) {
+        if ((car_get_kind_flags(i) & CAR_KIND_AX) && game_progress_is_car_owned_or_in_shop(i) != 0) {
             found = 1;
             break;
         }
@@ -331,17 +331,17 @@ void car_map_init_car_shop(s16 *ids, s16 id_count, CarMapCell *table, s16 rows, 
         table[row * cols + col].flags = 0;
         if (found == 1) {
             table[row * cols + col].flags |= CELL_UNAVAILABLE;
-        } else if ((car_get_kind_flags(table[row * cols + col].id) & 0x10000000) != 0) {
+        } else if ((car_get_kind_flags(table[row * cols + col].id) & CAR_KIND_AX) != 0) {
             table[row * cols + col].flags |= CELL_LOCKED;
         } else {
             table[row * cols + col].flags |= CELL_UNAVAILABLE;
         }
         if (game_progress_is_car_owned_or_in_shop(table[row * cols + col].id) != 0) {
-            table[row * cols + col].flags &= 0x3FFFFFFF;
+            table[row * cols + col].flags &= ~(CELL_LOCKED | CELL_UNAVAILABLE);
         }
         if (game_progress_is_car_owned(table[row * cols + col].id) != 0) {
-            table[row * cols + col].flags &= 0x3FFFFFFF;
-            table[row * cols + col].flags |= 0x08000000;
+            table[row * cols + col].flags &= ~(CELL_LOCKED | CELL_UNAVAILABLE);
+            table[row * cols + col].flags |= CELL_OWNED;
         }
     }
 }
@@ -366,7 +366,7 @@ int car_map_is_car_available(s16 id, CarMapCell *table, s16 rows, s16 cols) {
 }
 
 s32 car_map_get_reachable_car(s16 row, s16 col, CarMapCell *table, s16 rows, s16 cols) {
-    if (race_select.flags & 0x20000) {
+    if (race_select.flags & SELECT_ONLY_AVAILABLE) {
         if (table[row * cols + col].flags & (CELL_UNAVAILABLE | CELL_LOCKED)) {
             return -1;
         }
@@ -406,22 +406,22 @@ s32 car_map_move_cursor(s16 id, s16 y, s16 x, CarMapCell *table, s16 rows, s16 c
     s16 ent;
     s16 grp;
     s32 res;
-    s16 total = (rows * cols);
+    s16 total = rows * cols;
 
-    if (race_select.flags & 0x20000) {
+    if (race_select.flags & SELECT_ONLY_AVAILABLE) {
         car_map_find_car(&grp, &ent, id, CELL_UNAVAILABLE | CELL_LOCKED, table, rows, cols);
     } else {
         car_map_find_car(&grp, &ent, id, CELL_LOCKED, table, rows, cols);
     }
     if (x != 0) {
         do {
-            ent = ((ent + x + total) % cols);
+            ent = (ent + x + total) % cols;
             res = car_map_get_reachable_car(grp, ent, table, rows, cols);
         } while ((s16)res < 0);
     }
     if (y != 0) {
         do {
-            grp = ((grp + y + total) % rows);
+            grp = (grp + y + total) % rows;
             res = car_map_get_reachable_car(grp, ent, table, rows, cols);
         } while ((s16)res < 0);
     }
@@ -433,10 +433,10 @@ s32 car_map_move_cursor_no_wrap(s32 id, s16 y, s16 x, CarMapCell *table, s16 row
     s16 grp;
     s16 prev;
     s32 res;
-    s16 total = (rows * cols);
+    s16 total = rows * cols;
     s16 saved;
 
-    if (race_select.flags & 0x20000) {
+    if (race_select.flags & SELECT_ONLY_AVAILABLE) {
         car_map_find_car(&grp, &ent, id, CELL_UNAVAILABLE | CELL_LOCKED, table, rows, cols);
     } else {
         car_map_find_car(&grp, &ent, id, CELL_LOCKED, table, rows, cols);
@@ -445,7 +445,7 @@ s32 car_map_move_cursor_no_wrap(s32 id, s16 y, s16 x, CarMapCell *table, s16 row
     if (x != 0) {
         do {
             prev = ent;
-            ent = ((ent + x + total) % cols);
+            ent = (ent + x + total) % cols;
             if (x > 0 && prev > ent) {
                 break;
             }
@@ -463,7 +463,7 @@ s32 car_map_move_cursor_no_wrap(s32 id, s16 y, s16 x, CarMapCell *table, s16 row
     if (y != 0) {
         do {
             prev = grp;
-            grp = ((grp + y + total) % rows);
+            grp = (grp + y + total) % rows;
             if (y > 0 && prev > grp) {
                 break;
             }
@@ -508,7 +508,7 @@ static inline s16 car_map_scan_cols(s16 grp, s16 ent, s16 step, CarMapCell *tabl
 }
 
 s32 car_map_move_cursor_nearest(s16 player, s32 id, s16 y, s16 x, CarMapCell *table, s16 rows, s16 cols) {
-    s16 total = (rows * cols);
+    s16 total = rows * cols;
     s16 row;
     s16 col;
     s16 lo;
@@ -516,14 +516,14 @@ s32 car_map_move_cursor_nearest(s16 player, s32 id, s16 y, s16 x, CarMapCell *ta
     s16 lo_cnt;
     s16 hi_cnt;
 
-    if (race_select.flags & 0x20000) {
+    if (race_select.flags & SELECT_ONLY_AVAILABLE) {
         car_map_find_car(&row, &col, id, CELL_UNAVAILABLE | CELL_LOCKED, table, rows, cols);
     } else {
         car_map_find_car(&row, &col, id, CELL_LOCKED, table, rows, cols);
     }
     if (x != 0) {
         do {
-            col = ((col + x + total) % cols);
+            col = (col + x + total) % cols;
             id = car_map_get_reachable_car(race_select.anchor[player].row, col, table, rows, cols);
             if ((s16)id < 0) {
                 lo_cnt = car_map_scan_rows(race_select.anchor[player].row, col, -1, table, rows, cols, &lo);
@@ -544,7 +544,7 @@ s32 car_map_move_cursor_nearest(s16 player, s32 id, s16 y, s16 x, CarMapCell *ta
     }
     if (y != 0) {
         do {
-            row = ((row + y + total) % rows);
+            row = (row + y + total) % rows;
             id = car_map_get_reachable_car(row, race_select.anchor[player].col, table, rows, cols);
             if ((s16)id < 0) {
                 lo_cnt = car_map_scan_cols(row, race_select.anchor[player].col, -1, table, rows, cols, &lo);
@@ -587,7 +587,7 @@ s32 car_map_move_cursor_nearest(s16 player, s32 id, s16 y, s16 x, CarMapCell *ta
             }
         }
     }
-    if (race_select.flags & 0x20000) {
+    if (race_select.flags & SELECT_ONLY_AVAILABLE) {
         car_map_find_car(&row, &col, id, CELL_UNAVAILABLE | CELL_LOCKED, table, rows, cols);
     } else {
         car_map_find_car(&row, &col, id, CELL_LOCKED, table, rows, cols);

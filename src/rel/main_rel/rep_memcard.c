@@ -1,3 +1,4 @@
+#include "game/image_id.h"
 #include "game/interview_script.h"
 #include "rel/main_rel/spline_api.h"
 #include "dol/render.h"
@@ -41,7 +42,6 @@ extern s32 atoi(u8 *text);
 #if VERSION == VERSION_PAL
 #endif
 extern f64 atof(u8 *text);
-extern void bitmap_destroy_heap(s32 index);
 #ifdef __MWERKS__
 #else
 #endif
@@ -135,15 +135,15 @@ void rep_memcard_state_init(void) {
     memcard_init_file_menu(&rep_memcard_menu);
     replay = &rep_memcard_menu;
     mode = mode_current;
-    replay->flags = 0x20;
+    replay->flags = MEMCARD_LIST_REPLAYS;
     if (mode == MD_REPLAY) {
-        replay->options = 0xa;
+        replay->options = (MEMCARD_ACTION_LOAD | MEMCARD_ACTION_DELETE);
     } else {
-        replay->options = 9;
+        replay->options = (MEMCARD_ACTION_SAVE | MEMCARD_ACTION_DELETE);
     }
     if (mode != MD_GAME) {
-        bitmap_create_heap(2);
-        bitmap_cache_open(2, 0);
+        bitmap_create_heap(IMAGE_GROUP_ADVAC);
+        bitmap_cache_open(IMAGE_GROUP_ADVAC, 0);
     }
     rep_memcard_next_state = REP_MEMCARD_WAIT;
 }
@@ -157,8 +157,8 @@ void rep_memcard_state_wait(void) {
     } else if (result == 1) {
         rep_memcard_next_state = REP_MEMCARD_FINISH;
         rep_memcard_canceled = 1;
-        bitmap_cache_close(2);
-        bitmap_destroy_heap(2);
+        bitmap_cache_close(IMAGE_GROUP_ADVAC);
+        bitmap_destroy_heap(IMAGE_GROUP_ADVAC);
     } else {
         memcard_draw_file_menu(&rep_memcard_menu);
     }
@@ -168,7 +168,7 @@ void rep_memcard_state_wait(void) {
 void rep_memcard_state_action_init(void) {
     rep_memcard_menu.buffer = rep_memcard_data;
     rep_memcard_menu.size = rep_memcard_data_size;
-    rep_memcard_menu.file_type = 5;
+    rep_memcard_menu.file_type = MEMCARD_FILE_REPLAY;
     memcard_start_file_action(&rep_memcard_menu);
     rep_memcard_next_state = REP_MEMCARD_ACTION;
 }
@@ -216,14 +216,14 @@ void rep_memcard_state_action(void) {
 }
 
 void rep_memcard_state_finish(void) {
-    if (rep_memcard_menu.action != 2 && rep_memcard_data != 0) {
+    if (rep_memcard_menu.action != MEMCARD_ACTION_LOAD && rep_memcard_data != 0) {
         alloc_free_to_heap(__OSCurrHeap, rep_memcard_data, "rep_memcard.c", 0x10D);
         rep_memcard_data = 0;
         rep_memcard_data_size = 0;
     }
     memcard_free_file_lists();
-    bitmap_cache_close(2);
-    bitmap_destroy_heap(2);
+    bitmap_cache_close(IMAGE_GROUP_ADVAC);
+    bitmap_destroy_heap(IMAGE_GROUP_ADVAC);
     rep_memcard_prev_state = -1;
     rep_memcard_state = -1;
     rep_memcard_next_state = -1;
@@ -435,8 +435,7 @@ u8 *subtitle_read_command(u8 *text) {
     SubtitleState *obj = &subtitle_state;
 
     switch (*text) {
-    case 'l':
-    {
+    case 'l': {
         u8 *dest;
         obj->write_pos = 0;
         dest = obj->text;
@@ -447,8 +446,7 @@ u8 *subtitle_read_command(u8 *text) {
         *dest = 0;
         break;
     }
-    case 'w':
-    {
+    case 'w': {
         f32 value;
         text++;
         value = atof(text);
@@ -456,14 +454,13 @@ u8 *subtitle_read_command(u8 *text) {
             text++;
         }
 #if VERSION == VERSION_PAL
-        obj->wait = (s16)tv_scale_frame_count((s32)(60.0f * value));
+        obj->wait = (s16)tv_scale_frame_count((60.0f * value));
 #else
         obj->wait = (s16)(60.0f * value);
 #endif
         break;
     }
-    case 't':
-    {
+    case 't': {
         s32 value;
         text++;
 #if VERSION == VERSION_PAL
@@ -482,8 +479,7 @@ u8 *subtitle_read_command(u8 *text) {
         }
         break;
     }
-    case 'p':
-    {
+    case 'p': {
         s32 value = 0;
         text++;
         while ((*text >= '0') && (*text <= '9')) {
@@ -496,8 +492,7 @@ u8 *subtitle_read_command(u8 *text) {
         }
         break;
     }
-    case 's':
-    {
+    case 's': {
         f32 value;
         text++;
         value = atof(text);
@@ -513,7 +508,6 @@ u8 *subtitle_read_command(u8 *text) {
     }
     return text;
 }
-
 
 const u8 sel_ax_course_lap_counts[6][6] __attribute__((aligned(8))) = {
     0x08U, 0x0AU, 0x0FU, 0x14U, 0x1EU, 0x28U, 0x06U, 0x08U, 0x0AU, 0x0FU, 0x14U, 0x1EU, 0x04U, 0x06U, 0x08U, 0x0AU, 0x0FU, 0x14U, 0x03U, 0x05U, 0x07U, 0x09U, 0x0AU, 0x0FU, 0x03U, 0x05U, 0x07U, 0x09U, 0x0AU, 0x0FU, 0x03U, 0x05U, 0x07U, 0x09U, 0x0AU, 0x0FU

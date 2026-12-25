@@ -1,6 +1,7 @@
 #ifndef SOFDEC_SFD_LIB_H
 #define SOFDEC_SFD_LIB_H
 
+#include "sofdec/sfd_config.h"
 #include "sofdec/sftst.h"
 #include "sofdec/sfd_frame.h"
 #include "sofdec/sfd_mpv.h"
@@ -64,7 +65,7 @@ s32 SFHDS_GetColType(SfdHandle *handle);
 /* rel/movie_module/sfd_lib.c */
 int SFD_IsVersionCompatible(const char *version, int handle_size);
 int SFD_Finish(void);
-int SFD_SetErrFn(SfdHandle *handle, SfdErrorFn callback, void *object);
+int SFD_SetErrFn(SfdHandle *handle, SfdErrorFn callback, MwsPlayer *object);
 /* rel/movie_module/sfd_mps.c */
 int SFD_SetElementOutSj(SfdHandle *handle, int element_id, SJ *stream, SfmpsElementFn callback, void *argument);
 int SFMPS_GetConcatCnt(SfdHandle *handle);
@@ -166,5 +167,26 @@ void SFTST_GoNextFrame(SFTST_Work *work, SFTST_Time *elapsed);
 void SFTST_Calc(SFTST_Work *work, SFTST_Time *master, SFTST_Time *sample, SFTST_Time *output);
 /* rel/movie_module/sfd_uo.c */
 int SFD_SetUsrSj(SfdHandle *handle, int channel, SJ *stream_joint, SfdBufferHandleFn callback);
+
+/* rel/movie_module/sfd_ply.c */
+extern const intptr_t SFPLY_cond_dfl[102];
+
+/* rel/movie_module/sfd_adxt.c */
+extern const SfdTransportInterface SFD_tr_ad_adxt;
+extern int sfadxt_stat;
+/* rel/movie_module/sfd_aoap.c */
+extern const SfdTransportInterface SFD_tr_ao_auto_p;
+/* rel/movie_module/sfd_lib.c */
+int SFD_Init(SfdLibraryConfig *config);
+/* rel/movie_module/sfd_mem.c */
+extern const SfdTransportInterface SFD_tr_in_mem;
+/* rel/movie_module/sfd_mps.c */
+extern const SfdTransportInterface SFD_tr_sd_mps;
+/* rel/movie_module/sfd_mpv.c */
+extern const SfdTransportInterface SFD_tr_vd_mpv;
+/* rel/movie_module/sfd_uo.c */
+extern const SfdTransportInterface SFD_tr_uo;
+/* rel/movie_module/sfd_vom.c */
+extern const SfdTransportInterface SFD_tr_vo_manu;
 
 #endif

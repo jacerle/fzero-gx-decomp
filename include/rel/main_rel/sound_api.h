@@ -1,6 +1,7 @@
 #ifndef REL_MAIN_REL_SOUND_API_H
 #define REL_MAIN_REL_SOUND_API_H
 
+#include "sofdec/adxt.h"
 #include "game/main_rel/car_progress.h"
 #include "types.h"
 
@@ -26,8 +27,8 @@ void sound_reset_race(void);
 void sound_mode_init(void);
 void sound_mode_main(void);
 void sound_mode_exit(void);
-void sound_bgm_play(void *h, u8 track);
-void sound_bgm_play_new(void *h, s32 track);
+void sound_bgm_play(ADXTHandle *adxt, u8 track);
+void sound_bgm_play_new(ADXTHandle *adxt, s32 track);
 void sound_play_pilot_theme(u8 pilot);
 void sound_play_bgm_sequence(u32 sequence);
 void sound_play_course_bgm(u8 course_id);
@@ -68,5 +69,17 @@ void sound_set_command_received(u8 value);
 void sound_streams_pause(void);
 void sound_streams_resume(void);
 void sound_play_reverse_and_lap_se(u32 car, u8 unused_value, CarProgress *state);
+
+extern u8 sound_car_sounds_enabled;
+extern s8 sound_car_slot_count;
+extern u32 sound_prev_car_flags[4];
+extern u8 sound_prev_car_laps[4];
+extern u8 sound_cars_by_distance[36];
+extern u32 sound_pending_flags;
+extern u8 sound_race_bgm_pending;
+extern u8 sound_fail_bgm_pending;
+extern u8 sound_streams_disabled;
+extern u8 sound_starter_se_played;
+void sound_play_se_at_pos(u32 sound_id, Vec3 *pos);
 
 #endif

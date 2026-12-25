@@ -3,17 +3,9 @@
 #include "dolphin/vi.h"
 #include "dolphin/os/OSInterrupt.h"
 #include "dolphin/os/OSThread.h"
+#include "sofdec/adx_lib.h"
 
-typedef struct ADXMThreadParams {
-    s32 lock_priority;
-    s32 safe_priority;
-    s32 vsync_priority;
-    s32 fs_priority;
-    s32 main_priority;
-    s32 mwidle_priority;
-} ADXMThreadParams;
 
-typedef void (*SVMCallbackFunction)(void *object);
 typedef void (*AdxmIdleCallback)(u32);
 
 typedef struct AdxmCallbackPair {
@@ -24,13 +16,11 @@ typedef struct AdxmCallbackPair {
 extern void SVM_SetCbLock(SVMCallbackFunction function, void *object);
 extern void SVM_SetCbUnlock(SVMCallbackFunction function, void *object);
 extern void SVM_SetCbBdr(int server_id, SVMCallbackFunction function, void *object);
-extern void SVM_SetCbErr(void (*)(void *, const char *), void *);
 
 /* volatile: ADXM_SetupThrd reads the pointer without using it, so that the linker keeps the string */
 const char *const volatile adxm_build = "\nADXGC Ver.1.21 Build:May  9 2003 17:11:17\n";
 ADXMThreadParams adxm_save_tprm = {0};
 AdxmCallbackPair adxm_mwidle_callback = {0};
-extern s32 adxt_vsync_cnt;
 
 void adxm_mwidle_proc(void);
 void adxm_fs_proc(void);

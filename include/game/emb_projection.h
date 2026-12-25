@@ -23,12 +23,16 @@ typedef struct {
     f32 car_alpha;
     f32 size_x;
     f32 size_y;
-    void *obj;           /* 0x40EC */
+    Car *obj;           /* 0x40EC */
     MachineEmblem *emblem;         /* 0x40F0 */
-    void *part;           /* 0x40F4 */
+    MachinePart *part;           /* 0x40F4 */
     u8 pad_40F8[8];
 } EmbProjectionView;
 
+/* EmbProjection.flags */
+#define PROJECTION_ALWAYS 0x20000000  /* drawn in every view */
+#define PROJECTION_OWN_VIEW 0x40000000  /* a race: drawn once, in the view of its machine */
+#define PROJECTION_NOT_DRAWN 0x80000000
 typedef struct EmbProjection {
     Car *car;            /* 0x0 */
     u8 count;            /* 0x4 */

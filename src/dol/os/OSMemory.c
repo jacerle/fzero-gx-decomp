@@ -29,7 +29,6 @@ BOOL OnReset(BOOL final) {
     return 1;
 }
 
-extern OSErrorHandler __OSErrorTable[(16 + 1)];
 
 
 void MEMIntrruptHandler(__OSInterrupt interrupt, OSContext *context) {
@@ -161,7 +160,7 @@ void __OSInitMemoryProtection() {
     __MEMRegs[16] = 0;
     __MEMRegs[8] = 0xFF;
     __OSMaskInterrupts((0x80000000u >> 0) | (0x80000000u >> 1) | (0x80000000u >> 2) |
-                       (0x80000000u >> 3));
+        (0x80000000u >> 3));
     __OSSetInterruptHandler(0, MEMIntrruptHandler);
     __OSSetInterruptHandler(1, MEMIntrruptHandler);
     __OSSetInterruptHandler(2, MEMIntrruptHandler);

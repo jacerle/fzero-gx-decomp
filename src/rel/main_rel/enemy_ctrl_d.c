@@ -1,3 +1,7 @@
+#include "must_match.h"
+#include "game/main_rel/car_flags.h"
+#include "game/inline_math.h"
+#include "game/rand.h"
 #include "dol/av.h"
 #include "game/main_rel/car_progress.h"
 #include "game/main_rel/cpu_driver.h"
@@ -19,10 +23,9 @@
 
 #include "game/story_progress.h"
 #include "minmax.h"
-extern u32 game_rand_seed;
+#include "rel/main_rel/enemy_ctrl_api.h"
 extern CarProgress *car_get_progress(s32 index);
 extern void enemy_ctrl_steer_to_lateral(CpuDriver *ai, CarProgress *progress);
-extern void EnemyControlMain(CarBody *car);
 /* fzgx:begin enemy_ctrl_update_scripted_mode */
 typedef struct {
     f32 lateral;
@@ -62,14 +65,6 @@ FormationSlot enemy_ctrl_formation[30] = {
     { 5.0f, 730.0f },
 };
 
-static inline f32 vec_sq_len(const Vec3 *v) {
-    f32 x = v->x;
-    f32 y = v->y;
-    f32 z = v->z;
-
-    return mathutil_sum_of_sq_3(x, y, z);
-}
-
 static inline f64 mind(f64 a, f64 b) {
     if (a < b) {
         return a;
@@ -82,21 +77,7 @@ static inline void cpu_pedals(CpuDriver *ai, f32 brake, f32 accel) {
     ai->accel = accel;
 }
 
-/* WARNING: compiler-diff device, not original code: predict_base, progress_ratio and the local
- * lookScale together fix the scratch registers f0-f3. */
-static inline void predict_base(CarBody *m, CarProgress *self, f32 factor, Vec3 *scaled, Vec3 *out) {
-    psvec_scale(&self->road.forward, factor * m->speed, scaled);
-    psvec_add(&m->pos, scaled, out);
-}
-
-static inline f32 progress_ratio(CarProgress *self) {
-    f32 position = self->rel_xpos;
-    return position / self->road.road_flat_width;
-}
-
-/* Built with -opt nopropagation,nodeadstore (units.json). The flag only keeps the dead pedal compare below alive
- * and is part of that stand-in: without the compare, the default flags give the same code. */
-void enemy_ctrl_update_scripted_mode(CarBody *m) {
+void enemy_ctrl_update_scripted_mode(CarBody *body) {
     CpuDriver *ai;
     CarProgress *self;
     s8 level;
@@ -105,10 +86,13 @@ void enemy_ctrl_update_scripted_mode(CarBody *m) {
     CarProgress *car1;
     u8 found;
     s32 i;
-    void *obj;
+    PhysObj *obj;
     f32 selfRatio;
     f32 player_ratio;
-    f32 r;
+#ifdef MUST_MATCH
+    f32 player_dist_sq;
+#endif
+    f32 reach;
     f32 cos_side;
     f32 lensq;
     f32 len2;
@@ -126,20 +110,18 @@ void enemy_ctrl_update_scripted_mode(CarBody *m) {
     s32 very_near30;
     s32 ahead30;
     s16 saved_kind30;
-    f64 d;
+    f64 race_gap;
     Vec3 base;
     Vec3 scaled;
     Vec3 ofs;
-    Vec3 pt;
+    Vec3 obj_pos;
     Vec3 diff;
     Vec3 cross;
-    f32 lookScale; /* look-ahead constant held in a local, see the case 5-8 header */
-    s32 pedalCmp; /* stand-in, see the note in case 5-8 */
 
     level = story_progress.difficulty;
-    self = car_get_progress(m->index);
-    ai = m->cpu_driver;
-    player_body = (car_get_body(0));
+    self = car_get_progress(body->index);
+    ai = body->cpu_driver;
+    player_body = car_get_body(0);
     player = car_get_progress(0);
 
     switch (ai->mode) {
@@ -156,65 +138,68 @@ void enemy_ctrl_update_scripted_mode(CarBody *m) {
     case 3:
         near = PPC_FABS(player->race_distance - self->race_distance) < 40.0;
         ai->brake = 0.0f;
-        if (near && !(m->flags & 0x2800000)) {
+        if (near && !(body->flags & (BODY_HIT_WALL | BODY_HIT_CAR))) {
             ai->accel = 0.3f;
-            ai->lateral = -0.42f + 0.84f * ((m->index >> 1) & 1);
+            ai->lateral = -0.42f + 0.84f * ((body->index >> 1) & 1);
         } else {
             ai->accel = 0.3f;
-            ai->lateral = -0.225f + 0.15f * (m->index % 4);
+            ai->lateral = -0.225f + 0.15f * (body->index % 4);
         }
         enemy_ctrl_steer_to_lateral(ai, self);
         break;
     case 4:
-        ai->flags &= ~1;
-        ai->flags |= 0x10;
-        EnemyControlMain(m);
-        ai->flags &= ~0x10;
+        ai->flags &= ~CPU_SCRIPTED;
+        ai->flags |= CPU_NO_BOOST;
+        EnemyControlMain(body);
+        ai->flags &= ~CPU_NO_BOOST;
         ai->accel *= 0.35f;
-        m->flags &= ~0x60;
-        ai->flags |= 1;
+        body->flags &= ~(BODY_BOOSTING | BODY_BOOST_PRESSED);
+        ai->flags |= CPU_SCRIPTED;
         break;
     case 5:
     case 6:
     case 7:
     case 8:
         found = 0;
-        /* Held in a local: passing the literal changes the registers. */
-        lookScale = 0.023148148f;
-        predict_base(m, self, lookScale, &scaled, &base);
-        selfRatio = progress_ratio(self);
+        psvec_scale(&self->road.forward, 0.023148148f * body->speed, &scaled);
+        psvec_add(&body->pos, &scaled, &base);
+        selfRatio = self->rel_xpos / self->road.road_flat_width;
         player_ratio = player->rel_xpos / player->road.road_flat_width;
-        ai->brake = 0.0f;
-        /* COMPILER STAND-IN, not original code: a dead float compare between the two pedal stores. It fixes the
-         * schedule and emits nothing. The honest form is `cpu_pedals(ai, 0.0f, 1.0f);`. */
-        pedalCmp = ai->brake < ai->accel;
-        ai->accel = 1.0f;
+#ifdef MUST_MATCH
+        /* WARNING: compiler-diff device, not original code: this value is never read and the statement is inferred.
+         * Retail's registers and schedule show that the original computed something here with one of mathutil's
+         * assembly kernels and dropped it: MWCC removes such a value only after it has scheduled the code. A squared
+         * distance fits at every position before the pedals and with several pairs of points; which one the original
+         * used is unknown. Without it 29 words differ. Only the matching build has it (must_match.h). */
+        player_dist_sq = mathutil_vec_distance_sq(&body->pos, &player_body->pos);
+#endif
+        cpu_pedals(ai, 0.0f, 1.0f);
         ai->line_slack = 0.0f;
         ai->lateral = -0.1f;
-        for (i = 0; i < phys_get_obj_count(2); i++) {
-            obj = phys_get_obj(2, i);
+        for (i = 0; i < phys_get_obj_count(PHYS_TYPE_ROCK); i++) {
+            obj = phys_get_obj(PHYS_TYPE_ROCK, i);
             psvec_scale(phys_get_obj_vel_ptr(obj), 2.0f, &ofs);
-            psvec_add(phys_get_obj_pos_ptr(obj), &ofs, &pt);
-            pt.y = 0.00001f + base.y;
-            lensq = mathutil_vec_distance_sq(&pt, &base);
-            r = 10.0f + phys_get_obj_radius(obj) * phys_get_obj_scale_ptr(obj)->x;
-            if (lensq < r * r) {
-                psvec_sub(&pt, &base, &diff);
+            psvec_add(phys_get_obj_pos_ptr(obj), &ofs, &obj_pos);
+            obj_pos.y = 1e-5f + base.y;
+            lensq = mathutil_vec_distance_sq(&obj_pos, &base);
+            reach = 10.0f + phys_get_obj_radius(obj) * phys_get_obj_scale_ptr(obj)->x;
+            if (lensq < reach * reach) {
+                psvec_sub(&obj_pos, &base, &diff);
                 mathutil_vec_cross_prod(&self->road.up, &self->road.forward, &cross);
                 cos_side = mathutil_vec_cos_between(&cross, &diff);
-                len2 = vec_sq_len(&diff);
-                r -= mathutil_sqrt(len2 * (1.0f - cos_side * cos_side / len2));
+                len2 = vec3_len_sq(&diff);
+                reach -= mathutil_sqrt(len2 * (1.0f - cos_side * cos_side / len2));
                 pos = self->rel_xpos / self->road.road_flat_width;
                 if (cos_side < 0.0f) {
-                    ai->lateral = pos - r / self->road.road_flat_width;
+                    ai->lateral = pos - reach / self->road.road_flat_width;
                 } else {
-                    ai->lateral = pos + r / self->road.road_flat_width;
+                    ai->lateral = pos + reach / self->road.road_flat_width;
                 }
                 pos = self->rel_xpos / self->road.road_flat_width;
                 if (cos_side < 0.0f) {
-                    ai->lateral = pos - r / self->road.road_flat_width;
+                    ai->lateral = pos - reach / self->road.road_flat_width;
                 } else {
-                    ai->lateral = pos + r / self->road.road_flat_width;
+                    ai->lateral = pos + reach / self->road.road_flat_width;
                 }
                 found = 1;
                 ai->accel = 1.0f + 0.05f * (ai->mode - 5);
@@ -222,31 +207,31 @@ void enemy_ctrl_update_scripted_mode(CarBody *m) {
         }
         switch (ai->mode) {
         case 5:
-            if (((m->speed < 1000.0f && !found) || player->race_distance > self->race_distance - 50.0f) &&
+            if (((body->speed < 1000.0f && !found) || player->race_distance > self->race_distance - 50.0f) &&
                 self->race_distance < 3000.0f) {
-                m->flags |= 0x40;
+                body->flags |= BODY_BOOST_PRESSED;
             }
             if (self->race_distance < 1000.0f) {
                 ai->lateral = self->rel_xpos / self->road.road_flat_width;
             }
         case 6:
             if (PPC_FABS(selfRatio - player_ratio) < 0.15f &&
-                self->race_distance - player->race_distance < 20.0f * (s32)(((player_body->flags >> 5) & 1) + 1) && !found &&
-                self->race_distance > 5.0f + player->race_distance && !(m->flags & 0x20) && !level &&
-                (player_body->flags & 0x20008)) {
-                m->flags |= 8;
+                self->race_distance - player->race_distance < 20.0f * (s32)(((player_body->flags / BODY_BOOSTING) & 1) + 1) && !found &&
+                self->race_distance > 5.0f + player->race_distance && !(body->flags & BODY_BOOSTING) && !level &&
+                (player_body->flags & (BODY_SPIN_ATTACK | BODY_SIDE_ATTACK))) {
+                body->flags |= BODY_SPIN_ATTACK;
             }
             if (ai->mode == 5) {
                 ai->accel = 0.8f + 0.05f * level;
-            } else if ((!found && PPC_FABS(self->rel_xpos / self->road.road_flat_width) < 0.4f) || (player_body->flags & 0x20028)) {
-                if (m->speed > 600.0f && player->race_distance < self->race_distance) {
+            } else if ((!found && PPC_FABS(self->rel_xpos / self->road.road_flat_width) < 0.4f) || (player_body->flags & (BODY_SPIN_ATTACK | BODY_BOOSTING | BODY_SIDE_ATTACK))) {
+                if (body->speed > 600.0f && player->race_distance < self->race_distance) {
                     ai->accel = 0.5f;
                 } else if (!found) {
                     ai->accel = 1.0f;
-                    m->flags |= 0x40;
+                    body->flags |= BODY_BOOST_PRESSED;
                 } else {
                     ai->accel = 0.5f;
-                    if (m->speed > 600.0f) {
+                    if (body->speed > 600.0f) {
                         ai->brake = 1.0f;
                     }
                 }
@@ -271,17 +256,17 @@ void enemy_ctrl_update_scripted_mode(CarBody *m) {
         f32 prev;
         prev = ai->line_slack;
         ai->brake = 0.0f;
-        ai->flags &= ~1;
+        ai->flags &= ~CPU_SCRIPTED;
         switch (ai->mode) {
         case 14:
-            ai->flags |= 0x10;
+            ai->flags |= CPU_NO_BOOST;
         case 13:
-            ai->flags |= 8;
+            ai->flags |= CPU_SCRIPT_13;
         case 12:
-            ai->flags |= 4;
+            ai->flags |= CPU_NO_ATTACKS;
         }
         ai->line_slack = 0.0f;
-        EnemyControlMain(m);
+        EnemyControlMain(body);
         if (ai->mode == 9) {
             ai->accel *= 1.5f;
         } else if (ai->mode == 10) {
@@ -293,10 +278,10 @@ void enemy_ctrl_update_scripted_mode(CarBody *m) {
         }
         ai->accel = mind(ai->accel, 1.3);
         ai->line_slack = prev;
-        ai->flags |= 1;
-        ai->flags &= ~4;
-        ai->flags &= ~8;
-        ai->flags &= ~0x10;
+        ai->flags |= CPU_SCRIPTED;
+        ai->flags &= ~CPU_NO_ATTACKS;
+        ai->flags &= ~CPU_SCRIPT_13;
+        ai->flags &= ~CPU_NO_BOOST;
         break;
     }
     case 15:
@@ -305,12 +290,12 @@ void enemy_ctrl_update_scripted_mode(CarBody *m) {
         f32 frac;
         frac = 1.0f;
         for (j = 0; j < 30; j++) {
-            if (car_get_flags(j) & 0x880) {
+            if (car_get_flags(j) & (BODY_ENERGY_OUT | BODY_OUT_OF_COURSE)) {
                 frac -= 0.016666668f;
             }
         }
         car1 = car_get_progress(1);
-        lim = enemy_ctrl_formation[m->index].lateral / self->road.road_flat_width;
+        lim = enemy_ctrl_formation[body->index].lateral / self->road.road_flat_width;
         ai->lateral = player->rel_xpos / player->road.road_flat_width;
         ai->lateral = CLAMP_LOW_FIRST(ai->lateral, -0.125f, 0.125f);
         ai->lateral += lim;
@@ -324,23 +309,24 @@ void enemy_ctrl_update_scripted_mode(CarBody *m) {
         }
         ai->lateral = CLAMP_LOW_FIRST(ai->lateral, -0.45f + 0.1f * lim, 0.45f + 0.1f * lim);
         ai->brake = 0.0f;
-        if (m->index == 1 || ai->mode != 15) {
-            if (player_body->flags & 0x20) {
+        if (body->index == 1 || ai->mode != 15) {
+            if (player_body->flags & BODY_BOOSTING) {
                 ai->accel = 1.3f;
             } else if (self->race_distance - player->race_distance >
-                       frac * (2.0f * (enemy_ctrl_formation[0].distance - enemy_ctrl_formation[1].distance))) {
+                frac * (2.0f * (enemy_ctrl_formation[0].distance - enemy_ctrl_formation[1].distance))) {
                 ai->accel = 0.6f;
             } else {
                 ai->accel = 0.8f;
             }
-        } else if (car_get_flags(1) & 0x880) {
+        } else if (car_get_flags(1) & (BODY_ENERGY_OUT | BODY_OUT_OF_COURSE)) {
             ai->accel = 1.3f;
             if (PPC_ABS((player->race_distance - self->race_distance)) < 5.0f) {
                 ai->lateral = player->rel_xpos / player->road.road_flat_width;
             }
         } else {
             ai->accel = ((car1->race_distance - self->race_distance) -
-                            (enemy_ctrl_formation[m->index].distance - enemy_ctrl_formation[1].distance)) / 5.0f;
+                            (enemy_ctrl_formation[body->index].distance - enemy_ctrl_formation[1].distance)) /
+                5.0f;
         }
         if (ai->accel > 1.3) {
             ai->accel = 1.3f;
@@ -349,7 +335,7 @@ void enemy_ctrl_update_scripted_mode(CarBody *m) {
             ai->brake = 100.0f * -ai->accel;
         }
         if (car1->race_distance - player->race_distance < frac * (enemy_ctrl_formation[0].distance - enemy_ctrl_formation[1].distance)) {
-            m->flags |= 0x40;
+            body->flags |= BODY_BOOST_PRESSED;
         }
         enemy_ctrl_steer_to_lateral(ai, self);
         break;
@@ -358,7 +344,7 @@ void enemy_ctrl_update_scripted_mode(CarBody *m) {
     case 19: {
         f32 laneOfs;
         car1 = car_get_progress(1);
-        laneOfs = enemy_ctrl_formation[m->index].lateral / self->road.road_flat_width;
+        laneOfs = enemy_ctrl_formation[body->index].lateral / self->road.road_flat_width;
         ai->lateral = player->rel_xpos / player->road.road_flat_width;
         ai->brake = 0.0f;
         ai->accel = 10.0f + player->race_distance - self->race_distance;
@@ -367,31 +353,31 @@ void enemy_ctrl_update_scripted_mode(CarBody *m) {
         } else if (ai->accel < 0.0f) {
             if (ai->mode == 19) {
                 if (ai->accel > -0.05f) {
-                    m->flags |= 8;
+                    body->flags |= BODY_SPIN_ATTACK;
                 }
                 ai->accel = 0.8f;
-                if (m->speed > 800.0f) {
+                if (body->speed > 800.0f) {
                     ai->brake = 1.0f;
                 }
             } else {
-                r = 0.95f * car_get_speed(0);
-                if (car_get_speed(m->index) > r && car_get_speed(m->index) > 600.0f) {
+                reach = 0.95f * car_get_speed(0);
+                if (car_get_speed(body->index) > reach && car_get_speed(body->index) > 600.0f) {
                     ai->accel = 0.0f;
                     ai->brake = 100.0f * -ai->accel;
                 } else if (ai->accel > -0.1f &&
-                           (s32)(((game_rand_seed = game_rand_seed * 0x676A4B6B + 0x33CB) >> 16) & 7) < level * 2 + 1) {
-                    m->flags |= 8;
+                    (s32)(((game_rand_seed = game_rand_seed * 0x676A4B6B + 0x33CB) >> 16) & 7) < level * 2 + 1) {
+                    body->flags |= BODY_SPIN_ATTACK;
                 } else {
                     ai->accel = 0.8f;
                 }
             }
-            if (car_get_speed(m->index) < 500.0f) {
+            if (car_get_speed(body->index) < 500.0f) {
                 ai->accel = 0.8f;
             }
         }
         if (ai->mode == 18 && self->race_distance > car1->race_distance) {
             ai->accel = 0.5f;
-            if (m->speed > 500.0f) {
+            if (body->speed > 500.0f) {
                 ai->brake = 1.0f;
             }
         }
@@ -406,14 +392,14 @@ void enemy_ctrl_update_scripted_mode(CarBody *m) {
         near = PPC_FABS(player->race_distance - self->race_distance) < 120.0f - 40.0f * level;
         far = PPC_FABS(player->race_distance - self->race_distance) > 1000.0;
         ai->brake = 0.0f;
-        if (near && !(m->flags & 0x2800000)) {
-            if (m->speed > 500.0f) {
+        if (near && !(body->flags & (BODY_HIT_WALL | BODY_HIT_CAR))) {
+            if (body->speed > 500.0f) {
                 ai->brake = 0.5f;
             }
             ai->accel = 0.6f;
-            ai->lateral = -0.38f + 0.76f * ((m->index >> 1) & 1);
+            ai->lateral = -0.38f + 0.76f * ((body->index >> 1) & 1);
         } else {
-            ai->lateral = -0.225f + 0.15f * (m->index % 4);
+            ai->lateral = -0.225f + 0.15f * (body->index % 4);
             if (far) {
                 ai->accel = 0.5f;
             } else {
@@ -425,15 +411,15 @@ void enemy_ctrl_update_scripted_mode(CarBody *m) {
     case 21:
     case 22:
     case 23:
-        saved_kind = m->kind;
-        ai->flags &= ~1;
-        ai->flags |= 0x10;
-        m->kind = m->index;
-        EnemyControlMain(m);
-        m->kind = saved_kind;
-        ai->flags &= ~0x10;
-        m->flags &= ~0x60;
-        ai->flags |= 1;
+        saved_kind = body->kind;
+        ai->flags &= ~CPU_SCRIPTED;
+        ai->flags |= CPU_NO_BOOST;
+        body->kind = body->index;
+        EnemyControlMain(body);
+        body->kind = saved_kind;
+        ai->flags &= ~CPU_NO_BOOST;
+        body->flags &= ~(BODY_BOOSTING | BODY_BOOST_PRESSED);
+        ai->flags |= CPU_SCRIPTED;
         break;
     case 24:
         if (PPC_FABS(self->rel_xpos / self->road.road_flat_width) < 0.35f) {
@@ -441,90 +427,90 @@ void enemy_ctrl_update_scripted_mode(CarBody *m) {
         } else {
             cpu_pedals(ai, 1.0f, 0.0f);
         }
-        ai->lateral = -0.38f + 0.76f * ((m->index >> 1) & 1);
+        ai->lateral = -0.38f + 0.76f * ((body->index >> 1) & 1);
         enemy_ctrl_steer_to_lateral(ai, self);
         break;
     case 25: {
         f32 prev;
         prev = ai->line_slack;
-        ai->flags &= ~1;
-        ai->flags &= ~0x08000000;
+        ai->flags &= ~CPU_SCRIPTED;
+        ai->flags &= ~CPU_WAITS_FOR_START;
         ai->line_slack = 0.0f;
-        EnemyControlMain(m);
+        EnemyControlMain(body);
         ai->accel *= 1.0 + 0.02 * level;
         ai->accel = mind(ai->accel, 1.3);
         ai->line_slack = prev;
-        ai->flags |= 1;
+        ai->flags |= CPU_SCRIPTED;
         break;
     }
     case 26: {
         f32 prev;
         prev = ai->line_slack;
-        ai->flags &= ~1;
-        ai->flags &= ~0x08000000;
+        ai->flags &= ~CPU_SCRIPTED;
+        ai->flags &= ~CPU_WAITS_FOR_START;
         ai->line_slack = 0.0f;
-        EnemyControlMain(m);
+        EnemyControlMain(body);
         ai->accel *= 1.01f + 0.02 * level;
         ai->accel = mind(ai->accel, 1.3);
         ai->line_slack = prev;
-        ai->flags |= 1;
+        ai->flags |= CPU_SCRIPTED;
         break;
     }
     case 27: {
         f32 prev;
         prev = ai->line_slack;
-        ai->flags &= ~1;
-        ai->flags &= ~0x08000000;
+        ai->flags &= ~CPU_SCRIPTED;
+        ai->flags &= ~CPU_WAITS_FOR_START;
         ai->line_slack = 0.0f;
-        EnemyControlMain(m);
+        EnemyControlMain(body);
         ai->accel *= 1.02f + 0.02 * level;
         if (player->race_distance > self->race_distance - 100.0f) {
             ai->accel *= 1.05f;
         }
         ai->accel = mind(ai->accel, 1.3);
         ai->line_slack = prev;
-        ai->flags |= 1;
+        ai->flags |= CPU_SCRIPTED;
         break;
     }
     case 28: {
         f32 prev;
         prev = ai->line_slack;
-        ai->flags &= ~1;
-        ai->flags &= ~0x08000000;
+        ai->flags &= ~CPU_SCRIPTED;
+        ai->flags &= ~CPU_WAITS_FOR_START;
         ai->line_slack = 0.0f;
-        EnemyControlMain(m);
+        EnemyControlMain(body);
         ai->accel *= 1.03f + 0.02 * level;
         ai->accel = mind(ai->accel, 1.3);
         ai->line_slack = prev;
-        ai->flags |= 1;
+        ai->flags |= CPU_SCRIPTED;
         break;
     }
     case 29:
         ahead29 = player->race_distance > self->race_distance;
-        d = PPC_FABS(player->race_distance - self->race_distance);
-        near29 = d < 50.0;
-        very_near29 = d < 25.0;
+        race_gap = PPC_FABS(player->race_distance - self->race_distance);
+        near29 = race_gap < 50.0;
+        very_near29 = race_gap < 25.0;
         ai->brake = 0.0f;
         if ((ahead29 && !very_near29) || (!ahead29 && !near29)) {
             saved = ai->line_slack;
-            ai->flags &= ~1;
+            ai->flags &= ~CPU_SCRIPTED;
             ai->line_slack = 0.0f;
-            EnemyControlMain(m);
+            EnemyControlMain(body);
             ai->accel *= 1.1f + 0.05 * level;
             ai->accel = mind(ai->accel, 1.3);
             ai->line_slack = saved;
-            ai->flags |= 1;
+            ai->flags |= CPU_SCRIPTED;
             break;
         }
-        if (m->flags & 8) {
+        if (body->flags & BODY_SPIN_ATTACK) {
             ai->accel = 1.3f;
             ai->lateral = player->rel_xpos / player->road.road_flat_width;
         } else if (ahead29) {
-            m->flags |= 8;
+            body->flags |= BODY_SPIN_ATTACK;
             ai->accel = 1.3f;
             ai->lateral = player->rel_xpos / player->road.road_flat_width;
         } else if (near29 && !very_near29) {
-            m->flags |= 8;
+            body->flags |= BODY_SPIN_ATTACK;
             ai->accel = 0.8f;
             ai->lateral = player->rel_xpos / player->road.road_flat_width;
         } else {
@@ -545,21 +531,21 @@ void enemy_ctrl_update_scripted_mode(CarBody *m) {
     case 33: {
         f32 prev;
         prev = ai->line_slack;
-        saved_kind30 = m->kind;
+        saved_kind30 = body->kind;
         ahead30 = player->race_distance > self->race_distance - 5.0f;
-        d = PPC_FABS(player->race_distance - self->race_distance);
-        near30 = d < 10.0;
-        very_near30 = d < 5.0;
+        race_gap = PPC_FABS(player->race_distance - self->race_distance);
+        near30 = race_gap < 10.0;
+        very_near30 = race_gap < 5.0;
         cpu_pedals(ai, 0.0f, ai->accel);
-        ai->flags &= ~1;
-        ai->flags |= 0xC;
-        m->kind = 6;
+        ai->flags &= ~CPU_SCRIPTED;
+        ai->flags |= CPU_NO_ATTACKS | CPU_SCRIPT_13;
+        body->kind = 6;
         ai->line_slack = 0.0f;
-        EnemyControlMain(m);
-        m->kind = saved_kind30;
+        EnemyControlMain(body);
+        body->kind = saved_kind30;
         switch (ai->mode) {
         case 33:
-            ai->flags |= 0x10;
+            ai->flags |= CPU_NO_BOOST;
         case 30:
             ai->accel *= 2.0f;
             break;
@@ -568,28 +554,28 @@ void enemy_ctrl_update_scripted_mode(CarBody *m) {
             break;
         case 32:
             ai->accel *= 0.8f;
-            if (m->speed > 800.0f) {
+            if (body->speed > 800.0f) {
                 ai->brake = 1.0f;
             }
             break;
         }
         ai->accel = mind(ai->accel, 1.3);
         ai->line_slack = prev;
-        ai->flags |= 1;
+        ai->flags |= CPU_SCRIPTED;
         if (very_near30) {
-            m->flags |= 0x20;
+            body->flags |= BODY_BOOSTING;
         } else if (near30 && ai->mode != 33) {
             ai->lateral = player->rel_xpos / player->road.road_flat_width;
             if (ahead30) {
-                m->flags |= 0x20020;
+                body->flags |= BODY_BOOSTING | BODY_SIDE_ATTACK;
             } else {
-                m->flags |= 8;
+                body->flags |= BODY_SPIN_ATTACK;
             }
             ai->lateral = CLAMP_LOW_FIRST(ai->lateral, -0.45f, 0.45f);
             enemy_ctrl_steer_to_lateral(ai, self);
         }
-        if (m->energy < 50.0f) {
-            m->flags &= ~0x20;
+        if (body->energy < 50.0f) {
+            body->flags &= ~BODY_BOOSTING;
         }
         break;
     }
@@ -612,7 +598,7 @@ void enemy_ctrl_steer_to_lateral(CpuDriver *ai, CarProgress *progress) {
     } else {
         v = 0.0f;
     }
-    if ((ai->flags >> 1) & 1) {
+    if ((ai->flags / CPU_IN_FORMATION) & 1) {
         ai->steer = ai->steer + 0.2f * (v - ai->steer);
     } else {
         ai->steer = v;

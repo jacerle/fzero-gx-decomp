@@ -3,19 +3,15 @@
 
 #include "dol/trk/trk_buffer.h"
 
-extern TRKBuffer gTRKMsgBufs[3];
-extern u32 gTRKFramingState[6];
 extern char trk_str_dispatch_command[];
 extern char trk_str_dispatch_complete[];
 
-extern u32 TRKAppendBuffer_ui8(void *buffer, const u8 *data, int count);
 #ifdef __MWERKS__
 /* MetroTRK declares OSReport non-variadically so MWCC omits crclr 6 at the call site. */
 extern void OSReport(const char *);
 #else
 extern void OSReport(const char *, ...);
 #endif
-extern u32 TRKDoSetOption(void *message);
 
 
 static inline void TRKSetBufferUsed(TRKBuffer *msg, BOOL state);

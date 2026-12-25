@@ -1,9 +1,14 @@
 #ifndef DOL_TRK_H
 #define DOL_TRK_H
 
+#include "dol/trk/nub_event.h"
+#include "dol/trk/ds_error.h"
+#include "dol/trk/circle_buffer.h"
 #include "msl/file.h"
 #include "dol/trk/trk_buffer.h"
 #include "types.h"
+
+typedef int DSIOResult;
 
 /* dol/trk/MWCriticalSection_gc.c */
 void MWInitializeCriticalSection(void *section);
@@ -125,9 +130,9 @@ void TRKProcessInput(u32 value);
 s32 TRKInitializeSerialHandler(void);
 int TRKTerminateSerialHandler(void);
 /* dol/trk/support.c */
-u32 HandleOpenFileSupportRequest(const char *name, u8 type, u32 *status, s32 *length);
-s32 HandleCloseFileSupportRequest(void *handle, u32 *ioResult);
-u32 HandlePositionFileSupportRequest(u32 handle, s32 *position, u8 mode, s32 *ioResult);
+u32 HandleOpenFileSupportRequest(const char *name, u8 type, u32 *new_handle, DSIOResult *io_result);
+s32 HandleCloseFileSupportRequest(void *handle, DSIOResult *io_result);
+u32 HandlePositionFileSupportRequest(u32 handle, s32 *position, u8 mode, DSIOResult *io_result);
 /* dol/trk/targcont.c */
 s32 TRKTargetContinue(void);
 /* dol/trk/target_options.c */
@@ -153,5 +158,56 @@ void TRKTargetSetInputPendingPtr(void *ptr);
 /* dol/trk/usr_put.c */
 s32 usr_puts_serial(const char *str);
 void usr_put_initialize(void);
+
+/* dol/trk/CircleBuffer.c */
+s32 CircleBufferReadBytes(CircleBuffer *cb, uintptr_t dest, u32 length);
+s32 CircleBufferWriteBytes(CircleBuffer *cb, void *src, u32 length);
+void CircleBufferInitialize(CircleBuffer *cb, uintptr_t buffer, u32 size);
+u32 CBGetBytesAvailableForRead(CircleBuffer *cb);
+/* dol/trk/dolphin_trk_glue.c */
+extern const u8 EndofProgramInstruction[4];
+extern u8 TRK_Use_BBA;
+/* dol/trk/msgbuf.c */
+extern TRKBuffer gTRKMsgBufs[3];
+/* dol/trk/serpoll.c */
+extern void *gTRKInputPendingPtr;
+extern u32 gTRKFramingState[6];
+/* dol/trk/targimpl.c */
+extern u8 gTRKRestoreFlags[9];
+
+/* dol/trk/msgbuf.c */
+DSError TRKInitializeMessageBuffers(void);
+DSError TRKAppendBuffer_ui8(TRKBuffer *buffer, const u8 *data, int count);
+DSError TRKAppendBuffer(TRKBuffer *msg, const void *data, size_t length);
+DSError TRKReadBuffer(TRKBuffer *msg, void *data, size_t length);
+DSError TRKReadBuffer_ui8(TRKBuffer *buffer, u8 *data, int count);
+DSError TRKAppendBuffer1_ui64(TRKBuffer *buffer, const u64 data);
+DSError TRKReadBuffer1_ui64(TRKBuffer *buffer, u64 *data);
+DSError TRKAppendBuffer_ui32(TRKBuffer *buffer, const u32 *data, int count);
+DSError TRKReadBuffer_ui32(TRKBuffer *buffer, u32 *data, int count);
+/* dol/trk/msghndlr.c */
+DSError TRKDoSetOption(TRKBuffer *message);
+/* dol/trk/nubevent.c */
+DSError TRKInitializeEventQueue(void);
+/* dol/trk/targimpl.c */
+DSError TRKTargetAccessDefault(u32 firstRegister, u32 lastRegister, TRKBuffer *b, size_t *registersLengthPtr, BOOL read);
+DSError TRKTargetAccessExtended1(u32 firstRegister, u32 lastRegister, TRKBuffer *b, size_t *registersLengthPtr, BOOL read);
+DSError TRKTargetAccessARAM(uintptr_t data, u32 start, u32 *length, BOOL read);
+
+/* dol/trk/nubevent.c */
+void TRKDestructEvent(TRKEvent *event);
+/* dol/trk/targimpl.c */
+s32 TRKTargetInterrupt(TRKEvent *event);
+
+/* dol/trk/nubevent.c */
+void TRKConstructEvent(TRKEvent *event, NubEventType type);
+DSError TRKPostEvent(TRKEvent *event);
+
+/* dol/trk/MWCriticalSection_gc.c */
+void MWEnterCriticalSection(struct MWCriticalSection *cs);
+void MWExitCriticalSection(struct MWCriticalSection *cs);
+/* dol/trk/support.c */
+DSError TRKRequestSend(TRKBuffer *request, MessageBufferID *reply_id, int timeout, int retries, BOOL useTimeout);
+DSError TRKSuppAccessFile(u32 file_handle, u8 *data, u32 *count, DSIOResult *io_result, BOOL need_reply, BOOL read);
 
 #endif

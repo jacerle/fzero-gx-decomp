@@ -1,3 +1,14 @@
+#include "game/car_id.h"
+#include "game/race_mode.h"
+#include "game/load_command.h"
+#include "rel/main_rel/ghost_api.h"
+#include "game/sound_id.h"
+#include "dolphin/gx/GXEnum.h"
+#include "game/sprite_flags.h"
+#include "game/main_rel/car_flags.h"
+#include "game/image_id.h"
+#include "game/replay_event_names.h"
+#include "game/inline_math.h"
 #include "rel/main_rel/spline_api.h"
 #include "rel/main_rel/sprite_api.h"
 #include "dol/av.h"
@@ -59,6 +70,12 @@
 #include "rel/main_rel/sel_static_api.h"
 #include "game/language.h"
 
+/* game_progress.ghost_flags, one byte for each course */
+#define STAFF_GHOST_IN_SHOP 0x1
+#define STAFF_GHOST_SEEN 0x2  /* no longer marked as new */
+#define STAFF_GHOST_OWNED 0x4
+#define STAFF_GHOST_BEATEN 0x8
+
 typedef struct {
     u32 bits_0_31;  // 3 loads, 2 stores
     u32 bits_32_63;  // 4 loads, 3 stores
@@ -92,20 +109,15 @@ typedef struct GhostPartIds {
 
 
 void ghost_draw_cars(void);
-extern void bitmap_destroy_heap(s32);
 #include "rel/main_rel/task_manager.h"
 void GhostCalc(void *context);
 void GhostDisp(void *context);
-extern s32 DVDConvertPathToEntrynum(const char *pathPtr);
 void ghost_decode_file(void);
 void ghost_set_selected(s32 index);
 void ghost_read_selected(void);
-extern void av_load_free_texture_list(void *);
-extern CarProgress *game_get_goal_record(u8, f32 *, u8 *);
 void ghost_unpack_pos(u32 *in, u32 *x, u32 *y, u32 *z);
 f32 ghost_unpack_float(const u32 *value);
 void ghost_setup_playback(void);
-extern void car_load_data(void *, void *, s32);
 void ghost_clear_selected(void);
 void ghost_store_selected(void);
 s32 ghost_is_staff_ghost_owned(s32 course);
@@ -133,20 +145,17 @@ void ghost_disp_save_start(void);
 void ghost_disp_save_menu_init(void);
 void ghost_disp_save_menu(void);
 void ghost_disp_decode_selected(void);
-void ghost_write_aram(u32 aramAddr, void *buf, u32 len);
-extern void * car_get_progress(s32);
+void ghost_write_aram(u32 aramAddr, GhostData *buf, u32 len);
+extern CarProgress *car_get_progress(s32 index);
 void ghost_calc_race(void);
 void StoryGhostStartDisp(void);
 void ghost_update_car_body(CarBody *body, s32 index, Vec3 *pos, Vec3 *prev_pos, void *mtx);
-s32 ghost_pack_float(const void *value);
+s32 ghost_pack_float(const f32 *value);
 u32 ghost_is_spin_attack_sample_due(void);
 s32 ghost_eval_pos(s32 i, V3 *out);
 s32 ghost_eval_mtx(s32 i, void *mtx);
 s32 ghost_eval_time_diff(s32 idx, s32 *out);
 void ghost_pack_pos(u32 *out, u32 *x, u32 *y, u32 *z);
-extern void car_calc_part_mtxs_from_joints(void *, void *);
-extern void car_draw_parts(void *, void *, s8, f32);
-extern void car_draw_parts_immediate(void *, void *, s8, f32);
 void ghost_aram_done(uintptr_t request);
 void ghost_make_quats(u32 count, Quat *quats, const u8 *pitch, const s16 *yaw, const u8 *roll);
 extern void mathutil_mtxA_rotate_z(s32 value);
@@ -208,9 +217,6 @@ MemcardFileMenu ghost_file_menu;
 volatile s32 ghost_aram_transfer_done; /* fzgx-allow: S2 set asynchronously by an ARQ callback */
 char ghost_labels[5][0x11];
 s32 ghost_story_start_timer[158];
-
-
-/* fzgx-tu: ghost_init */
 
 
 /* The TU owns its .bss run 0x7B180..0x7E9E8, in retail order (law 14): the explicit-zero scalars come first, in
@@ -284,13 +290,13 @@ GhostFrame *ghost_run_frames;
 
 u8 *ghost_run_keep_flags;
 
-void *ghost_x_spline[5];
+f32 *ghost_x_spline[5];
 
-void *ghost_y_spline[5];
+f32 *ghost_y_spline[5];
 
-void *ghost_z_spline[5];
+f32 *ghost_z_spline[5];
 
-void *ghost_quats[5];
+Quat *ghost_quats[5];
 
 s32 ghost_calc_event;
 
@@ -346,7 +352,7 @@ Mtx34 ghost_draw_mtxs[5];
 
 CarBody ghost_car_bodies[5];
 
-char *ghost_replay_event_names[8] = {"OVERTAKE", "JUMP", "ENEMYHIT", "WALLHIT", "SIDEBYSIDE", "START", "GOAL", "LAP"};
+char *ghost_replay_event_names[8] = REPLAY_EVENT_NAMES;
 
 char *ghost_story_file_names[3] = {"ghost00.bin", "ghost01.bin", "ghost02.bin"};
 
@@ -449,7 +455,7 @@ void ghost_init(void) {
     ghost_title_exit_count = 0;
 }
 
-void ghost_load(TaskManager *a, TaskManager *b, u8 race_type, u8 course) {
+void ghost_load(TaskManager *calc_manager, TaskManager *draw_manager, u8 race_type, u8 course) {
     LoadHandle file1;
     LoadHandle file2;
     char path1[0x100];
@@ -461,12 +467,12 @@ void ghost_load(TaskManager *a, TaskManager *b, u8 race_type, u8 course) {
     mode = mode_current;
     ghost_ms_after_goal = 0;
     ghost_cleared_on_load = 0;
-    if ((mode != MD_STORY || ghost_story_index == -1) && race_type != 2 && race_type != 10) {
+    if ((mode != MD_STORY || ghost_story_index == -1) && race_type != RACE_MODE_TIME_ATTACK && race_type != SELECT_MODE_AX_TIME_ATTACK) {
         ghost_active = 0;
         return;
     }
     if (mode == MD_STORY) {
-        ghost_old_heap = ((u32)OSSetCurrentHeap(game_get_race_heap()));
+        ghost_old_heap = OSSetCurrentHeap(game_get_race_heap());
     }
     ghost_course[0] = course;
     ghost_active = 1;
@@ -480,11 +486,11 @@ void ghost_load(TaskManager *a, TaskManager *b, u8 race_type, u8 course) {
     }
     ghost_calc_event = 0;
     ghost_disp_event = 0;
-    ghost_calc_event_manager = a;
-    ghost_disp_event_manager = b;
-    event_set_manager(a);
+    ghost_calc_event_manager = calc_manager;
+    ghost_disp_event_manager = draw_manager;
+    event_set_manager(calc_manager);
     ghost_calc_event = event_set("GhostCalc", GhostCalc, 0, 0x1D);
-    event_set_manager(b);
+    event_set_manager(draw_manager);
     ghost_disp_event = event_set("GhostDisp", GhostDisp, 0, 0x1A);
     ghost_too_big_to_save = 0;
     ghost_next_state = -1;
@@ -522,9 +528,9 @@ void ghost_load(TaskManager *a, TaskManager *b, u8 race_type, u8 course) {
     }
     ghost_read_selected();
     if (ghost_loaded_count[0] != 0) {
-        ghost_state_id = 0xE;
+        ghost_state_id = GHOST_DECODE_SELECTED;
     } else if (ghost_staff_course[0] != 0xFF || ghost_story_index >= 0) {
-        ghost_state_id = 0x10;
+        ghost_state_id = GHOST_SETUP_PLAYBACK;
     }
     mem_util_set(ghost_positions, 0, 0x3C);
     mem_util_set(ghost_cars, 0, sizeof(ghost_cars));
@@ -545,10 +551,10 @@ void ghost_load(TaskManager *a, TaskManager *b, u8 race_type, u8 course) {
 void GhostCalc(void *context) {
     
     s32 next;
-    if ((s32)ghost_active == 0) return;
+    if (ghost_active == 0) return;
     if (fade_is_active() != 0) return;
     if (mode_current == MD_STORY) {
-        ghost_old_heap = ((u32)OSSetCurrentHeap(game_get_race_heap()));
+        ghost_old_heap = OSSetCurrentHeap(game_get_race_heap());
     }
     next = ghost_next_state;
     if (next >= 0) {
@@ -568,12 +574,12 @@ void GhostCalc(void *context) {
 void GhostDisp(void *context) {
     u32 value;
 
-    if ((s32)ghost_active == 0) {
+    if (ghost_active == 0) {
         return;
     }
 
     if (mode_current == MD_STORY) {
-        value = ((u32)OSSetCurrentHeap(game_get_race_heap()));
+        value = OSSetCurrentHeap(game_get_race_heap());
         ghost_old_heap = value;
     }
 
@@ -609,7 +615,7 @@ void ghost_free(void) {
         return;
     }
     if (mode_current == MD_STORY) {
-        ghost_old_heap = ((u32)OSSetCurrentHeap(game_get_race_heap()));
+        ghost_old_heap = OSSetCurrentHeap(game_get_race_heap());
     }
     ghost_active = 0;
     ghost_free_ptr((void **)&ghost_run_frames, GHOST_LINE(0x353));
@@ -640,10 +646,10 @@ void ghost_free(void) {
             sprintf(carobj_name, "carobj[%d]\n", i);
             ghost_cars[i] = NULL;
         }
-        ghost_free_ptr(&ghost_x_spline[i], GHOST_LINE(0x381));
-        ghost_free_ptr(&ghost_y_spline[i], GHOST_LINE(0x382));
-        ghost_free_ptr(&ghost_z_spline[i], GHOST_LINE(0x383));
-        ghost_free_ptr(&ghost_quats[i], GHOST_LINE(0x384));
+        ghost_free_ptr((void **)&ghost_x_spline[i], GHOST_LINE(0x381));
+        ghost_free_ptr((void **)&ghost_y_spline[i], GHOST_LINE(0x382));
+        ghost_free_ptr((void **)&ghost_z_spline[i], GHOST_LINE(0x383));
+        ghost_free_ptr((void **)&ghost_quats[i], GHOST_LINE(0x384));
         ghost_free_ptr((void **)&ghost_frame_times[i], GHOST_LINE(0x385));
         ghost_free_ptr((void **)&ghost_xs[i], GHOST_LINE(0x386));
         ghost_free_ptr((void **)&ghost_ys[i], GHOST_LINE(0x387));
@@ -657,7 +663,7 @@ void ghost_free(void) {
         ghost_free_ptr((void **)&ghost_records[i], GHOST_LINE(0x395));
     }
     if (car_common_textures != 0) {
-        old_heap = ((u32)OSSetCurrentHeap(game_get_race_heap()));
+        old_heap = OSSetCurrentHeap(game_get_race_heap());
         av_load_free_texture_list(car_common_textures);
         car_common_textures = 0;
         OSSetCurrentHeap(old_heap);
@@ -693,13 +699,6 @@ void ghost_free(void) {
     ghost_run_car = -1;
 }
 
-/* a 16-byte record of the list at .bss 0x7B180+0x16E4 */
-
-/* the 0x440-byte object allocated per slot at +0x1794 */
-
-/* the record game_get_goal_record returns */
-
-
 void ghost_setup_race(s32 is_replay) {
     char save1[0x100];
     char save2[0x100];
@@ -709,9 +708,9 @@ void ghost_setup_race(s32 is_replay) {
     char name[0x20];
     PartSelection parts;
     f32 max_speed;
-    u32 a;
-    u32 b;
-    u32 c;
+    u32 packed_x;
+    u32 packed_y;
+    u32 packed_z;
     u32 last_x_packed;
     u32 last_y_packed;
     u32 last_z_packed;
@@ -720,7 +719,7 @@ void ghost_setup_race(s32 is_replay) {
     u8 slot;
     u32 idx;
     u32 time;
-    s32 ok;
+    s32 usable;
     u8 *marks;
     u32 marked;
     u32 i;
@@ -733,7 +732,7 @@ void ghost_setup_race(s32 is_replay) {
     GhostFrame *recs;
     f32 acc;
     u32 last;
-    MachineRecord *p;
+    MachineRecord *record;
 
     if (ghost_active != 0) {
         if (mode_current == MD_STORY) {
@@ -747,15 +746,15 @@ void ghost_setup_race(s32 is_replay) {
             rec = game_get_goal_record(0, &max_speed, &destroy_count);
             slot = ghost_count;
             time = rec->total_time.sec * 1000 + rec->total_time.min * 60000 + rec->total_time.ms;
-            ok = 0;
+            usable = 0;
             if (slot >= 5 && ghost_last_is_own_run == 0) {
-                ok = 0;
+                usable = 0;
             } else if (ghost_last_is_own_run == 0) {
-                ok = 1;
+                usable = 1;
             } else if (time < ghost_goal_times[slot - 1] && ghost_last_is_own_run != 0) {
-                ok = 1;
+                usable = 1;
             }
-            if (ok) {
+            if (usable) {
                 marked = 0;
                 marks = ghost_run_keep_flags;
                 for (i = 0; i < ghost_run_frame_num; i++) {
@@ -847,10 +846,10 @@ void ghost_setup_race(s32 is_replay) {
                     acc = 0.0f;
                     for (i = 0; i < ghost_frame_nums[slot2] - 1; i++) {
                         ghost_frame_times[slot2][i] = acc;
-                        ghost_unpack_pos(recs[i].pos_packed, &a, &b, &c);
-                        ghost_xs[slot2][i] = ghost_unpack_float(&a);
-                        ghost_ys[slot2][i] = ghost_unpack_float(&b);
-                        ghost_zs[slot2][i] = ghost_unpack_float(&c);
+                        ghost_unpack_pos(recs[i].pos_packed, &packed_x, &packed_y, &packed_z);
+                        ghost_xs[slot2][i] = ghost_unpack_float(&packed_x);
+                        ghost_ys[slot2][i] = ghost_unpack_float(&packed_y);
+                        ghost_zs[slot2][i] = ghost_unpack_float(&packed_z);
                         ghost_pitches[slot2][i] = recs[i].pitch;
                         ghost_yaws[slot2][i] = recs[i].yaw;
                         ghost_rolls[slot2][i] = recs[i].roll;
@@ -871,12 +870,12 @@ void ghost_setup_race(s32 is_replay) {
                     ghost_lap_progress[slot2][last] = recs[last].lap_progress;
                     ghost_goal_times[slot2] = rec->total_time.sec * 1000 + rec->total_time.min * 60000 + rec->total_time.ms;
                     ghost_car_numbers[slot2] = ghost_run_car;
-                    if (ghost_run_car >= 41 && ghost_run_car < 58) {
-                        p = game_get_machine_records_ptr();
+                    if (ghost_run_car >= CAR_GARAGE && ghost_run_car < 58) {
+                        record = game_get_machine_records_ptr();
                         ghost_has_own_parts[slot2] = 1;
-                        ghost_part_ids.parts[slot2][0] = p->parts[0].id;
-                        ghost_part_ids.parts[slot2][1] = p->parts[1].id;
-                        ghost_part_ids.parts[slot2][2] = p->parts[2].id;
+                        ghost_part_ids.parts[slot2][0] = record->parts[0].id;
+                        ghost_part_ids.parts[slot2][1] = record->parts[1].id;
+                        ghost_part_ids.parts[slot2][2] = record->parts[2].id;
                     } else {
                         ghost_has_own_parts[slot2] = 0;
                     }
@@ -901,11 +900,11 @@ void ghost_setup_race(s32 is_replay) {
                 DCInvalidateRange(ghost_parts_cars[i], 3 * sizeof(CarPart));
                 sprintf(pcarobj, "pcarobj[%d]\n", i);
                 if (ghost_count <= 1) {
-                    parts.lod_mask = 1;
+                    parts.lod_mask = 1 << CARLOD_HI;
                 } else if (ghost_count <= 3) {
-                    parts.lod_mask = 2;
+                    parts.lod_mask = 1 << CARLOD_MHI;
                 } else {
-                    parts.lod_mask = 4;
+                    parts.lod_mask = 1 << CARLOD_MLOW;
                 }
                 parts.indices[0] = ghost_part_ids.parts[i][0];
                 parts.indices[1] = ghost_part_ids.parts[i][1];
@@ -922,7 +921,7 @@ void ghost_setup_race(s32 is_replay) {
                     ghost_cars[i]->lod = CARLOD_MLOW;
                 }
                 ghost_cars[i]->parts = ghost_parts_cars[i];
-                ghost_cars[i]->flags = 0x4000000;
+                ghost_cars[i]->flags = CAR_FLAG_CUSTOM;
                 ghost_cars[i]->archive_id = -1;
             } else {
                 if (ghost_cars[i] != NULL) {
@@ -935,15 +934,15 @@ void ghost_setup_race(s32 is_replay) {
                 if (ghost_count <= 1) {
                     ghost_cars[i]->lod = CARLOD_HI;
                     car_init_load_entry_p(ghost_car_numbers[i], ghost_car_load_entry);
-                    ghost_car_load_entry[0].lod_mask = 1;
+                    ghost_car_load_entry[0].lod_mask = 1 << CARLOD_HI;
                 } else if (ghost_count <= 3) {
                     ghost_cars[i]->lod = CARLOD_MHI;
                     car_init_load_entry_e(ghost_car_numbers[i], ghost_car_load_entry);
-                    ghost_car_load_entry[0].lod_mask = 2;
+                    ghost_car_load_entry[0].lod_mask = 1 << CARLOD_MHI;
                 } else {
                     ghost_cars[i]->lod = CARLOD_MLOW;
                     car_init_load_entry_p(ghost_car_numbers[i], ghost_car_load_entry);
-                    ghost_car_load_entry[0].lod_mask = 4;
+                    ghost_car_load_entry[0].lod_mask = 1 << CARLOD_MLOW;
                 }
                 ghost_car_load_entry[0].index = i;
                 DCFlushRange(ghost_cars[i], 0x460);
@@ -976,8 +975,8 @@ void ghost_setup_race(s32 is_replay) {
         for (i = 0; i < ghost_count; i++) {
             burner_free_car_burners(&ghost_car_bodies[i]);
         }
-        ghost_next_state = 0;
-        ghost_state_id = 0;
+        ghost_next_state = GHOST_IDLE;
+        ghost_state_id = GHOST_IDLE;
         if (mode_current == MD_STORY) {
             OSSetCurrentHeap(ghost_old_heap);
         }
@@ -988,14 +987,14 @@ void ghost_set_run_failed(u32 value) {
     ghost_run_failed = value;
 }
 
-// State 11 (save_start) keeps the state to return to; the new state starts at the next GhostCalc.
+// GHOST_SAVE_START keeps the state to return to; the new state starts at the next GhostCalc.
 
 void ghost_request_state(int mode) {
-    if ((int)ghost_active == 0) {
+    if (ghost_active == 0) {
         return;
     }
 
-    if (mode == 11) {
+    if (mode == GHOST_SAVE_START) {
         ghost_saved_state = ghost_state_id;
     }
 
@@ -1005,8 +1004,6 @@ void ghost_request_state(int mode) {
 u32 ghost_get_count(void) {
     return (ghost_active != 0) ? ghost_count : 0;
 }
-
-/* fzgx-tu: ghost_get_pos */
 
 
 void *ghost_get_pos(u32 i) {
@@ -1037,16 +1034,16 @@ void *ghost_get_pos(u32 i) {
     return &ghost_positions[i];
 }
 
-// True while the chosen ghosts are decoded and set up (states 14 to 16).
+// True while the chosen ghosts are decoded and set up.
 
 s32 ghost_is_loading(void) {
-    if ((s32)ghost_active == 0) {
+    if (ghost_active == 0) {
         return 0;
     }
 
-    if (ghost_state_id == 14 ||
-        ghost_state_id == 16 ||
-        ghost_state_id == 15) {
+    if (ghost_state_id == GHOST_DECODE_SELECTED ||
+        ghost_state_id == GHOST_SETUP_PLAYBACK ||
+        ghost_state_id == GHOST_RESET) {
         return 1;
     }
 
@@ -1056,16 +1053,16 @@ s32 ghost_is_loading(void) {
 // True while the ghost save runs.
 
 s32 ghost_is_saving(void) {
-    if ((s32)ghost_active == 0) {
+    if (ghost_active == 0) {
         return 0;
     }
 
     {
         s32 state = ghost_state_id;
 
-        if ((u32)(state - 9) <= 4 ||
-            (u32)(state - 5) <= 2 ||
-            state == 8) {
+        if ((u32)(state - GHOST_SAVE_ERROR) <= GHOST_SAVE_MENU - GHOST_SAVE_ERROR ||
+            (u32)(state - GHOST_SAVE_FILL) <= GHOST_SAVE_WAIT - GHOST_SAVE_FILL ||
+            state == GHOST_SAVE_END) {
             return 1;
         }
     }
@@ -1147,14 +1144,14 @@ void ghost_start_list_load(void) {
     memcard_init_file_lists();
     mem_util_set(&local, 0, sizeof(local));
     mem_util_set(&memcard_files, 0, 0x30);
-    local.file_type = 2;
+    local.file_type = MEMCARD_FILE_GHOST;
     local.buffer = &memcard_files;
-    local.file_types = 4;
+    local.file_types = MEMCARD_LIST_GHOSTS;
 
     if (memcard_is_card_inserted(0) != 0 && memcard_is_card_inserted(1) != 0) {
-        memcard_start_request(4, 2, &local);
+        memcard_start_request(CARD_MODE_LIST_AND_LOAD, CARD_SLOT_ASK, &local);
     } else {
-        memcard_start_request(4, 4, &local);
+        memcard_start_request(CARD_MODE_LIST_AND_LOAD, CARD_SLOT_AUTO, &local);
     }
 
     ghost_list_load_pending = 1;
@@ -1167,77 +1164,80 @@ void ghost_start_list_load(void) {
 }
 
 s32 ghost_update_list_load(void) {
-	s32 j;
-	s32 count;
-	GhostHeader swap_slot;
-	void* tmpbuf;
-	s32 i;
+    s32 j;
+    s32 count;
+    GhostHeader swap_slot;
+    void *tmpbuf;
+    s32 i;
 
-	if (memcard_get_busy_slots() != 0) {
-		return 1;
-	}
+    if (memcard_get_busy_slots() != 0) {
+        return 1;
+    }
 
-	if (ghost_list_load_pending == 0) {
-		return 0;
-	}
+    if (ghost_list_load_pending == 0) {
+        return 0;
+    }
 
-	if (memcard_has_succeeded() == 0) {
-		OSReport("result_code: %d\n", memcard_get_result());
-		ghost_list_load_pending = 0;
-		return 1;
-	}
+    if (memcard_has_succeeded() == 0) {
+        OSReport("result_code: %d\n", memcard_get_result());
+        ghost_list_load_pending = 0;
+        return 1;
+    }
 
-	for (i = 0; i < 127; i++) {
-		if (memcard_files[0][i].size != 0 && memcard_files[0][i].info != 0) {
-			void* src = memcard_files[0][i].info;
-			void* buf;
+    for (i = 0; i < 127; i++) {
+        if (memcard_files[0][i].size != 0 && memcard_files[0][i].info != 0) {
+            GhostHeader *header = memcard_files[0][i].info;
+            void *buf;
 
-			mem_util_copy(&ghost_list[i], src, sizeof(GhostHeader));
+            mem_util_copy(&ghost_list[i], header, sizeof(GhostHeader));
 
-			if (ghost_list_frames[i] != 0) {
-				alloc_free_to_heap(__OSCurrHeap, ghost_list_frames[i], "ghost.c", GHOST_LINE(0x67c));
-			}
+            if (ghost_list_frames[i] != 0) {
+                alloc_free_to_heap(__OSCurrHeap, ghost_list_frames[i], "ghost.c", GHOST_LINE(0x67c));
+            }
 
-			buf = alloc_zeroed_from_heap(__OSCurrHeap, sizeof(GhostFrame) * GHOST_MAX_FRAMES, "ghost.c", GHOST_LINE(0x67e));
-			mem_util_copy(buf, (u8*)src + 0x28, sizeof(GhostFrame) * GHOST_MAX_FRAMES);
-			alloc_free_to_heap(__OSCurrHeap, memcard_files[0][i].info, "ghost.c", GHOST_LINE(0x682));
-			memcard_files[0][i].info = 0;
+            buf = alloc_zeroed_from_heap(__OSCurrHeap, sizeof(GhostFrame) * GHOST_MAX_FRAMES, "ghost.c",
+                GHOST_LINE(0x67e));
+            mem_util_copy(buf, header + 1, sizeof(GhostFrame) * GHOST_MAX_FRAMES);
+            alloc_free_to_heap(__OSCurrHeap, memcard_files[0][i].info, "ghost.c", GHOST_LINE(0x682));
+            memcard_files[0][i].info = 0;
 
-			ghost_list_frames[i] = alloc_zeroed_from_heap(__OSCurrHeap, sizeof(GhostFrame) * GHOST_MAX_FRAMES, "ghost.c", GHOST_LINE(0x685));
-			mem_util_copy(ghost_list_frames[i], buf, sizeof(GhostFrame) * GHOST_MAX_FRAMES);
-			alloc_free_to_heap(__OSCurrHeap, buf, "ghost.c", GHOST_LINE(0x689));
-		} else {
-			mem_util_set(&ghost_list[i], 0, sizeof(GhostHeader));
-			ghost_list_frames[i] = 0;
-		}
-	}
+            ghost_list_frames[i] = alloc_zeroed_from_heap(__OSCurrHeap, sizeof(GhostFrame) * GHOST_MAX_FRAMES,
+                "ghost.c", GHOST_LINE(0x685));
+            mem_util_copy(ghost_list_frames[i], buf, sizeof(GhostFrame) * GHOST_MAX_FRAMES);
+            alloc_free_to_heap(__OSCurrHeap, buf, "ghost.c", GHOST_LINE(0x689));
+        } else {
+            mem_util_set(&ghost_list[i], 0, sizeof(GhostHeader));
+            ghost_list_frames[i] = 0;
+        }
+    }
 
-	count = 0;
-	for (i = 0; i < 127; i++) {
-		if (ghost_list_frames[i] != 0) {
-			count++;
-		}
-	}
+    count = 0;
+    for (i = 0; i < 127; i++) {
+        if (ghost_list_frames[i] != 0) {
+            count++;
+        }
+    }
 
-	for (i = 0; i < count - 1; i++) {
-		for (j = i; j < count; j++) {
-			if (((ghost_list[i].total_time.ms) + ((ghost_list[i].total_time.sec * 1000) + (ghost_list[i].total_time.min * 60000))) >
-				(((ghost_list[j].total_time.sec * 1000) + (60000 * ghost_list[j].total_time.min)) + (ghost_list[j].total_time.ms))) {
-				swap_slot = ghost_list[i];
-				ghost_list[i] = ghost_list[j];
-				ghost_list[j] = swap_slot;
+    for (i = 0; i < count - 1; i++) {
+        for (j = i; j < count; j++) {
+            if ((ghost_list[i].total_time.ms +
+                    ((ghost_list[i].total_time.sec * 1000) + (ghost_list[i].total_time.min * 60000))) >
+                (((ghost_list[j].total_time.sec * 1000) + (60000 * ghost_list[j].total_time.min)) +
+                    ghost_list[j].total_time.ms)) {
+                swap_slot = ghost_list[i];
+                ghost_list[i] = ghost_list[j];
+                ghost_list[j] = swap_slot;
 
-				tmpbuf = ghost_list_frames[i];
-				ghost_list_frames[i] = ghost_list_frames[j];
-				ghost_list_frames[j] = tmpbuf;
-			}
-		}
-	}
+                tmpbuf = ghost_list_frames[i];
+                ghost_list_frames[i] = ghost_list_frames[j];
+                ghost_list_frames[j] = tmpbuf;
+            }
+        }
+    }
 
-	ghost_list_load_pending = 0;
-	return 1;
+    ghost_list_load_pending = 0;
+    return 1;
 }
-
 
 int ghost_count_for_course(void) {
     int result;
@@ -1271,18 +1271,7 @@ int ghost_count_for_course(void) {
 #define GHOST_STAFF_LABELS ghost_staff_labels
 #endif
 
-
-/* squared length of v */
-static inline f32 ghost_vec_len_sq(Vec3 *v) {
-    f32 x = v->x;
-    f32 y = v->y;
-    f32 z = v->z;
-
-    return mathutil_sum_of_sq_3(x, y, z);
-}
-
-void ghost_update_select_menu(void)
-{
+void ghost_update_select_menu(void) {
     FontDrawPacket arrow;
     FontDrawPacket selection;
     FontDrawPacket badge;
@@ -1309,12 +1298,12 @@ void ghost_update_select_menu(void)
 
     panelColor = (GXColor){0xFF, 0xFF, 0xFF, 0xFF};
     if (memcard_get_busy_slots()) return;
-    if ((ghost_list_requested) == 0) return;
+    if (ghost_list_requested == 0) return;
     if (memcard_is_card_inserted(0) == 0 && memcard_is_card_inserted(1) == 0) {
         ghost_store_selected();
         return;
     }
-    if (race_select.course != (ghost_menu_course)) {
+    if (race_select.course != ghost_menu_course) {
         ghost_menu_course = race_select.course;
         ghost_menu_cursor = 0;
         ghost_clear_selected();
@@ -1322,8 +1311,8 @@ void ghost_update_select_menu(void)
     }
     {
         u32 padB, padA;
-        if (((padA = pad_buttons[0].repeat.buttons) & 1) || ((padB = pad_buttons[0].repeat.analog) & 1) ||
-            ((padA >> 1) & 1) || ((padB >> 1) & 1) || ((pad_buttons[0].pressed.buttons >> 9) & 1)) {
+        if (((padA = pad_buttons[0].repeat.buttons) & (1 << PAD_LEFT)) || ((padB = pad_buttons[0].repeat.analog) & (1 << PAD_STICK_LEFT)) ||
+            ((padA >> PAD_RIGHT) & 1) || ((padB >> PAD_STICK_RIGHT) & 1) || ((pad_buttons[0].pressed.buttons >> PAD_B) & 1)) {
             ghost_menu_cursor = 0;
             ghost_clear_selected();
             ghost_menu_top = 0;
@@ -1345,14 +1334,14 @@ void ghost_update_select_menu(void)
     oldTimer = ghost_menu_open_timer;
     ghost_menu_open_timer = oldTimer - 1;
     if (oldTimer > 0) {
-        t = (20 - (ghost_menu_open_timer)) / 2e+01f;
+        t = (20 - ghost_menu_open_timer) / 20.0f;
         if (count < 7) {
             height = count * 244 / 7;
             sprite_draw_frame(&panelColor, 525.0f,
                 (210 - ((244 - height) >> 1)),
                 201.0f * t, t * (height + 10), 0.0208f);
         } else {
-            sprite_draw_frame(&panelColor, 525.0f, 2.1e+02f,
+            sprite_draw_frame(&panelColor, 525.0f, 210.0f,
                 201.0f * t, 254.0f * t, 0.0208f);
         }
         return;
@@ -1368,18 +1357,18 @@ void ghost_update_select_menu(void)
     }
     if (count < 7) {
         height = count * 244 / 7;
-        sprite_draw_frame(&panelColor, 5.2e+02f,
+        sprite_draw_frame(&panelColor, 520.0f,
             (210 - ((244 - height) >> 1)), 211.0f,
             (height + 10), 0.0208f);
         memcard_draw_scroll_bar(0x265, 0x58, 0.0207f, 16.0f,
             height, 0.0f, 1.0f);
     } else {
-        sprite_draw_frame(&panelColor, 5.2e+02f, 2.1e+02f,
+        sprite_draw_frame(&panelColor, 520.0f, 210.0f,
             211.0f, 254.0f, 0.0208f);
         memcard_draw_scroll_bar(0x265, 0x58, 0.0207f, 16.0f,
-            244.0f, (ghost_menu_top) / (f32)count, 7.0f / count);
+            244.0f, ghost_menu_top / (f32)count, 7.0f / count);
     }
-    if ((pad_buttons[0].pressed.buttons >> 10) & 1) {
+    if ((pad_buttons[0].pressed.buttons >> PAD_X) & 1) {
         if (ghost_menu_cursor == 0 && hasStaff) {
             index = 0;
         } else {
@@ -1387,17 +1376,23 @@ void ghost_update_select_menu(void)
             for (index = 0; index < 127; index++) {
                 if (race_select.course == ghost_list[index].course) {
                     if (hasStaff) {
-                        if (matches == (u32)ghost_menu_cursor - 1) { index++; break; }
+                        if (matches == ghost_menu_cursor - 1) {
+                            index++;
+                            break;
+                        }
                     } else {
-                        if (matches == ghost_menu_cursor) { index++; break; }
+                        if (matches == ghost_menu_cursor) {
+                            index++;
+                            break;
+                        }
                     }
                     matches++;
                 }
             }
         }
         marked = index;
-        if (ghost_is_selected(index) == 0) sound_se_play(0xA9011100);
-        else sound_se_play(0xA9011000);
+        if (ghost_is_selected(index) == 0) sound_se_play(SE_DIALOG_DECIDE);
+        else sound_se_play(SE_DIALOG_CANCEL);
         if (ghost_is_selected(marked) == 0) {
             int activeCount = 0;
             for (i = 0; i < 127; i++) {
@@ -1407,25 +1402,25 @@ void ghost_update_select_menu(void)
         }
         ghost_toggle_selected(marked);
     }
-    if (((pad_buttons[0].repeat.buttons >> 3) & 1) || ((pad_buttons[0].repeat.analog >> 3) & 1)) {
-        sound_se_play(0xA9011300);
+    if (((pad_buttons[0].repeat.buttons >> PAD_UP) & 1) || ((pad_buttons[0].repeat.analog >> PAD_STICK_UP) & 1)) {
+        sound_se_play(SE_DIALOG_MOVE);
         ghost_menu_cursor = (ghost_menu_cursor + count - 1) % count;
-    } else if (((pad_buttons[0].repeat.buttons >> 2) & 1) || ((pad_buttons[0].repeat.analog >> 2) & 1)) {
-        sound_se_play(0xA9011300);
+    } else if (((pad_buttons[0].repeat.buttons >> PAD_DOWN) & 1) || ((pad_buttons[0].repeat.analog >> PAD_STICK_DOWN) & 1)) {
+        sound_se_play(SE_DIALOG_MOVE);
         ghost_menu_cursor = (ghost_menu_cursor + count + 1) % count;
     }
     cursor = ghost_menu_cursor;
     if (cursor < ghost_menu_top) ghost_menu_top = cursor;
     if (cursor - ghost_menu_top > 6) ghost_menu_top = cursor - 6;
-    if ((ghost_menu_top) < 0) (ghost_menu_top) = 0;
-    if (ghost_menu_top > count - 7) (ghost_menu_top) = count - 7;
+    if (ghost_menu_top < 0) ghost_menu_top = 0;
+    if (ghost_menu_top > count - 7) ghost_menu_top = count - 7;
     if (count > 7) {
-        if ((ghost_menu_top) > 0) {
+        if (ghost_menu_top > 0) {
             arrow = sprite_default_packet;
-            arrow.image = 0x9A00;
+            arrow.image = BMP_SEL_ARROW;
             arrow.x = 524.0f;
             arrow.y = 84.0f;
-            arrow.flags = 10;
+            arrow.flags = SPRITE_CENTER;
             arrow.color = (GXColor){0x00, 0xFF, 0xFF, 0x00};
             arrow.rotation_z = 0x4000;
             arrow.scale_x *= 0.4000000059604645 + 0.20000000298023224 * PPC_FABS(mathutil_sin((game_frame_count << 9)));
@@ -1435,10 +1430,10 @@ void ghost_update_select_menu(void)
         }
         if (ghost_menu_top < count - 7) {
             arrow = sprite_default_packet;
-            arrow.image = 0x9A00;
+            arrow.image = BMP_SEL_ARROW;
             arrow.x = 524.0f;
             arrow.y = 336.0f;
-            arrow.flags = 10;
+            arrow.flags = SPRITE_CENTER;
             arrow.color = (GXColor){0x00, 0xFF, 0xFF, 0x00};
             arrow.rotation_z = -0x4000;
             arrow.scale_x *= 0.4000000059604645 + 0.20000000298023224 * PPC_FABS(mathutil_sin((game_frame_count << 9)));
@@ -1448,11 +1443,11 @@ void ghost_update_select_menu(void)
         }
     }
     selection = sprite_default_packet;
-    selection.image = 18;
+    selection.image = BMP_WHITE_MASK8X8;
     selection.scale_x = 23.7f;
     selection.scale_y = 4.26f;
     selection.x = 419.0f;
-    selection.y = (88 + (ghost_menu_cursor - (ghost_menu_top)) * 35);
+    selection.y = 88 + (ghost_menu_cursor - ghost_menu_top) * 35;
     selection.alpha = 0.7f;
     selectionColor = (GXColor){0xFF, 0xFF, 0x00, 0xFF};
     selectionColor.b = 127.0 + 128.0 * PPC_FABS(mathutil_sin((game_frame_count << 9)));
@@ -1466,7 +1461,7 @@ void ghost_update_select_menu(void)
     font_set_z(0.0201f);
 #if VERSION != VERSION_JPN
     if (main_language != LANGUAGE_JAPANESE) {
-        font_enable_flags(0x80000000);
+        font_enable_flags(FONT_PROPORTIONAL);
         font_set_space_scale(0.5f);
         font_set_spacing(0.0f, 0.0f);
     }
@@ -1498,12 +1493,12 @@ void ghost_update_select_menu(void)
                     font_printf("%02d:%02d:%03d", (staff_index >> 20) & 255, (staff_index >> 12) & 255, staff_index & 4095);
                     if (ghost_is_staff_ghost_beaten(race_select.course)) {
                         badge = sprite_default_packet;
-                        badge.image = 0xA107;
-                        badge.flags = 10;
+                        badge.image = BMP_SELGF_LEVEL;
+                        badge.flags = SPRITE_CENTER;
                         badge.u0 = 0.5f;
                         badge.u1 = 0.75f;
                         badge.x = VERSION_SELECT(527.0f, 485.0f, 527.0f);
-                        badge.y = (row + VERSION_SELECT(99, 112, 99));
+                        badge.y = row + VERSION_SELECT(99, 112, 99);
                         pulse = CLAMP_LOW_FIRST(PPC_FABS(mathutil_sin(game_frame_count << 9)), 0.1, 1.0);
                         badge.scale_x = 0.8999999761581421 * (0.25 * pulse);
                         badge.scale_y = 0.9f;
@@ -1521,9 +1516,15 @@ void ghost_update_select_menu(void)
                     for (index = 0; index < 127; index++) {
                         if (race_select.course == ghost_list[index].course) {
                             if (hasStaff) {
-                                if (matches == current - 1) { index++; break; }
+                                if (matches == current - 1) {
+                                    index++;
+                                    break;
+                                }
                             } else {
-                                if (matches == current) { index++; break; }
+                                if (matches == current) {
+                                    index++;
+                                    break;
+                                }
                             }
                             matches++;
                         }
@@ -1536,7 +1537,7 @@ void ghost_update_select_menu(void)
                         }
                         if (ghost_list[index - 1].is_used) {
                             font_set_pos(425.0f, (row + 92));
-                            if (ghost_list[index - 1].car >= 0x29 && ghost_list[index - 1].car < 0x3a)
+                            if (ghost_list[index - 1].car >= CAR_GARAGE && ghost_list[index - 1].car < 0x3a)
                                 font_printf("%s", ghost_original_machine_labels[main_language]);
                             else
                                 font_printf("%s", car_get_name(ghost_list[index - 1].car, (s16)main_language, name));
@@ -1565,17 +1566,15 @@ s32 ghost_is_list_requested(void) {
 }
 
 
-/* fzgx-tu: ghost_store_selected */
-
-
 /* the retail TU's .data up to this function's last string: MWCC addresses it off one section base */
 
 
-#define FREE_BUF(arr, line)                                         \
-    if (arr[i] != NULL) {                                           \
-        alloc_free_to_heap(__OSCurrHeap, arr[i], "ghost.c", line);           \
-        arr[i] = NULL;                                              \
+static inline void ghost_free_buffer(void **buffer, s32 line) {
+    if (*buffer != NULL) {
+        alloc_free_to_heap(__OSCurrHeap, *buffer, "ghost.c", line);
+        *buffer = NULL;
     }
+}
 
 void ghost_store_selected(void)
 {
@@ -1584,7 +1583,7 @@ void ghost_store_selected(void)
     char textC[256];
     RaceSelect *state;
     GhostHeader *rec;
-    GhostData *p;
+    GhostData *ghost;
     u32 i;
     u32 n;
 
@@ -1600,15 +1599,15 @@ void ghost_store_selected(void)
     }
 
     for (i = 0; i < 5; i++) {
-        FREE_BUF(ghost_frame_times, GHOST_LINE(0x85a))
-        FREE_BUF(ghost_xs, GHOST_LINE(0x85b))
-        FREE_BUF(ghost_ys, GHOST_LINE(0x85c))
-        FREE_BUF(ghost_zs, GHOST_LINE(0x85d))
-        FREE_BUF(ghost_pitches, GHOST_LINE(0x85e))
-        FREE_BUF(ghost_yaws, GHOST_LINE(0x85f))
-        FREE_BUF(ghost_rolls, GHOST_LINE(0x860))
-        FREE_BUF(ghost_laps, GHOST_LINE(0x861))
-        FREE_BUF(ghost_lap_progress, GHOST_LINE(0x862))
+        ghost_free_buffer((void **)&ghost_frame_times[i], GHOST_LINE(0x85a));
+        ghost_free_buffer((void **)&ghost_xs[i], GHOST_LINE(0x85b));
+        ghost_free_buffer((void **)&ghost_ys[i], GHOST_LINE(0x85c));
+        ghost_free_buffer((void **)&ghost_zs[i], GHOST_LINE(0x85d));
+        ghost_free_buffer((void **)&ghost_pitches[i], GHOST_LINE(0x85e));
+        ghost_free_buffer((void **)&ghost_yaws[i], GHOST_LINE(0x85f));
+        ghost_free_buffer((void **)&ghost_rolls[i], GHOST_LINE(0x860));
+        ghost_free_buffer((void **)&ghost_laps[i], GHOST_LINE(0x861));
+        ghost_free_buffer((void **)&ghost_lap_progress[i], GHOST_LINE(0x862));
         sprintf(textB, "save_\?\?\?[%d]\n", i);
     }
 
@@ -1630,12 +1629,12 @@ void ghost_store_selected(void)
             ghost_car_numbers[n] = rec->car;
             ghost_has_own_parts[n] = rec->has_parts;
             ghost_part_ids.parts[n][2] = rec->booster;
-            p = alloc_zeroed_from_heap(__OSCurrHeap, 0x3ec0, "ghost.c", GHOST_LINE(0x87f));
-            mem_util_set(p, 0, sizeof(GhostData));
-            p->header = *rec;
-            mem_util_copy(p->frames, ghost_list_frames[i], rec->frame_num << 4);
-            ghost_write_aram(0xf24000 + ghost_count * 0x3ec0, p, 0x3ec0);
-            alloc_free_to_heap(__OSCurrHeap, p, "ghost.c", GHOST_LINE(0x895));
+            ghost = alloc_zeroed_from_heap(__OSCurrHeap, 0x3ec0, "ghost.c", GHOST_LINE(0x87f));
+            mem_util_set(ghost, 0, sizeof(GhostData));
+            ghost->header = *rec;
+            mem_util_copy(ghost->frames, ghost_list_frames[i], rec->frame_num << 4);
+            ghost_write_aram(0xf24000 + ghost_count * 0x3ec0, ghost, 0x3ec0);
+            alloc_free_to_heap(__OSCurrHeap, ghost, "ghost.c", GHOST_LINE(0x895));
             ghost_count++;
         }
     }
@@ -1655,7 +1654,6 @@ void ghost_store_selected(void)
     ghost_clear_selected();
 }
 
-#undef FREE_BUF
 
 void ghost_calc_idle(void) {
 }
@@ -1665,6 +1663,11 @@ void ghost_disp_idle(void) {
 
 void ghost_calc_start(void)
 {
+    s32 *pd;
+    Car **pa;
+    CarBody *pe;
+    CarPart **pc;
+    u32 i;
     
 
     ghost_run_is_finished = 0;
@@ -1685,33 +1688,30 @@ void ghost_calc_start(void)
         ghost_run_time = 0;
         ghost_run_keep_next_frame = 0;
         ghost_calc_race();
-        ghost_next_state = 2;
+        ghost_next_state = GHOST_RACE;
         ghost_run_kept_num = 0;
         ghost_spin_attack_frames = 0;
     } else {
-        ghost_next_state = 3;
+        ghost_next_state = GHOST_PLAY;
     }
-    {
-        s32 *pd = ghost_has_own_parts;
-        Car **pa = ghost_cars;
-        CarBody *pe = &ghost_car_bodies[0];
-        CarPart **pc = ghost_parts_cars;
-        u32 i;
-        for (i = 0; i < ghost_count; i++) {
-            if (*pd == 0) {
-                burner_set_new_burner_brightness(0.3f);
-                burner_create_car_burners(pe, &(*pa)->fmi);
-                burner_set_new_burner_brightness(0.0f);
-            } else {
-                burner_set_new_burner_brightness(0.3f);
-                burner_create_car_burners(pe, &(*pc)[2].fmi);
-                burner_set_new_burner_brightness(0.0f);
-            }
-            pd++;
-            pa++;
-            pe++;
-            pc++;
+    pd = ghost_has_own_parts;
+    pa = ghost_cars;
+    pe = &ghost_car_bodies[0];
+    pc = ghost_parts_cars;
+    for (i = 0; i < ghost_count; i++) {
+        if (*pd == 0) {
+            burner_set_new_burner_brightness(0.3f);
+            burner_create_car_burners(pe, &(*pa)->fmi);
+            burner_set_new_burner_brightness(0.0f);
+        } else {
+            burner_set_new_burner_brightness(0.3f);
+            burner_create_car_burners(pe, &(*pc)[2].fmi);
+            burner_set_new_burner_brightness(0.0f);
         }
+        pd++;
+        pa++;
+        pe++;
+        pc++;
     }
 }
 
@@ -1719,14 +1719,10 @@ void ghost_disp_start(void) {
     StoryGhostStartDisp();
 }
 
-/* Data-ownership blocker: this block is scheduled against a declared 0x3BDC-byte object, which the
-   8-byte (*&ghost_run_time) in globals.h cannot give it (step 2 splits the objects). */
-
-
 /* game/vec3.h: inlined above */
 
 void ghost_calc_race(void) {
-        u32 frame_num;
+    u32 frame_num;
     u32 record_size;
     u32 car_flags;
     CarBody *car;
@@ -1749,14 +1745,14 @@ void ghost_calc_race(void) {
     if (frame_num >= 28800 || record_size > 16000) {
         ghost_too_big_to_save = 1;
     } else {
-        ghost_buffer_free_ratio = 1.0f - record_size / 1.6e+04f;
+        ghost_buffer_free_ratio = 1.0f - record_size / 16000.0f;
         car = car_get_body(0);
-        if ((car->flags & 4) != 0) {
+        if ((car->flags & BODY_LONG_AIRBORNE) != 0) {
             ghost_airborne_frames++;
         } else {
             ghost_airborne_frames = 0;
         }
-        if ((car->flags & 8) != 0) {
+        if ((car->flags & BODY_SPIN_ATTACK) != 0) {
             ghost_spin_attack_frames++;
         } else if (ghost_spin_attack_frames != 0) {
             ghost_spin_attack_frames = 0;
@@ -1765,7 +1761,7 @@ void ghost_calc_race(void) {
             *ghost_run_next_keep_flag = 1;
         } else {
             car_flags = car->flags;
-            if ((car_flags & 4) != 0 && (s32)ghost_airborne_frames < 3) {
+            if ((car_flags & BODY_LONG_AIRBORNE) != 0 && (s32)ghost_airborne_frames < 3) {
                 for (frame = ghost_run_time - 14; frame < ghost_run_time - 10; frame++) {
                     if ((s32)frame > 0) {
                         *(u8 *)(((uintptr_t)ghost_run_keep_flags) + frame) = 1;
@@ -1774,16 +1770,15 @@ void ghost_calc_race(void) {
                 ghost_run_keep_next_frame = 1;
                 *ghost_run_next_keep_flag = 1;
             } else {
-                if ((car_flags & 0x800000) != 0 || (car_flags & 0x10) != 0) {
-                    momentum_len = mathutil_sqrt(ghost_vec_len_sq(&car->momentum));
-                    {
-                    f64 speed = momentum_len / car->mass;
+                if ((car_flags & BODY_HIT_WALL) != 0 || (car_flags & BODY_LANDED) != 0) {
+                    f64 speed;
+                    momentum_len = mathutil_sqrt(vec3_len_sq(&car->momentum));
+                    speed = momentum_len / car->mass;
                     if (216.0 * speed > 500.0) {
                         ghost_run_keep_next_frame = 1;
                         *ghost_run_next_keep_flag = 1;
                         /* Goto: this successful speed test skips the remaining flag tests. */
                         goto packed_flag;
-                    }
                     }
                 }
                 if (car->restart_timer == 60) {
@@ -1797,7 +1792,7 @@ void ghost_calc_race(void) {
                 }
             }
         }
-packed_flag:
+    packed_flag:
         if (*ghost_run_next_keep_flag != 0) {
             ghost_run_kept_num++;
         }
@@ -1815,7 +1810,7 @@ packed_flag:
 
         lap_progress = ghost_player_progress->lap_distance / ghost_player_progress->course_length;
         ghost_player_lap_progress = lap_progress;
-        if (0.8 < lap_progress &&ghost_previous_lap_progress < 0.2) {
+        if (0.8 < lap_progress && ghost_previous_lap_progress < 0.2) {
             ghost_player_lap--;
         } else if (0.8 < ghost_previous_lap_progress && lap_progress < 0.2) {
             ghost_player_lap++;
@@ -1829,7 +1824,7 @@ packed_flag:
         ghost_run_last_sample_time = ghost_run_time;
         ghost_run_time++;
 
-        if (ghost_state_id == 2) {
+        if (ghost_state_id == GHOST_RACE) {
             for (i = 0; i < ghost_count; i++) {
                 ghost_eval_mtx(i, &ghost_matrices[i]);
                 ghost_eval_pos(i, &ghost_car_positions[i]);
@@ -1847,7 +1842,7 @@ packed_flag:
                     mem_util_set(&ghost_car_bodies[i], 0, sizeof(CarBody));
                 }
             }
-            if ((*(u32 *)car & 0x40000) != 0) {
+            if ((car->flags & BODY_LAP_DONE) != 0) {
                 s32 currentLap;
                 if ((s8)ghost_previous_lap != (currentLap = ghost_player_lap)) {
                     lap_count = ghost_lap_count;
@@ -1879,8 +1874,6 @@ packed_flag:
 #undef LAYOUT_CHECK_JOIN
 #undef CHECK_SIZE
 #undef CHECK_OFFSET
-
-/* fzgx-tu: ghost_disp_race */
 
 
 /* the retail TU .data ahead of the string literals */
@@ -1969,11 +1962,11 @@ void ghost_disp_race(void) {
             }
             camera_get_view_pos((u8)camera_get_current_view(), &cam);
             psvec_sub(&pos, &cam, &cam);
-            len = mathutil_sqrt(ghost_vec_len_sq(&cam));
+            len = mathutil_sqrt(vec3_len_sq(&cam));
             mathutil_vec_normalize_len(&cam);
             psvec_scale(&cam, 0.05f, &cam);
             psvec_add(&pos, &cam, &cam);
-            objput_set_z_mode(1, 3, 1);
+            objput_set_z_mode(1, GX_LEQUAL, 1);
             mathutil_mtxA_from_mtxB();
             mathutil_mtxA_translate(&cam);
             mathutil_mtxA_mult_right(mtx.m);
@@ -1998,7 +1991,7 @@ void ghost_disp_race(void) {
             }
             d = 1.0f;
             objput_set_mul_color(d, d, d, d);
-            objput_set_z_mode(1, 3, 1);
+            objput_set_z_mode(1, GX_LEQUAL, 1);
             camera_get_view_pos((u8)camera_get_current_view(), &cam);
             {
                 f32 dist = mathutil_vec_distance_sq(&cam, &pos);
@@ -2025,7 +2018,7 @@ void ghost_disp_race(void) {
                 }
             }
             if (ghost_playback_frames[i] < 60) {
-                fade *= ghost_playback_frames[i] / 6e+01f;
+                fade *= ghost_playback_frames[i] / 60.0f;
             }
             objput_set_alpha(fade);
             av_material_set_blend_override(4, 1);
@@ -2038,13 +2031,13 @@ void ghost_disp_race(void) {
             }
             if (ghost_cars[i] != NULL) {
                 mathutil_mtxA_to_mtx(mtx.m);
-                if (ghost_cars[i]->flags & 0x4000000) {
+                if (ghost_cars[i]->flags & CAR_FLAG_CUSTOM) {
                     if (ghost_cars[i]->parts == NULL) {
                         return;
                     }
                     parts_draw_car_immediate(ghost_cars[i]->parts, lod, fade);
                 } else {
-                    if (ghost_cars[i]->kind >= 41) {
+                    if (ghost_cars[i]->kind >= CAR_GARAGE) {
                         OSPanic("ghost.c", GHOST_LINE(2845), "type is invalid\n");
                     }
                     objput_draw_model_immediate(*ghost_cars[i]->lods[lod].models);
@@ -2057,7 +2050,7 @@ void ghost_disp_race(void) {
             av_material_reset_blend_override();
             d = 1.0f;
             objput_set_mul_color(d, d, d, d);
-            objput_set_z_mode(1, 3, 1);
+            objput_set_z_mode(1, GX_LEQUAL, 1);
         }
     }
 
@@ -2073,9 +2066,9 @@ void ghost_disp_race(void) {
         if (ghost_count != 0) {
             font_reset();
             font_enable_shadow();
-            font_set_align(2);
-            font_set_type(10);
-            font_enable_flags(0x80000000);
+            font_set_align(TEXT_RIGHT);
+            font_set_type(FONT_RAC_ASC_TIME_NUM);
+            font_enable_flags(FONT_PROPORTIONAL);
             if (ghost_ms_after_goal != 0) {
                 if (ghost_time_diff > 0) {
                     GXColor color = {0xBF, 0x40, 0x40, 0x00};
@@ -2100,7 +2093,7 @@ void ghost_disp_race(void) {
                 }
             }
             font_set_scale(0.5f * SCREEN_SCALE, 0.5f * SCREEN_SCALE);
-            font_set_pos(sprite_to_viewport_x(617.0f), sprite_to_viewport_y(2.7e+02f));
+            font_set_pos(sprite_to_viewport_x(617.0f), sprite_to_viewport_y(270.0f));
             font_printf("%c%02d<%02d=%03d", SIGN_CHAR(ghost_time_diff),
                        PPC_ABS(ghost_time_diff) / 60000, PPC_ABS(ghost_time_diff) % 60000 / 1000, PPC_ABS(ghost_time_diff) % 1000);
         }
@@ -2109,7 +2102,7 @@ void ghost_disp_race(void) {
         if (ghost_lap_time_diff_timer % 20 > 7) {
             font_reset();
             font_enable_shadow();
-            font_set_align(9);
+            font_set_align(TEXT_CENTER | TEXT_MIDDLE);
             if (ghost_lap_time_diff_timer > 165) {
                 alpha = (180 - ghost_lap_time_diff_timer) / 15.0f;
             } else if (ghost_lap_time_diff_timer < 15) {
@@ -2117,8 +2110,8 @@ void ghost_disp_race(void) {
             } else {
                 alpha = 1.0f;
             }
-            font_set_type(10);
-            font_enable_flags(0x80000000);
+            font_set_type(FONT_RAC_ASC_TIME_NUM);
+            font_enable_flags(FONT_PROPORTIONAL);
             if (ghost_lap_time_diff > 0) {
                 GXColor color = {0xFF, 0x80, 0x80, 0x00};
                 font_set_color(color);
@@ -2131,7 +2124,7 @@ void ghost_disp_race(void) {
             }
             font_set_scale(alpha * SCREEN_SCALE, SCREEN_SCALE);
             font_set_alpha(0.5f * alpha);
-            font_set_pos(sprite_to_viewport_x(3.2e+02f), sprite_to_viewport_y(2.4e+02f));
+            font_set_pos(sprite_to_viewport_x(320.0f), sprite_to_viewport_y(240.0f));
             font_printf("%c%02d<%02d=%03d", SIGN_CHAR(ghost_lap_time_diff),
                        PPC_ABS(ghost_lap_time_diff) / 60000, PPC_ABS(ghost_lap_time_diff) % 60000 / 1000, PPC_ABS(ghost_lap_time_diff) % 1000);
         }
@@ -2141,7 +2134,6 @@ void ghost_disp_race(void) {
     }
 }
 
-#undef gclamp
 #undef gfade
 #undef SCREEN_SCALE
 #undef SIGN_CHAR
@@ -2166,10 +2158,7 @@ void ghost_calc_play(void) {
 }
 
 
-/* Data-ownership blocker: this block is scheduled against a declared 0x3BDC-byte object, which the
-   8-byte (*&ghost_run_time) in globals.h cannot give it (step 2 splits the objects). */
-
-static inline f32 ghost_fade_by_dist_sq(f32 value) { return 2.0f*(CLAMP_LOW_FIRST(value-15.0f, 0.0f, 5e+01f)/35.0f); }
+static inline f32 ghost_fade_by_dist_sq(f32 value) { return 2.0f*(CLAMP_LOW_FIRST(value-15.0f, 0.0f, 50.0f)/35.0f); }
 
 void ghost_draw_cars(void) {
     s32 best;
@@ -2211,11 +2200,11 @@ void ghost_draw_cars(void) {
             objput_set_mul_color(d, d, d, d);
             camera_get_view_pos((u8)camera_get_current_view(), &cam);
             psvec_sub(&pos, &cam, &cam);
-            len = mathutil_sqrt(ghost_vec_len_sq(&cam));
+            len = mathutil_sqrt(vec3_len_sq(&cam));
             mathutil_vec_normalize_len(&cam);
             psvec_scale(&cam, 0.05f, &cam);
             psvec_add(&pos, &cam, &cam);
-            objput_set_z_mode(1, 3, 1);
+            objput_set_z_mode(1, GX_LEQUAL, 1);
             mathutil_mtxA_from_mtxB();
             mathutil_mtxA_translate(&cam);
             mathutil_mtxA_mult_right(mtx.m);
@@ -2240,7 +2229,7 @@ void ghost_draw_cars(void) {
             }
             d = 0.0f;
             objput_set_mul_color(d, d, d, d);
-            objput_set_z_mode(1, 3, 1);
+            objput_set_z_mode(1, GX_LEQUAL, 1);
             camera_get_view_pos((u8)camera_get_current_view(), &cam);
             {
                 f32 dist = mathutil_vec_distance_sq(&cam, &pos);
@@ -2261,13 +2250,13 @@ void ghost_draw_cars(void) {
             if (ghost_cars[i] != NULL) {
                 model = ghost_cars[i]->lod;
                 mathutil_mtxA_to_mtx(base_mtx.m);
-                if (ghost_cars[i]->flags & 0x4000000) {
+                if (ghost_cars[i]->flags & CAR_FLAG_CUSTOM) {
                     if (ghost_cars[i]->parts == NULL) {
                         return;
                     }
                     parts_draw_car_immediate(ghost_cars[i]->parts, model, fade);
                 } else {
-                    if (ghost_cars[i]->kind >= 41) {
+                    if (ghost_cars[i]->kind >= CAR_GARAGE) {
                         OSPanic("ghost.c", GHOST_LINE(3173), "type is invalid\n");
                     }
                     objput_draw_model_immediate(*ghost_cars[i]->lods[model].models);
@@ -2280,14 +2269,10 @@ void ghost_draw_cars(void) {
             av_material_reset_blend_override();
             d = 1.0f;
             objput_set_mul_color(d, d, d, d);
-            objput_set_z_mode(1, 3, 1);
+            objput_set_z_mode(1, GX_LEQUAL, 1);
         }
     }
 }
-
-/* Data-ownership blocker: this block is scheduled against a declared 0x3BDC-byte object, which the
-   8-byte (*&ghost_run_time) in globals.h cannot give it (step 2 splits the objects). */
-
 
 void ghost_calc_finish(void)
 {
@@ -2309,24 +2294,23 @@ void ghost_calc_finish(void)
     u32 ptime;
     u32 rtime;
     u32 i;
-    union { u8 *slot; Car **objs; } cursor;
-    union { CarPart **items; CarBody *ghost; } otherCursor;
+    Car **cars;
+    CarPart **parts;
+    CarBody *bodies;
     s32 j;
     s32 count;
     s32 f;
     u8 *keep_flags;
-    if ((s32)ghost_active != 0 &&ghost_run_next_frame != 0 ) {
+    if (ghost_active != 0 &&ghost_run_next_frame != 0 ) {
         if ((s32)ghost_run_is_finished != 0) {
-            ghost_next_state = 0;
+            ghost_next_state = GHOST_IDLE;
         } else {
             i = 0;
-            cursor.slot = (u8 *)ghost_draw_mtxs;
             for (; i < 5; i++) {
-                mem_util_set(cursor.slot, 0, 0x30);
-                cursor.slot += 0x30;
+                mem_util_set(&ghost_draw_mtxs[i], 0, sizeof(Mtx34));
             }
             if (mode_current == MD_STORY) {
-                if ((s32)ghost_story_index >= 0 && (s32)ghost_run_failed == 0) {
+                if (ghost_story_index >= 0 && ghost_run_failed == 0) {
                     goal_record = game_get_goal_record(0, &speed, &destroy_count);
                     ptime = (goal_record->total_time.min * 60000 + goal_record->total_time.sec * 1000 + goal_record->total_time.ms) ;
                     rec = ghost_records[0];
@@ -2335,13 +2319,13 @@ void ghost_calc_finish(void)
                     } else {
                         ghost_result = 1;
                     }
-                } else if ((s32)ghost_run_failed != 0) {
+                } else if (ghost_run_failed != 0) {
                     ghost_result = 0;
                 } else if (ghost_count == 0) {
                     ghost_result = 0;
                 }
             } else {
-                if (ghost_count != 0 && (s32)ghost_run_failed == 0) {
+                if (ghost_count != 0 && ghost_run_failed == 0) {
                     goal_record = game_get_goal_record(0, &speed, &destroy_count);
                     ptime = (goal_record->total_time.min * 60000 + goal_record->total_time.sec * 1000 + goal_record->total_time.ms) ;
                     count = ghost_count;
@@ -2353,7 +2337,7 @@ void ghost_calc_finish(void)
                             ghost_result = 3;
                         }
                     }
-                } else if ((s32)ghost_run_failed != 0) {
+                } else if (ghost_run_failed != 0) {
                     ghost_result = 0;
                 } else if (ghost_count == 0) {
                     ghost_result = 0;
@@ -2362,7 +2346,7 @@ void ghost_calc_finish(void)
             if (ghost_staff_course[0] != 0xff) {
                 goal_record = game_get_goal_record(0, &speed, &destroy_count);
                 ptime = (goal_record->total_time.min * 60000 + goal_record->total_time.sec * 1000 + goal_record->total_time.ms) ;
-                if ((s32)ghost_last_is_own_run != 0) {
+                if (ghost_last_is_own_run != 0) {
                     recs = ghost_records;
                     recs += ghost_count;
                     rec = recs[-2];
@@ -2410,36 +2394,34 @@ void ghost_calc_finish(void)
             ghost_run_finished = 1;
             ghost_run_car = 0;
             body = car_get_body(0);
-            if (body != ((void *)0) ) {
+            if (body != NULL) {
                 ghost_run_car = body->kind;
             }
-            cursor.objs = ghost_cars;
-            otherCursor.items = ghost_parts_cars;
-            {
-                for (i = 0; i < 5; i++) {
-                    if (cursor.objs[i] != ((void *)0) ) {
-                        if (cursor.objs[i]->archive_id != -1) {
-                            ArchiveFreeARC(cursor.objs[i]->archive_id);
-                            cursor.objs[i]->archive_id = -1;
-                        }
-                        car_free(cursor.objs[i]);
-                        alloc_free_to_heap(__OSCurrHeap, cursor.objs[i], "ghost.c", GHOST_LINE(0xd89));
-                        sprintf(objName, "carobj[%d]\n", i);
-                        cursor.objs[i] = ((void *)0) ;
+            cars = ghost_cars;
+            parts = ghost_parts_cars;
+            for (i = 0; i < 5; i++) {
+                if (cars[i] != NULL) {
+                    if (cars[i]->archive_id != -1) {
+                        ArchiveFreeARC(cars[i]->archive_id);
+                        cars[i]->archive_id = -1;
                     }
-                    if (otherCursor.items[i] != ((void *)0) ) {
-                        parts_free_car(otherCursor.items[i]);
-                        alloc_free_to_heap(__OSCurrHeap, otherCursor.items[i], "ghost.c", GHOST_LINE(0xd93));
-                        sprintf(itemName, "pcarobj[%d]\n", i);
-                        otherCursor.items[i] = ((void *)0) ;
-                    }
+                    car_free(cars[i]);
+                    alloc_free_to_heap(__OSCurrHeap, cars[i], "ghost.c", GHOST_LINE(0xd89));
+                    sprintf(objName, "carobj[%d]\n", i);
+                    cars[i] = NULL;
+                }
+                if (parts[i] != NULL) {
+                    parts_free_car(parts[i]);
+                    alloc_free_to_heap(__OSCurrHeap, parts[i], "ghost.c", GHOST_LINE(0xd93));
+                    sprintf(itemName, "pcarobj[%d]\n", i);
+                    parts[i] = NULL;
                 }
             }
-            otherCursor.ghost = ghost_car_bodies;
+            bodies = ghost_car_bodies;
             for (i = 0; i < ghost_count; i++) {
-                burner_free_car_burners(&otherCursor.ghost[i]);
+                burner_free_car_burners(&bodies[i]);
             }
-            ghost_next_state = 0;
+            ghost_next_state = GHOST_IDLE;
         }
     }
     return;
@@ -2451,11 +2433,6 @@ void ghost_disp_finish(void) {
 
 void ghost_calc_save_start(void) {
 }
-
-/* a 16-byte record of the buffer at ghost_old_heap+0x8 */
-
-/* local view of ghost_file_menu */
-
 
 void ghost_disp_save_start(void) {
     u8 *flags;
@@ -2480,7 +2457,7 @@ void ghost_disp_save_start(void) {
         }
         ghost_eval_mtx(i, ghost_body_matrices[i]);
         ghost_eval_pos(i, &ghost_body_positions[i]);
-        ghost_update_car_body( &ghost_car_bodies[i], i, &ghost_body_positions[i], &ghost_car_positions[i], ghost_body_matrices[i]);
+        ghost_update_car_body(&ghost_car_bodies[i], i, &ghost_body_positions[i], &ghost_car_positions[i], ghost_body_matrices[i]);
     }
     ghost_draw_cars();
 
@@ -2522,16 +2499,16 @@ void ghost_disp_save_start(void) {
 
     ghost_save_error_cause = 0;
     if (ghost_too_big_to_save != 0) {
-        ghost_state_id = 9;
+        ghost_state_id = GHOST_SAVE_ERROR;
     } else {
         mem_util_set(&ghost_file_menu, 0, sizeof(ghost_file_menu));
         ghost_clear_list(0);
         ghost_clear_list(1);
         ghost_file_menu.card = 0;
-        ghost_state_id = 0xC;
+        ghost_state_id = GHOST_SAVE_MENU_INIT;
         if (mode_current != MD_GAME) {
-            bitmap_create_heap(2);
-            bitmap_cache_open(2, 0);
+            bitmap_create_heap(IMAGE_GROUP_ADVAC);
+            bitmap_cache_open(IMAGE_GROUP_ADVAC, 0);
         }
     }
 }
@@ -2544,10 +2521,10 @@ void ghost_disp_save_menu_init(void) {
     if (!memcard_get_busy_slots()) {
         memcard_init_file_lists();
         memcard_init_file_menu(&ghost_file_menu);
-        ghost_file_menu.flags = 4;
-        ghost_file_menu.options = 9;
+        ghost_file_menu.flags = MEMCARD_LIST_GHOSTS;
+        ghost_file_menu.options = (MEMCARD_ACTION_SAVE | MEMCARD_ACTION_DELETE);
         ghost_menu_cursor = 0;
-        ghost_state_id = 13;
+        ghost_state_id = GHOST_SAVE_MENU;
     }
 }
 
@@ -2565,7 +2542,7 @@ void ghost_disp_save_menu(void) {
         return;
     }
     if (status == 0) {
-        ghost_state_id = 5;
+        ghost_state_id = GHOST_SAVE_FILL;
         return;
     }
 
@@ -2578,15 +2555,13 @@ void ghost_disp_save_menu(void) {
         }
     }
     ghost_state_id = ghost_saved_state;
-    bitmap_cache_close(2);
-    bitmap_destroy_heap(2);
+    bitmap_cache_close(IMAGE_GROUP_ADVAC);
+    bitmap_destroy_heap(IMAGE_GROUP_ADVAC);
 }
 
 void ghost_calc_save_fill(void) {
 }
 
-
-/* fzgx-tu: ghost_disp_save_fill */
 
 /* the retail TU's .data objects this function uses, at their retail offsets, so MWCC addresses them off one
  * section base; its .bss primer comes first, which gives the .bss base r30 and the .data base r29 as in retail */
@@ -2602,7 +2577,7 @@ void ghost_disp_save_fill(void) {
     s16 value;
     CarProgress *record;
     MachineRecord *records;
-    void *buffer;
+    GhostFrame *buffer;
 
     if (ghost_active != 0 && ghost_run_finished != 0) {
         ghost_draw_cars();
@@ -2610,7 +2585,7 @@ void ghost_disp_save_fill(void) {
             alloc_free_to_heap(__OSCurrHeap, ghost_list_frames[0], "ghost.c", GHOST_LINE(0xEDD));
         }
         buffer = (alloc_zeroed_from_heap(__OSCurrHeap, sizeof(GhostFrame) * GHOST_MAX_FRAMES, "ghost.c", GHOST_LINE(0xEE0)));
-        mem_util_copy(buffer, (ghost_run_frames), sizeof(GhostFrame) * GHOST_MAX_FRAMES);
+        mem_util_copy(buffer, ghost_run_frames, sizeof(GhostFrame) * GHOST_MAX_FRAMES);
         record = game_get_goal_record(0, &a, &b);
         value = ghost_run_car;
         ghost_list[0].car = value;
@@ -2632,7 +2607,7 @@ void ghost_disp_save_fill(void) {
         }
         ghost_list[0].shifted_balance = race_select.balance[0] << 8;
         ghost_list_frames[0] = buffer;
-        ghost_state_id = 6;
+        ghost_state_id = GHOST_SAVE_REQUEST;
     }
 }
 
@@ -2640,26 +2615,23 @@ void ghost_calc_save_request(void) {
 }
 
 
-/* fzgx-tu: ghost_disp_save_request */
-
-
 void ghost_disp_save_request(void) {
     GhostFrame **p;
     u32 i;
     GhostFrame *v;
-    GhostData *h;
+    GhostData *ghost;
     MemcardFileMenu *o;
 
     
     ghost_draw_cars();
-    h = alloc_zeroed_from_heap(__OSCurrHeap, sizeof(GhostData), "ghost.c", GHOST_LINE(0xf14));
-    ghost_save_buffer = h;
-    mem_util_copy(&h->header, &ghost_list[0], sizeof(GhostHeader));
+    ghost = alloc_zeroed_from_heap(__OSCurrHeap, sizeof(GhostData), "ghost.c", GHOST_LINE(0xf14));
+    ghost_save_buffer = ghost;
+    mem_util_copy(&ghost->header, &ghost_list[0], sizeof(GhostHeader));
     mem_util_copy(ghost_save_buffer->frames, ghost_list_frames[0], sizeof(ghost_save_buffer->frames));
     o = &ghost_file_menu;
     o->buffer = ghost_save_buffer;
     o->size = sizeof(GhostData);
-    o->file_type = 2;
+    o->file_type = MEMCARD_FILE_GHOST;
     memcard_start_file_action(o);
     p = ghost_list_frames;
     for (i = 0; i < 0x7f; i++) {
@@ -2669,7 +2641,7 @@ void ghost_disp_save_request(void) {
             p[i] = 0;
         }
     }
-    ghost_state_id = 7;
+    ghost_state_id = GHOST_SAVE_WAIT;
 }
 
 
@@ -2682,7 +2654,7 @@ void ghost_disp_save_wait(void) {
     ghost_draw_cars();
     if (!memcard_get_busy_slots()) {
         if (!memcard_has_succeeded()) {
-            value = ((int)memcard_get_result());
+            value = memcard_get_result();
             OSReport("result_code: %d\n", value);
         }
         if (ghost_save_buffer != 0) {
@@ -2690,11 +2662,11 @@ void ghost_disp_save_wait(void) {
                       "ghost.c", GHOST_LINE(0xf44));
             ghost_save_buffer = 0;
         }
-        if (ghost_file_menu.action == (s8)8) {
+        if (ghost_file_menu.action == MEMCARD_ACTION_DELETE) {
             memcard_finish_file_action(&ghost_file_menu);
-            ghost_state_id = 0xd;
+            ghost_state_id = GHOST_SAVE_MENU;
         } else {
-            ghost_state_id = 8;
+            ghost_state_id = GHOST_SAVE_END;
         }
     }
 }
@@ -2707,8 +2679,8 @@ void ghost_disp_save_end(void) {
     ghost_state_id = ghost_saved_state;
     memcard_free_file_menu(&ghost_file_menu);
     memcard_free_file_lists();
-    bitmap_cache_close(2);
-    bitmap_destroy_heap(2);
+    bitmap_cache_close(IMAGE_GROUP_ADVAC);
+    bitmap_destroy_heap(IMAGE_GROUP_ADVAC);
 }
 
 
@@ -2719,14 +2691,14 @@ void ghost_disp_save_error(void) {
     
     ghost_draw_cars();
 
-    if ((pad_buttons[0].pressed.buttons >> 8) & 1) {
-        ghost_state_id = 10;
+    if ((pad_buttons[0].pressed.buttons >> PAD_A) & 1) {
+        ghost_state_id = GHOST_SAVE_ERROR_END;
     }
 
     font_reset();
     font_enable_shadow();
-    font_set_pos(3.2e+02f, 2.4e+02f);
-    font_set_align(9);
+    font_set_pos(320.0f, 240.0f);
+    font_set_align(TEXT_CENTER | TEXT_MIDDLE);
 
     if (ghost_save_error_cause) {
         font_printf("\x82\xc7\x82\xbf\x82\xe7\x82\xcc\x83X\x83\x8d\x83""b\x83g\x82\xc9\x82\xe0\n\x83\x81\x83\x82\x83\x8a\x81[\x83J\x81[\x83h\x82\xaa\x82\xcd\x82\xa2\x82\xc1\x82\xc4\x82\xdc\x82\xb9\x82\xf1\nA\x83{\x83^\x83\x93\x82\xf0\x82\xa8\x82\xb5\x82\xc4\x82\xad\x82\xbe\x82\xb3\x82\xa2");
@@ -2851,14 +2823,11 @@ void ghost_disp_decode_selected(void) {
         hdr = &ghost_records[idx]->header;
         ghost_goal_times[idx] = hdr->total_time.sec * 1000 + hdr->total_time.min * 60000 + hdr->total_time.ms;
     }
-    ghost_state_id = 0x10;
+    ghost_state_id = GHOST_SETUP_PLAYBACK;
 }
 
 void ghost_calc_setup_playback(void) {
 }
-
-
-/* fzgx-tu: ghost_setup_playback */
 
 
 void ghost_setup_playback(void) {
@@ -2878,27 +2847,27 @@ void ghost_setup_playback(void) {
             count = ghost_count;
             ghost_car_load_entry[load_count].index = i;
             if (count <= 1) {
-                ghost_car_load_entry[load_count].lod_mask = 1;
+                ghost_car_load_entry[load_count].lod_mask = 1 << CARLOD_HI;
             } else if (count <= 3) {
-                ghost_car_load_entry[load_count].lod_mask = 2;
+                ghost_car_load_entry[load_count].lod_mask = 1 << CARLOD_MHI;
             } else {
-                ghost_car_load_entry[load_count].lod_mask = 4;
+                ghost_car_load_entry[load_count].lod_mask = 1 << CARLOD_MLOW;
             }
             car_get_file_name(ghost_car_load_entry[load_count].car, name, 0);
-            if (ghost_car_load_entry[load_count].lod_mask == 2) {
+            if (ghost_car_load_entry[load_count].lod_mask == (1 << CARLOD_MHI)) {
                 sprintf(text, "vehicle/%s_e.arc.lz", name);
             } else {
                 sprintf(text, "vehicle/%s_p.arc.lz", name);
             }
-            load_queue_file(text, 1);
+            load_queue_file(text, LOAD_CMD_FILE);
             load_count++;
         } else {
             if (ghost_count <= 1) {
-                selection.lod_mask = 1;
+                selection.lod_mask = 1 << CARLOD_HI;
             } else if (ghost_count <= 3) {
-                selection.lod_mask = 2;
+                selection.lod_mask = 1 << CARLOD_MHI;
             } else {
-                selection.lod_mask = 4;
+                selection.lod_mask = 1 << CARLOD_MLOW;
             }
             selection.indices[0] = ghost_part_ids.parts[i][0];
             selection.indices[1] = ghost_part_ids.parts[i][1];
@@ -2967,8 +2936,8 @@ void ghost_decode_file(void) {
     char msg2[0x100];
 
     idx = (mode_current == MD_STORY) ? 0 : ghost_count - 1;
-    src = (ghost_file_buffer);
-    mem_util_copy((ghost_records[idx]), src, sizeof(GhostHeader));
+    src = ghost_file_buffer;
+    mem_util_copy(ghost_records[idx], src, sizeof(GhostHeader));
     buf = (alloc_zeroed_from_heap(__OSCurrHeap, sizeof(GhostFrame) * GHOST_MAX_FRAMES, "ghost.c", GHOST_LINE(0x106E)));
     mem_util_copy(buf, src + 0x28, sizeof(GhostFrame) * GHOST_MAX_FRAMES);
     ghost_car_numbers[idx] = ghost_records[idx]->header.car;
@@ -3041,17 +3010,14 @@ void ghost_decode_file(void) {
 }
 
 
-/* fzgx-tu: ghost_eval_pos */
-
-
 s32 ghost_eval_pos(s32 i, V3 *out) {
     u16 *frames;
     s32 *counts;
     V3 def = {0.0f, 10000.0f, 0.0f};
     frames = ghost_playback_frames;
-    out->x = spline_eval(frames[i], (counts = ghost_frame_nums)[i], ghost_frame_times[i], ghost_xs[i], (ghost_x_spline[i]));
-    out->y = spline_eval(frames[i], counts[i], ghost_frame_times[i], ghost_ys[i], (ghost_y_spline[i]));
-    out->z = spline_eval(frames[i], counts[i], ghost_frame_times[i], ghost_zs[i], (ghost_z_spline[i]));
+    out->x = spline_eval(frames[i], (counts = ghost_frame_nums)[i], ghost_frame_times[i], ghost_xs[i], ghost_x_spline[i]);
+    out->y = spline_eval(frames[i], counts[i], ghost_frame_times[i], ghost_ys[i], ghost_y_spline[i]);
+    out->z = spline_eval(frames[i], counts[i], ghost_frame_times[i], ghost_zs[i], ghost_z_spline[i]);
     if (frames[i] >= ghost_frame_times[i][counts[i] - 1]) {
         *out = def;
         return 0;
@@ -3059,7 +3025,6 @@ s32 ghost_eval_pos(s32 i, V3 *out) {
     ghost_positions[i] = *out;
     return 1;
 }
-
 
 s32 ghost_eval_mtx(s32 i, void *mtx) {
     Quat q;
@@ -3075,111 +3040,104 @@ s32 ghost_eval_mtx(s32 i, void *mtx) {
     return 1;
 }
 
-
 s32 ghost_eval_time_diff(s32 idx, s32 *out) {
     u32 ghost_dist;
     u32 player_dist;
     s32 i;
-    u16 v;
+    u16 now;
 
     if (ghost_player_progress == 0) {
         *out = 0;
         return 0;
     }
-    v = ghost_playback_frames[idx];
-#define tbl ghost_frame_times[idx]
-    if (v >= tbl[ghost_frame_nums[idx] - 1]) {
+    now = ghost_playback_frames[idx];
+    if (now >= ghost_frame_times[idx][ghost_frame_nums[idx] - 1]) {
         ghost_dist = game_get_lap_count() * 0xFFFF;
     } else {
         f32 segment_start;
-        u32 a;
-        u32 b;
-        u32 lo;
-        u32 hi;
+        u32 into_segment;
+        u32 segment_length;
+        u32 start_dist;
+        u32 end_dist;
         u16 *lap_progress;
         s8 *laps;
-        f32 r;
+        f32 ratio;
 
-        for (i = 0; v > tbl[i]; i++) {
+        for (i = 0; now > ghost_frame_times[idx][i]; i++) {
         }
-        a = v;
+        into_segment = now;
         i--;
         lap_progress = ghost_lap_progress[idx];
-        segment_start = tbl[i];
-        lo = lap_progress[i];
-        hi = lap_progress[i + 1];
-        a -= segment_start;
-        laps = ((s8 *)ghost_laps[idx]);
-        lo += laps[i] * 0xFFFF;
-        hi += laps[i + 1] * 0xFFFF;
-        b = tbl[i + 1] - segment_start;
-        r = (f32)a / b;
-        ghost_dist = lo * (1.0f - r) + hi * r;
+        segment_start = ghost_frame_times[idx][i];
+        start_dist = lap_progress[i];
+        end_dist = lap_progress[i + 1];
+        into_segment -= segment_start;
+        laps = (s8 *)ghost_laps[idx];
+        start_dist += laps[i] * 0xFFFF;
+        end_dist += laps[i + 1] * 0xFFFF;
+        segment_length = ghost_frame_times[idx][i + 1] - segment_start;
+        ratio = (f32)into_segment / segment_length;
+        ghost_dist = start_dist * (1.0f - ratio) + end_dist * ratio;
     }
     player_dist = 65535.0f * (ghost_player_lap_progress + ghost_player_lap);
     if (player_dist > ghost_dist) {
         GhostFrame *keys = ghost_run_frames;
-        u32 n = ghost_run_frame_num;
+        u32 frame = ghost_run_frame_num;
         f32 sum = 0.0f;
-        f32 key;
-        s32 lo;
+        f32 frame_dist;
+        s32 start_dist;
 
         do {
-            n--;
-            key = keys[n].lap_progress;
-            key += (keys[n].lap * 0xFFFF);
-            sum += keys[n].frame_delta;
-        } while (ghost_dist < key);
-        lo = keys[n].lap_progress + keys[n].lap * 0xFFFF;
-        sum -= (f32)(ghost_dist - lo) /
-               (u32)(keys[n + 1].lap_progress + keys[n + 1].lap * 0xFFFF - lo);
-        *out = 1e+03f * -sum / 6e+01f;
+            frame--;
+            frame_dist = keys[frame].lap_progress;
+            frame_dist += keys[frame].lap * 0xFFFF;
+            sum += keys[frame].frame_delta;
+        } while (ghost_dist < frame_dist);
+        start_dist = keys[frame].lap_progress + keys[frame].lap * 0xFFFF;
+        sum -= (f32)(ghost_dist - start_dist) /
+               (u32)(keys[frame + 1].lap_progress + keys[frame + 1].lap * 0xFFFF - start_dist);
+        *out = 1000.0f * -sum / 60.0f;
     } else {
-        s8 *h;
-        u16 *p;
-        s8 *laps = ((s8 *)ghost_laps[idx]);
+        s8 *lap;
+        u16 *progress;
+        s8 *laps = (s8 *)ghost_laps[idx];
         u16 *lap_progress = ghost_lap_progress[idx];
         s32 j;
-        s32 lo;
-        u32 a;
-        u32 b;
-        f32 key;
-        f32 r;
-        f32 *t;
+        s32 start_dist;
+        u32 into_segment;
+        u32 segment_length;
+        f32 frame_dist;
+        f32 ratio;
+        f32 *times;
 
-        h = laps;
-        p = lap_progress;
+        lap = laps;
+        progress = lap_progress;
         j = 0;
         do {
-            key = (*p + *h * 0xFFFF);
-            h++;
-            p++;
+            frame_dist = *progress + *lap * 0xFFFF;
+            lap++;
+            progress++;
             j++;
-        } while (player_dist > key);
+        } while (player_dist > frame_dist);
         j -= 2;
-        a = player_dist;
-        lo = lap_progress[j] + laps[j] * 0xFFFF;
-        a -= lo;
-        b = lap_progress[j + 1] + laps[j + 1] * 0xFFFF - lo;
-        r = (f32)a / b;
-        t = ghost_frame_times[idx];
-        r = t[j] + r * (t[j + 1] - t[j]);
-        r = ghost_playback_frames[idx] - r;
-        *out = 1e+03f * r / 6e+01f;
+        into_segment = player_dist;
+        start_dist = lap_progress[j] + laps[j] * 0xFFFF;
+        into_segment -= start_dist;
+        segment_length = lap_progress[j + 1] + laps[j + 1] * 0xFFFF - start_dist;
+        ratio = (f32)into_segment / segment_length;
+        times = ghost_frame_times[idx];
+        ratio = times[j] + ratio * (times[j + 1] - times[j]);
+        ratio = ghost_playback_frames[idx] - ratio;
+        *out = 1000.0f * ratio / 60.0f;
     }
     return 1;
 }
 
-#undef tbl
-
-/* fzgx-tu: ghost_make_quats */
-
-
 void ghost_make_quats(u32 count, Quat *quats, const u8 *pitch,
-                const s16 *yaw, const u8 *roll) {
+    const s16 *yaw, const u8 *roll) {
     u32 k;
-    const u8 * bytes_b_local = roll;
-    const s16 * values_local = yaw;
+    const u8 *bytes_b_local = roll;
+    const s16 *values_local = yaw;
     s16 sample;
     Quat *current;
     Quat *next;
@@ -3203,17 +3161,17 @@ void ghost_make_quats(u32 count, Quat *quats, const u8 *pitch,
     }
 
     for (k = 0; k < count - 1; k++) {
-        f32 a;
-        f32 b;
-        f32 c;
-        f32 d;
+        f32 dot_x;
+        f32 dot_y;
+        f32 dot_z;
+        f32 dot_w;
         f32 dot;
 
-        a = current->x * next->x;
-        b = current->y * next->y;
-        c = current->z * next->z;
-        d = current->w * next->w;
-        dot = a + b + c + d;
+        dot_x = current->x * next->x;
+        dot_y = current->y * next->y;
+        dot_z = current->z * next->z;
+        dot_w = current->w * next->w;
+        dot = dot_x + dot_y + dot_z + dot_w;
         if (dot < 0.0f) {
             next->x = -next->x;
             next->y = -next->y;
@@ -3224,9 +3182,6 @@ void ghost_make_quats(u32 count, Quat *quats, const u8 *pitch,
         next++;
     }
 }
-
-/* fzgx-tu: ghost_update_car_body */
-
 
 void ghost_update_car_body(CarBody *body, s32 index, Vec3 *pos, Vec3 *prev_pos, void *mtx) {
     Car *entry;
@@ -3240,14 +3195,14 @@ void ghost_update_car_body(CarBody *body, s32 index, Vec3 *pos, Vec3 *prev_pos, 
     }
 
     body->pos = *pos;
-    body->flags = 0x400;
+    body->flags = BODY_RUNNING;
     mathutil_mtx_copy(mtx, body->body_mtx);
     body->camera_slot = 0;
 
     dist_sq = mathutil_vec_distance_sq(pos, prev_pos);
 
-    if (dist_sq < 1e+01f) {
-        t = mathutil_sqrt(dist_sq / 1e+01f);
+    if (dist_sq < 10.0f) {
+        t = mathutil_sqrt(dist_sq / 10.0f);
         t = mathutil_sqrt(t);
         body->engine_speed = 5.0f * t;
         body->accel = 2.5f * t;
@@ -3269,11 +3224,11 @@ u32 ghost_is_spin_attack_sample_due(void) {
         return 0;
     }
 
-    if (value < 6e+01f) {
+    if (value < 60.0f) {
         return value % 6 == 0;
     }
 
-    if (value < 9e+01f) {
+    if (value < 90.0f) {
         return value % 10 == 0;
     }
 
@@ -3283,8 +3238,11 @@ u32 ghost_is_spin_attack_sample_due(void) {
 f32 ghost_unpack_float(const u32 *value) {
     s32 i;
     uintptr_t bits = value[0];
-    s32 sign = ((bits >> 20) & 1);
+    s32 sign = (bits >> 20) & 1;
     u32 exponent = (bits >> 15) & 0x1f;
+    f32 fraction;
+    f32 place;
+    u32 mantissa;
 
     if ((bits >> 15) & 0x10) {
         exponent = ~(exponent - 16);
@@ -3293,11 +3251,9 @@ f32 ghost_unpack_float(const u32 *value) {
         exponent -= 15;
     }
 
-    {
-    f32 fraction = 1.0f;
-    f32 place = 0.5f;
-    u32 mantissa = bits & 0x7fff;
-
+    fraction = 1.0f;
+    place = 0.5f;
+    mantissa = bits & 0x7fff;
     for (i = 0; i < 15; i++) {
         if (mantissa & (1 << (14 - i))) {
             fraction += place;
@@ -3312,10 +3268,9 @@ f32 ghost_unpack_float(const u32 *value) {
     }
 
     return fraction;
-    }
 }
 
-s32 ghost_pack_float(const void *value) {
+s32 ghost_pack_float(const f32 *value) {
     u32 bits;
     s32 exponent;
     s32 sign;
@@ -3376,10 +3331,8 @@ void ghost_aram_done(uintptr_t request) {
     ghost_aram_transfer_done = 1;
 }
 
-/* fzgx-tu: ghost_write_aram */
 
-
-void ghost_write_aram(u32 aramAddr, void *buf, u32 len) {
+void ghost_write_aram(u32 aramAddr, GhostData *buf, u32 len) {
     u32 result;
     ARQRequest request;
 
@@ -3396,10 +3349,7 @@ void ghost_write_aram(u32 aramAddr, void *buf, u32 len) {
 }
 
 
-/* fzgx-tu: ghost_read_selected */
-
-
-static inline void ghost_read_aram(void *buf, u32 addr, u32 len) {
+static inline void ghost_read_aram(GhostData *buf, u32 addr, u32 len) {
     ARQRequest work;
     u32 old;
 
@@ -3418,25 +3368,19 @@ static inline void ghost_read_aram(void *buf, u32 addr, u32 len) {
 
 
 void ghost_read_selected(void) {
-    GhostData **entry;
-    u32 addr;
     GhostData *buffer;
     u32 i;
 
-    entry = ghost_records;
-    addr = 0xf24000;
     for (i = 0; i < ghost_loaded_count[0]; i++) {
-        if (*entry != NULL) {
-            alloc_free_to_heap(__OSCurrHeap, *entry, "ghost.c", GHOST_LINE(0x12a7));
+        if (ghost_records[i] != NULL) {
+            alloc_free_to_heap(__OSCurrHeap, ghost_records[i], "ghost.c", GHOST_LINE(0x12a7));
         }
-        *entry = alloc_zeroed_from_heap(__OSCurrHeap, 0x3ec0, "ghost.c", GHOST_LINE(0x12a9));
-        ghost_read_aram(*entry, addr, 0x3ec0);
-        buffer = *entry;
+        ghost_records[i] = alloc_zeroed_from_heap(__OSCurrHeap, 0x3ec0, "ghost.c", GHOST_LINE(0x12a9));
+        ghost_read_aram(ghost_records[i], 0xf24000 + i * 0x3ec0, 0x3ec0);
+        buffer = ghost_records[i];
         OSReport("car_type1: %d\n", buffer->header.car);
         OSReport("name1: %s\n", buffer->header.name);
         OSReport("frame1: %d\n", buffer->header.frame_num);
-        entry++;
-        addr += 0x3ec0;
     }
 }
 
@@ -3448,7 +3392,6 @@ s32 ghost_get_staff_result(void) {
     return ghost_staff_result;
 }
 
-/* fzgx-tu: ghost_get_result */
 
 s32 ghost_get_result(void) {
     f32 a;
@@ -3581,7 +3524,7 @@ void ghost_add_staff_ghost_to_shop(s32 course) {
 
     sels_find_cup_course(course, &a, &b);
     index = (a - 1) * 6 + b;
-    game_progress.ghost_flags[index] |= 1;
+    game_progress.ghost_flags[index] |= STAFF_GHOST_IN_SHOP;
 }
 
 // Tests the record flag selected by the supplied ghost identifier.
@@ -3593,7 +3536,7 @@ s32 ghost_is_staff_ghost_in_shop(s32 course) {
 
     sels_find_cup_course(course, &a, &b);
     index = (a - 1) * 6 + b;
-    return game_progress.ghost_flags[index] & 1;
+    return game_progress.ghost_flags[index] & STAFF_GHOST_IN_SHOP;
 }
 
 // Marks the staff ghost of a course as no longer new (bit 2).
@@ -3605,7 +3548,7 @@ void ghost_clear_staff_ghost_new(s32 course) {
 
     sels_find_cup_course(course, &a, &b);
     index = (a - 1) * 6 + b;
-    game_progress.ghost_flags[index] |= 2;
+    game_progress.ghost_flags[index] |= STAFF_GHOST_SEEN;
 }
 
 u32 ghost_is_staff_ghost_new_cleared(s32 course) {
@@ -3615,7 +3558,7 @@ u32 ghost_is_staff_ghost_new_cleared(s32 course) {
 
     sels_find_cup_course(course, &out_a, &out_b);
     index = (out_a - 1) * 6 + out_b;
-    return game_progress.ghost_flags[index] & 2;
+    return game_progress.ghost_flags[index] & STAFF_GHOST_SEEN;
 }
 
 // Marks the staff ghost of a course as owned (bit 4).
@@ -3627,7 +3570,7 @@ void ghost_set_staff_ghost_owned(s32 course) {
 
     sels_find_cup_course(course, &record_group, &record_index);
     flag_index = (record_group - 1) * 6 + record_index;
-    game_progress.ghost_flags[flag_index] |= 4;
+    game_progress.ghost_flags[flag_index] |= STAFF_GHOST_OWNED;
 }
 
 // True if the staff ghost of a course is owned (bit 4).
@@ -3639,7 +3582,7 @@ s32 ghost_is_staff_ghost_owned(s32 course) {
 
     sels_find_cup_course(course, &a, &b);
     index = (a - 1) * 6 + b;
-    return game_progress.ghost_flags[index] & 4;
+    return game_progress.ghost_flags[index] & STAFF_GHOST_OWNED;
 }
 
 // Marks the staff ghost of a course as beaten.
@@ -3652,7 +3595,7 @@ void ghost_set_staff_ghost_beaten(s32 course) {
     sels_find_cup_course(course, &a, &b);
     index = (a - 1) * 6 + b;
     OSReport("cid: %d  rid: %d  array_num: %d\n", a, b, index);
-    game_progress.ghost_flags[index] |= 8;
+    game_progress.ghost_flags[index] |= STAFF_GHOST_BEATEN;
 }
 
 // True if the staff ghost of the course was beaten.
@@ -3664,7 +3607,7 @@ s32 ghost_is_staff_ghost_beaten(s32 course) {
 
     sels_find_cup_course(course, &group, &entry);
     index = (group - 1) * 6 + entry;
-    return game_progress.ghost_flags[index] & 8;
+    return game_progress.ghost_flags[index] & STAFF_GHOST_BEATEN;
 }
 
 s32 ghost_is_too_big_to_save(void) {
@@ -3714,18 +3657,9 @@ void ghost_reset_story_start_timer(void) {
     ghost_story_start_timer[0] = 0;
 }
 
-/* fzgx-tu: StoryGhostStartDisp */
-
 
 /* One per-player camera record, 0x620 bytes (stride used by ghost_calc_play). */
 
-
-
-#define ghostEntry ((Car *)ghost_cars[0])
-
-#define ghostFrameNum ghost_frame_nums[0]
-
-#define ghostTimer ghost_story_start_timer[0]
 
 void StoryGhostStartDisp(void) {
     f32 mtx[3][4];
@@ -3738,7 +3672,7 @@ void StoryGhostStartDisp(void) {
 
     if (mode_current == MD_STORY && ghost_story_index != -1) {
         lab_t4_ = 0.0f;
-        spline_squad_eval(&quat, (u32)(ghost_frame_nums[0]), lab_t4_, ghost_frame_times[0], ghost_quats[0]);
+        spline_squad_eval(&quat, ghost_frame_nums[0], lab_t4_, ghost_frame_times[0], ghost_quats[0]);
         lab_t4 = 0.0f;
         pos.x = spline_eval(lab_t4, ghost_frame_nums[0], ghost_frame_times[0], ghost_xs[0], ghost_x_spline[0]);
         lab_t4 = 0.0f;
@@ -3748,7 +3682,7 @@ void StoryGhostStartDisp(void) {
 
         if (ghost_story_start_timer[0] > 180 && ghost_story_start_timer[0] < 300) {
             height = ghost_story_start_timer[0] - 180;
-            height /= 1.2e+02f;
+            height /= 120.0f;
             scale = height * height;
             height *= 0.34f;
         } else if (ghost_story_start_timer[0] >= 300) {
@@ -3777,17 +3711,17 @@ void StoryGhostStartDisp(void) {
         mathutil_mtxA_mult_right(mtx);
         gxutil_load_pos_nrm_mtxA();
         objput_set_alpha(0.5f * scale);
-        objput_draw_model_immediate(((Car *)ghost_cars[0])->lods[0].models[0]);
+        objput_draw_model_immediate(ghost_cars[0]->lods[0].models[0]);
         objput_set_alpha(1.0f);
         av_material_reset_blend_override();
 
         if (ghost_story_start_timer[0] == 0) {
             ghost_car_bodies[1].index = -2;
-            if (((Car *)ghost_cars[0]) != NULL) {
-                ghost_car_bodies[1].kind = ((Car *)ghost_cars[0])->kind;
+            if (ghost_cars[0] != NULL) {
+                ghost_car_bodies[1].kind = ghost_cars[0]->kind;
             }
             ghost_car_bodies[1].pos = pos;
-            ghost_car_bodies[1].flags = 0x400;
+            ghost_car_bodies[1].flags = BODY_RUNNING;
             mathutil_mtxA_from_identity();
             mathutil_mtxA_to_mtx(ghost_car_bodies[1].body_mtx);
             ghost_car_bodies[1].camera_slot = 0;

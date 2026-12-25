@@ -16,23 +16,12 @@ typedef struct SfdTransportInterface SfdTransportInterface;
 
 
 
-extern const SfdTransportInterface SFD_tr_in_mem; /* SFD_tr_in_mem */
-extern const SfdTransportInterface SFD_tr_sd_mps; /* SFD_tr_sd_mps */
-extern const SfdTransportInterface SFD_tr_vd_mpv; /* SFD_tr_vd_mpv */
-extern const SfdTransportInterface SFD_tr_vo_manu; /* SFD_tr_vo_manu */
-extern const SfdTransportInterface SFD_tr_ad_adxt; /* SFD_tr_ad_adxt */
-extern const SfdTransportInterface SFD_tr_ao_auto_p; /* SFD_tr_ao_auto_p */
-extern const SfdTransportInterface SFD_tr_uo; /* SFD_tr_uo */
 
-extern int mwg_vcnt; /* mwg_vcnt */
 
-extern void LSC_EntryErrFunc(void (*callback)(void *object, const char *message), void *object); /* LSC_EntryErrFunc */
-extern int SFD_IsVersionCompatible(const char *version, int handle_size);                   /* SFD_IsVersionCompatible */
-extern int SFD_Init(SfdLibraryConfig *config);                               /* SFD_Init */
-extern int SFD_Finish(void);                                                   /* SFD_Finish */
-extern void MWSFSVM_EntryIdVfunc(int id, int (*function)(void *object), void *object); /* MWSFSVM_EntryIdVfunc */
-extern void MWSFSVM_EntryMainFunc(int (*function)(void *object), void *object);         /* MWSFSVM_EntryMainFunc */
-extern void MWSFSVM_EntryIdleFunc(int (*function)(void *object), void *object);         /* MWSFSVM_EntryIdleFunc */
+extern void LSC_EntryErrFunc(void (*callback)(void *object, const char *message), void *object);
+extern void MWSFSVM_EntryIdVfunc(int id, int (*function)(void *object), void *object);
+extern void MWSFSVM_EntryMainFunc(int (*function)(void *object), void *object);
+extern void MWSFSVM_EntryIdleFunc(int (*function)(void *object), void *object);
 
 const char mwsfd_ver_str[0x54] = /* mwsfd_ver_str */
     "\nMWSFD/GC Ver.2.73 Build:May  9 2003 15:17:37\n\0"

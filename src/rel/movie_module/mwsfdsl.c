@@ -1,3 +1,4 @@
+#include "sofdec/adx_status.h"
 #include "sofdec/mwsfd.h"
 #include "sofdec/lsc.h"
 #include "sofdec/sfd_lib.h"
@@ -6,7 +7,7 @@
 /* mwsfdsl.c (CRI MWPLY): seamless and loop playback. The library is compiled with deferred
  * inlining, so this file is in the opposite order of the retail code. */
 
-extern int ADXF_GetFnameRangeEx(int partition, int file, char *filename, void **directory, int *offset, int *sector_count); /* ADXF_GetFnameRangeEx */
+extern int ADXF_GetFnameRangeEx(int partition, int file, char *filename, void **directory, int *offset, int *sector_count);
 
 static char mwsfsl_afs_fname[0x120];
 
@@ -142,7 +143,7 @@ const char *mwPlyGetSlFname(MwsPlayer *player, int index) {
 }
 
 int MWSFLSC_IsFsStatErr(LSCObject *loader) {
-    return LSC_GetStat(loader) == 3;
+    return LSC_GetStat(loader) == LSC_STATUS_ERROR;
 }
 
 void MWSFLSC_SetFlowLimit(MwsPlayer *player, int limit) {

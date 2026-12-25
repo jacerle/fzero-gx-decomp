@@ -11,7 +11,6 @@
 #include "dolphin/os/OSBootInfo.h"
 
 
-BOOL DVDReadDiskID(DVDCommandBlock *block, DVDDiskID *diskID, DVDCBCallback callback);
 
 
 BOOL DVDReadAbsAsyncForBS(DVDCommandBlock *block, void *addr, s32 length, s32 offset,
@@ -32,7 +31,7 @@ s32 fst_load_step;
 
 void cb(s32 result, DVDCommandBlock *block);
 
-void __fstLoad();
+void __fstLoad(void);
 
 void cb(s32 result, DVDCommandBlock *block) {
     if (result > 0) {
@@ -55,7 +54,7 @@ void cb(s32 result, DVDCommandBlock *block) {
     }
 }
 
-void __fstLoad() {
+void __fstLoad(void) {
     OSBootInfo *bootInfo;
     DVDDiskID *id;
     u8 idTmpBuf[sizeof(DVDDiskID) + 31];
@@ -67,7 +66,7 @@ void __fstLoad() {
     bb2 = (DVDBB2 *)OSRoundUp32B(bb2Buf);
     DVDReset();
     DVDReadDiskID(&block, idTmp, cb);
-    while (DVDGetDriveStatus() != 0)
+    while (DVDGetDriveStatus() != DVD_STATE_END)
         ;
     bootInfo->FSTLocation = bb2->FSTAddress;
     bootInfo->FSTMaxLength = bb2->FSTMaxLength;

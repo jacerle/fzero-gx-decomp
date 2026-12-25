@@ -4,6 +4,10 @@
 #include "msl/decimal.h"
 #include "types.h"
 
+typedef void (*ExitFunction)(void);
+typedef int (*BsearchCompareFunc)(const void *, const void *);
+void *bsearch(const void *key, const void *table_base, u32 num_members, u32 member_size, BsearchCompareFunc compare_members);
+
 /* dol/runtime/GCN_Mem_Alloc.c */
 void *__sys_alloc(u32 size);
 void __sys_free(void *block);
@@ -56,5 +60,12 @@ int __StringRead(void *context, int character, int action);
 /* dol/runtime/strtoul.c */
 unsigned long __strtoul(int base, int max_width, int (*read_proc)(void *, int, int), void *read_context, int *chars_scanned, int *negative, int *overflow);
 unsigned long long __strtoull(int base, int max_width, int (*read_proc)(void *, int, int), void *read_context, int *chars_scanned, int *negative, int *overflow);
+
+/* dol/runtime/k_rem_pio2.c */
+extern const int init_jk[4];
+extern const double PIo2[8];
+
+/* dol/runtime/abort_exit.c */
+extern ExitFunction __stdio_exit;
 
 #endif

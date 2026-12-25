@@ -1,3 +1,5 @@
+#include "game/float_constants.h"
+#include "game/float_check.h"
 #include "dol/av.h"
 #include "minmax.h"
 #include "types.h"
@@ -22,11 +24,8 @@ f32 get_aspect_ratio(void) {
 }
 
 void set_perspective(f32 fovy, f32 aspect, f32 near, f32 far) {
-    f32 bits;
-
     fovy = CLAMP_LOW_FIRST(fovy, 0.5, 135.0);
-    bits = fovy;
-    if (((*(u32 *)&bits & 0x7F800000) - 0x7F800000) == 0) {
+    if (float_is_nonfinite(fovy)) {
         fovy = 55.0f;
     }
     gxutil_set_perspective(fovy, aspect, near, far);
@@ -34,7 +33,7 @@ void set_perspective(f32 fovy, f32 aspect, f32 near, f32 far) {
     current_perspective.near = near;
     current_perspective.far = far;
     current_perspective.aspect = aspect;
-    current_perspective.tan = mathutil_tan((182.04444885253906 * (0.5 * fovy)));
+    current_perspective.tan = mathutil_tan((ANGLE_PER_DEGREE * (0.5 * fovy)));
     current_perspective.invTan = 1.0 / current_perspective.tan;
 }
 

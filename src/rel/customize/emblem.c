@@ -1,3 +1,7 @@
+#include "game/sound_id.h"
+#include "game/sprite_flags.h"
+#include "game/image_id.h"
+#include "game/flag_bit.h"
 #include "rel/main_rel/alloc_api.h"
 #include "rel/main_rel/custom_memcard_api.h"
 #include "dol/lg.h"
@@ -20,6 +24,9 @@
 #include "rel/customize/emblem_editor.h"
 #include "font.h"
 #include "game/language.h"
+
+/* flags of emblem_maker_undo_entries */
+#define UNDO_ENTRY_FREE 0x20000000  /* never written, or lost from the ring */
 
 #include "game/customize/emblem_types.h"
 
@@ -123,7 +130,6 @@ s16 emblem_maker_quit_timer;
 EmblemEntry emblem_maker_undo_entries[128];
 
 /* the entry of the undo ring in use */
-#define UNDO emblem_maker_undo_entries[emblem_maker_editor.undo_pos]
 
 u8 emblem_maker_get_canvas_index(void) {
     return emblem_maker_canvas_index;
@@ -161,7 +167,7 @@ void emblem_maker_init(void) {
     color_picker_init();
     emblem_maker_alloc_undo();
     emblem_maker_canvases = &emblem_maker_editor.canvas;
-    bitmap_load(0x86);
+    bitmap_load(IMAGE_GROUP_EMB);
     sound_bgm_play_new(sound_streams->bgm, 8);
     emblem_maker_editor.canvas = alloc_from_heap(__OSCurrHeap, 0x2000, "emblem.c", VERSION_SELECT(0x94, 0x94, 0x96));
     mem_util_set(emblem_maker_editor.canvas, 0, 0x2000);
@@ -211,17 +217,17 @@ void emblem_maker_exit(void) {
         }
     }
     alloc_free_to_heap(__OSCurrHeap, emblem_maker_samples, "emblem.c", VERSION_SELECT(0xd8, 0xd8, 0xda));
-    bitmap_free(0x86);
+    bitmap_free(IMAGE_GROUP_EMB);
 }
 
 void emblem_maker_main(void) {
     fade_clear_active();
-    if ((emblem_maker_editor.flags & 0x20000000) != 0) {
+    if ((emblem_maker_editor.flags & EMBLEM_MAKER_QUITTING) != 0) {
         if (emblem_maker_quit_timer > 0) {
             emblem_maker_quit_timer--;
             if (emblem_maker_quit_timer == 0) {
                 mode_next_submode = SMD_CUST_MENU;
-                emblem_maker_editor.flags &= ~0x20000000;
+                emblem_maker_editor.flags &= ~EMBLEM_MAKER_QUITTING;
             }
         }
     }
@@ -235,54 +241,52 @@ void emblem_maker_calc(void *context) {
     if (emblem_maker_card_lacks_space[0] != 0) return;
     if (emblem_maker_card_lacks_space[1] != 0) return;
 
-    if (emblem_maker_editor.flags & 0x40000000) {
-        fade_begin(1, 15, emblem_maker_disp_event_manager);
-        emblem_maker_editor.flags &= ~0x40000000;
+    if (emblem_maker_editor.flags & EMBLEM_MAKER_QUIT_ASKED) {
+        fade_begin(SCREEN_FADE_IN, 15, emblem_maker_disp_event_manager);
+        emblem_maker_editor.flags &= ~EMBLEM_MAKER_QUIT_ASKED;
         emblem_maker_quit_timer = 15;
-        emblem_maker_editor.flags |= 0x20000000;
+        emblem_maker_editor.flags |= EMBLEM_MAKER_QUITTING;
         return;
     }
 
-    if (toolkit_get_tool() != 16 && toolkit_get_tool() != 15 && toolkit_get_tool() != 11) {
-        /* MWCC intrinsic __rlwnm: no C form emits retail's rlwnm (measured; owner 2026-12-04). */
-        if (!PPC_RLWNM(emblem_maker_editor.flags, 7, 31, 31)) {
-            if ((pad_buttons[emblem_maker_editor.port].pressed.buttons >> 11) & 1) {
-                if (emblem_maker_editor.flags & 0x80000000) {
-                    emblem_maker_editor.flags &= ~0x80000000;
+    if (toolkit_get_tool() != TOOL_SAVE_EMBLEM && toolkit_get_tool() != TOOL_LOAD_EMBLEM && toolkit_get_tool() != TOOL_LOAD_SAMPLE) {
+        if (!BIT_TEST_MSB(emblem_maker_editor.flags, 6 /* EMBLEM_MAKER_HELP */)) {
+            if ((pad_buttons[emblem_maker_editor.port].pressed.buttons >> PAD_Y) & 1) {
+                if (emblem_maker_editor.flags & EMBLEM_MAKER_GRID) {
+                    emblem_maker_editor.flags &= ~EMBLEM_MAKER_GRID;
                 } else {
-                    emblem_maker_editor.flags |= 0x80000000;
+                    emblem_maker_editor.flags |= EMBLEM_MAKER_GRID;
                 }
             }
-            if ((pad_buttons[emblem_maker_editor.port].pressed.buttons >> 4) & 1) {
-                sound_se_play(0xA9150600);
+            if ((pad_buttons[emblem_maker_editor.port].pressed.buttons >> PAD_Z) & 1) {
+                sound_se_play(SE_TOOLKIT_MOVE);
                 toolkit_cycle_pen_size();
             }
         }
     }
 
-    /* MWCC intrinsic __rlwnm: no C form emits retail's rlwnm (measured; owner 2026-12-04). */
-    if (PPC_RLWNM(emblem_maker_editor.flags, 7, 31, 31)) {
-        if ((pad_buttons[emblem_maker_editor.port].pressed.buttons >> 9) & 1) {
-            emblem_maker_editor.flags &= ~0x02000000;
+    if (BIT_TEST_MSB(emblem_maker_editor.flags, 6 /* EMBLEM_MAKER_HELP */)) {
+        if ((pad_buttons[emblem_maker_editor.port].pressed.buttons >> PAD_B) & 1) {
+            emblem_maker_editor.flags &= ~EMBLEM_MAKER_HELP;
         }
         return;
     }
 
-    if (((pad_buttons[emblem_maker_editor.port].pressed.buttons >> 12) & 1) &&
-        toolkit_get_tool() != 16 && toolkit_get_tool() != 15 &&
-        toolkit_get_tool() != 17 && toolkit_get_tool() != 12) {
-        emblem_maker_editor.flags |= 0x02000000;
+    if (((pad_buttons[emblem_maker_editor.port].pressed.buttons >> PAD_START) & 1) &&
+        toolkit_get_tool() != TOOL_SAVE_EMBLEM && toolkit_get_tool() != TOOL_LOAD_EMBLEM &&
+        toolkit_get_tool() != TOOL_CLOSE_EDITOR && toolkit_get_tool() != TOOL_CLEAR) {
+        emblem_maker_editor.flags |= EMBLEM_MAKER_HELP;
         return;
     }
 
     v = emblem_maker_editor.time + 1;
     emblem_maker_editor.time = CLAMP_LOW_FIRST(v, 0, 120);
-    if (emblem_maker_editor.flags & 0x60000000) return;
+    if (emblem_maker_editor.flags & (EMBLEM_MAKER_QUITTING | EMBLEM_MAKER_QUIT_ASKED)) return;
 
     saved = toolkit_is_selecting();
     toolkit_update();
-    if (toolkit_get_tool() == 16 || toolkit_get_tool() == 15 || toolkit_get_tool() == 12 ||
-        toolkit_get_tool() == 17 || toolkit_get_tool() == 11) {
+    if (toolkit_get_tool() == TOOL_SAVE_EMBLEM || toolkit_get_tool() == TOOL_LOAD_EMBLEM || toolkit_get_tool() == TOOL_CLEAR ||
+        toolkit_get_tool() == TOOL_CLOSE_EDITOR || toolkit_get_tool() == TOOL_LOAD_SAMPLE) {
         return;
     }
     if (saved != 0 && toolkit_is_selecting() == 0) {
@@ -301,36 +305,35 @@ void emblem_maker_disp(void *context) {
     SelS_DispPolygonBG((void *)1);
     SelS_DispSpriteBG();
 
-    /* MWCC intrinsic __rlwnm: no C form emits retail's rlwnm (measured; owner 2026-12-04). */
-    if (PPC_RLWNM(emblem_maker_editor.flags, 7, 31, 31)) {
-        sels_disp_button_guide(0x20000000);
+    if (BIT_TEST_MSB(emblem_maker_editor.flags, 6 /* EMBLEM_MAKER_HELP */)) {
+        sels_disp_button_guide(GUIDE_RETURN);
     } else {
-        if (toolkit_get_tool() == 9) {
+        if (toolkit_get_tool() == TOOL_ROTATE) {
             if (toolkit_is_selecting() == 0) {
-                sels_disp_button_guide(VERSION_SELECT(0x2A200000, 0x25100000, 0x2A200000));
+                sels_disp_button_guide(GUIDE_RETURN | GUIDE_ENTER | GUIDE_ROTATE | GUIDE_HELP);
             } else {
-                sels_disp_button_guide(VERSION_SELECT(0x28200000, 0x24100000, 0x28200000));
+                sels_disp_button_guide(GUIDE_RETURN | GUIDE_ENTER | GUIDE_HELP);
             }
-        } else if (toolkit_get_tool() == 10) {
+        } else if (toolkit_get_tool() == TOOL_INVERT) {
             if (toolkit_is_selecting() == 0) {
-                sels_disp_button_guide(VERSION_SELECT(0x29200000, 0x24900000, 0x29200000));
+                sels_disp_button_guide(GUIDE_RETURN | GUIDE_ENTER | GUIDE_INVERT | GUIDE_HELP);
             } else {
-                sels_disp_button_guide(VERSION_SELECT(0x28200000, 0x24100000, 0x28200000));
+                sels_disp_button_guide(GUIDE_RETURN | GUIDE_ENTER | GUIDE_HELP);
             }
-        } else if (toolkit_get_tool() == 16 || toolkit_get_tool() == 15
-                   || toolkit_get_tool() == 12 || toolkit_get_tool() == 17) {
-            sels_disp_button_guide(VERSION_SELECT(0x28000000, 0x24000000, 0x28000000));
+        } else if (toolkit_get_tool() == TOOL_SAVE_EMBLEM || toolkit_get_tool() == TOOL_LOAD_EMBLEM
+                   || toolkit_get_tool() == TOOL_CLEAR || toolkit_get_tool() == TOOL_CLOSE_EDITOR) {
+            sels_disp_button_guide(GUIDE_RETURN | GUIDE_ENTER);
         } else {
-            sels_disp_button_guide(VERSION_SELECT(0x28200000, 0x24100000, 0x28200000));
+            sels_disp_button_guide(GUIDE_RETURN | GUIDE_ENTER | GUIDE_HELP);
         }
     }
 
     pkt = sprite_default_packet;
-    pkt.image = VERSION_SELECT(0x8606, 0x8606, 0x8605);
+    pkt.image = BMP_EMB_TOP;
     pkt.x = 165.0f;
     pkt.y = 38.0f;
     pkt.z = 50.0f;
-    pkt.flags = 10;
+    pkt.flags = SPRITE_CENTER;
     SprToBuf(&pkt);
 
     if (custom_memcard_update_garage_load() != 0) {
@@ -359,8 +362,7 @@ void emblem_maker_disp(void *context) {
         customize_editor_draw_window(emblem_maker_editor.time);
         color_picker_draw(emblem_maker_editor.time);
         emb_memcard_draw();
-        /* MWCC intrinsic __rlwnm: no C form emits retail's rlwnm (measured; owner 2026-12-04). */
-        if (PPC_RLWNM(emblem_maker_editor.flags, 7, 31, 31)) {
+        if (BIT_TEST_MSB(emblem_maker_editor.flags, 6 /* EMBLEM_MAKER_HELP */)) {
             emblem_maker_draw_help();
         }
     }
@@ -371,31 +373,31 @@ void emblem_maker_draw_help(void) {
     u8 i;
 
     pkt = sprite_default_packet;
-    pkt.image = 0xc;
+    pkt.image = BMP_COM_WAKU;
     pkt.x = 320.0f;
     pkt.y = 240.0f;
     pkt.z = 10.0f;
-    pkt.flags = 10;
+    pkt.flags = SPRITE_CENTER;
     sprite_draw_nine_slice_tiled(&pkt, 7, 7, 0x250, 0x136);
     font_set_pos(320.0f, 90.0f);
     font_reset();
-    font_set_align(1);
+    font_set_align(TEXT_CENTER);
     font_set_scale(0.8f, 0.8f);
     pkt = sprite_default_packet;
-    pkt.image = VERSION_SELECT(0x8602, 0x8602, 0x863F);
+    pkt.image = BMP_EMB_CONT;
     pkt.x = 148.0f;
     pkt.y = 148.0f;
     pkt.z = 9.0f;
-    pkt.flags = 5;
+    pkt.flags = SPRITE_TOP_LEFT;
     SprToBuf(&pkt);
     for (i = 0; i < 3; i++) {
         font_reset();
-        font_set_align(0);
+        font_set_align(TEXT_LEFT);
         font_set_vertex_callback(sprite_outline_callback);
         font_set_vertex_callback_param(5.0f);
         font_set_scale(0.6666667f, 0.6666667f);
         font_set_z(7.0f);
-        font_enable_flags(0x80000000);
+        font_enable_flags(FONT_PROPORTIONAL);
         if (main_language != LANGUAGE_JAPANESE) {
             font_set_space_scale(0.5f);
 #if VERSION == VERSION_PAL
@@ -415,11 +417,11 @@ void emblem_maker_draw_help(void) {
     }
     for (i = 3; i < 9; i++) {
         font_reset();
-        font_set_align(0);
+        font_set_align(TEXT_LEFT);
         font_set_vertex_callback(sprite_outline_callback);
         font_set_vertex_callback_param(8.0f);
         font_set_scale(0.6666667f, 0.6666667f);
-        font_enable_flags(0x80000000);
+        font_enable_flags(FONT_PROPORTIONAL);
         font_set_z(7.0f);
         if (main_language != LANGUAGE_JAPANESE) {
             font_set_space_scale(0.5f);
@@ -431,8 +433,8 @@ void emblem_maker_draw_help(void) {
         font_printf("%s\n", emblem_maker_help_text[i][main_language]);
     }
     font_reset();
-    font_set_type(5);
-    font_set_align(1);
+    font_set_type(FONT_ASC_18x18);
+    font_set_align(TEXT_CENTER);
     font_set_z(7.0f);
     font_set_pos(320.0f, 110.0f);
 #if VERSION == VERSION_PAL
@@ -503,7 +505,7 @@ u32 emblem_maker_load_chara_samples(const char *path, u8 **out) {
 }
 
 void emblem_maker_request_quit(void) {
-    emblem_maker_editor.flags |= 0x40000000;
+    emblem_maker_editor.flags |= EMBLEM_MAKER_QUIT_ASKED;
 }
 
 u8 *emblem_maker_get_canvas(void) {
@@ -544,10 +546,10 @@ void emblem_maker_alloc_undo(void) {
 }
 
 void emblem_maker_undo_redo(u32 flags) {
-    if (!((flags & 0x80000000) | (flags & 0x40000000))) {
+    if (!((flags & EMBLEM_UNDO) | (flags & EMBLEM_REDO))) {
         return;
     }
-    if (flags & 0x40000000) {
+    if (flags & EMBLEM_REDO) {
         flags = 0; /* retail clears the request before the second test */
         if (emblem_maker_editor.undo_pos + 1 == 128) {
             emblem_maker_editor.undo_pos = 0;
@@ -555,21 +557,21 @@ void emblem_maker_undo_redo(u32 flags) {
             emblem_maker_editor.undo_pos++;
         }
     }
-    if (flags & 0x80000000) {
+    if (flags & EMBLEM_UNDO) {
         if (emblem_maker_editor.undo_pos - 1 < 0) {
             emblem_maker_editor.undo_pos = 127;
         } else {
             emblem_maker_editor.undo_pos--;
         }
     }
-    if (UNDO.flags & 0x20000000) {
+    if (emblem_maker_undo_entries[emblem_maker_editor.undo_pos].flags & UNDO_ENTRY_FREE) {
         return;
     }
-    mem_util_copy(emblem_maker_editor.canvas, UNDO.canvas, 0x2000);
-    emblem_maker_editor.x = UNDO.x;
-    emblem_maker_editor.y = UNDO.y;
+    mem_util_copy(emblem_maker_editor.canvas, emblem_maker_undo_entries[emblem_maker_editor.undo_pos].canvas, 0x2000);
+    emblem_maker_editor.x = emblem_maker_undo_entries[emblem_maker_editor.undo_pos].x;
+    emblem_maker_editor.y = emblem_maker_undo_entries[emblem_maker_editor.undo_pos].y;
     color_picker_use_custom_color();
-    color_picker_set_color(UNDO.color);
+    color_picker_set_color(emblem_maker_undo_entries[emblem_maker_editor.undo_pos].color);
 }
 
 void emblem_maker_free_undo(void) {
@@ -607,15 +609,15 @@ u8 emblem_maker_is_undo_newest(void) {
 }
 
 void emblem_maker_push_undo(void) {
-    if (!(emblem_maker_editor.flags & 0x04000000)) {
+    if (!(emblem_maker_editor.flags & EMBLEM_MAKER_PUSH_ALWAYS)) {
         if (emblem_maker_matches_undo()) {
             return;
         }
     } else {
-        emblem_maker_editor.flags &= ~0x04000000;
+        emblem_maker_editor.flags &= ~EMBLEM_MAKER_PUSH_ALWAYS;
     }
 
-    emblem_maker_editor.flags |= 0x10000000;
+    emblem_maker_editor.flags |= EMBLEM_MAKER_CHANGED;
     if (emblem_maker_editor.undo_pos + 1 == 128) {
         emblem_maker_editor.undo_pos = 0;
     } else {
@@ -637,23 +639,23 @@ void emblem_maker_push_undo(void) {
     if (emblem_maker_editor.undo_oldest == 127) {
         emblem_maker_editor.undo_oldest = 0;
     }
-    if (UNDO.restore_skip_gate < 0x2000 && UNDO.restore_skip_gate != 0) {
-        UNDO.flags = 0x20000000;
+    if (emblem_maker_undo_entries[emblem_maker_editor.undo_pos].restore_skip_gate < 0x2000 && emblem_maker_undo_entries[emblem_maker_editor.undo_pos].restore_skip_gate != 0) {
+        emblem_maker_undo_entries[emblem_maker_editor.undo_pos].flags = UNDO_ENTRY_FREE;
     }
-    UNDO.x = emblem_maker_editor.x;
-    UNDO.y = emblem_maker_editor.y;
-    UNDO.color = color_picker_get_color();
-    UNDO.tool = toolkit_get_tool();
-    mem_util_copy(UNDO.canvas, emblem_maker_editor.canvas, 0x2000);
+    emblem_maker_undo_entries[emblem_maker_editor.undo_pos].x = emblem_maker_editor.x;
+    emblem_maker_undo_entries[emblem_maker_editor.undo_pos].y = emblem_maker_editor.y;
+    emblem_maker_undo_entries[emblem_maker_editor.undo_pos].color = color_picker_get_color();
+    emblem_maker_undo_entries[emblem_maker_editor.undo_pos].tool = toolkit_get_tool();
+    mem_util_copy(emblem_maker_undo_entries[emblem_maker_editor.undo_pos].canvas, emblem_maker_editor.canvas, 0x2000);
 }
 
 u8 emblem_maker_matches_undo(void) {
     if (emblem_maker_editor.tool == 11 || emblem_maker_editor.tool == 16 || emblem_maker_editor.tool == 15) {
         return 0;
     }
-    if (emblem_maker_editor.x == UNDO.x && emblem_maker_editor.y == UNDO.y && emblem_maker_editor.color.r == UNDO.color.r &&
-        emblem_maker_editor.color.g == UNDO.color.g && emblem_maker_editor.color.b == UNDO.color.b && emblem_maker_editor.color.a == UNDO.color.a &&
-        emblem_maker_editor.tool == UNDO.tool) {
+    if (emblem_maker_editor.x == emblem_maker_undo_entries[emblem_maker_editor.undo_pos].x && emblem_maker_editor.y == emblem_maker_undo_entries[emblem_maker_editor.undo_pos].y && emblem_maker_editor.color.r == emblem_maker_undo_entries[emblem_maker_editor.undo_pos].color.r &&
+        emblem_maker_editor.color.g == emblem_maker_undo_entries[emblem_maker_editor.undo_pos].color.g && emblem_maker_editor.color.b == emblem_maker_undo_entries[emblem_maker_editor.undo_pos].color.b && emblem_maker_editor.color.a == emblem_maker_undo_entries[emblem_maker_editor.undo_pos].color.a &&
+        emblem_maker_editor.tool == emblem_maker_undo_entries[emblem_maker_editor.undo_pos].tool) {
         return 1;
     }
     return 0;

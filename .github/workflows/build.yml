@@ -32,10 +32,7 @@ jobs:
 
   build:
     # The build image holds game files: never run it for pull requests from other repositories.
-    # Fork-only: jacerle has no fzgx-build image, so this fork runs lint only and relies on upstream CI.
-    if: >-
-      github.repository_owner != 'jacerle' &&
-      (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository)
+    if: github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository
     # A *private* build container holding orig/GFZE01, orig/GFZP01 and orig/GFZJ01 (with the derived main.rel),
     # the compilers and binutils, owned by whoever owns this repository (rayanht/fzgx-build
     # upstream, karamzov123/fzgx-build on the fork). See docs/github_actions.md.
@@ -79,6 +76,12 @@ jobs:
 
     - name: Build
       run: |
+        if [ ! -f /compilers/GC/2.0p2/mwcceppc.exe ]; then
+          python tools/download_tool.py mweppc-2.0p2 /compilers/GC/2.0p2 --tag initial
+        fi
+        if [ ! -f /compilers/GC/1.3.2cri/mwcceppc.exe ]; then
+          python tools/cri_compiler.py /compilers/GC/1.3.2 /compilers/GC/1.3.2cri
+        fi
         python configure.py --map --version ${{ matrix.version }} \
             --binutils /binutils --compilers /compilers
         ninja all_source progress build/${{ matrix.version }}/report.json

@@ -14,7 +14,7 @@
 #include "version.h"
 #include "msl/string.h"
 #include "ppc_intrinsics.h"
-extern void __OSThreadInit(void);
+#include "dolphin/pad.h"
 #include <dolphin/os.h>
 #include <dolphin/dvd.h>
 #include <dolphin/os/OSCache.h>
@@ -26,8 +26,13 @@ extern void __OSThreadInit(void);
 #include <dolphin/base/PPCArch.h>
 #include "sdk_addresses.h"
 
+/* OSBootInfo.consoleType; a retail console is below 0x10000000 */
+#define OS_CONSOLE_MAC_EMULATOR 0x10000000
+#define OS_CONSOLE_PC_EMULATOR 0x10000001
+#define OS_CONSOLE_ARTHUR 0x10000002
+#define OS_CONSOLE_MINNOW 0x10000003
 
-typedef void (*__OSExceptionHandler)(__OSException exception, OSContext *context);
+
 
 #include "dolphin/os/OSBootInfo.h"
 
@@ -54,9 +59,7 @@ void OSRegisterVersion(const char *id);
 
 
 
-void DVDInit();
 
-BOOL DVDInquiryAsync(DVDCommandBlock *block, DVDDriveInfo *info, DVDCBCallback callback);
 
 
 
@@ -109,9 +112,7 @@ extern u8 __ArenaLo[];
 extern char _stack_addr[];
 
 
-extern u32 __DVDLongFileNameFlag;
 
-extern u32 __PADSpec;
 
 extern uintptr_t BOOT_REGION_START AT_ADDRESS(FZGX_ADDR_BOOT_REGION_START);
 
@@ -227,9 +228,9 @@ no_paired_singles:
 void __OSFPRInit(void) {  }
 #endif
 
-u32 OSGetConsoleType() {
+u32 OSGetConsoleType(void) {
     if (OSBootInfoPtr == ((void *)0) || OSBootInfoPtr->consoleType == 0) {
-        return 0x10000002;
+        return OS_CONSOLE_ARTHUR;
     }
     return OSBootInfoPtr->consoleType;
 }
@@ -303,14 +304,14 @@ void OSInit(void) {
         }
         __DVDLongFileNameFlag = 1;
         OSSetArenaLo((OSBootInfoPtr->arenaLo == ((void *)0)) ? __ArenaLo
-                                                                 : OSBootInfoPtr->arenaLo);
+                                                             : OSBootInfoPtr->arenaLo);
         if ((OSBootInfoPtr->arenaLo == ((void *)0)) && (BI2DebugFlag != 0) &&
             (*BI2DebugFlag < 2)) {
             debugArenaLo = (char *)OSRoundUp32B(_stack_addr);
             OSSetArenaLo(debugArenaLo);
         }
         OSSetArenaHi((OSBootInfoPtr->arenaHi == ((void *)0)) ? __ArenaHi
-                                                                 : OSBootInfoPtr->arenaHi);
+                                                             : OSBootInfoPtr->arenaHi);
         OSExceptionInit();
         __OSInitSystemCall();
         OSInitAlarm();
@@ -330,11 +331,11 @@ void OSInit(void) {
         }
         OSReport("\nDolphin OS\n");
         OSReport("Kernel built : %s %s\n", VERSION_SELECT("Mar 17 2003", "Jul 23 2003", "Mar 17 2003"),
-                 VERSION_SELECT("04:20:41", "11:27:16", "04:20:41"));
+            VERSION_SELECT("04:20:41", "11:27:16", "04:20:41"));
         OSReport("Console Type : ");
         if (OSBootInfoPtr == ((void *)0) ||
             (inputConsoleType = OSBootInfoPtr->consoleType) == 0) {
-            inputConsoleType = 0x10000002;
+            inputConsoleType = OS_CONSOLE_ARTHUR;
         } else {
             inputConsoleType = OSBootInfoPtr->consoleType;
         }
@@ -345,16 +346,16 @@ void OSInit(void) {
         case 0x10000000:
         case 0x20000000:
             switch (inputConsoleType & 0x0FFFFFFF) {
-            case 0x10000000:
+            case OS_CONSOLE_MAC_EMULATOR:
                 OSReport("Mac Emulator\n");
                 break;
-            case 0x10000001:
+            case OS_CONSOLE_PC_EMULATOR:
                 OSReport("PC Emulator\n");
                 break;
-            case 0x10000002:
+            case OS_CONSOLE_ARTHUR:
                 OSReport("EPPC Arthur\n");
                 break;
-            case 0x10000003:
+            case OS_CONSOLE_MINNOW:
                 OSReport("EPPC Minnow\n");
                 break;
             default:
@@ -421,7 +422,7 @@ void OSExceptionInit(void) {
         if (__DBIsExceptionMarked(exception)) {
             DBPrintf(">>> OSINIT: exception %d vectored to debugger\n", exception);
             memcpy(__DBVECTOR, __OSDBINTEND,
-                   (u32)__OSDBJUMPEND - (u32)__OSDBINTEND);
+                (u32)__OSDBJUMPEND - (u32)__OSDBINTEND);
         } else {
             u32 *ops = (u32 *)__DBVECTOR;
             int cb;

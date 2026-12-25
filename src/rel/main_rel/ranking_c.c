@@ -17,20 +17,7 @@
 
 typedef Vec3 RankingVector;
 
-
-
-
-
-
-
-
-
-
-
-
-extern void background_set_add_color(void *);
-extern void *car_get_progress(s32);
-extern u32 game_rand_seed;
+extern CarProgress *car_get_progress(s32 index);
 #include "game/game_main.h"
 #include "game/scene_work.h"
 #include "rel/main_rel/background_api.h"
@@ -144,11 +131,11 @@ void bg_rai_update(void) {
             slot->model->rot_z += (s32)(spin_z * slot->spin.z);
         } else {
             damp = 0.01;
-            slot->model->rot_x = (slot->model->rot_x + damp * -slot->model->rot_x);
-            slot->model->rot_y = (slot->model->rot_y + damp * -slot->model->rot_y);
-            slot->model->rot_z = (slot->model->rot_z + damp * -slot->model->rot_z);
+            slot->model->rot_x = slot->model->rot_x + damp * -slot->model->rot_x;
+            slot->model->rot_y = slot->model->rot_y + damp * -slot->model->rot_y;
+            slot->model->rot_z = slot->model->rot_z + damp * -slot->model->rot_z;
         }
-        slot->model->flags &= 0xFEFFFFFF;
+        slot->model->flags &= ~OBJECT_ADD_COLOR;
         if (slot->active != 0 && (data->lap == 1 || data->lap >= 3)) {
             if (slot->cooldown != 0) {
                 slot->cooldown--;
@@ -211,12 +198,9 @@ no_wrap:
                 data->next++;
             }
         }
-        if ((s32)data->next >= data->count) data->next = 0;
+        if (data->next >= data->count) data->next = 0;
     }
-    {
-        GXColor color = {100, 100, 100, 0};
-        background_set_add_color(&color);
-    }
+    background_set_add_color((GXColor){100, 100, 100, 0});
 }
 
 void bg_rai_exit(void) {
@@ -276,7 +260,7 @@ s32 bg_rai_register_entry(s32 kind, CourseObject *object) {
         } else {
             record->active = 0;
         }
-        magnitude = (10.0 * (0.8 + (rand15() / 32767.0f) * 0.2));
+        magnitude = 10.0 * (0.8 + RAND01() * 0.2);
         axis = rand15() % 3;
         switch (axis) {
         case 0:

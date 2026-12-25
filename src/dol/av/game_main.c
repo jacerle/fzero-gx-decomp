@@ -1,4 +1,5 @@
 /* Game entry: boot, module loading and the variables every module shares. */
+#include "dolphin/gx/GXEnum.h"
 #include "dol/av.h"
 #include "dol/mathutil.h"
 #include "dolphin/os/OSRtc.h"
@@ -38,13 +39,10 @@ typedef struct Module {
 extern u16 OSGetFontEncode(void);
 #endif
 extern u32 OSGetResetCode(void);
-extern void DVDInit(void);
 extern void OSInit(void);
 extern void OSGetSavedRegion(void *, void *);
 extern s32 DVDOpen(char *, DVDFileInfo *);
 extern void OSSetStringTable(const void *table);
-extern s32 DVDClose(DVDFileInfo *);
-extern u32 PADInit(void);
 extern BOOL OSLink(void *newModule, void *bss);
 extern s32 OSUnlink(void *);
 
@@ -159,8 +157,8 @@ void game_main_init_render_state(void) {
 
     gxutil_set_perspective(55.0f, (4.0f / 3.0f), 0.1f, 90000.0f);
     gx_cache_set_z_comp_loc(1);
-    gx_cache_set_blend_mode(1, 4, 5, 0);
-    GXSetAlphaCompare(4, 0, 0, 4, 0);
+    gx_cache_set_blend_mode(GX_BM_BLEND, GX_BL_SRCALPHA, GX_BL_INVSRCALPHA, GX_LO_CLEAR);
+    GXSetAlphaCompare(GX_GREATER, 0, GX_AOP_AND, GX_GREATER, 0);
     GXSetDstAlpha(0, 0);
     render_clear_screen_black();
     screen_fade_set_color(color);

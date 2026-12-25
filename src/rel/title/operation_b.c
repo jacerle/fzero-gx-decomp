@@ -1,3 +1,9 @@
+#include "game/game_camera.h"
+#include "game/sound_id.h"
+#include "game/sprite_flags.h"
+#include "game/image_id.h"
+#include "game/race_mode.h"
+#include "game/course_id.h"
 #include "rel/main_rel/sel_static_disp_c_api.h"
 #include "rel/main_rel/sel_static_disp_b_api.h"
 #include "rel/main_rel/font_api.h"
@@ -22,9 +28,9 @@ extern u8 result_mode;
 #include "rel/main_rel/enemy_ctrl_api.h"
 #include "game/language.h"
 
-extern void game_init_race_state(void *, u8, u8, u8, u8, u8, u32);
+extern void game_init_race_state(RaceState *setup, u8 lap_count, u8 time_limit_laps, u8 course_or_cup, u8 next_game_mode, u8 racers, u32 flags);
 
-u8 title_ranking_last_course = 36;
+u8 title_ranking_last_course = COURSE_SONIC_OVAL;
 
 u8 title_ranking_course = 0;
 s32 title_ranking_start_timer = 0;
@@ -53,11 +59,11 @@ void title_ranking_race_setup(RaceState *race) {
     race->race_update_paused = title_ranking_race_update_paused;
     race->check_race_end = title_ranking_race_check_end;
     race->race_start_init = title_ranking_race_start;
-    race->flags |= 513;
-    race->flags = (race->flags | 0x200000) | 256;
-    race->flags |= 32768;
-    race->flags |= 0x1000000;
-    camera_set_type(1, 0);
+    race->flags |= RACE_FLAG_SKIP_INTRO | RACE_FLAG_SKIP_COURSE_VIEW;
+    race->flags = (race->flags | RACE_FLAG_NO_RULES) | 256;
+    race->flags |= RACE_FLAG_NO_RETIRE;
+    race->flags |= RACE_FLAG_NO_EFFECTS;
+    camera_set_type(CAMERA_TYPE_LIVE, 0);
 }
 
 void title_ranking_race_exit(RaceState *state) {
@@ -85,8 +91,8 @@ void title_ranking_screen_update(void) {
         m = n > 36 ? 31 : (n < 31 ? 36 : n);
         title_ranking_course = m;
         title_ranking_last_course = m;
-        game_set_race_mode(6);
-        game_init_race_state(0, 3, 1, title_ranking_last_course, 10, 10, 0);
+        game_set_race_mode(RACE_MODE_NO_RECORD);
+        game_init_race_state(0, 3, 1, title_ranking_last_course, MD_TITLE, 10, 0);
         game_set_player_cars(0, 0, 0, 0);
         game_request_start(title_ranking_race_setup, 1);
         game_set_exit_callback(title_ranking_race_exit);
@@ -97,15 +103,15 @@ void title_ranking_screen_update(void) {
         ranking_load_course(title_ranking_course);
         title_ranking_frames_left = 1020;
         title_ranking_was_operated = 0;
-        bitmap_load(149);
-        bitmap_load(151);
-        bitmap_load(152);
+        bitmap_load(IMAGE_GROUP_RANK);
+        bitmap_load(IMAGE_GROUP_RES);
+        bitmap_load(IMAGE_GROUP_RESAC);
     }
     if (title_ranking_start_timer-- > 0) {
         return;
     }
     if (title_ranking_was_operated == 0 && title_ranking_frames_left == 989.0) {
-        sound_se_play(0xA9121C00);
+        sound_se_play(SE_CALL_TITLE_RANKING);
     }
     if (title_ranking_was_operated == 0) {
         curve = title_ranking_frames_left < 795.0 ? (f32)(title_ranking_frames_left - 795.0) / 15.0
@@ -118,9 +124,9 @@ void title_ranking_screen_update(void) {
         alpha = t;
         alpha *= alpha;
         font_reset();
-        font_enable_flags(0x80000000);
+        font_enable_flags(FONT_PROPORTIONAL);
         font_set_space_scale(0.5f);
-        font_set_align(9);
+        font_set_align(TEXT_CENTER | TEXT_MIDDLE);
         font_set_pos(x, 240.0f);
         font_set_z(0.0f);
         if (main_language == LANGUAGE_JAPANESE) {
@@ -136,15 +142,15 @@ void title_ranking_screen_update(void) {
         font_draw_frame((GXColor){0xFF, 0xFF, 0xFF, 255.0f * alpha}, 20.0f);
     }
     result_ranking_update(&title_ranking_course, 0);
-    if (PAD_BIT(pad_buttons[1].pressed.buttons, 3) || PAD_BIT(pad_buttons[1].pressed.buttons, 2) || PAD_BIT(pad_buttons[1].pressed.buttons, 0)
-        || PAD_BIT(pad_buttons[1].pressed.buttons, 1) || PAD_BIT(pad_buttons[0].pressed.buttons, 11) || PAD_BIT(pad_buttons[0].pressed.buttons, 9)
-        || PAD_BIT(pad_buttons[0].pressed.buttons, 8)) {
-        if (0 == title_ranking_was_operated) {
+    if (PAD_BIT(pad_buttons[1].pressed.buttons, PAD_UP) || PAD_BIT(pad_buttons[1].pressed.buttons, PAD_DOWN) || PAD_BIT(pad_buttons[1].pressed.buttons, PAD_LEFT)
+        || PAD_BIT(pad_buttons[1].pressed.buttons, PAD_RIGHT) || PAD_BIT(pad_buttons[0].pressed.buttons, PAD_Y) || PAD_BIT(pad_buttons[0].pressed.buttons, PAD_B)
+        || PAD_BIT(pad_buttons[0].pressed.buttons, PAD_A)) {
+        if (title_ranking_was_operated == 0) {
             title_ranking_frames_left += 1800.0;
             title_ranking_was_operated = 1;
         }
     }
-    result_draw_list(10, &title_ranking_course);
+    result_draw_list(RESULT_LIST_TITLE_RANKING, &title_ranking_course);
     if (game_run_frame()) {
         mode_next_submode = SMD_TITLE_LOGO;
     } else if (title_ranking_frames_left-- < 0) {
@@ -154,9 +160,9 @@ void title_ranking_screen_update(void) {
 }
 
 void title_ranking_screen_exit(void) {
-    bitmap_free(149);
-    bitmap_free(152);
-    bitmap_free(151);
+    bitmap_free(IMAGE_GROUP_RANK);
+    bitmap_free(IMAGE_GROUP_RESAC);
+    bitmap_free(IMAGE_GROUP_RES);
     ranking_free();
     result_ranking_exit();
 }

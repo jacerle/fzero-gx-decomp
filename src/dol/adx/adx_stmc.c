@@ -1,3 +1,4 @@
+#include "sofdec/adx_status.h"
 #include "sofdec/adx_lib.h"
 #include "types.h"
 #include "msl/string.h"
@@ -11,19 +12,13 @@ typedef void (*SJErrorCallback)(void *object, int error);
 
 
 
-typedef struct CvFsObject CvFsObject;
 
 enum {
-    ADXSTM_STATUS_STOP = 1,
-    ADXSTM_STATUS_READING = 2,
-    ADXSTM_STATUS_END = 3,
-    ADXSTM_STATUS_ERROR = 4,
     ADXSTM_MAX_SECTORS = 0xFFFFF,
     ADXSTM_SECTOR_SIZE = 0x800,
     ADXSTM_NUM_OBJECTS = 40
 };
 
-typedef void (*ADXStreamEosCallback)(void *object);
 
 /* The ADX 6.14 stream: the later library's layout without its cached sector count. */
 typedef struct ADXStream {
@@ -62,15 +57,7 @@ typedef struct ADXStream {
 extern s32 SVM_TestAndSet(s32 *value);
 extern void SVM_Lock(void);
 extern void SVM_Unlock(void);
-extern void SJ_SplitChunk(const SJCK *source, int nbyte, SJCK *first, SJCK *remainder);
 
-extern CvFsObject *cvFsOpen(const char *filename, void *directory, s32 mode);
-extern void cvFsClose(CvFsObject *file);
-extern s32 cvFsSeek(CvFsObject *file, s32 offset, s32 origin);
-extern s32 cvFsTell(CvFsObject *file);
-extern s32 cvFsGetStat(CvFsObject *file);
-extern s32 cvFsReqRd(CvFsObject *file, s32 sectors, void *buffer);
-extern void cvFsStopTr(CvFsObject *file);
 
 s32 adxstmf_rtim_ofst = 0;
 s32 adxstmf_rtim_num = 16;
@@ -240,7 +227,7 @@ void adxstmf_stat_exec(ADXStream *stream) {
 
     SVM_Lock();
     if (stream->read_active == 1) {
-        if (file_status == 1) {
+        if (file_status == CVFS_STATUS_COMPLETE) {
             stream->read_active = 0;
             SVM_Unlock();
 
@@ -269,7 +256,7 @@ void adxstmf_stat_exec(ADXStream *stream) {
             return;
         }
 
-        if (file_status == 3) {
+        if (file_status == CVFS_STATUS_ERROR) {
             stream->read_active = 0;
             SVM_Unlock();
             sj->interface->unget_chunk(sj, 0, &stream->request_chunk);

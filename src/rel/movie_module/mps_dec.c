@@ -2,22 +2,16 @@
 #include "byte_order.h"
 
 extern void mps_parse_pack_header(MpsPackHeader *out, const u8 *data, u32 *kind);
-extern void mps_parse_system_header(void *, const void *, int *);
+extern void mps_parse_system_header(MpsSystemHeader *, const void *, int *);
 extern void mps_parse_packet_header(MpsPacketHeader *packet_header, const void *stream, int *header_length, int length_format);
 
-/* --- rel/movie_module/mps_dec_init_noop.c --- */
 // mps_dec_init_noop: empty in retail (single blr).
 void mps_dec_init_noop(void) {
 }
 
-/* --- rel/movie_module/mps_dec_finish_noop.c --- */
-/* --- rel/movie_module/mps_dec_finish_noop.c --- */
 // mps_dec_finish_noop: empty in retail (single blr).
 void mps_dec_finish_noop(void) {
 }
-
-/* --- rel/movie_module/MPS_DecHd.c --- */
-
 
 
 int MPS_DecHd(MpsHandle *handle, const u8 *data, int size, int *offset, int *flags) {
@@ -33,7 +27,7 @@ int MPS_DecHd(MpsHandle *handle, const u8 *data, int size, int *offset, int *fla
 
     while (size >= 4) {
         count = processed = 0;
-        kind = MPS_ClassifyStartCode( (const u8 *)data);
+        kind = MPS_ClassifyStartCode(data);
         switch (kind) {
         case 0x10000:
             mps_parse_pack_header(&handle->pack_header, data, (u32 *)&count);
@@ -187,7 +181,7 @@ void mps_parse_pack_header(MpsPackHeader *out, const u8 *data, u32 *length)
         current <<= (n); \
     }
 
-void mps_parse_system_header(void *output, const void *data, int *count) {
+void mps_parse_system_header(MpsSystemHeader *output, const void *data, int *count) {
     int bits;
     u32 current;
     u32 next;
@@ -227,8 +221,6 @@ void mps_parse_system_header(void *output, const void *data, int *count) {
         (*count)++;
     }
 }
-
-/* --- rel/movie_module/mps_parse_packet_header.c --- */
 
 #undef READ_BITS
 

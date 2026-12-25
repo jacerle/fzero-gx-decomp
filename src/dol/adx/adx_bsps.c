@@ -1,3 +1,4 @@
+#include "sofdec/adx_status.h"
 #include "types.h"
 #include "msl/string.h"
 #include "sofdec/adx_basic.h"
@@ -32,7 +33,7 @@ void ADXB_ExecOneSpsd(AdxBasicDecoder *decoder) {
 
     params = &decoder->decode;
     input = params->input;
-    if (decoder->status == 1 && ADXPD_GetStat(decoder->expander) == 0) {
+    if (decoder->status == ADXB_STATUS_START && ADXPD_GetStat(decoder->expander) == ADXPD_STATUS_STOP) {
         decoder->get_write_info(decoder->get_write_object, &params->write_position, &params->room,
                                 &params->loop_samples);
         count = params->pcm_size - params->write_position;
@@ -51,12 +52,12 @@ void ADXB_ExecOneSpsd(AdxBasicDecoder *decoder) {
         }
         decoder->decoded_samples = count;
         decoder->decoded_data_length = decoder->channel_count * (count << 1);
-        decoder->status = 2;
+        decoder->status = ADXB_STATUS_DECODING;
     }
-    if (decoder->status == 2) {
+    if (decoder->status == ADXB_STATUS_DECODING) {
         decoder->add_write_info(decoder->add_write_object, decoder->decoded_data_length,
                                 decoder->decoded_samples);
-        decoder->status = 3;
+        decoder->status = ADXB_STATUS_DONE;
     }
 }
 
@@ -85,27 +86,15 @@ s32 ADXB_DecodeHeaderSpsd(AdxBasicDecoder *decoder, u8 *input, s32 input_length)
     decoder->decode.pcm_distance = decoder->pcm_distance;
     decoder->current_write_position = 0;
     decoder->total_decoded_samples = 0;
-    decoder->format_type = 2;
+    decoder->format_type = ADX_FORMAT_SPSD;
     return data_length;
 }
 
-/* WARNING: compiler-diff device, not original code (suspected CRI compiler difference, docs/CRI_COMPILER.md): this
- * pragma, the copies of the stack parameters and the unused value `escaped`. They mark the parameters' slots as escaped,
- * which gives retail's load order, and emit nothing. */
-#pragma opt_dead_assignments off
 s32 ADX_DecodeInfoSpsd(SpsdHeader *header, s32 size, s16 *data_offset, s8 *encoding, s8 *bits,
-                s8 *block_align, s8 *channels, s32 *sample_rate, s32 *sample_count,
-                s32 *samples_per_block, s16 *codec) {
+    s8 *block_align, s8 *channels, s32 *sample_rate, s32 *sample_count,
+    s32 *samples_per_block, s16 *codec) {
     u8 bit_size;
-    s32 escaped;
-    s16 *cd;
-    s32 *per;
-    s32 *count;
 
-    count = sample_count;
-    per = samples_per_block;
-    cd = codec;
-    escaped = (intptr_t)&sample_count ^ (intptr_t)&samples_per_block ^ (intptr_t)&codec;
     *data_offset = header->data_offset * 16;
     *channels = (header->channel_flags & 3) + 1;
     *sample_rate = header->sample_rate;
@@ -114,31 +103,30 @@ s32 ADX_DecodeInfoSpsd(SpsdHeader *header, s32 size, s16 *data_offset, s8 *encod
     case 0:
         *bits = 16;
         *block_align = *channels * 2;
-        *per = 1;
-        *count = header->data_size / 2;
-        *cd = 0;
+        *samples_per_block = 1;
+        *sample_count = header->data_size / 2;
+        *codec = 0;
         break;
     case 1:
         *bits = 8;
         *block_align = *channels;
-        *per = 1;
-        *count = header->data_size;
-        *cd = 1;
+        *samples_per_block = 1;
+        *sample_count = header->data_size;
+        *codec = 1;
         break;
     case 2:
     case 3:
         *bits = 4;
         *block_align = *channels;
-        *per = 2;
-        *count = header->data_size * 2;
-        *cd = 2;
+        *samples_per_block = 2;
+        *sample_count = header->data_size * 2;
+        *codec = 2;
         break;
     }
     *block_align = 2;
-    *per = 1;
-    *count = header->data_size / 2;
+    *samples_per_block = 1;
+    *sample_count = header->data_size / 2;
     *bits = 16;
     *encoding = -1;
     return 0;
 }
-#pragma opt_dead_assignments reset

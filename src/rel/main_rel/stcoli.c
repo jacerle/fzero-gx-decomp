@@ -1,3 +1,5 @@
+#include "game/load_command.h"
+#include "rel/main_rel/stcoli_api.h"
 #include "dol/av.h"
 #include "rel/main_rel/background_api.h"
 #include "dolphin/gx/GXPriv.h"
@@ -19,16 +21,7 @@
 #include "version.h"
 #include "ppc_intrinsics.h"
 #include "psvec_set_xyz.h"
-
-
-
-
-
-
-typedef struct {
-    AvModelArchive *archive;
-    u32 unused_word;
-} ColiModelSet;
+#include "rel/main_rel/enemy_ctrl_api.h"
 
 
 
@@ -51,9 +44,13 @@ typedef struct {
 
 
 
-extern u8 som_lz_header[32];
-extern f32 enemy_ctrl_line_step;
-extern f32 enemy_ctrl_line_scale;
+
+
+
+
+
+
+extern u8 som_lz_header[0x20];
 
 void stcoli_adjust_node_ptrs(CourseTrackNode *node, intptr_t base);
 void stcoli_patch_sect_joins(s32 index);
@@ -65,33 +62,33 @@ static s8 stcoli_debug_course = -1;
 
 u8 stcoli_pad_1[24];
 
-static inline AvModel *stcoli_find_model(CourseModelLod *elem, ColiModelSet **list) {
+static inline AvModel *stcoli_find_model(CourseModelLod *elem, AvModelArchive ***list) {
     u8 *str;
-    ColiModelSet **tab;
+    AvModelArchive ***tab;
     u8 *name;
     s32 k;
     s32 isMV;
     str = (u8 *)elem->name;
     for (tab = list; tab[0] != 0; tab++) {
-        if (tab[0]->archive == 0) {
+        if (*tab[0] == 0) {
             continue;
         }
         k = 0;
-        for (; k < (s32)tab[0]->archive->count; k++) {
-            name = (u8 *)tab[0]->archive->entries[k].name;
+        for (; k < (*tab[0])->count; k++) {
+            name = (u8 *)(*tab[0])->entries[k].name;
             isMV = 0;
             if (name[0] == 'M' && name[1] == 'V' && name[2] == '_') {
                 isMV = 1;
             }
             if ((isMV && strcmp((char *)name + 3, (char *)str) == 0) || (!isMV && strcmp((char *)name, (char *)str) == 0)) {
-                return tab[0]->archive->entries[k].model;
+                return (*tab[0])->entries[k].model;
             }
         }
     }
     return 0;
 }
 
-void stcoli_bind_groups(ColiModelSet **model_sets) {
+void stcoli_bind_groups(AvModelArchive ***model_sets) {
     AvTexture *bits;
     u16 *idx;
     AvMaterial *material;
@@ -99,13 +96,13 @@ void stcoli_bind_groups(ColiModelSet **model_sets) {
     s32 i;
     AvModel *found;
     CourseModelSet *g;
-    CourseModelLod *e;
+    CourseModelLod *lod;
     s32 j;
     g = stcoli_data->model_sets;
     for (i = 0; i < stcoli_data->model_set_count; i++, g++) {
-        e = g->lods;
-        for (j = 0; j < g->count; j++, e++) {
-            e->model = found = stcoli_find_model(e, model_sets);
+        lod = g->lods;
+        for (j = 0; j < g->count; j++, lod++) {
+            lod->model = found = stcoli_find_model(lod, model_sets);
             if (found != 0 && found->opaqueCount == 1 && found->translucentCount == 0) {
                 bits = (AvTexture *)(found + 1);
                 material = (AvMaterial *)((u8 *)found + found->materialOffset);
@@ -113,9 +110,9 @@ void stcoli_bind_groups(ColiModelSet **model_sets) {
                 idx = material->textures;
                 for (; n > 0; n--) {
                     if (bits[*idx].flags & 1) {
-                        e->flags |= 0x10;
+                        lod->flags |= 0x10;
                     } else {
-                        e->flags |= 8;
+                        lod->flags |= 8;
                     }
                     idx++;
                 }
@@ -263,7 +260,7 @@ void stcoli_load(s32 course, s32 load_skeletons) {
     u32 compSize;
     u32 uncompSize;
     void *compData;
-    void *uncompData;
+    CourseFile *uncompData;
     s32 i;
 
     if (stcoli_debug_course != -1) {
@@ -291,7 +288,7 @@ void stcoli_load(s32 course, s32 load_skeletons) {
     stcoli_data = uncompData;
     if (stcoli_data->segments != NULL) {
         CourseSegment *model;
-        void *prev = NULL;
+        CourseTrackNode *prev = NULL;
 
         RELOC(stcoli_data->segments);
         for (i = 0, model = stcoli_data->segments; i < stcoli_data->segment_count; i++, model++) {
@@ -503,9 +500,9 @@ void stcoli_preload(s32 stage, int async) {
 
     sprintf(buffer, "stage/COLI_COURSE%02d.lz", stage);
     if (async != 0) {
-        load_queue_file(buffer, 2);
+        load_queue_file(buffer, LOAD_CMD_FILE_LOCKED);
     } else {
-        load_queue_file(buffer, 1);
+        load_queue_file(buffer, LOAD_CMD_FILE);
     }
 }
 

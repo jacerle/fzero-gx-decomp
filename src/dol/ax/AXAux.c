@@ -1,5 +1,7 @@
+#include "dol/sound_mode.h"
 #include "types.h"
 #include "dolphin/os/OSCache.h"
+#include "dolphin/ax.h"
 
 static u32 __AXBufferAuxA[3][480] __attribute__((aligned(32)));
 static u32 __AXBufferAuxB[3][480] __attribute__((aligned(32)));
@@ -117,12 +119,11 @@ void __AXAuxQuit(void) {
 
 void __AXGetAuxAInput(uintptr_t *address) {
     if (__AXCallbackAuxA != 0) {
-    *address = (uintptr_t)((u8 *)__AXBufferAuxA + (__AXAuxDspWritePosition * 1920));
-    return;
+        *address = (uintptr_t)((u8 *)__AXBufferAuxA + (__AXAuxDspWritePosition * 1920));
+        return;
     }
     *address = 0;
 }
-
 
 void __AXGetAuxAInputDpl2(uintptr_t *address) {
     *address = (uintptr_t)((u8 *)__AXBufferAuxB + __AXAuxDspWritePosition * 0x780 + 0x500);
@@ -150,12 +151,11 @@ void __AXGetAuxAOutputDpl2Rs(uintptr_t *address) {
 
 void __AXGetAuxBInput(uintptr_t *address) {
     if (__AXCallbackAuxB != 0) {
-    *address = (uintptr_t)((u8 *)__AXBufferAuxB + (__AXAuxDspWritePosition * 1920));
-    return;
+        *address = (uintptr_t)((u8 *)__AXBufferAuxB + (__AXAuxDspWritePosition * 1920));
+        return;
     }
     *address = 0;
 }
-
 
 void __AXGetAuxBOutput(uintptr_t *address) {
     *address = (uintptr_t)((u8 *)__AXBufferAuxB + (__AXAuxDspReadPosition * 1920));
@@ -171,7 +171,6 @@ void __AXGetAuxBOutputDPL2(uintptr_t *address) {
     *address = (uintptr_t)((u8 *)__AXBufferAuxB + (__AXAuxDspReadPositionDPL2 * 1920));
 }
 
-extern u32 __AXClMode;
 typedef struct AX_AUX_DATA { s32 *l; s32 *r; s32 *s; } AX_AUX_DATA;
 typedef struct AX_AUX_DATA_DPL2 { s32 *l; s32 *r; s32 *ls; s32 *rs; } AX_AUX_DATA_DPL2;
 
@@ -182,7 +181,7 @@ void __AXProcessAux(void) {
     __AXAuxBDspRead = (uintptr_t)&__AXBufferAuxB[__AXAuxDspReadPosition][0];
 
     if (__AXCallbackAuxA) {
-        if (__AXClMode == 2) {
+        if (__AXClMode == AX_MODE_DPL2) {
             AX_AUX_DATA_DPL2 auxData;
             auxData.l = (s32 *)&__AXBufferAuxA[__AXAuxCpuReadWritePosition][0];
             auxData.r = (s32 *)&__AXBufferAuxA[__AXAuxCpuReadWritePosition][160];
@@ -204,7 +203,7 @@ void __AXProcessAux(void) {
         }
     }
 
-    if (__AXCallbackAuxB && __AXClMode != 2) {
+    if (__AXCallbackAuxB && __AXClMode != AX_MODE_DPL2) {
         AX_AUX_DATA auxData;
         auxData.l = (s32 *)&__AXBufferAuxB[__AXAuxCpuReadWritePosition][0];
         auxData.r = (s32 *)&__AXBufferAuxB[__AXAuxCpuReadWritePosition][160];

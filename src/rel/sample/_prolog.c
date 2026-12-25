@@ -1,7 +1,6 @@
 #include "dol/av.h"
 #include "dolphin/dvd.h"
-extern int DVDOpen(const char *, DVDFileInfo *);
-extern int DVDClose(DVDFileInfo *);
+extern BOOL DVDOpen(const char *fileName, DVDFileInfo *fileInfo);
 #include "types.h"
 #include "byte_order.h"
 #include "dolphin/os/OSArena.h"
@@ -17,7 +16,6 @@ extern int prolog_calc_constant(int, int, int, int);
 struct PrologModule { u8 pad[0x20]; u32 bss_size; u8 pad24[0x10]; u32 entry; u8 pad38[0x10]; u32 fix_size; };
 struct PrologName { u8 pad0[0x8]; u16 name_half; u8 pad0A[0xA]; u32 name_word; };
 extern u32 sample_lz_decode(void *,void *);
-extern struct PrologModule *OSAllocFromArenaLo(u32,u32);
 extern u32 OSLinkFixed(struct PrologModule *,void *);
 u32 _prolog(void) {
     const char *magic;
@@ -35,7 +33,7 @@ u32 _prolog(void) {
     u32 i;
     void *bss;
     u32 moduleSize;
-    void * lab_t0;
+    void *lab_t0;
 #if VERSION == VERSION_JPN
     magic = "BAKA";
 #else
@@ -52,11 +50,11 @@ u32 _prolog(void) {
     key = key_state - VERSION_SELECT(0x461CB145, 0x461CB145, 0x75417F34);
     name[2] += VERSION_SELECT(0x10, 0x10, 0x24);
     name[3] += VERSION_SELECT(0x27, 0x27, 0x2B);
-    PPC_STWBRX(key,name,4);
+    PPC_STWBRX(key, name, 4);
     name[16] = name[15] = key >> 8;
     name[11] = name[6];
     name[12] = name[7];
-    half = PPC_LHBRX(name,10) + 0x203;
+    half = PPC_LHBRX(name, 10) + 0x203;
     ((struct PrologName *)name)->name_half = half;
     name[14] = half;
     name[13] = half >> 8;
@@ -65,30 +63,29 @@ u32 _prolog(void) {
     name[20] += 12;
     ((struct PrologName *)name)->name_word ^= 0x62A782;
     name[19] ^= 11;
-    DVDOpen((char *)name,&file);
+    DVDOpen((char *)name, &file);
     lab_t0 = name;
     memset(lab_t0, 0, 50);
     size = (file.length + block_size - 1) & ~(block_size - 1);
-    data = OSAllocFromArenaHi(size,block_size);
-    disc_read_sync(&file,data,size,0);
+    data = OSAllocFromArenaHi(size, block_size);
+    disc_read_sync(&file, data, size, 0);
     DVDClose(&file);
-    for(i=0;i<size/4;i++) {
+    for (i = 0; i < size / 4; i++) {
         key_state = key_state * VERSION_SELECT(0x180A9B36BB94LL, 0x180A9B36BB94LL, 0x0CE0B5FB6483LL) + VERSION_SELECT(0xCD8F3, 0xCD8F3, 0x4F107);
         data[i] ^= key_state;
     }
-{
-    struct PrologModule *module;
-    module = (struct PrologModule *)(load_offset + (uintptr_t)OSGetArenaLo());
-    sample_lz_decode(data,module);
-    bss = (void *)((((((uintptr_t)module) + 31) + module->fix_size)) & ~31);
-    moduleSize = (u32)((uintptr_t)bss + module->bss_size - (uintptr_t)module);
-    OSSetArenaLo(module);
-    module = OSAllocFromArenaLo(moduleSize,32);
-    OSLinkFixed(module,bss);
-    return module->entry;
+    {
+        struct PrologModule *module;
+        module = (struct PrologModule *)(load_offset + (uintptr_t)OSGetArenaLo());
+        sample_lz_decode(data, module);
+        bss = (void *)((((((uintptr_t)module) + 31) + module->fix_size)) & ~31);
+        moduleSize = (u32)((uintptr_t)bss + module->bss_size - (uintptr_t)module);
+        OSSetArenaLo(module);
+        module = OSAllocFromArenaLo(moduleSize, 32);
+        OSLinkFixed(module, bss);
+        return module->entry;
+    }
 }
-}
-
 
 // Key-schedule helper used by the line__.bin loader stub: a + (c * b - d).
 int prolog_calc_constant(int a, int b, int c, int d) {
@@ -118,12 +115,12 @@ u32 sample_lz_decode(void *src, void *dst) {
 
 
 u32 *sample_lz_decode_impl(SampleLzArgs *args) {
-    u8 c;
+    u8 byte;
     s32 k;
     u32 size;
-    s32 r;
+    s32 ring_pos;
     void (*callback)(u32 size);
-    u8 *p;
+    u8 *in;
     u8 *dst;
     u8 *out;
     s32 j;
@@ -141,45 +138,45 @@ u32 *sample_lz_decode_impl(SampleLzArgs *args) {
     if (end == 0 || size == 0) {
         return NULL;
     }
-    p = src + 8;
+    in = src + 8;
     dst = out;
     for (i = 0; i < N - F; i++) {
         text_buf[i] = 0;
     }
-    r = N - F;
+    ring_pos = N - F;
     flags = 0;
     for (;;) {
         if (((flags >>= 1) & 0x100) == 0) {
-            if (p - src >= end) {
+            if (in - src >= end) {
                 break;
             }
-            flags = *p++ | 0xFF00;
+            flags = *in++ | 0xFF00;
         }
         if (flags & 1) {
-            if (p - src >= end) {
+            if (in - src >= end) {
                 break;
             }
-            c = *p++;
-            *dst++ = c;
-            text_buf[r++] = c;
-            r &= N - 1;
+            byte = *in++;
+            *dst++ = byte;
+            text_buf[ring_pos++] = byte;
+            ring_pos &= N - 1;
         } else {
-            if (p - src >= end) {
+            if (in - src >= end) {
                 break;
             }
-            i = p[0];
-            if (p + 1 - src >= end) {
+            i = in[0];
+            if (in + 1 - src >= end) {
                 break;
             }
-            j = p[1];
-            p += 2;
+            j = in[1];
+            in += 2;
             i |= (j & 0xF0) << 4;
             j = (j & 0x0F) + THRESHOLD;
             for (k = 0; k <= j; k++) {
-                c = text_buf[(i + k) & (N - 1)];
-                *dst++ = c;
-                text_buf[r++] = c;
-                r &= N - 1;
+                byte = text_buf[(i + k) & (N - 1)];
+                *dst++ = byte;
+                text_buf[ring_pos++] = byte;
+                ring_pos &= N - 1;
             }
         }
     }

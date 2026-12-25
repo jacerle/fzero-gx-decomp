@@ -4,20 +4,14 @@
 #include "types.h"
 #include <types.h>
 #include <dolphin/dvd.h>
+#include "dolphin/os/OSRtc.h"
 
 
-/* --- dol/__DVDStoreErrorCode.c --- */
-extern u32 ErrorCode2Num(u32);
-extern void *__OSLockSramEx(void);
+extern BOOL DVDCompareDiskID(DVDDiskID *id1, DVDDiskID *id2);
 
 
-/* --- dol/dvdidutils.c --- */
-BOOL DVDCompareDiskID(DVDDiskID *id1, DVDDiskID *id2);
+extern BOOL DVDCompareDiskID(DVDDiskID *id1, DVDDiskID *id2);
 
-
-BOOL DVDCompareDiskID(DVDDiskID *id1, DVDDiskID *id2);
-
-/* --- dol/__DVDPrintFatalMessage.c --- */
 u32 dvd_fatal_func;
 
 void __DVDPrintFatalMessage(void) {

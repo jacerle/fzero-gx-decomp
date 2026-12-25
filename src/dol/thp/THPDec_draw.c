@@ -1,3 +1,4 @@
+#include "dolphin/gx/GXEnum.h"
 #include "dolphin/os/OSCache.h"
 #include "dol/thp.h"
 #include "dolphin/gx/GXInternal.h"
@@ -8,17 +9,7 @@
 #include "gqr.h"
 #include "thp_decoder.h"
 
-typedef struct JpegInfo {
-    u16 width;
-    u16 height;
-    u32 format;
-} JpegInfo;
 
-typedef struct JpegInfoWH {
-    u16 width;
-    u16 height;
-    u32 format;
-} JpegInfoWH;
 
 typedef struct ProfRec {
     u32 t0_start;
@@ -151,7 +142,7 @@ static inline void JpegDecSkipApp(THPDecoder *dec) {
     }
 }
 
-int JpegDecReadHeader(JpegCtx *ctx, u8 *status, THPDecoder *work, u8 *data, JpegInfoWH *info) {
+int JpegDecReadHeader(JpegCtx *ctx, u8 *status, THPDecoder *work, u8 *data, JpegInfo *info) {
     u8 found;
     u8 marker;
     u8 r;
@@ -661,7 +652,7 @@ void JpegDecDecodeRGBA8(JpegCtx *handle, u8 *dst, u8 alpha) {
     jpeg_dec_profile_records[2].t3_start = PPCMfpmc1();
     PPCMtmmcr0(0x8B);
     PPCMtmmcr1(0x78400000);
-    DCStoreRange(dst, GXGetTexBufferSize(dec->width, dec->height, 6, 0, 0));
+    DCStoreRange(dst, GXGetTexBufferSize(dec->width, dec->height, GX_TF_RGBA8, 0, 0));
     PPCMtmmcr1(0);
     PPCMtmmcr0(0);
     jpeg_dec_profile_records[2].count++;

@@ -1,3 +1,4 @@
+#include "dol/av_system_flags.h"
 #include "game/mtx34.h"
 #include "rel/main_rel/get_line_api.h"
 #include "game/game_camera.h"
@@ -15,12 +16,13 @@
 #include "mathutil.h"
 #include "mathutil_vec_distance_sq.h"
 #include "psvec.h"
+#include "dol/av.h"
+#include "dol/render.h"
 
 /* The free debug camera and its key editor: fly the camera with the sticks, store two keys and
  * play them back (NORMAL, EASE_OUT, EASE_IN_OUT), print them as table rows for the camera data.
  * Built with -inline on,noauto: retail calls free_camera_save_key, free_camera_begin_playback, free_camera_load_key,
  * free_camera_dump_keys... from free_camera_editor_input instead of inlining them. */
-
 
 
 /* key playback */
@@ -34,14 +36,10 @@ typedef struct {
 #include "game/camera_ease.h"
 
 
-
 #include "game/pad_state.h"
 #include "font_color.h"
 #include "rel/main_rel/objput_api.h"
-extern u32 av_system_flags;
 
-extern void mathutil_mtxA_nlerp_rotation(f32 position, void *up);
-extern void mathutil_mtxA_from_look_dir(void *position, void *up, void *dir);
 #ifdef __MWERKS__
 extern void mathutil_mtxA_rotate_x(s16);
 #else
@@ -49,7 +47,6 @@ extern void mathutil_mtxA_rotate_x(s32);
 #endif
 extern void mathutil_mtxA_rotate_y(s32);
 extern void mathutil_mtxA_rotate_z(s32);
-extern void objput_draw_model(void *value);
 void free_camera_update_on_line(void);
 void free_camera_start_ease(f32 start, f32 end, s32 frames);
 void free_camera_save_key(u8 index);
@@ -103,7 +100,7 @@ void free_camera_init(Vec3 *pos, Vec3 *at, s16 roll, f32 pers) {
     free_camera_editor_open = 0;
     free_camera_playing = 0;
     free_camera_play.counter = 0;
-    free_camera_play.ease_mode = 0;
+    free_camera_play.ease_mode = CAMERA_EASE_NONE;
     free_camera_play.total = 200;
     free_camera_play.rate = 0.01f;
 }
@@ -136,7 +133,7 @@ void free_camera_update_by_pad(void) {
     s16 rotX;
     s16 rotY;
 
-    if ((pad_any_buttons.pressed.buttons >> 10) & 1) {
+    if ((pad_any_buttons.pressed.buttons >> PAD_X) & 1) {
         free_camera_marker_visible ^= 1;
     }
     if (free_camera_editor_open != 0) {
@@ -145,8 +142,8 @@ void free_camera_update_by_pad(void) {
     }
     mathutil_calc_look_at_pitch_yaw(&free_camera.pos, &free_camera.at, &rotX, &rotY);
     speed = free_camera_interest_dist;
-    speed = 0.040000000000000008 * speed;
-    speed *= (1.0 + 4.0 * pad_axes[0].held.triggerLeft / 140.0);
+    speed = 0.04000000000000001 * speed;
+    speed *= 1.0 + 4.0 * pad_axes[0].held.triggerLeft / 140.0;
     clamped = (speed > 50.0) ? 50.0 : speed;
     {
         Vec3 offsetA = {0.0f, 0.0f, 0.0f};
@@ -154,15 +151,15 @@ void free_camera_update_by_pad(void) {
         Vec3 view_at;
         f32 dist;
 
-        if (free_camera_control_enabled != 0 && !PAD_BIT(pad_buttons[0].held.buttons, 6)) {
+        if (free_camera_control_enabled != 0 && !PAD_BIT(pad_buttons[0].held.buttons, PAD_L)) {
             offsetA.x = speed * pad_axes[0].held.stickX / 60.0;
-            if (PAD_BIT(pad_buttons[0].held.analog, 9)) {
+            if (PAD_BIT(pad_buttons[0].held.analog, PAD_TRIGGER_R)) {
                 offsetA.y = clamped * pad_axes[0].held.stickY / 60.0;
             } else {
                 offsetA.z = -clamped * pad_axes[0].held.stickY / 60.0;
             }
             offsetB.x = speed * pad_axes[0].held.substickX / 60.0;
-            if (PAD_BIT(pad_buttons[0].held.analog, 9)) {
+            if (PAD_BIT(pad_buttons[0].held.analog, PAD_TRIGGER_R)) {
                 offsetB.y = clamped * pad_axes[0].held.substickY / 60.0;
             } else {
                 offsetB.z = -clamped * pad_axes[0].held.substickY / 60.0;
@@ -190,11 +187,11 @@ void free_camera_update_by_pad(void) {
         }
     }
     free_camera_interest_dist = mathutil_sqrt(mathutil_vec_distance_sq(&free_camera.pos, &free_camera.at));
-    if (PAD_BIT(pad_buttons[0].held.analog, 9) && free_camera_control_enabled != 0) {
-        free_camera.roll += PAD_BIT(pad_buttons[0].held.buttons, 0) ? 0x800 : PAD_BIT(pad_buttons[0].held.buttons, 1) ? -0x800 : 0;
-        free_camera.pers += PAD_BIT(pad_buttons[0].held.buttons, 2) ? 1 : PAD_BIT(pad_buttons[0].held.buttons, 3) ? -1 : 0;
+    if (PAD_BIT(pad_buttons[0].held.analog, PAD_TRIGGER_R) && free_camera_control_enabled != 0) {
+        free_camera.roll += PAD_BIT(pad_buttons[0].held.buttons, PAD_LEFT) ? 0x800 : PAD_BIT(pad_buttons[0].held.buttons, PAD_RIGHT) ? -0x800 : 0;
+        free_camera.pers += PAD_BIT(pad_buttons[0].held.buttons, PAD_DOWN) ? 1 : PAD_BIT(pad_buttons[0].held.buttons, PAD_UP) ? -1 : 0;
         free_camera.pers = CLAMP_LOW_FIRST(free_camera.pers, 0.1, 90000.0);
-        if (PAD_BIT(pad_buttons[0].pressed.buttons, 9)) {
+        if (PAD_BIT(pad_buttons[0].pressed.buttons, PAD_B)) {
             free_camera.roll = 0;
             free_camera.pers = 55.0f;
         }
@@ -260,7 +257,7 @@ void free_camera_draw(void) {
         objput_set_cull_radius_scale(free_camera_marker_scale);
         gxutil_load_pos_nrm_mtxA();
         objput_set_alpha(free_camera_marker_alpha);
-        if (av_system_flags & 1) {
+        if (av_system_flags & AV_SYSTEM_EXTRA_MEM) {
             objput_draw_model(common_models->entries[4].model);
         }
     }
@@ -355,7 +352,7 @@ void free_camera_update_playback(void) {
     f32 t;
 
     switch (free_camera_play.ease_mode) {
-    case 0:
+    case CAMERA_EASE_NONE:
         t = (f32)free_camera_play.counter / free_camera_play.total;
         mathutil_vec_lerp(&from.pos, &to.pos, &free_camera.pos, t);
         mathutil_vec_lerp(&from.at, &to.at, &free_camera.at, t);
@@ -365,7 +362,7 @@ void free_camera_update_playback(void) {
             free_camera_playing = 0;
         }
         break;
-    case 3:
+    case CAMERA_EASE_IN_OUT:
         free_camera_ease.remaining -= 1.0f;
         if (free_camera_ease.remaining < free_camera_ease.total / 2.0f) {
             free_camera_ease.speed -= free_camera_ease.accel;
@@ -382,7 +379,7 @@ void free_camera_update_playback(void) {
             free_camera_playing = 0;
         }
         break;
-    case 2:
+    case CAMERA_EASE_OUT:
         mathutil_vec_lerp(&free_camera.pos, &to.pos, &free_camera.pos, free_camera_play.rate);
         mathutil_vec_lerp(&free_camera.at, &to.at, &free_camera.at, free_camera_play.rate);
         free_camera.pers += free_camera_play.rate * (to.pers - free_camera.pers);
@@ -392,8 +389,6 @@ void free_camera_update_playback(void) {
     free_camera_play.counter++;
 }
 
-/* a value stepped past one end of [lo, hi] restarts from the other */
-#define WRAP(v, lo, hi) ((v) > (hi) ? (lo) : ((v) < (lo) ? (hi) : (v)))
 
 static inline s32 menu_prev(s32 item) {
     if (item - 1 > 38) return 0;
@@ -417,9 +412,9 @@ void free_camera_editor_input(void) {
 
     dir = 0;
     step = 1;
-    if ((pad->repeat.buttons >> 8) & 1) {
+    if ((pad->repeat.buttons >> PAD_A) & 1) {
         dir = 1;
-    } else if ((pad->repeat.buttons >> 9) & 1) {
+    } else if ((pad->repeat.buttons >> PAD_B) & 1) {
         dir = -1;
     }
     if (pad_axis_values[0].triggerRight) {
@@ -456,20 +451,20 @@ void free_camera_editor_input(void) {
     if ((s32)free_camera_editor_item == 7 && dir != 0) {
         free_camera_playing = 1;
         free_camera_before_play = free_camera;
-        free_camera_play.ease_mode = 0;  /* NORMAL */
+        free_camera_play.ease_mode = CAMERA_EASE_NONE;
         free_camera_begin_playback();
     }
     if ((s32)free_camera_editor_item == 8 && dir != 0) {
         free_camera_playing = 1;
         free_camera_before_play = free_camera;
-        free_camera_play.ease_mode = 3;  /* EASE_IN_OUT */
+        free_camera_play.ease_mode = CAMERA_EASE_IN_OUT;
         free_camera_start_ease(0.0f, 1.0f, free_camera_play.total);
         free_camera_begin_playback();
     }
     if ((s32)free_camera_editor_item == 9 && dir != 0) {
         free_camera_playing = 1;
         free_camera_before_play = free_camera;
-        free_camera_play.ease_mode = 2;  /* EASE_OUT */
+        free_camera_play.ease_mode = CAMERA_EASE_OUT;
         free_camera_begin_playback();
     }
     if ((s32)free_camera_editor_item == 10 && dir != 0) {
@@ -499,15 +494,15 @@ void free_camera_editor_input(void) {
     if ((s32)free_camera_editor_item == 18 && dir != 0) {
         free_camera_dump_fix("STATIC_FIX");
     }
-    if ((pad->repeat.buttons >> 3) & 1) {
+    if ((pad->repeat.buttons >> PAD_UP) & 1) {
         free_camera_editor_item = menu_prev(free_camera_editor_item);
-    } else if ((pad->repeat.buttons >> 2) & 1) {
+    } else if ((pad->repeat.buttons >> PAD_DOWN) & 1) {
         free_camera_editor_item = menu_next(free_camera_editor_item);
     }
     if (free_camera_playing != 0) {
         free_camera_update_playback();
     }
-    if (((pad_any_buttons.held.buttons >> 10) & 1) && ((pad_any_buttons.pressed.buttons >> 11) & 1)) {
+    if (((pad_any_buttons.held.buttons >> PAD_X) & 1) && ((pad_any_buttons.pressed.buttons >> PAD_Y) & 1)) {
         free_camera_playing = 0;
         free_camera_editor_open = 0;
     }
@@ -515,22 +510,16 @@ void free_camera_editor_input(void) {
 
 
 /* one past the camera keys: an item without a value */
-#define END_ADDR ((void *)&free_camera_no_value)
-
-/* the field address is advanced through a byte pointer so the offset stays on the
- * address variable (retail: addi r3, r3, 0xc; lfs f1, 0x0(r3)) */
-#define ADVANCE(off) p = (void *)((u8 *)p + (off))
-#define FIELD(type) (*(type *)p)
 
 #define SELECT_COLOR(n) \
-    if ((s32)free_camera_editor_item == (n)) font_set_color(colors[0]); else font_set_color(colors[2])
+    if ((s32)free_camera_editor_item == n) font_set_color(colors[0]); else font_set_color(colors[2])
 
 #define PRINT_VALUE(fmt, val) \
-    if (p != END_ADDR) font_printf(fmt, val); else font_print(fmt)
+    if (p != (void *)&free_camera_no_value) font_printf(fmt, val); else font_print(fmt)
 
 #define PRINT_VALUE2(fmt, val) \
-    if (p != END_ADDR) { \
-        if (p == END_ADDR) font_printf(fmt, val); else font_printf(fmt, val); \
+    if (p != (void *)&free_camera_no_value) { \
+        if (p == (void *)&free_camera_no_value) font_printf(fmt, val); else font_printf(fmt, val); \
     } else font_print(fmt)
 
 void free_camera_editor_draw(void) {
@@ -543,7 +532,7 @@ void free_camera_editor_draw(void) {
     idx = free_camera_editor_cell;
     x = (idx % 4) * 150;
     y = ((idx >> 2) & 0x3F) * 60;
-    if (((pad_any_buttons.held.analog >> 8) & 1) == 0) {
+    if (((pad_any_buttons.held.analog >> PAD_TRIGGER_L) & 1) == 0) {
         font_reset();
         font_set_z(2.0f);
         font_set_scale(0.5f, 0.5f);
@@ -562,13 +551,11 @@ void free_camera_editor_draw(void) {
         SELECT_COLOR(4);
         font_print("\x83Z\x83" "b\x83g \x83J\x83\x81\x83\x89" "B\n");  /* Shift-JIS: "set camera B" */
         SELECT_COLOR(5);
-        p = &free_camera_play;
-        ADVANCE(12);
-        PRINT_VALUE2("\x91\xAC\x93x %1.3f\n", FIELD(f32));  /* Shift-JIS: "speed %1.3f" */
+        p = &free_camera_play.rate;
+        PRINT_VALUE2("\x91\xAC\x93x %1.3f\n", *(f32 *)p);  /* Shift-JIS: "speed %1.3f" */
         SELECT_COLOR(6);
-        p = &free_camera_play;
-        ADVANCE(8);
-        PRINT_VALUE2("\x83R\x83} %3d\n", FIELD(u32));  /* Shift-JIS: "frames %3d" */
+        p = &free_camera_play.total;
+        PRINT_VALUE2("\x83R\x83} %3d\n", *(u32 *)p);  /* Shift-JIS: "frames %3d" */
         SELECT_COLOR(7);
         font_print("NORMAL      : PLAY\n");
         SELECT_COLOR(8);
@@ -599,77 +586,59 @@ void free_camera_editor_draw(void) {
         p = &free_camera_play;
         PRINT_VALUE("TIMER:%d\n", free_camera_play.counter);
         SELECT_COLOR(21);
-        p = &free_camera;
-        ADVANCE(28);
-        PRINT_VALUE(" pers:%5.3f", FIELD(f32));
+        p = &free_camera.pers;
+        PRINT_VALUE(" pers:%5.3f", *(f32 *)p);
         SELECT_COLOR(22);
-        p = &free_camera;
-        ADVANCE(32);
-        PRINT_VALUE(" zang:%04hx\n", FIELD(s16));
+        p = &free_camera.roll;
+        PRINT_VALUE(" zang:%04hx\n", *(s16 *)p);
         SELECT_COLOR(23);
-        p = free_camera_keys;
-        ADVANCE(4);
-        PRINT_VALUE("\x83J\x83\x81\x83\x89" "A x:%5.3f", FIELD(f32));  /* Shift-JIS: "camera A x:%5.3f" */
+        p = &free_camera_keys[0].pos.x;
+        PRINT_VALUE("\x83J\x83\x81\x83\x89" "A x:%5.3f", *(f32 *)p);  /* Shift-JIS: "camera A x:%5.3f" */
         SELECT_COLOR(24);
-        p = free_camera_keys;
-        ADVANCE(8);
-        PRINT_VALUE(" y:%5.3f", FIELD(f32));
+        p = &free_camera_keys[0].pos.y;
+        PRINT_VALUE(" y:%5.3f", *(f32 *)p);
         SELECT_COLOR(25);
-        p = free_camera_keys;
-        ADVANCE(12);
-        PRINT_VALUE(" z:%5.3f\n", FIELD(f32));
+        p = &free_camera_keys[0].pos.z;
+        PRINT_VALUE(" z:%5.3f\n", *(f32 *)p);
         SELECT_COLOR(26);
-        p = free_camera_keys;
-        ADVANCE(16);
-        PRINT_VALUE("\x81@\x81@\x81@  x:%5.3f", FIELD(f32));  /* Shift-JIS: three ideographic spaces, "x:%5.3f" */
+        p = &free_camera_keys[0].at.x;
+        PRINT_VALUE("\x81@\x81@\x81@  x:%5.3f", *(f32 *)p);  /* Shift-JIS: three ideographic spaces, "x:%5.3f" */
         SELECT_COLOR(27);
-        p = free_camera_keys;
-        ADVANCE(20);
-        PRINT_VALUE(" y:%5.3f", FIELD(f32));
+        p = &free_camera_keys[0].at.y;
+        PRINT_VALUE(" y:%5.3f", *(f32 *)p);
         SELECT_COLOR(28);
-        p = free_camera_keys;
-        ADVANCE(24);
-        PRINT_VALUE(" z:%5.3f\n", FIELD(f32));
+        p = &free_camera_keys[0].at.z;
+        PRINT_VALUE(" z:%5.3f\n", *(f32 *)p);
         SELECT_COLOR(29);
-        p = free_camera_keys;
-        ADVANCE(28);
-        PRINT_VALUE("  pers:%5.3f\n", FIELD(f32));
+        p = &free_camera_keys[0].pers;
+        PRINT_VALUE("  pers:%5.3f\n", *(f32 *)p);
         SELECT_COLOR(30);
-        p = free_camera_keys;
-        ADVANCE(32);
-        PRINT_VALUE("  zang:%04hx\n", FIELD(s16));
+        p = &free_camera_keys[0].roll;
+        PRINT_VALUE("  zang:%04hx\n", *(s16 *)p);
         SELECT_COLOR(31);
-        p = free_camera_keys;
-        ADVANCE(40);
-        PRINT_VALUE("\x83J\x83\x81\x83\x89" "B x:%5.3f", FIELD(f32));  /* Shift-JIS: "camera B x:%5.3f" */
+        p = &free_camera_keys[1].pos.x;
+        PRINT_VALUE("\x83J\x83\x81\x83\x89" "B x:%5.3f", *(f32 *)p);  /* Shift-JIS: "camera B x:%5.3f" */
         SELECT_COLOR(32);
-        p = free_camera_keys;
-        ADVANCE(44);
-        PRINT_VALUE(" y:%5.3f", FIELD(f32));
+        p = &free_camera_keys[1].pos.y;
+        PRINT_VALUE(" y:%5.3f", *(f32 *)p);
         SELECT_COLOR(33);
-        p = free_camera_keys;
-        ADVANCE(48);
-        PRINT_VALUE(" z:%5.3f\n", FIELD(f32));
+        p = &free_camera_keys[1].pos.z;
+        PRINT_VALUE(" z:%5.3f\n", *(f32 *)p);
         SELECT_COLOR(34);
-        p = free_camera_keys;
-        ADVANCE(52);
-        PRINT_VALUE("\x81@\x81@\x81@  x:%5.3f", FIELD(f32));  /* Shift-JIS: three ideographic spaces, "x:%5.3f" */
+        p = &free_camera_keys[1].at.x;
+        PRINT_VALUE("\x81@\x81@\x81@  x:%5.3f", *(f32 *)p);  /* Shift-JIS: three ideographic spaces, "x:%5.3f" */
         SELECT_COLOR(35);
-        p = free_camera_keys;
-        ADVANCE(56);
-        PRINT_VALUE(" y:%5.3f", FIELD(f32));
+        p = &free_camera_keys[1].at.y;
+        PRINT_VALUE(" y:%5.3f", *(f32 *)p);
         SELECT_COLOR(36);
-        p = free_camera_keys;
-        ADVANCE(60);
-        PRINT_VALUE(" z:%5.3f\n", FIELD(f32));
+        p = &free_camera_keys[1].at.z;
+        PRINT_VALUE(" z:%5.3f\n", *(f32 *)p);
         SELECT_COLOR(37);
-        p = free_camera_keys;
-        ADVANCE(64);
-        PRINT_VALUE("  pers:%5.3f\n", FIELD(f32));
+        p = &free_camera_keys[1].pers;
+        PRINT_VALUE("  pers:%5.3f\n", *(f32 *)p);
         SELECT_COLOR(38);
-        p = free_camera_keys;
-        ADVANCE(68);
-        PRINT_VALUE("  zang:%04hx\n", FIELD(s16));
+        p = &free_camera_keys[1].roll;
+        PRINT_VALUE("  zang:%04hx\n", *(s16 *)p);
     }
 }
 

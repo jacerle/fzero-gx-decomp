@@ -1,3 +1,4 @@
+#include "dolphin/gx/GXEnum.h"
 #include "dolphin/gx/GXInternal.h"
 #include "rel/main_rel/driver_b_api.h"
 #include "rel/main_rel/enemy_ctrl_b_api.h"
@@ -12,6 +13,7 @@
 #include "rel/main_rel/screen.h"
 #include "rel/main_rel/game_api.h"
 #include "rel/main_rel/enemy_ctrl_api.h"
+#include "rel/main_rel/sprite_api.h"
 
 /* _prologue */
 typedef signed short s16;
@@ -35,12 +37,8 @@ typedef double f64;
 /* hud_draw_view_split */
 typedef signed char s8;
 
-/* efb_peek_read */
-
 /* The result is an int for its callers: hud_draw_rank and hud_draw_rank_ac use r3 as it is (no clrlwi), and face.c and
  * accessory.c declare u32 too. Retail's body (lbz, blr) fits both types. game.c still defines it as u8. */
-extern void sprite_calc_pulse_colors(u32, f32, u8, GXColor *, GXColor *);
-
 
 EfbPeekState efb_peek_state = {
     0, 320, 240, 240, 0, 25, 25, 6, 100, 100, 0xFF000000
@@ -107,7 +105,7 @@ u8* efb_peek_get_blue_ptr(void) {
 }
 
 void efb_peek_read(void) {
-    GXPokeAlphaRead(2);
+    GXPokeAlphaRead(GX_READ_NONE);
     GXPeekARGB(efb_peek_state.x, efb_peek_state.y, &efb_peek_state.color);
     efb_peek_state.alpha = efb_peek_state.color >> 24;
     efb_peek_state.red = efb_peek_state.color >> 16;
@@ -130,11 +128,11 @@ void efb_peek_draw(void) {
     s32 y0;
     s32 cols;
     s32 rows;
-    s32 hw;
-    s32 hh;
+    s32 half_cols;
+    s32 half_rows;
     s32 y;
     u32 argb;
-    GXColor c;
+    GXColor color;
 
     cols = efb_peek_state.cols;
     rows = efb_peek_state.rows;
@@ -142,19 +140,18 @@ void efb_peek_draw(void) {
     y0 = efb_peek_state.draw_y;
     cell_w = efb_peek_state.cell_size;
     cell_h = efb_peek_state.cell_size;
-    hw = cols / 2;
-    hh = rows / 2;
+    half_cols = cols / 2;
+    half_rows = rows / 2;
     draw2d_begin();
-    for (i = -hw; i <= hw; i++) {
-        for (j = -hh; j <= hh; j++) {
-            if (((efb_peek_state.x + i) > 639.0f ? 0 : (efb_peek_state.x + i) >= 0)
-                && ((y = efb_peek_state.y + j) > screen_get_xfb_height() - 1 ? 0 : y >= 0)) {
+    for (i = -half_cols; i <= half_cols; i++) {
+        for (j = -half_rows; j <= half_rows; j++) {
+            if (((efb_peek_state.x + i) > 639.0f ? 0 : (efb_peek_state.x + i) >= 0) && ((y = efb_peek_state.y + j) > screen_get_xfb_height() - 1 ? 0 : y >= 0)) {
                 GXPeekARGB(efb_peek_state.x + i, y, &argb);
-                c.a = (argb & 0xFF000000) >> 24;
-                c.r = (argb & 0xFF0000) >> 16;
-                c.g = (argb & 0xFF00) >> 8;
-                c.b = argb & 0xFF;
-                draw2d_rect_fill(x0 + i * cell_w + 1, y0 + j * cell_h + 1, cell_w - 1, cell_h - 1, c);
+                color.a = (argb & 0xFF000000) >> 24;
+                color.r = (argb & 0xFF0000) >> 16;
+                color.g = (argb & 0xFF00) >> 8;
+                color.b = argb & 0xFF;
+                draw2d_rect_fill(x0 + i * cell_w + 1, y0 + j * cell_h + 1, cell_w - 1, cell_h - 1, color);
                 if (i == 0 && j == 0) {
                     static const GXColor white = {0xFF, 0xFF, 0xFF, 0xFF};
                     draw2d_rect_outline(x0 - 1, y0 - 1, cell_w + 2, cell_h + 2, white);
@@ -164,12 +161,11 @@ void efb_peek_draw(void) {
     }
     {
         static const GXColor white = {0xFF, 0xFF, 0xFF, 0xFF};
-        draw2d_rect_outline(efb_peek_state.x - hw - 1,
-                   480.0f * (efb_peek_state.y - hh - 1) / screen_get_xfb_height(),
-                   cols + 2,
-                   480.0f * (rows + 2) / screen_get_xfb_height(),
-                   white);
+        draw2d_rect_outline(efb_peek_state.x - half_cols - 1,
+            480.0f * (efb_peek_state.y - half_rows - 1) / screen_get_xfb_height(),
+            cols + 2,
+            480.0f * (rows + 2) / screen_get_xfb_height(),
+            white);
     }
     draw2d_end();
 }
-

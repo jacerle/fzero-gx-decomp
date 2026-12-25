@@ -1,10 +1,7 @@
+#include "dol/trk/ds_error.h"
 #include "dol/trk/nub_event.h"
 #include "dol/trk.h"
 #include "types.h"
-
-
-/* --- dol/TRKNubMainLoop.c --- */
-typedef int DSError;
 
 
 typedef int MessageBufferID;
@@ -16,19 +13,11 @@ typedef struct TRKBuffer TRKBuffer;
 typedef u32 NubEventID;
 
 
-
-extern void *gTRKInputPendingPtr;
-
-
-
-
-
 BOOL TRKGetNextEvent(TRKEvent *event);
 
-void TRKDestructEvent(TRKEvent *);
+extern void TRKDestructEvent(TRKEvent *);
 
-s32 TRKTargetInterrupt(TRKEvent *event);
-
+extern s32 TRKTargetInterrupt(TRKEvent *event);
 
 
 static inline void TRKHandleRequestEvent(TRKEvent *event) {

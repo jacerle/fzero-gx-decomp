@@ -1,3 +1,7 @@
+#include "game/screen_effect_mode.h"
+#include "dolphin/gx/GXEnum.h"
+#include "game/image_id.h"
+#include "game/screen_rect.h"
 #include "dolphin/gx/GXInternal.h"
 #include "game/mtx34.h"
 #include "dolphin/gx/GXPriv.h"
@@ -26,45 +30,7 @@
 #include "rel/main_rel/background_api.h"
 #include "rel/main_rel/sprite_api.h"
 
-
-
-
-
-
-typedef struct ScreenQuadRect {
-    s16 x;
-    s16 y;
-    s16 width;
-    s16 height;
-    s16 offset_x;
-    s16 offset_y;
-} ScreenQuadRect;
-
-typedef struct ScreenCopyRect {
-    s16 x;
-    s16 y;
-    s16 width;
-    s16 height;
-} ScreenCopyRect;
-
-typedef struct {
-    s16 x;
-    s16 y;
-    s16 width;
-    s16 height;
-    s16 offset_x;
-    s16 offset_y;
-} DepthGridRect;
-
-typedef struct {
-    s16 x;
-    s16 y;
-    s16 width;
-    s16 height;
-} DepthGridCopyRect;
-
 typedef u8 TexBufferMipFlag;
-
 
 typedef enum ScreenEffectTexFmt {
     SCREEN_GX_TF_I4 = 0x0,
@@ -102,7 +68,6 @@ typedef enum ScreenEffectTexWrapMode {
     SCREEN_GX_MAX_TEXWRAPMODE,
 } ScreenEffectTexWrapMode;
 
-
 /* One of the eight screen effects, screen_effects. */
 typedef struct ScreenEffect {
     GXTexObj tex[5];
@@ -113,8 +78,7 @@ typedef struct ScreenEffect {
     s32 frame;            /* 0xE0 */
     f32 scale;
     ScreenCaptureRect capture; /* 0xE8 */
-    s16 copy_x, copy_y;   /* 0xF8 */
-    s16 copy_width, copy_height;
+    ScreenRect copy;      /* 0xF8 */
     s16 texture_width, texture_height;
     void (*callback)(void *); /* 0x104 */
     u8 capture_disabled;
@@ -122,7 +86,6 @@ typedef struct ScreenEffect {
 
 CHECK_OFFSET(ScreenEffect, capture, 0xE8);
 CHECK_SIZE(ScreenEffect, 0x10C);
-
 
 typedef enum ScreenEffectTexFilterTag {
     SCREEN_GX_NEAR,
@@ -142,19 +105,17 @@ typedef enum ScreenEffectAnisotropyTag {
     SCREEN_GX_MAX_ANISOTROPY,
 } ScreenEffectAnisotropy;
 
-
 extern void screen_effect_reset(ScreenEffect *effect);
 extern void screen_effect_load_tex_objs(ScreenEffect *effect);
 extern void * screen_effect_draw(ScreenEffect *);
 #include "mathutil_data.h"
 #include "game/game_main.h"
-extern void draw_quad(const Vec3 *corners, const ScreenQuadRect *rect, ScreenCopyRect *copy_rect);
+extern void draw_quad(const Vec3 *corners, const ScreenCaptureRect *rect, ScreenRect *copy_rect);
 extern void screen_effect_advance_frame(ScreenEffect *, u32);
 extern void screen_effect_free(ScreenEffect *effect);
 extern void screen_effect_draw_glow(void);
 extern void screen_effect_setup_noise(ScreenEffect *effect);
-extern void screen_effect_draw_depth_grid(const Vec3 *corners, const DepthGridRect *rect, const DepthGridCopyRect *copy_rect);
-extern void sprite_load_mask_stage(FontDrawPacket *packet, u32 tev_stage, u32 tex_coord, u32 tex_map, u32 tex_mtx);
+extern void screen_effect_draw_depth_grid(const Vec3 *corners, const ScreenCaptureRect *rect, const ScreenRect *copy_rect);
 extern void mathutil_mtxA_rotate_z(s32);
 extern void gx_cache_invalidate(void);
 extern void gx_cache_set_tev_swap_mode_table(s32 index, s32 red, s32 green, s32 blue, s32 alpha);
@@ -178,7 +139,6 @@ extern void screen_effect_calc_image_sizes(ScreenEffect *obj);
 extern void screen_effect_alloc_image(ScreenEffect *effect, u8 index);
 extern void screen_effect_init_tex_obj(ScreenEffect *, u8);
 extern void screen_effect_image_noop(void);
-extern u32 game_rand_seed;
 extern void screen_effect_setup_noise_tev(void);
 extern void screen_effect_load_noise_mtx(void);
 extern void noise_update(ScreenEffect *work);
@@ -189,10 +149,6 @@ extern s16 mathutil_atan(f32);
 #endif
 extern f32 mathutil_sin(s32);
 extern s16 mathutil_asin(f32 x);
-extern u32 GXGetTexObjFmt(void *obj);
-extern u16 GXGetTexObjHeight(GXTexObj *obj);
-extern u16 GXGetTexObjWidth(GXTexObj *obj);
-extern u32 GXGetTexObjData(GXTexObj *obj);
 extern u8 screen_effect_depth_to_alpha(u32);
 extern void screen_effect_check_image_index(u8 slot, u8 index);
 extern s32 av_frame_wait_draw_done(void);
@@ -224,11 +180,10 @@ static PeekZNode sGridNode;
 static PeekZPoint sGridElems[66];
 static u32 sGridDepth[66];
 
-
 extern char screen_effect_str_cant_double_create_heap[];
 
 /* REVIEW NOTE: inferred. Every region strips this function, but its message ("Can't Double Create Heap") and its size word
-   (0x6C8E0) have no other user, screen_effect_free_heap frees the block it allocates, and screen_effect_alloc_image and screen_effect_free run in the heap it
+   0x6C8E0 have no other user, screen_effect_free_heap frees the block it allocates, and screen_effect_alloc_image and screen_effect_free run in the heap it
    creates. face_create_heap in face.c is its twin for the face windows. The original line numbers are not known. */
 void screen_effect_create_heap(u32 size) {
     if (screen_effect_heap_block != 0) {
@@ -261,7 +216,7 @@ void screen_effect_set_image(u8 slot, u8 index, void *image) {
 }
 
 // Returns the texture object of one image.
-void *screen_effect_get_tex_obj(u8 slot, u8 index) {
+GXTexObj *screen_effect_get_tex_obj(u8 slot, u8 index) {
     screen_effect_check_image_index(slot, index);
     return &screen_effects[slot].tex[index];
 }
@@ -288,7 +243,7 @@ ScreenImageFormat screen_effect_image_formats[11] = {
     {0x6, 0x6},
     {0x1, 0x27}
 };
-ScreenEffectImages screen_effect_mode_images[38] = {
+ScreenEffectImages screen_effect_mode_images[SCREEN_EFFECT_MODES] = {
     {{0, 0, 0, 0, 0}, 0},
     {{6, 0, 0, 0, 0}, 1},
     {{6, 0, 0, 0, 0}, 1},
@@ -337,7 +292,6 @@ f32 screen_effect_glow_scale_y = 1.0f;
 u8 screen_effect_noise_size[4] = {0x08,0x00,0x00,0x00};
 u8 screen_effect_str_screen_effect_c[] = "screen_effect.c";
 char screen_effect_str_cant_double_create_heap[] = "Can't Double Create Heap\n";
-char screen_effect_str_wrong_value[] = "Error! : Wrong Value.";
 void screen_effect_check_image_index(u8 slot, u8 index) {
     u32 slot_index;
     s32 mode;
@@ -356,7 +310,7 @@ void screen_effect_check_image_index(u8 slot, u8 index) {
         valid = image_index <= last_index;
         if (valid != 0U && mode != 0) return;
     }
-    OSPanic((const char *)screen_effect_str_screen_effect_c, 394, screen_effect_str_wrong_value);
+    OSPanic((const char *)screen_effect_str_screen_effect_c, 394, "Error! : Wrong Value.");
 }
 
 void screen_effect_init(void) {
@@ -411,14 +365,49 @@ void screen_effect_load_tex_objs(ScreenEffect *effect) {
     }
 }
 
-struct ScreenQuadRect;
-struct ScreenCopyRect;
 
 /* The four vec3 rows and the colour/scratch words are members of a single
    aggregate each in the original; splitting them changes the stack layout. */
 
-void *screen_effect_draw(ScreenEffect *effect)
-{
+/* From coordinates around the middle of the picture to coordinates from its corner. */
+static inline void screen_effect_center_corners(ScreenEffect *effect, Vec3 *corners) {
+    corners[0].x = corners[0].x + 0.5f * effect->capture.width;
+    corners[1].x = corners[1].x + 0.5f * effect->capture.width;
+    corners[2].x = corners[2].x + 0.5f * effect->capture.width;
+    corners[3].x = corners[3].x + 0.5f * effect->capture.width;
+    corners[0].y = corners[0].y + 0.5f * effect->capture.height;
+    corners[1].y = corners[1].y + 0.5f * effect->capture.height;
+    corners[2].y = corners[2].y + 0.5f * effect->capture.height;
+    corners[3].y = corners[3].y + 0.5f * effect->capture.height;
+}
+
+/* The corners of the picture at the scale of the effect, around its middle. */
+static inline void screen_effect_scale_corners(ScreenEffect *effect, Vec3 *corners) {
+    corners[0].x = corners[3].x = -(0.5f * effect->capture.width) * effect->scale;
+    corners[1].x = corners[2].x = (0.5f * effect->capture.width) * effect->scale;
+    corners[0].y = corners[1].y = -(0.5f * effect->capture.height) * effect->scale;
+    corners[2].y = corners[3].y = (0.5f * effect->capture.height) * effect->scale;
+}
+
+/* Three colour stages that all read the captured picture. */
+static inline void screen_effect_begin_three_stages(void) {
+    gx_cache_set_num_chans(0);
+    gx_cache_set_num_tex_gens(1);
+    gx_cache_set_num_tev_stages(3);
+    gx_cache_set_num_ind_stages(0);
+    gx_cache_set_tev_direct(GX_TEVSTAGE0);
+    gx_cache_set_tev_direct(GX_TEVSTAGE1);
+    gx_cache_set_tev_direct(GX_TEVSTAGE2);
+    gx_cache_set_tex_coord_gen2(GX_TEXCOORD0, GX_TG_MTX2x4, GX_TG_TEX0, GX_IDENTITY, 0, GX_PTIDENTITY);
+    gx_cache_set_tev_order(GX_TEVSTAGE0, GX_TEXCOORD0, GX_TEXMAP0, GX_COLOR_NULL);
+    gx_cache_set_tev_order(GX_TEVSTAGE1, GX_TEXCOORD0, GX_TEXMAP1, GX_COLOR_NULL);
+    gx_cache_set_tev_order(GX_TEVSTAGE2, GX_TEXCOORD0, GX_TEXMAP2, GX_COLOR_NULL);
+    gx_cache_set_tev_swap_mode(GX_TEVSTAGE0, GX_TEV_SWAP0, GX_TEV_SWAP0);
+    gx_cache_set_tev_swap_mode(GX_TEVSTAGE1, GX_TEV_SWAP0, GX_TEV_SWAP0);
+    gx_cache_set_tev_swap_mode(GX_TEVSTAGE2, GX_TEV_SWAP0, GX_TEV_SWAP0);
+}
+
+void *screen_effect_draw(ScreenEffect *effect) {
     Vec3 corners[4]; /* top left, top right, bottom right, bottom left */
     Mtx mode15_identity_mtx;
     Mtx mode36_identity_mtx;
@@ -426,7 +415,7 @@ void *screen_effect_draw(ScreenEffect *effect)
     f32 mode15_ind_mtx[6];
     f32 mode36_ind_mtx[6];
     f32 mode29_ind_mtx[6];
-    GXColor work_color = {0xFF,0xFF,0xFF,0xFF};
+    GXColor work_color = {0xFF, 0xFF, 0xFF, 0xFF};
     GXColor kcolor;
     s32 step;
     s32 flag;
@@ -435,10 +424,10 @@ void *screen_effect_draw(ScreenEffect *effect)
 
     f32 w;
 
-
-
-
-    { const GXColor initial = {0xFF,0xFF,0xFF,0xFF}; kcolor = initial; }
+    {
+        const GXColor initial = {0xFF, 0xFF, 0xFF, 0xFF};
+        kcolor = initial;
+    }
     corners[3].x = 0.0f;
     corners[0].x = 0.0f;
     w = effect->capture.width;
@@ -456,70 +445,50 @@ void *screen_effect_draw(ScreenEffect *effect)
         break;
     case 3:
         step = 4;
-        goto common012; /* MF: three D-C entry points share this tail in retail. */
+        goto fade; /* the three speeds share one tail, as in retail */
     case 2:
         step = 2;
-        goto common012; /* MF: same shared tail. */
+        goto fade; /* same shared tail */
     case 1:
         step = 1;
-    common012:
+    fade:
         work_color.a = 255.0f - (effect->frame * 255) / 40.0f;
-        GXSetTevColor(1, work_color);
+        GXSetTevColor(GX_TEVREG0, work_color);
         screen_effect_advance_frame(effect, step);
-        draw_quad(corners, (const struct ScreenQuadRect *)&effect->capture.x, (struct ScreenCopyRect *)&effect->copy_x);
+        draw_quad(corners, &effect->capture, &effect->copy);
         break;
 
     case 4:
         if (effect->frame == 0)
             effect->scale = 1.0f;
-        corners[0].x = corners[3].x = -(0.5f * effect->capture.width) * effect->scale;
-        corners[1].x = corners[2].x = (0.5f * effect->capture.width) * effect->scale;
-        corners[0].y = corners[1].y = -(0.5f * effect->capture.height) * effect->scale;
-        corners[2].y = corners[3].y = (0.5f * effect->capture.height) * effect->scale;
+        screen_effect_scale_corners(effect, corners);
         mathutil_mtxA_from_identity();
-        corners[0].x = corners[0].x + 0.5f * effect->capture.width;
-        corners[1].x = corners[1].x + 0.5f * effect->capture.width;
-        corners[2].x = corners[2].x + 0.5f * effect->capture.width;
-        corners[3].x = corners[3].x + 0.5f * effect->capture.width;
-        corners[0].y = corners[0].y + 0.5f * effect->capture.height;
-        corners[1].y = corners[1].y + 0.5f * effect->capture.height;
-        corners[2].y = corners[2].y + 0.5f * effect->capture.height;
-        corners[3].y = corners[3].y + 0.5f * effect->capture.height;
+        screen_effect_center_corners(effect, corners);
         effect->frame++;
         effect->scale -= 0.025f;
         if (effect->scale < 0.025f)
             screen_effect_free(effect);
-        GXSetTevColor(1, work_color);
-        draw_quad(corners, (const struct ScreenQuadRect *)&effect->capture.x, (struct ScreenCopyRect *)&effect->copy_x);
+        GXSetTevColor(GX_TEVREG0, work_color);
+        draw_quad(corners, &effect->capture, &effect->copy);
         break;
 
     case 5:
         if (effect->frame == 0)
             effect->scale = 1.0f;
-        corners[0].x = corners[3].x = -(0.5f * effect->capture.width) * effect->scale;
-        corners[1].x = corners[2].x = (0.5f * effect->capture.width) * effect->scale;
-        corners[0].y = corners[1].y = -(0.5f * effect->capture.height) * effect->scale;
-        corners[2].y = corners[3].y = (0.5f * effect->capture.height) * effect->scale;
+        screen_effect_scale_corners(effect, corners);
         mathutil_mtxA_from_identity();
         mathutil_mtxA_rotate_z(-(40.96f * (effect->frame * effect->frame)));
         mathutil_mtxA_tf_point(&corners[0], &corners[0]);
         mathutil_mtxA_tf_point(&corners[1], &corners[1]);
         mathutil_mtxA_tf_point(&corners[2], &corners[2]);
         mathutil_mtxA_tf_point(&corners[3], &corners[3]);
-        corners[0].x = corners[0].x + 0.5f * effect->capture.width;
-        corners[1].x = corners[1].x + 0.5f * effect->capture.width;
-        corners[2].x = corners[2].x + 0.5f * effect->capture.width;
-        corners[3].x = corners[3].x + 0.5f * effect->capture.width;
-        corners[0].y = corners[0].y + 0.5f * effect->capture.height;
-        corners[1].y = corners[1].y + 0.5f * effect->capture.height;
-        corners[2].y = corners[2].y + 0.5f * effect->capture.height;
-        corners[3].y = corners[3].y + 0.5f * effect->capture.height;
+        screen_effect_center_corners(effect, corners);
         effect->frame++;
         effect->scale -= 0.025f;
         if (effect->scale < 0.025f)
             screen_effect_free(effect);
-        GXSetTevColor(1, work_color);
-        draw_quad(corners, (const struct ScreenQuadRect *)&effect->capture.x, (struct ScreenCopyRect *)&effect->copy_x);
+        GXSetTevColor(GX_TEVREG0, work_color);
+        draw_quad(corners, &effect->capture, &effect->copy);
         break;
 
     case 6:
@@ -528,8 +497,8 @@ void *screen_effect_draw(ScreenEffect *effect)
         corners[0].y = corners[1].y = 0.0f;
         corners[2].y = corners[3].y = effect->capture.height;
         screen_effect_advance_frame(effect, 1);
-        GXSetTevColor(1, work_color);
-        draw_quad(corners, (const struct ScreenQuadRect *)&effect->capture.x, (struct ScreenCopyRect *)&effect->copy_x);
+        GXSetTevColor(GX_TEVREG0, work_color);
+        draw_quad(corners, &effect->capture, &effect->copy);
         break;
 
     case 7:
@@ -544,8 +513,8 @@ void *screen_effect_draw(ScreenEffect *effect)
         mathutil_mtxA_tf_point(&corners[2], &corners[2]);
         mathutil_mtxA_tf_point(&corners[3], &corners[3]);
         screen_effect_advance_frame(effect, 1);
-        GXSetTevColor(1, work_color);
-        draw_quad(corners, (const struct ScreenQuadRect *)&effect->capture.x, (struct ScreenCopyRect *)&effect->copy_x);
+        GXSetTevColor(GX_TEVREG0, work_color);
+        draw_quad(corners, &effect->capture, &effect->copy);
         break;
 
     case 8:
@@ -555,30 +524,20 @@ void *screen_effect_draw(ScreenEffect *effect)
         corners[1].x = corners[2].x = effect->capture.width;
         corners[0].y = corners[1].y = 0.0f;
         corners[2].y = corners[3].y = effect->capture.height;
-        GXSetTevColor(1, work_color);
-        gx_cache_set_tev_order(0, 0, 0, 255);
-        draw_quad(corners, (const struct ScreenQuadRect *)&effect->capture.x, (struct ScreenCopyRect *)&effect->copy_x);
-        corners[0].x = corners[3].x = -(0.5f * effect->capture.width) * effect->scale;
-        corners[1].x = corners[2].x = (0.5f * effect->capture.width) * effect->scale;
-        corners[0].y = corners[1].y = -(0.5f * effect->capture.height) * effect->scale;
-        corners[2].y = corners[3].y = (0.5f * effect->capture.height) * effect->scale;
-        corners[0].x = corners[0].x + 0.5f * effect->capture.width;
-        corners[1].x = corners[1].x + 0.5f * effect->capture.width;
-        corners[2].x = corners[2].x + 0.5f * effect->capture.width;
-        corners[3].x = corners[3].x + 0.5f * effect->capture.width;
-        corners[0].y = corners[0].y + 0.5f * effect->capture.height;
-        corners[1].y = corners[1].y + 0.5f * effect->capture.height;
-        corners[2].y = corners[2].y + 0.5f * effect->capture.height;
-        corners[3].y = corners[3].y + 0.5f * effect->capture.height;
+        GXSetTevColor(GX_TEVREG0, work_color);
+        gx_cache_set_tev_order(GX_TEVSTAGE0, GX_TEXCOORD0, GX_TEXMAP0, GX_COLOR_NULL);
+        draw_quad(corners, &effect->capture, &effect->copy);
+        screen_effect_scale_corners(effect, corners);
+        screen_effect_center_corners(effect, corners);
         effect->frame++;
         effect->scale += 0.025f;
         if (effect->scale > 1.0f)
             effect->scale = 1.0f;
         if (effect->frame > 40.0f)
             screen_effect_free(effect);
-        GXSetTevColor(1, work_color);
-        gx_cache_set_tev_order(0, 0, 1, 255);
-        draw_quad(corners, (const struct ScreenQuadRect *)&effect->capture.x, (struct ScreenCopyRect *)&effect->copy_x);
+        GXSetTevColor(GX_TEVREG0, work_color);
+        gx_cache_set_tev_order(GX_TEVSTAGE0, GX_TEXCOORD0, GX_TEXMAP1, GX_COLOR_NULL);
+        draw_quad(corners, &effect->capture, &effect->copy);
         break;
 
     case 9:
@@ -588,36 +547,26 @@ void *screen_effect_draw(ScreenEffect *effect)
         corners[1].x = corners[2].x = effect->capture.width;
         corners[0].y = corners[1].y = 0.0f;
         corners[2].y = corners[3].y = effect->capture.height;
-        GXSetTevColor(1, work_color);
-        gx_cache_set_tev_order(0, 0, 0, 255);
-        draw_quad(corners, (const struct ScreenQuadRect *)&effect->capture.x, (struct ScreenCopyRect *)&effect->copy_x);
-        corners[0].x = corners[3].x = -(0.5f * effect->capture.width) * effect->scale;
-        corners[1].x = corners[2].x = (0.5f * effect->capture.width) * effect->scale;
-        corners[0].y = corners[1].y = -(0.5f * effect->capture.height) * effect->scale;
-        corners[2].y = corners[3].y = (0.5f * effect->capture.height) * effect->scale;
+        GXSetTevColor(GX_TEVREG0, work_color);
+        gx_cache_set_tev_order(GX_TEVSTAGE0, GX_TEXCOORD0, GX_TEXMAP0, GX_COLOR_NULL);
+        draw_quad(corners, &effect->capture, &effect->copy);
+        screen_effect_scale_corners(effect, corners);
         mathutil_mtxA_from_identity();
         mathutil_mtxA_rotate_z(-(40.96f * ((40.0f - effect->frame) * (40.0f - effect->frame))));
         mathutil_mtxA_tf_point(&corners[0], &corners[0]);
         mathutil_mtxA_tf_point(&corners[1], &corners[1]);
         mathutil_mtxA_tf_point(&corners[2], &corners[2]);
         mathutil_mtxA_tf_point(&corners[3], &corners[3]);
-        corners[0].x = corners[0].x + 0.5f * effect->capture.width;
-        corners[1].x = corners[1].x + 0.5f * effect->capture.width;
-        corners[2].x = corners[2].x + 0.5f * effect->capture.width;
-        corners[3].x = corners[3].x + 0.5f * effect->capture.width;
-        corners[0].y = corners[0].y + 0.5f * effect->capture.height;
-        corners[1].y = corners[1].y + 0.5f * effect->capture.height;
-        corners[2].y = corners[2].y + 0.5f * effect->capture.height;
-        corners[3].y = corners[3].y + 0.5f * effect->capture.height;
+        screen_effect_center_corners(effect, corners);
         effect->frame++;
         effect->scale += 0.025f;
         if (effect->scale > 1.0f)
             effect->scale = 1.0f;
         if (effect->frame > 40.0f)
             screen_effect_free(effect);
-        GXSetTevColor(1, work_color);
-        gx_cache_set_tev_order(0, 0, 1, 255);
-        draw_quad(corners, (const struct ScreenQuadRect *)&effect->capture.x, (struct ScreenCopyRect *)&effect->copy_x);
+        GXSetTevColor(GX_TEVREG0, work_color);
+        gx_cache_set_tev_order(GX_TEVSTAGE0, GX_TEXCOORD0, GX_TEXMAP1, GX_COLOR_NULL);
+        draw_quad(corners, &effect->capture, &effect->copy);
         break;
 
     case 10:
@@ -625,17 +574,17 @@ void *screen_effect_draw(ScreenEffect *effect)
         corners[1].x = corners[2].x = effect->capture.width;
         corners[0].y = corners[1].y = 0.0f;
         corners[2].y = corners[3].y = effect->capture.height;
-        GXSetTevColor(1, work_color);
-        gx_cache_set_tev_order(0, 0, 0, 255);
-        draw_quad(corners, (const struct ScreenQuadRect *)&effect->capture.x, (struct ScreenCopyRect *)&effect->copy_x);
+        GXSetTevColor(GX_TEVREG0, work_color);
+        gx_cache_set_tev_order(GX_TEVSTAGE0, GX_TEXCOORD0, GX_TEXMAP0, GX_COLOR_NULL);
+        draw_quad(corners, &effect->capture, &effect->copy);
         corners[0].x = corners[3].x = (40.0f - effect->frame) * ((-effect->capture.width) / 40.0f);
         corners[1].x = corners[2].x = effect->capture.width + (40.0f - effect->frame) * ((-effect->capture.width) / 40.0f);
         corners[0].y = corners[1].y = 0.0f;
         corners[2].y = corners[3].y = effect->capture.height;
         screen_effect_advance_frame(effect, 1);
-        GXSetTevColor(1, work_color);
-        gx_cache_set_tev_order(0, 0, 1, 255);
-        draw_quad(corners, (const struct ScreenQuadRect *)&effect->capture.x, (struct ScreenCopyRect *)&effect->copy_x);
+        GXSetTevColor(GX_TEVREG0, work_color);
+        gx_cache_set_tev_order(GX_TEVSTAGE0, GX_TEXCOORD0, GX_TEXMAP1, GX_COLOR_NULL);
+        draw_quad(corners, &effect->capture, &effect->copy);
         break;
 
     case 11:
@@ -643,9 +592,9 @@ void *screen_effect_draw(ScreenEffect *effect)
         corners[1].x = corners[2].x = effect->capture.width;
         corners[0].y = corners[1].y = 0.0f;
         corners[2].y = corners[3].y = effect->capture.height;
-        GXSetTevColor(1, work_color);
-        gx_cache_set_tev_order(0, 0, 0, 255);
-        draw_quad(corners, (const struct ScreenQuadRect *)&effect->capture.x, (struct ScreenCopyRect *)&effect->copy_x);
+        GXSetTevColor(GX_TEVREG0, work_color);
+        gx_cache_set_tev_order(GX_TEVSTAGE0, GX_TEXCOORD0, GX_TEXMAP0, GX_COLOR_NULL);
+        draw_quad(corners, &effect->capture, &effect->copy);
         mathutil_mtxA_from_identity();
         mathutil_mtxA_rotate_z(-(409.6f * (40.0f - effect->frame)));
         mathutil_mtxA_tf_point(&corners[0], &corners[0]);
@@ -653,9 +602,9 @@ void *screen_effect_draw(ScreenEffect *effect)
         mathutil_mtxA_tf_point(&corners[2], &corners[2]);
         mathutil_mtxA_tf_point(&corners[3], &corners[3]);
         screen_effect_advance_frame(effect, 1);
-        GXSetTevColor(1, work_color);
-        gx_cache_set_tev_order(0, 0, 1, 255);
-        draw_quad(corners, (const struct ScreenQuadRect *)&effect->capture.x, (struct ScreenCopyRect *)&effect->copy_x);
+        GXSetTevColor(GX_TEVREG0, work_color);
+        gx_cache_set_tev_order(GX_TEVSTAGE0, GX_TEXCOORD0, GX_TEXMAP1, GX_COLOR_NULL);
+        draw_quad(corners, &effect->capture, &effect->copy);
         break;
 
     case 12:
@@ -666,87 +615,87 @@ void *screen_effect_draw(ScreenEffect *effect)
         corners[2].y = corners[3].y = effect->capture.height;
         work_color.a = 0xff;
         flag = effect->mode == 12;
-        GXSetTevColor(2, work_color);
+        GXSetTevColor(GX_TEVREG1, work_color);
         work_color.a = flag ? 0xfe : 0xff;
-        GXSetTevColor(1, work_color);
+        GXSetTevColor(GX_TEVREG0, work_color);
         mathutil_mtxA_from_identity();
         av_system_mathutil_data->mtxA[0][3] = 2.0f / effect->capture.width;
         av_system_mathutil_data->mtxA[1][3] = 2.0f / effect->capture.height;
-        GXLoadTexMtxImm(av_system_mathutil_data->mtxA, 30, 1);
+        GXLoadTexMtxImm(av_system_mathutil_data->mtxA, GX_TEXMTX0, GX_MTX2x4);
         av_system_mathutil_data->mtxA[0][3] = 2.0f / effect->capture.width;
         av_system_mathutil_data->mtxA[1][3] = -2.0f / effect->capture.height;
-        GXLoadTexMtxImm(av_system_mathutil_data->mtxA, 33, 1);
+        GXLoadTexMtxImm(av_system_mathutil_data->mtxA, GX_TEXMTX1, GX_MTX2x4);
         av_system_mathutil_data->mtxA[0][3] = -2.0f / effect->capture.width;
         av_system_mathutil_data->mtxA[1][3] = -2.0f / effect->capture.height;
-        GXLoadTexMtxImm(av_system_mathutil_data->mtxA, 36, 1);
+        GXLoadTexMtxImm(av_system_mathutil_data->mtxA, GX_TEXMTX2, GX_MTX2x4);
         av_system_mathutil_data->mtxA[0][3] = -2.0f / effect->capture.width;
         av_system_mathutil_data->mtxA[1][3] = 2.0f / effect->capture.height;
-        GXLoadTexMtxImm(av_system_mathutil_data->mtxA, 39, 1);
+        GXLoadTexMtxImm(av_system_mathutil_data->mtxA, GX_TEXMTX3, GX_MTX2x4);
         gxutil_draw_noop();
-        gxutil_set_vtx_desc_direct(0x2200);
+        gxutil_set_vtx_desc_direct(GX_VA_BIT(GX_VA_POS) | GX_VA_BIT(GX_VA_TEX0));
         gx_cache_set_num_chans(0);
         gx_cache_set_num_tex_gens(5);
         gx_cache_set_num_tev_stages(6);
         gx_cache_set_num_ind_stages(0);
-        gx_cache_set_tex_coord_gen2(0, 1, 4, 30, 0, 125);
-        gx_cache_set_tex_coord_gen2(1, 1, 4, 33, 0, 125);
-        gx_cache_set_tex_coord_gen2(2, 1, 4, 36, 0, 125);
-        gx_cache_set_tex_coord_gen2(3, 1, 4, 39, 0, 125);
-        gx_cache_set_tex_coord_gen2(4, 1, 4, 60, 0, 125);
-        gx_cache_set_tev_direct(0);
-        gx_cache_set_tev_direct(1);
-        gx_cache_set_tev_direct(2);
-        gx_cache_set_tev_direct(3);
-        gx_cache_set_tev_direct(4);
-        gx_cache_set_tev_direct(5);
-        gx_cache_set_tev_order(0, 0, 2, 255);
-        gx_cache_set_tev_order(1, 1, 2, 255);
-        gx_cache_set_tev_order(2, 2, 2, 255);
-        gx_cache_set_tev_order(3, 3, 2, 255);
-        gx_cache_set_tev_order(4, 4, 0, 255);
-        gx_cache_set_tev_order(5, 4, 1, 255);
-        gx_cache_set_tev_swap_mode(0, 0, 0);
-        gx_cache_set_tev_swap_mode(1, 0, 0);
-        gx_cache_set_tev_swap_mode(2, 0, 0);
-        gx_cache_set_tev_swap_mode(3, 0, 0);
-        gx_cache_set_tev_swap_mode(4, 0, 0);
-        gx_cache_set_tev_swap_mode(5, 0, 0);
-        gx_cache_set_tev_kcolor_sel(0, 4);
-        gx_cache_set_tev_color_in(0, 15, 8, 14, 15);
-        gx_cache_set_tev_color_op(0, 0, 0, 0, 0, 0);
-        gx_cache_set_tev_kcolor_sel(1, 4);
-        gx_cache_set_tev_color_in(1, 15, 8, 14, 0);
-        gx_cache_set_tev_color_op(1, 0, 0, 0, 0, 0);
-        gx_cache_set_tev_kcolor_sel(2, 4);
-        gx_cache_set_tev_color_in(2, 15, 8, 14, 0);
-        gx_cache_set_tev_color_op(2, 0, 0, 0, 0, 0);
-        gx_cache_set_tev_kcolor_sel(3, 4);
-        gx_cache_set_tev_color_in(3, 15, 8, 14, 0);
-        gx_cache_set_tev_color_op(3, 0, 0, 3, 1, 0);
-        gx_cache_set_tev_kcolor_sel(4, 0);
-        gx_cache_set_tev_kalpha_sel(4, 0);
-        gx_cache_set_tev_color_in(4, 15, 15, 15, 0);
-        gx_cache_set_tev_color_op(4, 0, 0, 0, 1, 0);
+        gx_cache_set_tex_coord_gen2(GX_TEXCOORD0, GX_TG_MTX2x4, GX_TG_TEX0, GX_TEXMTX0, 0, GX_PTIDENTITY);
+        gx_cache_set_tex_coord_gen2(GX_TEXCOORD1, GX_TG_MTX2x4, GX_TG_TEX0, GX_TEXMTX1, 0, GX_PTIDENTITY);
+        gx_cache_set_tex_coord_gen2(GX_TEXCOORD2, GX_TG_MTX2x4, GX_TG_TEX0, GX_TEXMTX2, 0, GX_PTIDENTITY);
+        gx_cache_set_tex_coord_gen2(GX_TEXCOORD3, GX_TG_MTX2x4, GX_TG_TEX0, GX_TEXMTX3, 0, GX_PTIDENTITY);
+        gx_cache_set_tex_coord_gen2(GX_TEXCOORD4, GX_TG_MTX2x4, GX_TG_TEX0, GX_IDENTITY, 0, GX_PTIDENTITY);
+        gx_cache_set_tev_direct(GX_TEVSTAGE0);
+        gx_cache_set_tev_direct(GX_TEVSTAGE1);
+        gx_cache_set_tev_direct(GX_TEVSTAGE2);
+        gx_cache_set_tev_direct(GX_TEVSTAGE3);
+        gx_cache_set_tev_direct(GX_TEVSTAGE4);
+        gx_cache_set_tev_direct(GX_TEVSTAGE5);
+        gx_cache_set_tev_order(GX_TEVSTAGE0, GX_TEXCOORD0, GX_TEXMAP2, GX_COLOR_NULL);
+        gx_cache_set_tev_order(GX_TEVSTAGE1, GX_TEXCOORD1, GX_TEXMAP2, GX_COLOR_NULL);
+        gx_cache_set_tev_order(GX_TEVSTAGE2, GX_TEXCOORD2, GX_TEXMAP2, GX_COLOR_NULL);
+        gx_cache_set_tev_order(GX_TEVSTAGE3, GX_TEXCOORD3, GX_TEXMAP2, GX_COLOR_NULL);
+        gx_cache_set_tev_order(GX_TEVSTAGE4, GX_TEXCOORD4, GX_TEXMAP0, GX_COLOR_NULL);
+        gx_cache_set_tev_order(GX_TEVSTAGE5, GX_TEXCOORD4, GX_TEXMAP1, GX_COLOR_NULL);
+        gx_cache_set_tev_swap_mode(GX_TEVSTAGE0, GX_TEV_SWAP0, GX_TEV_SWAP0);
+        gx_cache_set_tev_swap_mode(GX_TEVSTAGE1, GX_TEV_SWAP0, GX_TEV_SWAP0);
+        gx_cache_set_tev_swap_mode(GX_TEVSTAGE2, GX_TEV_SWAP0, GX_TEV_SWAP0);
+        gx_cache_set_tev_swap_mode(GX_TEVSTAGE3, GX_TEV_SWAP0, GX_TEV_SWAP0);
+        gx_cache_set_tev_swap_mode(GX_TEVSTAGE4, GX_TEV_SWAP0, GX_TEV_SWAP0);
+        gx_cache_set_tev_swap_mode(GX_TEVSTAGE5, GX_TEV_SWAP0, GX_TEV_SWAP0);
+        gx_cache_set_tev_kcolor_sel(GX_TEVSTAGE0, GX_TEV_KCSEL_1_2);
+        gx_cache_set_tev_color_in(GX_TEVSTAGE0, GX_CC_ZERO, GX_CC_TEXC, GX_CC_KONST, GX_CC_ZERO);
+        gx_cache_set_tev_color_op(GX_TEVSTAGE0, GX_TEV_ADD, GX_TB_ZERO, GX_CS_SCALE_1, 0, GX_TEVPREV);
+        gx_cache_set_tev_kcolor_sel(GX_TEVSTAGE1, GX_TEV_KCSEL_1_2);
+        gx_cache_set_tev_color_in(GX_TEVSTAGE1, GX_CC_ZERO, GX_CC_TEXC, GX_CC_KONST, GX_CC_CPREV);
+        gx_cache_set_tev_color_op(GX_TEVSTAGE1, GX_TEV_ADD, GX_TB_ZERO, GX_CS_SCALE_1, 0, GX_TEVPREV);
+        gx_cache_set_tev_kcolor_sel(GX_TEVSTAGE2, GX_TEV_KCSEL_1_2);
+        gx_cache_set_tev_color_in(GX_TEVSTAGE2, GX_CC_ZERO, GX_CC_TEXC, GX_CC_KONST, GX_CC_CPREV);
+        gx_cache_set_tev_color_op(GX_TEVSTAGE2, GX_TEV_ADD, GX_TB_ZERO, GX_CS_SCALE_1, 0, GX_TEVPREV);
+        gx_cache_set_tev_kcolor_sel(GX_TEVSTAGE3, GX_TEV_KCSEL_1_2);
+        gx_cache_set_tev_color_in(GX_TEVSTAGE3, GX_CC_ZERO, GX_CC_TEXC, GX_CC_KONST, GX_CC_CPREV);
+        gx_cache_set_tev_color_op(GX_TEVSTAGE3, GX_TEV_ADD, GX_TB_ZERO, GX_CS_DIVIDE_2, 1, GX_TEVPREV);
+        gx_cache_set_tev_kcolor_sel(GX_TEVSTAGE4, GX_TEV_KCSEL_1);
+        gx_cache_set_tev_kalpha_sel(GX_TEVSTAGE4, GX_TEV_KASEL_1);
+        gx_cache_set_tev_color_in(GX_TEVSTAGE4, GX_CC_ZERO, GX_CC_ZERO, GX_CC_ZERO, GX_CC_CPREV);
+        gx_cache_set_tev_color_op(GX_TEVSTAGE4, GX_TEV_ADD, GX_TB_ZERO, GX_CS_SCALE_1, 1, GX_TEVPREV);
         if (flag)
-            gx_cache_set_tev_alpha_in(4, 4, 1, 6, 7);
+            gx_cache_set_tev_alpha_in(GX_TEVSTAGE4, GX_CA_TEXA, GX_CA_A0, GX_CA_KONST, GX_CA_ZERO);
         else
-            gx_cache_set_tev_alpha_in(4, 1, 4, 6, 7);
-        gx_cache_set_tev_alpha_op(4, 14, 0, 0, 1, 0);
-        gx_cache_set_tev_kcolor_sel(5, 0);
-        gx_cache_set_tev_kalpha_sel(5, 0);
-        gx_cache_set_tev_color_in(5, 15, 15, 15, 0);
-        gx_cache_set_tev_color_op(5, 0, 0, 0, 1, 0);
+            gx_cache_set_tev_alpha_in(GX_TEVSTAGE4, GX_CA_A0, GX_CA_TEXA, GX_CA_KONST, GX_CA_ZERO);
+        gx_cache_set_tev_alpha_op(GX_TEVSTAGE4, GX_TEV_COMP_RGB8_GT, GX_TB_ZERO, GX_CS_SCALE_1, 1, GX_TEVPREV);
+        gx_cache_set_tev_kcolor_sel(GX_TEVSTAGE5, GX_TEV_KCSEL_1);
+        gx_cache_set_tev_kalpha_sel(GX_TEVSTAGE5, GX_TEV_KASEL_1);
+        gx_cache_set_tev_color_in(GX_TEVSTAGE5, GX_CC_ZERO, GX_CC_ZERO, GX_CC_ZERO, GX_CC_CPREV);
+        gx_cache_set_tev_color_op(GX_TEVSTAGE5, GX_TEV_ADD, GX_TB_ZERO, GX_CS_SCALE_1, 1, GX_TEVPREV);
         if (flag)
-            gx_cache_set_tev_alpha_in(5, 7, 4, 0, 7);
+            gx_cache_set_tev_alpha_in(GX_TEVSTAGE5, GX_CA_ZERO, GX_CA_TEXA, GX_CA_APREV, GX_CA_ZERO);
         else
-            gx_cache_set_tev_alpha_in(5, 6, 7, 4, 0);
-        gx_cache_set_tev_alpha_op(5, 0, 0, 0, 1, 0);
-        gx_cache_set_chan_ctrl(4, 0, 0, 0, 0, 2, 2);
-        gx_cache_set_z_mode(1, 7, 0);
-        gx_cache_set_blend_mode(1, 4, 5, 0);
+            gx_cache_set_tev_alpha_in(GX_TEVSTAGE5, GX_CA_KONST, GX_CA_ZERO, GX_CA_TEXA, GX_CA_APREV);
+        gx_cache_set_tev_alpha_op(GX_TEVSTAGE5, GX_TEV_ADD, GX_TB_ZERO, GX_CS_SCALE_1, 1, GX_TEVPREV);
+        gx_cache_set_chan_ctrl(GX_COLOR0A0, 0, GX_SRC_REG, GX_SRC_REG, GX_LIGHT_NULL, GX_DF_CLAMP, GX_AF_NONE);
+        gx_cache_set_z_mode(1, GX_ALWAYS, 0);
+        gx_cache_set_blend_mode(GX_BM_BLEND, GX_BL_SRCALPHA, GX_BL_INVSRCALPHA, GX_LO_CLEAR);
         gxutil_set_fog_enable(0);
-        gx_cache_set_cull_mode(2);
-        draw_quad(corners, (const struct ScreenQuadRect *)&effect->capture.x, (struct ScreenCopyRect *)&effect->copy_x);
+        gx_cache_set_cull_mode(GX_CULL_BACK);
+        draw_quad(corners, &effect->capture, &effect->copy);
         break;
 
     case 14:
@@ -768,52 +717,39 @@ void *screen_effect_draw(ScreenEffect *effect)
             work_color.a = 0x80;
             flag = 0;
         }
-        GXSetTevColor(2, work_color);
+        GXSetTevColor(GX_TEVREG1, work_color);
         work_color.a = flag ? 0xfe : 0xff;
-        GXSetTevColor(1, work_color);
+        GXSetTevColor(GX_TEVREG0, work_color);
         gxutil_draw_noop();
-        gxutil_set_vtx_desc_direct(0x2200);
-        gx_cache_set_num_chans(0);
-        gx_cache_set_num_tex_gens(1);
-        gx_cache_set_num_tev_stages(3);
-        gx_cache_set_num_ind_stages(0);
-        gx_cache_set_tev_direct(0);
-        gx_cache_set_tev_direct(1);
-        gx_cache_set_tev_direct(2);
-        gx_cache_set_tex_coord_gen2(0, 1, 4, 60, 0, 125);
-        gx_cache_set_tev_order(0, 0, 0, 255);
-        gx_cache_set_tev_order(1, 0, 1, 255);
-        gx_cache_set_tev_order(2, 0, 2, 255);
-        gx_cache_set_tev_swap_mode(0, 0, 0);
-        gx_cache_set_tev_swap_mode(1, 0, 0);
-        gx_cache_set_tev_swap_mode(2, 0, 0);
-        gx_cache_set_tev_kcolor_sel(0, 0);
-        gx_cache_set_tev_kalpha_sel(0, 0);
-        gx_cache_set_tev_color_in(0, 15, 15, 15, 14);
-        gx_cache_set_tev_color_op(0, 0, 0, 0, 1, 0);
+        gxutil_set_vtx_desc_direct(GX_VA_BIT(GX_VA_POS) | GX_VA_BIT(GX_VA_TEX0));
+        screen_effect_begin_three_stages();
+        gx_cache_set_tev_kcolor_sel(GX_TEVSTAGE0, GX_TEV_KCSEL_1);
+        gx_cache_set_tev_kalpha_sel(GX_TEVSTAGE0, GX_TEV_KASEL_1);
+        gx_cache_set_tev_color_in(GX_TEVSTAGE0, GX_CC_ZERO, GX_CC_ZERO, GX_CC_ZERO, GX_CC_KONST);
+        gx_cache_set_tev_color_op(GX_TEVSTAGE0, GX_TEV_ADD, GX_TB_ZERO, GX_CS_SCALE_1, 1, GX_TEVPREV);
         if (flag)
-            gx_cache_set_tev_alpha_in(0, 4, 1, 6, 7);
+            gx_cache_set_tev_alpha_in(GX_TEVSTAGE0, GX_CA_TEXA, GX_CA_A0, GX_CA_KONST, GX_CA_ZERO);
         else
-            gx_cache_set_tev_alpha_in(0, 1, 4, 6, 7);
-        gx_cache_set_tev_alpha_op(0, 14, 0, 0, 1, 0);
-        gx_cache_set_tev_kcolor_sel(1, 0);
-        gx_cache_set_tev_kalpha_sel(1, 0);
-        gx_cache_set_tev_color_in(1, 15, 15, 15, 14);
-        gx_cache_set_tev_color_op(1, 0, 0, 0, 1, 0);
+            gx_cache_set_tev_alpha_in(GX_TEVSTAGE0, GX_CA_A0, GX_CA_TEXA, GX_CA_KONST, GX_CA_ZERO);
+        gx_cache_set_tev_alpha_op(GX_TEVSTAGE0, GX_TEV_COMP_RGB8_GT, GX_TB_ZERO, GX_CS_SCALE_1, 1, GX_TEVPREV);
+        gx_cache_set_tev_kcolor_sel(GX_TEVSTAGE1, GX_TEV_KCSEL_1);
+        gx_cache_set_tev_kalpha_sel(GX_TEVSTAGE1, GX_TEV_KASEL_1);
+        gx_cache_set_tev_color_in(GX_TEVSTAGE1, GX_CC_ZERO, GX_CC_ZERO, GX_CC_ZERO, GX_CC_KONST);
+        gx_cache_set_tev_color_op(GX_TEVSTAGE1, GX_TEV_ADD, GX_TB_ZERO, GX_CS_SCALE_1, 1, GX_TEVPREV);
         if (flag)
-            gx_cache_set_tev_alpha_in(1, 7, 4, 0, 7);
+            gx_cache_set_tev_alpha_in(GX_TEVSTAGE1, GX_CA_ZERO, GX_CA_TEXA, GX_CA_APREV, GX_CA_ZERO);
         else
-            gx_cache_set_tev_alpha_in(1, 6, 7, 4, 0);
-        gx_cache_set_tev_alpha_op(1, 0, 0, 0, 1, 0);
-        gx_cache_set_tev_color_in(2, 15, 15, 15, 8);
-        gx_cache_set_tev_color_op(2, 0, 0, 0, 1, 0);
-        gx_cache_set_tev_alpha_in(2, 7, 2, 0, 7);
-        gx_cache_set_tev_alpha_op(2, 0, 0, 0, 1, 0);
-        gx_cache_set_chan_ctrl(4, 0, 0, 0, 0, 2, 2);
-        gx_cache_set_z_mode(1, 7, 0);
-        gx_cache_set_blend_mode(1, 4, 5, 0);
+            gx_cache_set_tev_alpha_in(GX_TEVSTAGE1, GX_CA_KONST, GX_CA_ZERO, GX_CA_TEXA, GX_CA_APREV);
+        gx_cache_set_tev_alpha_op(GX_TEVSTAGE1, GX_TEV_ADD, GX_TB_ZERO, GX_CS_SCALE_1, 1, GX_TEVPREV);
+        gx_cache_set_tev_color_in(GX_TEVSTAGE2, GX_CC_ZERO, GX_CC_ZERO, GX_CC_ZERO, GX_CC_TEXC);
+        gx_cache_set_tev_color_op(GX_TEVSTAGE2, GX_TEV_ADD, GX_TB_ZERO, GX_CS_SCALE_1, 1, GX_TEVPREV);
+        gx_cache_set_tev_alpha_in(GX_TEVSTAGE2, GX_CA_ZERO, GX_CA_A1, GX_CA_APREV, GX_CA_ZERO);
+        gx_cache_set_tev_alpha_op(GX_TEVSTAGE2, GX_TEV_ADD, GX_TB_ZERO, GX_CS_SCALE_1, 1, GX_TEVPREV);
+        gx_cache_set_chan_ctrl(GX_COLOR0A0, 0, GX_SRC_REG, GX_SRC_REG, GX_LIGHT_NULL, GX_DF_CLAMP, GX_AF_NONE);
+        gx_cache_set_z_mode(1, GX_ALWAYS, 0);
+        gx_cache_set_blend_mode(GX_BM_BLEND, GX_BL_SRCALPHA, GX_BL_INVSRCALPHA, GX_LO_CLEAR);
         gxutil_set_fog_enable(0);
-        gx_cache_set_cull_mode(2);
+        gx_cache_set_cull_mode(GX_CULL_BACK);
         if (effect->mode == 15) {
             mathutil_mtx_from_identity(mode15_identity_mtx);
             mode15_ind_mtx[0] = 0.5f * mode15_identity_mtx[0][0];
@@ -822,18 +758,18 @@ void *screen_effect_draw(ScreenEffect *effect)
             mode15_ind_mtx[3] = 0.5f * mode15_identity_mtx[1][0];
             mode15_ind_mtx[4] = 0.5f * mode15_identity_mtx[1][1];
             mode15_ind_mtx[5] = 0.0f;
-            gx_cache_set_ind_tex_mtx(1, mode15_ind_mtx, 1);
+            gx_cache_set_ind_tex_mtx(GX_ITM_0, mode15_ind_mtx, 1);
             gx_cache_set_num_ind_stages(1);
-            gx_cache_set_ind_tex_order(0, 0, 3);
-            gx_cache_set_tev_ind_warp(2, 0, 1, 0, 1);
+            gx_cache_set_ind_tex_order(GX_INDTEXSTAGE0, GX_TEXCOORD0, GX_TEXMAP3);
+            gx_cache_set_tev_ind_warp(GX_TEVSTAGE2, GX_INDTEXSTAGE0, 1, 0, GX_ITM_0);
         }
-        draw_quad(corners, (const struct ScreenQuadRect *)&effect->capture.x, (struct ScreenCopyRect *)&effect->copy_x);
+        draw_quad(corners, &effect->capture, &effect->copy);
         gx_cache_set_num_tev_stages(1);
         gx_cache_set_num_ind_stages(0);
-        gx_cache_set_tev_color_in(0, 15, 2, 8, 4);
-        gx_cache_set_tev_color_op(0, 0, 0, 0, 1, 0);
-        gx_cache_set_tev_alpha_in(0, 7, 1, 4, 2);
-        gx_cache_set_tev_alpha_op(0, 0, 0, 0, 1, 0);
+        gx_cache_set_tev_color_in(GX_TEVSTAGE0, GX_CC_ZERO, GX_CC_C0, GX_CC_TEXC, GX_CC_C1);
+        gx_cache_set_tev_color_op(GX_TEVSTAGE0, GX_TEV_ADD, GX_TB_ZERO, GX_CS_SCALE_1, 1, GX_TEVPREV);
+        gx_cache_set_tev_alpha_in(GX_TEVSTAGE0, GX_CA_ZERO, GX_CA_A0, GX_CA_TEXA, GX_CA_A1);
+        gx_cache_set_tev_alpha_op(GX_TEVSTAGE0, GX_TEV_ADD, GX_TB_ZERO, GX_CS_SCALE_1, 1, GX_TEVPREV);
         break;
 
     case 36:
@@ -842,44 +778,31 @@ void *screen_effect_draw(ScreenEffect *effect)
         corners[0].y = corners[1].y = 0.0f;
         corners[2].y = corners[3].y = effect->capture.height;
         work_color.a = 0xff;
-        GXSetTevColor(2, work_color);
+        GXSetTevColor(GX_TEVREG1, work_color);
         work_color.a = 0xfe;
-        GXSetTevColor(1, work_color);
+        GXSetTevColor(GX_TEVREG0, work_color);
         gxutil_draw_noop();
-        gxutil_set_vtx_desc_direct(0x2200);
-        gx_cache_set_num_chans(0);
-        gx_cache_set_num_tex_gens(1);
-        gx_cache_set_num_tev_stages(3);
-        gx_cache_set_num_ind_stages(0);
-        gx_cache_set_tev_direct(0);
-        gx_cache_set_tev_direct(1);
-        gx_cache_set_tev_direct(2);
-        gx_cache_set_tex_coord_gen2(0, 1, 4, 60, 0, 125);
-        gx_cache_set_tev_order(0, 0, 0, 255);
-        gx_cache_set_tev_order(1, 0, 1, 255);
-        gx_cache_set_tev_order(2, 0, 2, 255);
-        gx_cache_set_tev_swap_mode(0, 0, 0);
-        gx_cache_set_tev_swap_mode(1, 0, 0);
-        gx_cache_set_tev_swap_mode(2, 0, 0);
-        gx_cache_set_tev_kalpha_sel(0, 0);
-        gx_cache_set_tev_color_in(0, 15, 15, 15, 15);
-        gx_cache_set_tev_color_op(0, 0, 0, 0, 1, 0);
-        gx_cache_set_tev_alpha_in(0, 4, 1, 6, 7);
-        gx_cache_set_tev_alpha_op(0, 14, 0, 0, 1, 0);
-        gx_cache_set_tev_color_in(1, 15, 15, 15, 15);
-        gx_cache_set_tev_color_op(1, 0, 0, 0, 1, 0);
-        gx_cache_set_tev_alpha_in(1, 7, 4, 0, 7);
-        gx_cache_set_tev_alpha_op(1, 0, 0, 0, 1, 0);
-        gx_cache_set_tev_kcolor_sel(2, 0);
-        gx_cache_set_tev_color_in(2, 14, 15, 8, 15);
-        gx_cache_set_tev_color_op(2, 0, 0, 0, 1, 0);
-        gx_cache_set_tev_alpha_in(2, 7, 4, 0, 7);
-        gx_cache_set_tev_alpha_op(2, 0, 0, 0, 1, 0);
-        gx_cache_set_chan_ctrl(4, 0, 0, 0, 0, 2, 2);
-        gx_cache_set_z_mode(1, 7, 0);
-        gx_cache_set_blend_mode(1, 4, 5, 0);
+        gxutil_set_vtx_desc_direct(GX_VA_BIT(GX_VA_POS) | GX_VA_BIT(GX_VA_TEX0));
+        screen_effect_begin_three_stages();
+        gx_cache_set_tev_kalpha_sel(GX_TEVSTAGE0, GX_TEV_KASEL_1);
+        gx_cache_set_tev_color_in(GX_TEVSTAGE0, GX_CC_ZERO, GX_CC_ZERO, GX_CC_ZERO, GX_CC_ZERO);
+        gx_cache_set_tev_color_op(GX_TEVSTAGE0, GX_TEV_ADD, GX_TB_ZERO, GX_CS_SCALE_1, 1, GX_TEVPREV);
+        gx_cache_set_tev_alpha_in(GX_TEVSTAGE0, GX_CA_TEXA, GX_CA_A0, GX_CA_KONST, GX_CA_ZERO);
+        gx_cache_set_tev_alpha_op(GX_TEVSTAGE0, GX_TEV_COMP_RGB8_GT, GX_TB_ZERO, GX_CS_SCALE_1, 1, GX_TEVPREV);
+        gx_cache_set_tev_color_in(GX_TEVSTAGE1, GX_CC_ZERO, GX_CC_ZERO, GX_CC_ZERO, GX_CC_ZERO);
+        gx_cache_set_tev_color_op(GX_TEVSTAGE1, GX_TEV_ADD, GX_TB_ZERO, GX_CS_SCALE_1, 1, GX_TEVPREV);
+        gx_cache_set_tev_alpha_in(GX_TEVSTAGE1, GX_CA_ZERO, GX_CA_TEXA, GX_CA_APREV, GX_CA_ZERO);
+        gx_cache_set_tev_alpha_op(GX_TEVSTAGE1, GX_TEV_ADD, GX_TB_ZERO, GX_CS_SCALE_1, 1, GX_TEVPREV);
+        gx_cache_set_tev_kcolor_sel(GX_TEVSTAGE2, GX_TEV_KCSEL_1);
+        gx_cache_set_tev_color_in(GX_TEVSTAGE2, GX_CC_KONST, GX_CC_ZERO, GX_CC_TEXC, GX_CC_ZERO);
+        gx_cache_set_tev_color_op(GX_TEVSTAGE2, GX_TEV_ADD, GX_TB_ZERO, GX_CS_SCALE_1, 1, GX_TEVPREV);
+        gx_cache_set_tev_alpha_in(GX_TEVSTAGE2, GX_CA_ZERO, GX_CA_TEXA, GX_CA_APREV, GX_CA_ZERO);
+        gx_cache_set_tev_alpha_op(GX_TEVSTAGE2, GX_TEV_ADD, GX_TB_ZERO, GX_CS_SCALE_1, 1, GX_TEVPREV);
+        gx_cache_set_chan_ctrl(GX_COLOR0A0, 0, GX_SRC_REG, GX_SRC_REG, GX_LIGHT_NULL, GX_DF_CLAMP, GX_AF_NONE);
+        gx_cache_set_z_mode(1, GX_ALWAYS, 0);
+        gx_cache_set_blend_mode(GX_BM_BLEND, GX_BL_SRCALPHA, GX_BL_INVSRCALPHA, GX_LO_CLEAR);
         gxutil_set_fog_enable(0);
-        gx_cache_set_cull_mode(2);
+        gx_cache_set_cull_mode(GX_CULL_BACK);
         if (effect->mode == 15) {
             mathutil_mtx_from_identity(mode36_identity_mtx);
             mode36_ind_mtx[0] = 0.5f * mode36_identity_mtx[0][0];
@@ -888,18 +811,18 @@ void *screen_effect_draw(ScreenEffect *effect)
             mode36_ind_mtx[3] = 0.5f * mode36_identity_mtx[1][0];
             mode36_ind_mtx[4] = 0.5f * mode36_identity_mtx[1][1];
             mode36_ind_mtx[5] = 0.0f;
-            gx_cache_set_ind_tex_mtx(1, mode36_ind_mtx, 1);
+            gx_cache_set_ind_tex_mtx(GX_ITM_0, mode36_ind_mtx, 1);
             gx_cache_set_num_ind_stages(1);
-            gx_cache_set_ind_tex_order(0, 0, 3);
-            gx_cache_set_tev_ind_warp(2, 0, 1, 0, 1);
+            gx_cache_set_ind_tex_order(GX_INDTEXSTAGE0, GX_TEXCOORD0, GX_TEXMAP3);
+            gx_cache_set_tev_ind_warp(GX_TEVSTAGE2, GX_INDTEXSTAGE0, 1, 0, GX_ITM_0);
         }
-        draw_quad(corners, (const struct ScreenQuadRect *)&effect->capture.x, (struct ScreenCopyRect *)&effect->copy_x);
+        draw_quad(corners, &effect->capture, &effect->copy);
         gx_cache_set_num_tev_stages(1);
         gx_cache_set_num_ind_stages(0);
-        gx_cache_set_tev_color_in(0, 15, 2, 8, 4);
-        gx_cache_set_tev_color_op(0, 0, 0, 0, 1, 0);
-        gx_cache_set_tev_alpha_in(0, 7, 1, 4, 2);
-        gx_cache_set_tev_alpha_op(0, 0, 0, 0, 1, 0);
+        gx_cache_set_tev_color_in(GX_TEVSTAGE0, GX_CC_ZERO, GX_CC_C0, GX_CC_TEXC, GX_CC_C1);
+        gx_cache_set_tev_color_op(GX_TEVSTAGE0, GX_TEV_ADD, GX_TB_ZERO, GX_CS_SCALE_1, 1, GX_TEVPREV);
+        gx_cache_set_tev_alpha_in(GX_TEVSTAGE0, GX_CA_ZERO, GX_CA_A0, GX_CA_TEXA, GX_CA_A1);
+        gx_cache_set_tev_alpha_op(GX_TEVSTAGE0, GX_TEV_ADD, GX_TB_ZERO, GX_CS_SCALE_1, 1, GX_TEVPREV);
         break;
 
     case 16:
@@ -908,46 +831,46 @@ void *screen_effect_draw(ScreenEffect *effect)
         corners[0].y = corners[1].y = 0.0f;
         corners[2].y = corners[3].y = effect->capture.height;
         mathutil_mtxA_from_identity();
-        GXLoadTexMtxImm(av_system_mathutil_data->mtxA, 30, 1);
+        GXLoadTexMtxImm(av_system_mathutil_data->mtxA, GX_TEXMTX0, GX_MTX2x4);
         av_system_mathutil_data->mtxA[0][3] = 2.0f / effect->capture.width;
         av_system_mathutil_data->mtxA[1][3] = 2.0f / effect->capture.height;
-        GXLoadTexMtxImm(av_system_mathutil_data->mtxA, 33, 1);
+        GXLoadTexMtxImm(av_system_mathutil_data->mtxA, GX_TEXMTX1, GX_MTX2x4);
         av_system_mathutil_data->mtxA[0][3] = 2.0f / effect->capture.width;
         av_system_mathutil_data->mtxA[1][3] = -2.0f / effect->capture.height;
-        GXLoadTexMtxImm(av_system_mathutil_data->mtxA, 36, 1);
+        GXLoadTexMtxImm(av_system_mathutil_data->mtxA, GX_TEXMTX2, GX_MTX2x4);
         av_system_mathutil_data->mtxA[0][3] = -2.0f / effect->capture.width;
         av_system_mathutil_data->mtxA[1][3] = -2.0f / effect->capture.height;
-        GXLoadTexMtxImm(av_system_mathutil_data->mtxA, 39, 1);
+        GXLoadTexMtxImm(av_system_mathutil_data->mtxA, GX_TEXMTX3, GX_MTX2x4);
         av_system_mathutil_data->mtxA[0][3] = -2.0f / effect->capture.width;
         av_system_mathutil_data->mtxA[1][3] = 2.0f / effect->capture.height;
-        GXLoadTexMtxImm(av_system_mathutil_data->mtxA, 42, 1);
+        GXLoadTexMtxImm(av_system_mathutil_data->mtxA, GX_TEXMTX4, GX_MTX2x4);
         gxutil_draw_noop();
-        gxutil_set_vtx_desc_direct(0x2200);
+        gxutil_set_vtx_desc_direct(GX_VA_BIT(GX_VA_POS) | GX_VA_BIT(GX_VA_TEX0));
         gx_cache_set_num_tex_gens(2);
         gx_cache_set_num_chans(0);
         gx_cache_set_num_tev_stages(2);
         gx_cache_set_num_ind_stages(0);
-        gx_cache_set_tev_swap_mode_table(2, 0, 1, 2, 2);
-        gx_cache_set_tev_direct(0);
-        gx_cache_set_tev_swap_mode(0, 0, 2);
-        gx_cache_set_tev_direct(1);
-        gx_cache_set_tev_swap_mode(1, 0, 2);
-        gx_cache_set_tev_order(0, 0, 0, 255);
-        gx_cache_set_tev_op(0, 3);
-        gx_cache_set_tev_order(1, 1, 0, 255);
-        gx_cache_set_tev_color_in(1, 15, 15, 15, 15);
-        gx_cache_set_tev_color_op(1, 0, 0, 0, 1, 0);
-        gx_cache_set_tev_alpha_in(1, 4, 7, 7, 0);
-        gx_cache_set_tev_alpha_op(1, 1, 0, 0, 0, 0);
-        GXSetAlphaCompare(4, 1, 0, 1, 255);
-        gx_cache_set_z_mode(1, 7, 0);
-        gx_cache_set_tex_coord_gen2(0, 1, 4, 30, 0, 125);
+        gx_cache_set_tev_swap_mode_table(GX_TEV_SWAP2, GX_CH_RED, GX_CH_GREEN, GX_CH_BLUE, GX_CH_BLUE);
+        gx_cache_set_tev_direct(GX_TEVSTAGE0);
+        gx_cache_set_tev_swap_mode(GX_TEVSTAGE0, GX_TEV_SWAP0, GX_TEV_SWAP2);
+        gx_cache_set_tev_direct(GX_TEVSTAGE1);
+        gx_cache_set_tev_swap_mode(GX_TEVSTAGE1, GX_TEV_SWAP0, GX_TEV_SWAP2);
+        gx_cache_set_tev_order(GX_TEVSTAGE0, GX_TEXCOORD0, GX_TEXMAP0, GX_COLOR_NULL);
+        gx_cache_set_tev_op(GX_TEVSTAGE0, GX_REPLACE);
+        gx_cache_set_tev_order(GX_TEVSTAGE1, GX_TEXCOORD1, GX_TEXMAP0, GX_COLOR_NULL);
+        gx_cache_set_tev_color_in(GX_TEVSTAGE1, GX_CC_ZERO, GX_CC_ZERO, GX_CC_ZERO, GX_CC_ZERO);
+        gx_cache_set_tev_color_op(GX_TEVSTAGE1, GX_TEV_ADD, GX_TB_ZERO, GX_CS_SCALE_1, 1, GX_TEVPREV);
+        gx_cache_set_tev_alpha_in(GX_TEVSTAGE1, GX_CA_TEXA, GX_CA_ZERO, GX_CA_ZERO, GX_CA_APREV);
+        gx_cache_set_tev_alpha_op(GX_TEVSTAGE1, GX_TEV_SUB, GX_TB_ZERO, GX_CS_SCALE_1, 0, GX_TEVPREV);
+        GXSetAlphaCompare(GX_GREATER, 1, GX_AOP_AND, GX_LESS, 255);
+        gx_cache_set_z_mode(1, GX_ALWAYS, 0);
+        gx_cache_set_tex_coord_gen2(GX_TEXCOORD0, GX_TG_MTX2x4, GX_TG_TEX0, GX_TEXMTX0, 0, GX_PTIDENTITY);
         i = 0;
         id = 0x21;
         for (; i < 4; i++) {
-            gx_cache_set_tex_coord_gen2(1, 1, 4, id, 0, 125);
+            gx_cache_set_tex_coord_gen2(GX_TEXCOORD1, GX_TG_MTX2x4, GX_TG_TEX0, id, 0, GX_PTIDENTITY);
             id += 3;
-            draw_quad(corners, (const struct ScreenQuadRect *)&effect->capture.x, (struct ScreenCopyRect *)&effect->copy_x);
+            draw_quad(corners, &effect->capture, &effect->copy);
         }
         break;
 
@@ -980,18 +903,18 @@ void *screen_effect_draw(ScreenEffect *effect)
         corners[0].y = corners[1].y = 0.0f;
         corners[2].y = corners[3].y = effect->capture.height;
         gxutil_draw_noop();
-        gxutil_set_vtx_desc_direct(0x2200);
+        gxutil_set_vtx_desc_direct(GX_VA_BIT(GX_VA_POS) | GX_VA_BIT(GX_VA_TEX0));
         gx_cache_set_num_tex_gens(1);
         gx_cache_set_num_chans(0);
         gx_cache_set_num_tev_stages(1);
         gx_cache_set_num_ind_stages(0);
-        gx_cache_set_tev_op(0, 3);
-        gx_cache_set_tev_order(0, 0, 0, 255);
-        gx_cache_set_z_mode(1, 7, 0);
-        gx_cache_set_tex_coord_gen2(0, 1, 4, 30, 0, 125);
+        gx_cache_set_tev_op(GX_TEVSTAGE0, GX_REPLACE);
+        gx_cache_set_tev_order(GX_TEVSTAGE0, GX_TEXCOORD0, GX_TEXMAP0, GX_COLOR_NULL);
+        gx_cache_set_z_mode(1, GX_ALWAYS, 0);
+        gx_cache_set_tex_coord_gen2(GX_TEXCOORD0, GX_TG_MTX2x4, GX_TG_TEX0, GX_TEXMTX0, 0, GX_PTIDENTITY);
         mathutil_mtxA_from_identity();
-        GXLoadTexMtxImm(av_system_mathutil_data->mtxA, 30, 1);
-        draw_quad(corners, (const struct ScreenQuadRect *)&effect->capture.x, (struct ScreenCopyRect *)&effect->copy_x);
+        GXLoadTexMtxImm(av_system_mathutil_data->mtxA, GX_TEXMTX0, GX_MTX2x4);
+        draw_quad(corners, &effect->capture, &effect->copy);
         break;
 
     case 26:
@@ -1000,7 +923,7 @@ void *screen_effect_draw(ScreenEffect *effect)
         corners[0].y = corners[1].y = 0.0f;
         corners[2].y = corners[3].y = effect->capture.height;
         screen_effect_setup_noise(effect);
-        draw_quad(corners, (const struct ScreenQuadRect *)&effect->capture.x, (struct ScreenCopyRect *)&effect->copy_x);
+        draw_quad(corners, &effect->capture, &effect->copy);
         break;
 
     case 27:
@@ -1012,7 +935,7 @@ void *screen_effect_draw(ScreenEffect *effect)
         sprite_load_mask_stage(&sPacket, 1, 1, 2, 33);
         gx_cache_set_num_tex_gens(2);
         gx_cache_set_num_tev_stages(2);
-        draw_quad(corners, (const struct ScreenQuadRect *)&effect->capture.x, (struct ScreenCopyRect *)&effect->copy_x);
+        draw_quad(corners, &effect->capture, &effect->copy);
         break;
 
     case 28:
@@ -1020,61 +943,61 @@ void *screen_effect_draw(ScreenEffect *effect)
         gx_cache_set_num_tex_gens(1);
         gx_cache_set_num_tev_stages(1);
         gx_cache_set_num_ind_stages(0);
-        gx_cache_set_tev_direct(0);
-        gx_cache_set_tex_coord_gen2(0, 1, 4, 60, 0, 125);
-        gx_cache_set_tev_order(0, 0, 0, 255);
-        gx_cache_set_tev_swap_mode(0, 0, 0);
-        gx_cache_set_tev_op(0, 3);
-        gx_cache_set_tev_swap_mode_table(2, 3, 1, 2, 3);
-        gx_cache_set_tev_swap_mode(0, 0, 2);
+        gx_cache_set_tev_direct(GX_TEVSTAGE0);
+        gx_cache_set_tex_coord_gen2(GX_TEXCOORD0, GX_TG_MTX2x4, GX_TG_TEX0, GX_IDENTITY, 0, GX_PTIDENTITY);
+        gx_cache_set_tev_order(GX_TEVSTAGE0, GX_TEXCOORD0, GX_TEXMAP0, GX_COLOR_NULL);
+        gx_cache_set_tev_swap_mode(GX_TEVSTAGE0, GX_TEV_SWAP0, GX_TEV_SWAP0);
+        gx_cache_set_tev_op(GX_TEVSTAGE0, GX_REPLACE);
+        gx_cache_set_tev_swap_mode_table(GX_TEV_SWAP2, GX_CH_ALPHA, GX_CH_GREEN, GX_CH_BLUE, GX_CH_ALPHA);
+        gx_cache_set_tev_swap_mode(GX_TEVSTAGE0, GX_TEV_SWAP0, GX_TEV_SWAP2);
         work_color.r = 0xf0;
         work_color.g = 0xff;
-        gx_cache_set_tev_kcolor(0, work_color);
-        gx_cache_set_tev_kcolor_sel(0, 12);
-        gx_cache_set_tev_color_in(0, 8, 14, 12, 15);
-        gx_cache_set_tev_color_op(0, 10, 0, 0, 1, 0);
-        gx_cache_set_blend_mode(1, 3, 3, 0);
-        draw_quad(corners, (const struct ScreenQuadRect *)&effect->capture.x, (struct ScreenCopyRect *)&effect->copy_x);
+        gx_cache_set_tev_kcolor(GX_KCOLOR0, work_color);
+        gx_cache_set_tev_kcolor_sel(GX_TEVSTAGE0, GX_TEV_KCSEL_K0);
+        gx_cache_set_tev_color_in(GX_TEVSTAGE0, GX_CC_TEXC, GX_CC_KONST, GX_CC_ONE, GX_CC_ZERO);
+        gx_cache_set_tev_color_op(GX_TEVSTAGE0, GX_TEV_COMP_GR16_GT, GX_TB_ZERO, GX_CS_SCALE_1, 1, GX_TEVPREV);
+        gx_cache_set_blend_mode(GX_BM_BLEND, GX_BL_INVDSTCLR, GX_BL_INVSRCCLR, GX_LO_CLEAR);
+        draw_quad(corners, &effect->capture, &effect->copy);
         break;
 
-    case 29:
-        gx_cache_set_tev_ind_warp(0, 0, 1, 0, 1);
+    case SCREEN_EFFECT_DISTORT:
+        gx_cache_set_tev_ind_warp(GX_TEVSTAGE0, GX_INDTEXSTAGE0, 1, 0, GX_ITM_0);
         gx_cache_set_num_tev_stages(1);
-        gx_cache_set_tev_order(0, 0, 0, 4);
+        gx_cache_set_tev_order(GX_TEVSTAGE0, GX_TEXCOORD0, GX_TEXMAP0, GX_COLOR0A0);
         gx_cache_set_num_ind_stages(1);
-        gx_cache_set_ind_tex_order(0, 1, 1);
+        gx_cache_set_ind_tex_order(GX_INDTEXSTAGE0, GX_TEXCOORD1, GX_TEXMAP1);
         gx_cache_set_num_tex_gens(2);
-        gx_cache_set_tex_coord_gen2(0, 1, 4, 60, 0, 125);
-        gx_cache_set_tex_coord_gen2(1, 1, 4, 36, 0, 125);
+        gx_cache_set_tex_coord_gen2(GX_TEXCOORD0, GX_TG_MTX2x4, GX_TG_TEX0, GX_IDENTITY, 0, GX_PTIDENTITY);
+        gx_cache_set_tex_coord_gen2(GX_TEXCOORD1, GX_TG_MTX2x4, GX_TG_TEX0, GX_TEXMTX2, 0, GX_PTIDENTITY);
         gx_cache_set_num_chans(1);
 #if VERSION != VERSION_JPN
-        gx_cache_set_chan_ctrl(0, 0, 0, 0, 0, 0, 2);
-        gx_cache_set_chan_ctrl(2, 0, 0, 1, 0, 0, 2);
+        gx_cache_set_chan_ctrl(GX_COLOR0, 0, GX_SRC_REG, GX_SRC_REG, GX_LIGHT_NULL, GX_DF_NONE, GX_AF_NONE);
+        gx_cache_set_chan_ctrl(GX_ALPHA0, 0, GX_SRC_REG, GX_SRC_VTX, GX_LIGHT_NULL, GX_DF_NONE, GX_AF_NONE);
 #else
-        gx_cache_set_chan_ctrl(2, 0, 1, 1, 0, 0, 2);
+        gx_cache_set_chan_ctrl(GX_ALPHA0, 0, GX_SRC_VTX, GX_SRC_VTX, GX_LIGHT_NULL, GX_DF_NONE, GX_AF_NONE);
 #endif
-        gx_cache_load_tex_obj(screen_effect_distort_tex, 1);
+        gx_cache_load_tex_obj(screen_effect_distort_tex, GX_TEXMAP1);
         mode29_ind_mtx[0] = 0.0f;
         mode29_ind_mtx[1] = 0.0f;
         mode29_ind_mtx[2] = 0.003f;
         mode29_ind_mtx[3] = 0.0f;
         mode29_ind_mtx[4] = 0.0f;
         mode29_ind_mtx[5] = 0.003f;
-        gx_cache_set_ind_tex_mtx(1, mode29_ind_mtx, 1);
-        gx_cache_set_ind_tex_coord_scale(0, 0, 0);
+        gx_cache_set_ind_tex_mtx(GX_ITM_0, mode29_ind_mtx, 1);
+        gx_cache_set_ind_tex_coord_scale(GX_INDTEXSTAGE0, GX_ITS_1, GX_ITS_1);
         mathutil_mtx_from_identity(mode29_tex_mtx);
         mode29_tex_mtx[0][0] = 5.0f;
         mode29_tex_mtx[1][1] = 15.0f;
         mode29_tex_mtx[0][3] = 0.0f;
         mode29_tex_mtx[1][3] = 0.01f * game_frame_count;
-        GXLoadTexMtxImm(mode29_tex_mtx, 36, 1);
-        gx_cache_set_tev_color_in(0, 15, 15, 15, 8);
-        gx_cache_set_tev_color_op(0, 0, 0, 0, 1, 0);
-        gx_cache_set_tev_alpha_in(0, 7, 7, 7, 5);
-        gx_cache_set_tev_alpha_op(0, 0, 0, 0, 1, 0);
-        gx_cache_set_blend_mode(1, 4, 5, 0);
-        gx_cache_set_z_mode(1, 7, 0);
-        screen_effect_draw_depth_grid(corners, (const DepthGridRect *)&effect->capture.x, (const DepthGridCopyRect *)&effect->copy_x);
+        GXLoadTexMtxImm(mode29_tex_mtx, GX_TEXMTX2, GX_MTX2x4);
+        gx_cache_set_tev_color_in(GX_TEVSTAGE0, GX_CC_ZERO, GX_CC_ZERO, GX_CC_ZERO, GX_CC_TEXC);
+        gx_cache_set_tev_color_op(GX_TEVSTAGE0, GX_TEV_ADD, GX_TB_ZERO, GX_CS_SCALE_1, 1, GX_TEVPREV);
+        gx_cache_set_tev_alpha_in(GX_TEVSTAGE0, GX_CA_ZERO, GX_CA_ZERO, GX_CA_ZERO, GX_CA_RASA);
+        gx_cache_set_tev_alpha_op(GX_TEVSTAGE0, GX_TEV_ADD, GX_TB_ZERO, GX_CS_SCALE_1, 1, GX_TEVPREV);
+        gx_cache_set_blend_mode(GX_BM_BLEND, GX_BL_SRCALPHA, GX_BL_INVSRCALPHA, GX_LO_CLEAR);
+        gx_cache_set_z_mode(1, GX_ALWAYS, 0);
+        screen_effect_draw_depth_grid(corners, &effect->capture, &effect->copy);
         break;
 
     case 30:
@@ -1082,34 +1005,34 @@ void *screen_effect_draw(ScreenEffect *effect)
         gx_cache_set_num_tex_gens(1);
         gx_cache_set_num_tev_stages(2);
         gx_cache_set_num_ind_stages(0);
-        gx_cache_set_tev_direct(0);
-        gx_cache_set_tev_direct(1);
-        gx_cache_set_tex_coord_gen2(0, 1, 4, 60, 0, 125);
-        gx_cache_set_tev_order(0, 0, 0, 255);
-        gx_cache_set_tev_order(1, 0, 1, 255);
-        gx_cache_set_tev_swap_mode(0, 0, 0);
-        gx_cache_set_tev_swap_mode(1, 0, 0);
-        gx_cache_set_tev_swap_mode_table(2, 3, 1, 2, 3);
-        gx_cache_set_tev_swap_mode(0, 0, 2);
+        gx_cache_set_tev_direct(GX_TEVSTAGE0);
+        gx_cache_set_tev_direct(GX_TEVSTAGE1);
+        gx_cache_set_tex_coord_gen2(GX_TEXCOORD0, GX_TG_MTX2x4, GX_TG_TEX0, GX_IDENTITY, 0, GX_PTIDENTITY);
+        gx_cache_set_tev_order(GX_TEVSTAGE0, GX_TEXCOORD0, GX_TEXMAP0, GX_COLOR_NULL);
+        gx_cache_set_tev_order(GX_TEVSTAGE1, GX_TEXCOORD0, GX_TEXMAP1, GX_COLOR_NULL);
+        gx_cache_set_tev_swap_mode(GX_TEVSTAGE0, GX_TEV_SWAP0, GX_TEV_SWAP0);
+        gx_cache_set_tev_swap_mode(GX_TEVSTAGE1, GX_TEV_SWAP0, GX_TEV_SWAP0);
+        gx_cache_set_tev_swap_mode_table(GX_TEV_SWAP2, GX_CH_ALPHA, GX_CH_GREEN, GX_CH_BLUE, GX_CH_ALPHA);
+        gx_cache_set_tev_swap_mode(GX_TEVSTAGE0, GX_TEV_SWAP0, GX_TEV_SWAP2);
         work_color.r = screen_effect_type30_tev_rg;
         work_color.g = (screen_effect_type30_tev_rg >> 8) & 0xff;
         work_color.a = screen_effect_type30_tev_alpha;
-        GXSetTevColor(1, work_color);
-        gx_cache_set_tev_kcolor(0, work_color);
-        gx_cache_set_tev_kcolor_sel(0, 12);
-        gx_cache_set_tev_color_in(0, 8, 14, 3, 15);
-        gx_cache_set_tev_color_op(0, 10, 0, 0, 1, 0);
-        gx_cache_set_tev_alpha_in(0, 7, 7, 7, 7);
-        gx_cache_set_tev_alpha_op(0, 0, 0, 0, 1, 0);
+        GXSetTevColor(GX_TEVREG0, work_color);
+        gx_cache_set_tev_kcolor(GX_KCOLOR0, work_color);
+        gx_cache_set_tev_kcolor_sel(GX_TEVSTAGE0, GX_TEV_KCSEL_K0);
+        gx_cache_set_tev_color_in(GX_TEVSTAGE0, GX_CC_TEXC, GX_CC_KONST, GX_CC_A0, GX_CC_ZERO);
+        gx_cache_set_tev_color_op(GX_TEVSTAGE0, GX_TEV_COMP_GR16_GT, GX_TB_ZERO, GX_CS_SCALE_1, 1, GX_TEVPREV);
+        gx_cache_set_tev_alpha_in(GX_TEVSTAGE0, GX_CA_ZERO, GX_CA_ZERO, GX_CA_ZERO, GX_CA_ZERO);
+        gx_cache_set_tev_alpha_op(GX_TEVSTAGE0, GX_TEV_ADD, GX_TB_ZERO, GX_CS_SCALE_1, 1, GX_TEVPREV);
         kcolor.r = screen_effect_type30_kcolor_r;
-        gx_cache_set_tev_kcolor(1, kcolor);
-        gx_cache_set_tev_kcolor_sel(1, 13);
-        gx_cache_set_tev_color_in(1, 8, 14, 0, 0);
-        gx_cache_set_tev_color_op(1, 8, 0, 0, 1, 0);
-        gx_cache_set_tev_alpha_in(1, 7, 7, 7, 7);
-        gx_cache_set_tev_alpha_op(1, 0, 0, 0, 1, 0);
-        gx_cache_set_blend_mode(1, 1, 5, 0);
-        draw_quad(corners, (const struct ScreenQuadRect *)&effect->capture.x, (struct ScreenCopyRect *)&effect->copy_x);
+        gx_cache_set_tev_kcolor(GX_KCOLOR1, kcolor);
+        gx_cache_set_tev_kcolor_sel(GX_TEVSTAGE1, GX_TEV_KCSEL_K1);
+        gx_cache_set_tev_color_in(GX_TEVSTAGE1, GX_CC_TEXC, GX_CC_KONST, GX_CC_CPREV, GX_CC_CPREV);
+        gx_cache_set_tev_color_op(GX_TEVSTAGE1, GX_TEV_COMP_R8_GT, GX_TB_ZERO, GX_CS_SCALE_1, 1, GX_TEVPREV);
+        gx_cache_set_tev_alpha_in(GX_TEVSTAGE1, GX_CA_ZERO, GX_CA_ZERO, GX_CA_ZERO, GX_CA_ZERO);
+        gx_cache_set_tev_alpha_op(GX_TEVSTAGE1, GX_TEV_ADD, GX_TB_ZERO, GX_CS_SCALE_1, 1, GX_TEVPREV);
+        gx_cache_set_blend_mode(GX_BM_BLEND, GX_BL_ONE, GX_BL_INVSRCALPHA, GX_LO_CLEAR);
+        draw_quad(corners, &effect->capture, &effect->copy);
         break;
 
     case 31:
@@ -1117,8 +1040,8 @@ void *screen_effect_draw(ScreenEffect *effect)
         corners[1].x = corners[2].x = effect->capture.width;
         corners[0].y = corners[1].y = 0.0f;
         corners[2].y = corners[3].y = effect->capture.height;
-        GXSetTevColor(1, work_color);
-        draw_quad(corners, (const struct ScreenQuadRect *)&effect->capture.x, (struct ScreenCopyRect *)&effect->copy_x);
+        GXSetTevColor(GX_TEVREG0, work_color);
+        draw_quad(corners, &effect->capture, &effect->copy);
         break;
 
     case 32:
@@ -1127,109 +1050,105 @@ void *screen_effect_draw(ScreenEffect *effect)
         corners[0].y = corners[1].y = 0.0f;
         corners[2].y = corners[3].y = effect->capture.height;
         gx_cache_set_num_tex_gens(2);
-        gx_cache_set_tex_coord_gen2(0, 1, 4, 60, 0, 125);
-        gx_cache_set_tex_coord_gen2(1, 1, 4, 60, 0, 125);
+        gx_cache_set_tex_coord_gen2(GX_TEXCOORD0, GX_TG_MTX2x4, GX_TG_TEX0, GX_IDENTITY, 0, GX_PTIDENTITY);
+        gx_cache_set_tex_coord_gen2(GX_TEXCOORD1, GX_TG_MTX2x4, GX_TG_TEX0, GX_IDENTITY, 0, GX_PTIDENTITY);
         gx_cache_set_num_tev_stages(4);
 #if VERSION != VERSION_JPN
-        gx_cache_set_tev_direct(0);
-        gx_cache_set_tev_direct(1);
-        gx_cache_set_tev_direct(2);
-        gx_cache_set_tev_direct(3);
+        gx_cache_set_tev_direct(GX_TEVSTAGE0);
+        gx_cache_set_tev_direct(GX_TEVSTAGE1);
+        gx_cache_set_tev_direct(GX_TEVSTAGE2);
+        gx_cache_set_tev_direct(GX_TEVSTAGE3);
 #endif
-        gx_cache_set_tev_order(0, 0, 1, 255);
-        gx_cache_set_tev_color_in(0, 15, 8, 14, 2);
-        gx_cache_set_tev_color_op(0, 0, 0, 0, 0, 0);
-        gx_cache_set_tev_alpha_in(0, 7, 4, 6, 1);
-        gx_cache_set_tev_alpha_op(0, 1, 0, 0, 0, 0);
-        gx_cache_set_tev_kcolor_sel(0, 12);
-        gx_cache_set_tev_kalpha_sel(0, 28);
-        gx_cache_set_tev_swap_mode(0, 0, 1);
-        gx_cache_set_tev_order(1, 1, 0, 255);
-        gx_cache_set_tev_color_in(1, 15, 8, 14, 0);
-        gx_cache_set_tev_color_op(1, 0, 0, 1, 0, 0);
-        gx_cache_set_tev_alpha_in(1, 7, 4, 6, 0);
-        gx_cache_set_tev_alpha_op(1, 0, 0, 1, 0, 0);
-        gx_cache_set_tev_kcolor_sel(1, 13);
-        gx_cache_set_tev_kalpha_sel(1, 29);
-        gx_cache_set_tev_swap_mode(1, 0, 0);
-        gx_cache_set_tev_order(2, 0, 1, 255);
-        gx_cache_set_tev_color_in(2, 15, 8, 14, 0);
-        gx_cache_set_tev_color_op(2, 0, 0, 0, 1, 0);
-        gx_cache_set_tev_alpha_in(2, 7, 4, 6, 0);
-        gx_cache_set_tev_alpha_op(2, 1, 0, 0, 1, 0);
-        gx_cache_set_tev_kcolor_sel(2, 14);
-        gx_cache_set_tev_kalpha_sel(2, 30);
-        gx_cache_set_tev_swap_mode(2, 0, 2);
-        gx_cache_set_tev_order(3, 255, 255, 255);
-        gx_cache_set_tev_color_in(3, 0, 1, 14, 15);
-        gx_cache_set_tev_color_op(3, 0, 0, 0, 1, 0);
-        gx_cache_set_tev_alpha_in(3, 7, 7, 7, 7);
-        gx_cache_set_tev_alpha_op(3, 0, 0, 0, 1, 0);
-        gx_cache_set_tev_swap_mode(3, 0, 0);
-        gx_cache_set_tev_kcolor_sel(3, 15);
-        { GXColorS10 mode32_s10_colors = {-0x6F, 0, -0x8A, 0x44};
-        GXSetTevColorS10(1, mode32_s10_colors); }
-        { GXColor mode32_kcolor_zero = {0x66,0x00,0xFF,0x32};
-        gx_cache_set_tev_kcolor(0, mode32_kcolor_zero); }
-        { GXColor mode32_kcolor_one = {0x94,0x00,0x94,0x94};
-        gx_cache_set_tev_kcolor(1, mode32_kcolor_one); }
-        { GXColor mode32_kcolor_two = {0xCB,0x00,0x05,0xCF};
-        gx_cache_set_tev_kcolor(2, mode32_kcolor_two); }
-        { GXColor mode32_kcolor_three = {0x00,0xFF,0x00,0x00};
-        gx_cache_set_tev_kcolor(3, mode32_kcolor_three); }
-        gx_cache_set_tev_swap_mode_table(0, 0, 1, 2, 3);
-        gx_cache_set_tev_swap_mode_table(1, 0, 3, 3, 3);
-        gx_cache_set_tev_swap_mode_table(2, 0, 0, 3, 0);
+        gx_cache_set_tev_order(GX_TEVSTAGE0, GX_TEXCOORD0, GX_TEXMAP1, GX_COLOR_NULL);
+        gx_cache_set_tev_color_in(GX_TEVSTAGE0, GX_CC_ZERO, GX_CC_TEXC, GX_CC_KONST, GX_CC_C0);
+        gx_cache_set_tev_color_op(GX_TEVSTAGE0, GX_TEV_ADD, GX_TB_ZERO, GX_CS_SCALE_1, 0, GX_TEVPREV);
+        gx_cache_set_tev_alpha_in(GX_TEVSTAGE0, GX_CA_ZERO, GX_CA_TEXA, GX_CA_KONST, GX_CA_A0);
+        gx_cache_set_tev_alpha_op(GX_TEVSTAGE0, GX_TEV_SUB, GX_TB_ZERO, GX_CS_SCALE_1, 0, GX_TEVPREV);
+        gx_cache_set_tev_kcolor_sel(GX_TEVSTAGE0, GX_TEV_KCSEL_K0);
+        gx_cache_set_tev_kalpha_sel(GX_TEVSTAGE0, GX_TEV_KASEL_K0_A);
+        gx_cache_set_tev_swap_mode(GX_TEVSTAGE0, GX_TEV_SWAP0, GX_TEV_SWAP1);
+        gx_cache_set_tev_order(GX_TEVSTAGE1, GX_TEXCOORD1, GX_TEXMAP0, GX_COLOR_NULL);
+        gx_cache_set_tev_color_in(GX_TEVSTAGE1, GX_CC_ZERO, GX_CC_TEXC, GX_CC_KONST, GX_CC_CPREV);
+        gx_cache_set_tev_color_op(GX_TEVSTAGE1, GX_TEV_ADD, GX_TB_ZERO, GX_CS_SCALE_2, 0, GX_TEVPREV);
+        gx_cache_set_tev_alpha_in(GX_TEVSTAGE1, GX_CA_ZERO, GX_CA_TEXA, GX_CA_KONST, GX_CA_APREV);
+        gx_cache_set_tev_alpha_op(GX_TEVSTAGE1, GX_TEV_ADD, GX_TB_ZERO, GX_CS_SCALE_2, 0, GX_TEVPREV);
+        gx_cache_set_tev_kcolor_sel(GX_TEVSTAGE1, GX_TEV_KCSEL_K1);
+        gx_cache_set_tev_kalpha_sel(GX_TEVSTAGE1, GX_TEV_KASEL_K1_A);
+        gx_cache_set_tev_swap_mode(GX_TEVSTAGE1, GX_TEV_SWAP0, GX_TEV_SWAP0);
+        gx_cache_set_tev_order(GX_TEVSTAGE2, GX_TEXCOORD0, GX_TEXMAP1, GX_COLOR_NULL);
+        gx_cache_set_tev_color_in(GX_TEVSTAGE2, GX_CC_ZERO, GX_CC_TEXC, GX_CC_KONST, GX_CC_CPREV);
+        gx_cache_set_tev_color_op(GX_TEVSTAGE2, GX_TEV_ADD, GX_TB_ZERO, GX_CS_SCALE_1, 1, GX_TEVPREV);
+        gx_cache_set_tev_alpha_in(GX_TEVSTAGE2, GX_CA_ZERO, GX_CA_TEXA, GX_CA_KONST, GX_CA_APREV);
+        gx_cache_set_tev_alpha_op(GX_TEVSTAGE2, GX_TEV_SUB, GX_TB_ZERO, GX_CS_SCALE_1, 1, GX_TEVPREV);
+        gx_cache_set_tev_kcolor_sel(GX_TEVSTAGE2, GX_TEV_KCSEL_K2);
+        gx_cache_set_tev_kalpha_sel(GX_TEVSTAGE2, GX_TEV_KASEL_K2_A);
+        gx_cache_set_tev_swap_mode(GX_TEVSTAGE2, GX_TEV_SWAP0, GX_TEV_SWAP2);
+        gx_cache_set_tev_order(GX_TEVSTAGE3, GX_TEXCOORD_NULL, GX_TEXMAP_NULL, GX_COLOR_NULL);
+        gx_cache_set_tev_color_in(GX_TEVSTAGE3, GX_CC_CPREV, GX_CC_APREV, GX_CC_KONST, GX_CC_ZERO);
+        gx_cache_set_tev_color_op(GX_TEVSTAGE3, GX_TEV_ADD, GX_TB_ZERO, GX_CS_SCALE_1, 1, GX_TEVPREV);
+        gx_cache_set_tev_alpha_in(GX_TEVSTAGE3, GX_CA_ZERO, GX_CA_ZERO, GX_CA_ZERO, GX_CA_ZERO);
+        gx_cache_set_tev_alpha_op(GX_TEVSTAGE3, GX_TEV_ADD, GX_TB_ZERO, GX_CS_SCALE_1, 1, GX_TEVPREV);
+        gx_cache_set_tev_swap_mode(GX_TEVSTAGE3, GX_TEV_SWAP0, GX_TEV_SWAP0);
+        gx_cache_set_tev_kcolor_sel(GX_TEVSTAGE3, GX_TEV_KCSEL_K3);
+        {
+            GXColorS10 mode32_s10_colors = {-0x6F, 0, -0x8A, 0x44};
+            GXSetTevColorS10(GX_TEVREG0, mode32_s10_colors);
+        }
+        {
+            GXColor mode32_kcolor_zero = {0x66, 0x00, 0xFF, 0x32};
+            gx_cache_set_tev_kcolor(GX_KCOLOR0, mode32_kcolor_zero);
+        }
+        {
+            GXColor mode32_kcolor_one = {0x94, 0x00, 0x94, 0x94};
+            gx_cache_set_tev_kcolor(GX_KCOLOR1, mode32_kcolor_one);
+        }
+        {
+            GXColor mode32_kcolor_two = {0xCB, 0x00, 0x05, 0xCF};
+            gx_cache_set_tev_kcolor(GX_KCOLOR2, mode32_kcolor_two);
+        }
+        {
+            GXColor mode32_kcolor_three = {0x00, 0xFF, 0x00, 0x00};
+            gx_cache_set_tev_kcolor(GX_KCOLOR3, mode32_kcolor_three);
+        }
+        gx_cache_set_tev_swap_mode_table(GX_TEV_SWAP0, GX_CH_RED, GX_CH_GREEN, GX_CH_BLUE, GX_CH_ALPHA);
+        gx_cache_set_tev_swap_mode_table(GX_TEV_SWAP1, GX_CH_RED, GX_CH_ALPHA, GX_CH_ALPHA, GX_CH_ALPHA);
+        gx_cache_set_tev_swap_mode_table(GX_TEV_SWAP2, GX_CH_RED, GX_CH_RED, GX_CH_ALPHA, GX_CH_RED);
         gx_cache_set_num_chans(0);
         gx_cache_set_num_ind_stages(0);
-        gx_cache_set_blend_mode(1, 1, 0, 0);
-        draw_quad(corners, (const struct ScreenQuadRect *)&effect->capture.x, (struct ScreenCopyRect *)&effect->copy_x);
+        gx_cache_set_blend_mode(GX_BM_BLEND, GX_BL_ONE, GX_BL_ZERO, GX_LO_CLEAR);
+        draw_quad(corners, &effect->capture, &effect->copy);
         gx_cache_invalidate();
         break;
 
     case 33:
         work_color.a = 255 - screen_effect_type33_fade;
-        {        GXSetTevColor(1, work_color); }
-        gx_cache_set_tev_color_in(0, 8, 15, 15, 15);
-        gx_cache_set_tev_color_op(0, 0, 0, 0, 1, 0);
-        gx_cache_set_tev_alpha_in(0, 7, 7, 7, 1);
-        gx_cache_set_tev_alpha_op(0, 0, 0, 0, 1, 0);
-        draw_quad(corners, (const struct ScreenQuadRect *)&effect->capture.x, (struct ScreenCopyRect *)&effect->copy_x);
+        { GXSetTevColor(GX_TEVREG0, work_color); }
+        gx_cache_set_tev_color_in(GX_TEVSTAGE0, GX_CC_TEXC, GX_CC_ZERO, GX_CC_ZERO, GX_CC_ZERO);
+        gx_cache_set_tev_color_op(GX_TEVSTAGE0, GX_TEV_ADD, GX_TB_ZERO, GX_CS_SCALE_1, 1, GX_TEVPREV);
+        gx_cache_set_tev_alpha_in(GX_TEVSTAGE0, GX_CA_ZERO, GX_CA_ZERO, GX_CA_ZERO, GX_CA_A0);
+        gx_cache_set_tev_alpha_op(GX_TEVSTAGE0, GX_TEV_ADD, GX_TB_ZERO, GX_CS_SCALE_1, 1, GX_TEVPREV);
+        draw_quad(corners, &effect->capture, &effect->copy);
         break;
 
     case 34:
-        gx_cache_set_num_chans(0);
-        gx_cache_set_num_tex_gens(1);
+        screen_effect_begin_three_stages();
+        gx_cache_set_tev_op(GX_TEVSTAGE0, GX_REPLACE);
+        gx_cache_set_tev_color_in(GX_TEVSTAGE1, GX_CC_ZERO, GX_CC_TEXC, GX_CC_ONE, GX_CC_CPREV);
+        gx_cache_set_tev_color_op(GX_TEVSTAGE1, GX_TEV_SUB, GX_TB_ZERO, GX_CS_SCALE_1, 1, GX_TEVPREV);
+        gx_cache_set_tev_alpha_in(GX_TEVSTAGE1, GX_CA_ZERO, GX_CA_ZERO, GX_CA_ZERO, GX_CA_ZERO);
+        gx_cache_set_tev_alpha_op(GX_TEVSTAGE1, GX_TEV_ADD, GX_TB_ZERO, GX_CS_SCALE_1, 1, GX_TEVPREV);
+        { gx_cache_set_tev_kcolor(GX_KCOLOR0, work_color); }
+        gx_cache_set_tev_kcolor_sel(GX_TEVSTAGE2, GX_TEV_KCSEL_K0);
+        gx_cache_set_tev_color_in(GX_TEVSTAGE2, GX_CC_CPREV, GX_CC_KONST, GX_CC_TEXC, GX_CC_ZERO);
+        gx_cache_set_tev_color_op(GX_TEVSTAGE2, GX_TEV_ADD, GX_TB_ZERO, GX_CS_SCALE_1, 1, GX_TEVPREV);
+        gx_cache_set_tev_alpha_in(GX_TEVSTAGE2, GX_CA_ZERO, GX_CA_ZERO, GX_CA_ZERO, GX_CA_ZERO);
+        gx_cache_set_tev_alpha_op(GX_TEVSTAGE2, GX_TEV_ADD, GX_TB_ZERO, GX_CS_SCALE_1, 1, GX_TEVPREV);
         gx_cache_set_num_tev_stages(3);
-        gx_cache_set_num_ind_stages(0);
-        gx_cache_set_tev_direct(0);
-        gx_cache_set_tev_direct(1);
-        gx_cache_set_tev_direct(2);
-        gx_cache_set_tex_coord_gen2(0, 1, 4, 60, 0, 125);
-        gx_cache_set_tev_order(0, 0, 0, 255);
-        gx_cache_set_tev_order(1, 0, 1, 255);
-        gx_cache_set_tev_order(2, 0, 2, 255);
-        gx_cache_set_tev_swap_mode(0, 0, 0);
-        gx_cache_set_tev_swap_mode(1, 0, 0);
-        gx_cache_set_tev_swap_mode(2, 0, 0);
-        gx_cache_set_tev_op(0, 3);
-        gx_cache_set_tev_color_in(1, 15, 8, 12, 0);
-        gx_cache_set_tev_color_op(1, 1, 0, 0, 1, 0);
-        gx_cache_set_tev_alpha_in(1, 7, 7, 7, 7);
-        gx_cache_set_tev_alpha_op(1, 0, 0, 0, 1, 0);
-        {        gx_cache_set_tev_kcolor(0, work_color); }
-        gx_cache_set_tev_kcolor_sel(2, 12);
-        gx_cache_set_tev_color_in(2, 0, 14, 8, 15);
-        gx_cache_set_tev_color_op(2, 0, 0, 0, 1, 0);
-        gx_cache_set_tev_alpha_in(2, 7, 7, 7, 7);
-        gx_cache_set_tev_alpha_op(2, 0, 0, 0, 1, 0);
-        gx_cache_set_num_tev_stages(3);
-        gx_cache_set_blend_mode(1, 1, 0, 0);
-        draw_quad(corners, (const struct ScreenQuadRect *)&effect->capture.x, (struct ScreenCopyRect *)&effect->copy_x);
+        gx_cache_set_blend_mode(GX_BM_BLEND, GX_BL_ONE, GX_BL_ZERO, GX_LO_CLEAR);
+        draw_quad(corners, &effect->capture, &effect->copy);
         break;
     }
 }
-u8 screen_effect_str_draw_quad_st_wrong[] = "Error!: draw_quad   (s,t) is wrong\n";
 
 static inline BOOL is_in_unit_range(f32 v) {
     if (v > 1.0f) {
@@ -1240,7 +1159,7 @@ static inline BOOL is_in_unit_range(f32 v) {
     }
     return TRUE;
 }
-void draw_quad(const Vec3 *corners, const ScreenQuadRect *rect, ScreenCopyRect *copy_rect) {
+void draw_quad(const Vec3 *corners, const ScreenCaptureRect *rect, ScreenRect *copy_rect) {
     f32 s[4];
     f32 t[4];
     s32 h;
@@ -1256,11 +1175,11 @@ void draw_quad(const Vec3 *corners, const ScreenQuadRect *rect, ScreenCopyRect *
 
     for (i = 0; i < 4; i++) {
         if (!is_in_unit_range(s[i]) || !is_in_unit_range(t[i])) {
-            OSPanic((const char *)screen_effect_str_screen_effect_c, SCREEN_EFFECT_LINE(1939), (const char *)screen_effect_str_draw_quad_st_wrong);
+            OSPanic((const char *)screen_effect_str_screen_effect_c, SCREEN_EFFECT_LINE(1939), "Error!: draw_quad   (s,t) is wrong\n");
         }
     }
 
-    GXBegin(0x80, 0, 4);
+    GXBegin(GX_QUADS, GX_VTXFMT0, 4);
     GXPosition3f32(corners[0].x + rect->offset_x, corners[0].y + rect->offset_y, 0.0f);
     GXTexCoord2f32(s[0], t[0]);
     GXPosition3f32(corners[1].x + rect->offset_x, corners[1].y + rect->offset_y, 0.0f);
@@ -1294,7 +1213,7 @@ void screen_effect_capture(s32 after_draw) {
     if (after_draw != 0) {
         for (i = 0; i < 8U; i += 1) {
             one_shot_effect = &screen_effects[i];
-            if ((s32) one_shot_effect->mode == 0x25) {
+            if (one_shot_effect->mode == SCREEN_EFFECT_CAPTURE_ONCE) {
                 DCInvalidateRange(one_shot_effect->images[0], one_shot_effect->image_sizes[0]);
                 screen_effect_capture_image(one_shot_effect, 0U);
                 screen_effect_free(one_shot_effect);
@@ -1311,8 +1230,8 @@ void screen_effect_capture(s32 after_draw) {
                 case 0xE:
                     screen_effect_capture_image(effect, 2U);
                     break;
-                case 0x17:
-                case 0x18:
+                case SCREEN_EFFECT_GLOW:
+                case SCREEN_EFFECT_GLOW_SMALL:
                     screen_effect_capture_image(effect, 0U);
                     screen_effect_capture_image(effect, 1U);
                     break;
@@ -1324,9 +1243,9 @@ void screen_effect_capture(s32 after_draw) {
                 case 26:
                 case 27:
                 case 28:
-                case 29:
+                case SCREEN_EFFECT_DISTORT:
                 case 33:
-                case 35:
+                case SCREEN_EFFECT_DICE:
                     screen_effect_capture_image(effect, 0U);
                     break;
                 case 14:
@@ -1378,13 +1297,12 @@ void screen_effect_capture(s32 after_draw) {
         GXInvalidateTexAll();
     }
 }
-char screen_effect_str_set_mode_manager_full[] = "Error!: ScrefcSetMode   Manager is Full\n";
 
 void screen_effect_capture_image(ScreenEffect *effect, u32 index) {
     u32 image_index = index & 0xFF;
     ScreenImageFormat *format = &screen_effect_image_formats[screen_effect_mode_images[effect->mode].format[image_index]];
 
-    gx_cache_set_tex_copy_src(effect->copy_x, effect->copy_y, effect->copy_width, effect->copy_height);
+    gx_cache_set_tex_copy_src(effect->copy.x, effect->copy.y, effect->copy.width, effect->copy.height);
     gx_cache_set_tex_copy_dst(effect->texture_width, effect->texture_height, format->copy, effect->capture.half_size & 0xFF);
     GXCopyTex(effect->images[image_index], 0);
 }
@@ -1397,7 +1315,7 @@ u8 ScrefcSetMode(s32 mode, const ScreenCaptureRect *rect, s32 alloc_images) {
     if (sSuspended != 0) {
         return 0xFF;
     }
-    if (mode == 0 || mode >= 0x26) {
+    if (mode == 0 || mode >= SCREEN_EFFECT_MODES) {
         return 0xFF;
     }
     for (i = 0; i < 8; i++) {
@@ -1406,7 +1324,7 @@ u8 ScrefcSetMode(s32 mode, const ScreenCaptureRect *rect, s32 alloc_images) {
             goto found;  /* fzgx-allow: S1 retail falls from the exhausted loop straight into OSPanic */
         }
     }
-    OSPanic((const char *)screen_effect_str_screen_effect_c, SCREEN_EFFECT_LINE(2169), screen_effect_str_set_mode_manager_full);
+    OSPanic((const char *)screen_effect_str_screen_effect_c, SCREEN_EFFECT_LINE(2169), "Error!: ScrefcSetMode   Manager is Full\n");
 found:
     screen_effect_reset(effect);
     effect->mode = mode;
@@ -1435,13 +1353,13 @@ void screen_effect_reset(ScreenEffect *effect) {
     effect->capture.width = 0x280;
     effect->capture.height = 0x1e0;
     effect->capture.half_size = 0;
-    effect->copy_y = 0;
-    effect->copy_x = 0;
+    effect->copy.y = 0;
+    effect->copy.x = 0;
     effect->texture_width = 0x280;
-    effect->copy_width = 0x280;
+    effect->copy.width = 0x280;
     value = screen_get_efb_height();
     effect->texture_height = value;
-    effect->copy_height = value;
+    effect->copy.height = value;
     effect->mode = 0;
     effect->frame = 0;
     effect->scale = 1.0f;
@@ -1459,7 +1377,6 @@ void screen_effect_reset(ScreenEffect *effect) {
     effect->image_borrowed[4] = 0;
 }
 
-u8 screen_effect_str_set_locsize_copy_size_0[] = "Error!: ScrefcSetModeLocsize   Copy size is zero.\n";
 f32 ScrefcSetModeLocsize(ScreenEffect *effect, const ScreenCaptureRect *rect) {
     s32 a;
     s32 b;
@@ -1468,7 +1385,7 @@ f32 ScrefcSetModeLocsize(ScreenEffect *effect, const ScreenCaptureRect *rect) {
     s16 height;
     if (rect != NULL) {
         if (rect->width <= 1 || rect->height <= 1) {
-            OSPanic((const char *)screen_effect_str_screen_effect_c, SCREEN_EFFECT_LINE(2262), (const char *)screen_effect_str_set_locsize_copy_size_0);
+            OSPanic((const char *)screen_effect_str_screen_effect_c, SCREEN_EFFECT_LINE(2262), "Error!: ScrefcSetModeLocsize   Copy size is zero.\n");
         }
         effect->capture = *rect;
     } else {
@@ -1480,33 +1397,33 @@ f32 ScrefcSetModeLocsize(ScreenEffect *effect, const ScreenCaptureRect *rect) {
         effect->capture.offset_y = 0;
         effect->capture.half_size = 0;
     }
-    effect->copy_x = effect->capture.x;
-    effect->copy_y = (s32)((f32)(effect->capture.y * (s32)((screen_get_xfb_height()) & 0xFFFF)) / 480.0f);
-    a = effect->copy_x;
+    effect->copy.x = effect->capture.x;
+    effect->copy.y = (s32)((effect->capture.y * ((screen_get_xfb_height()) & 0xFFFF)) / 480.0f);
+    a = effect->copy.x;
     a = a - (((a & 1) ^ ((u32)a >> 31)) - ((u32)a >> 31));
-    effect->copy_x = a;
-    b = effect->copy_y;
+    effect->copy.x = a;
+    b = effect->copy.y;
     b = b - (((b & 1) ^ ((u32)b >> 31)) - ((u32)b >> 31));
-    effect->copy_y = b;
-    effect->copy_width = (effect->capture.width + effect->capture.x) - effect->copy_x;
-    scaled_height = ((effect->capture.height + effect->capture.y) - effect->copy_y) * (((screen_get_xfb_height())) & 0xFFFF);
-    effect->copy_height = (s32)(scaled_height / 480.0f);
-    width = effect->copy_width;
+    effect->copy.y = b;
+    effect->copy.width = (effect->capture.width + effect->capture.x) - effect->copy.x;
+    scaled_height = ((effect->capture.height + effect->capture.y) - effect->copy.y) * (((screen_get_xfb_height())) & 0xFFFF);
+    effect->copy.height = (s32)(scaled_height / 480.0f);
+    width = effect->copy.width;
     if ((width % 8) > 0) {
         width = (width / 8 + 1) * 8;
-        effect->copy_width = width;
+        effect->copy.width = width;
     }
-    height = effect->copy_height;
+    height = effect->copy.height;
     if ((height % 8) > 0) {
         height = (height / 8 + 1) * 8;
-        effect->copy_height = height;
+        effect->copy.height = height;
     }
     if (effect->capture.half_size != 0) {
-        effect->texture_width = effect->copy_width / 2;
-        effect->texture_height = effect->copy_height / 2;
+        effect->texture_width = effect->copy.width / 2;
+        effect->texture_height = effect->copy.height / 2;
     } else {
-        effect->texture_width = effect->copy_width;
-        effect->texture_height = effect->copy_height;
+        effect->texture_width = effect->copy.width;
+        effect->texture_height = effect->copy.height;
     }
     return scaled_height;
 }
@@ -1568,7 +1485,7 @@ void screen_effect_set_capture_disabled(u8 slot, u8 value) {
     ScreenEffect *obj =
         &screen_effects[slot];
 
-    if ((s32)obj->mode != 0) {
+    if (obj->mode != 0) {
         obj->capture_disabled = value;
     }
 }
@@ -1588,7 +1505,6 @@ void screen_effect_free_all(void) {
 // Clears the active screen-effect state and resets its rendering parameters.
 void screen_effect_free(ScreenEffect *effect) {
     u8 i;
-    u16 value;
 
     screen_effect_prev_heap = OSSetCurrentHeap(screen_effect_heap);
     for (i = 0; i < screen_effect_mode_images[effect->mode].count; i++) {
@@ -1598,35 +1514,7 @@ void screen_effect_free(ScreenEffect *effect) {
         }
     }
     OSSetCurrentHeap(screen_effect_prev_heap);
-    effect->capture.offset_y = 0;
-    effect->capture.offset_x = 0;
-    effect->capture.y = 0;
-    effect->capture.x = 0;
-    effect->capture.width = 0x280;
-    effect->capture.height = 0x1e0;
-    effect->capture.half_size = 0;
-    effect->copy_y = 0;
-    effect->copy_x = 0;
-    effect->texture_width = 0x280;
-    effect->copy_width = 0x280;
-    value = screen_get_efb_height();
-    effect->texture_height = value;
-    effect->copy_height = value;
-    effect->mode = 0;
-    effect->frame = 0;
-    effect->scale = 1.0f;
-    effect->callback = 0;
-    effect->capture_disabled = 0;
-    effect->images[0] = 0;
-    effect->image_borrowed[0] = 0;
-    effect->images[1] = 0;
-    effect->image_borrowed[1] = 0;
-    effect->images[2] = 0;
-    effect->image_borrowed[2] = 0;
-    effect->images[3] = 0;
-    effect->image_borrowed[3] = 0;
-    effect->images[4] = 0;
-    effect->image_borrowed[4] = 0;
+    screen_effect_reset(effect);
     screen_effect_image_noop();
 }
 
@@ -1635,24 +1523,24 @@ void screen_effect_image_noop(void) {
 
 void screen_effect_init_glow(s32 mode) {
     
-    if (mode == 17) {
+    if (mode == SCREEN_EFFECT_GLOW_RANDOM) {
         u32 v;
         u32 r;
         r = game_rand_seed * 0x676A4B6B + 0x33CB;
         v = (r >> 16) & 0x7FFF;
         game_rand_seed = r;
         screen_effect_glow_threshold = screen_effect_glow_threshold_presets[v % 5];
-        mode = 23;
-    } else if (mode >= 18 && mode < 23) {
-        u32 v = mode - 18;
+        mode = SCREEN_EFFECT_GLOW;
+    } else if (mode >= SCREEN_EFFECT_GLOW_PRESET && mode < SCREEN_EFFECT_GLOW) {
+        u32 v = mode - SCREEN_EFFECT_GLOW_PRESET;
         screen_effect_glow_threshold = screen_effect_glow_threshold_presets[v % 5];
-        mode = 23;
+        mode = SCREEN_EFFECT_GLOW;
     }
-    if (mode == 23) {
+    if (mode == SCREEN_EFFECT_GLOW) {
         screen_effect_glow_scale_x = 1.0f;
         screen_effect_glow_scale_y = 1.0f;
     }
-    if (mode != 24) return;
+    if (mode != SCREEN_EFFECT_GLOW_SMALL) return;
     screen_effect_glow_threshold.r = 48;
     screen_effect_glow_scale_x = 0.95f;
     screen_effect_glow_scale_y = 0.95f;
@@ -1664,54 +1552,54 @@ void screen_effect_init_glow(s32 mode) {
 void screen_effect_draw_glow(void) {
     s32 lab_t1;
     s32 lab_t2;
-    f32 half,half_width,half_height,tex_s0,tex_t0,tex_s1,tex_t1;
+    f32 half, half_width, half_height, tex_s0, tex_t0, tex_s1, tex_t1;
     u32 efb_height;
-    f32 zero,quad_min,screen_width,screen_height;
+    f32 zero, quad_min, screen_width, screen_height;
     f32 viewport[6];
     u16 raw_efb_height;
-    gx_cache_set_tev_kcolor(0, screen_effect_glow_threshold);
+    gx_cache_set_tev_kcolor(GX_KCOLOR0, screen_effect_glow_threshold);
     gxutil_draw_noop();
-    gxutil_set_vtx_desc_direct(8704);
+    gxutil_set_vtx_desc_direct(GX_VA_BIT(GX_VA_POS) | GX_VA_BIT(GX_VA_TEX0));
     gx_cache_set_num_chans(0);
     gx_cache_set_num_tex_gens(1);
     gx_cache_set_num_tev_stages(2);
     gx_cache_set_num_ind_stages(0);
-    gx_cache_set_tev_direct(0);
-    gx_cache_set_tex_coord_gen2(0,1,4,60,0,125);
-    gx_cache_set_tev_swap_mode(0,0,0);
-    gx_cache_set_tev_order(0,0,0,255);
-    gx_cache_set_tev_kcolor_sel(0,12);
-    gx_cache_set_tev_kalpha_sel(0,28);
-    gx_cache_set_tev_color_in(0,14,15,15,8);
-    gx_cache_set_tev_color_op(0,1,0,0,1,0);
-    gx_cache_set_tev_alpha_in(0,4,7,7,6);
-    gx_cache_set_tev_alpha_op(0,0,0,1,1,0);
-    gx_cache_set_tev_direct(1);
-    gx_cache_set_tev_swap_mode(1,0,0);
-    gx_cache_set_tev_order(1,0,1,255);
-    gx_cache_set_tev_kalpha_sel(1,0);
+    gx_cache_set_tev_direct(GX_TEVSTAGE0);
+    gx_cache_set_tex_coord_gen2(GX_TEXCOORD0, GX_TG_MTX2x4, GX_TG_TEX0, GX_IDENTITY, 0, GX_PTIDENTITY);
+    gx_cache_set_tev_swap_mode(GX_TEVSTAGE0, GX_TEV_SWAP0, GX_TEV_SWAP0);
+    gx_cache_set_tev_order(GX_TEVSTAGE0, GX_TEXCOORD0, GX_TEXMAP0, GX_COLOR_NULL);
+    gx_cache_set_tev_kcolor_sel(GX_TEVSTAGE0, GX_TEV_KCSEL_K0);
+    gx_cache_set_tev_kalpha_sel(GX_TEVSTAGE0, GX_TEV_KASEL_K0_A);
+    gx_cache_set_tev_color_in(GX_TEVSTAGE0, GX_CC_KONST, GX_CC_ZERO, GX_CC_ZERO, GX_CC_TEXC);
+    gx_cache_set_tev_color_op(GX_TEVSTAGE0, GX_TEV_SUB, GX_TB_ZERO, GX_CS_SCALE_1, 1, GX_TEVPREV);
+    gx_cache_set_tev_alpha_in(GX_TEVSTAGE0, GX_CA_TEXA, GX_CA_ZERO, GX_CA_ZERO, GX_CA_KONST);
+    gx_cache_set_tev_alpha_op(GX_TEVSTAGE0, GX_TEV_ADD, GX_TB_ZERO, GX_CS_SCALE_2, 1, GX_TEVPREV);
+    gx_cache_set_tev_direct(GX_TEVSTAGE1);
+    gx_cache_set_tev_swap_mode(GX_TEVSTAGE1, GX_TEV_SWAP0, GX_TEV_SWAP0);
+    gx_cache_set_tev_order(GX_TEVSTAGE1, GX_TEXCOORD0, GX_TEXMAP1, GX_COLOR_NULL);
+    gx_cache_set_tev_kalpha_sel(GX_TEVSTAGE1, GX_TEV_KASEL_1);
     lab_t1 = 15;
-    gx_cache_set_tev_color_in(1, lab_t1, 0, 8, 15);
-    gx_cache_set_tev_color_op(1,0,0,0,1,0);
-    gx_cache_set_tev_alpha_in(1,6,7,0,7);
-    gx_cache_set_tev_alpha_op(1,0,0,0,1,0);
+    gx_cache_set_tev_color_in(GX_TEVSTAGE1, lab_t1, GX_CC_CPREV, GX_CC_TEXC, GX_CC_ZERO);
+    gx_cache_set_tev_color_op(GX_TEVSTAGE1, GX_TEV_ADD, GX_TB_ZERO, GX_CS_SCALE_1, 1, GX_TEVPREV);
+    gx_cache_set_tev_alpha_in(GX_TEVSTAGE1, GX_CA_KONST, GX_CA_ZERO, GX_CA_APREV, GX_CA_ZERO);
+    gx_cache_set_tev_alpha_op(GX_TEVSTAGE1, GX_TEV_ADD, GX_TB_ZERO, GX_CS_SCALE_1, 1, GX_TEVPREV);
     gxutil_set_fog_enable(0);
     lab_t2 = 5;
-    gx_cache_set_blend_mode(1, 1, lab_t2, 0);
-    gx_cache_set_cull_mode(2);
+    gx_cache_set_blend_mode(GX_BM_BLEND, GX_BL_ONE, lab_t2, GX_LO_CLEAR);
+    gx_cache_set_cull_mode(GX_CULL_BACK);
     half = 0.5f;
     half_width = half * screen_effect_glow_scale_x;
     half_height = half * screen_effect_glow_scale_y;
-    tex_s0 = half-half_width;
-    tex_t0 = half-half_height;
-    tex_s1 = half+half_width;
-    tex_t1 = half+half_height;
+    tex_s0 = half - half_width;
+    tex_t0 = half - half_height;
+    tex_s1 = half + half_width;
+    tex_t1 = half + half_height;
     GXGetViewportv(viewport);
     raw_efb_height = screen_get_efb_height();
     efb_height = raw_efb_height & 0xFFFF;
     zero = 0.0f;
-    GXSetViewport(zero,zero,640.0f,efb_height,zero,1.0f);
-    GXBegin(128,7,4);
+    GXSetViewport(zero, zero, 640.0f, efb_height, zero, 1.0f);
+    GXBegin(GX_QUADS, GX_VTXFMT7, 4);
     quad_min = 0.0f;
     screen_width = 640.0f;
     screen_height = 480.0f;
@@ -1723,7 +1611,7 @@ void screen_effect_draw_glow(void) {
     GXTexCoord2f32(tex_s1, tex_t1);
     GXPosition3f32(quad_min, screen_height, 0.0f);
     GXTexCoord2f32(tex_s0, tex_t1);
-    GXSetViewport(viewport[0],viewport[1],viewport[2],viewport[3],viewport[4],viewport[5]);
+    GXSetViewport(viewport[0], viewport[1], viewport[2], viewport[3], viewport[4], viewport[5]);
 }
 
 void screen_effect_setup_noise(ScreenEffect *effect) {
@@ -1733,16 +1621,16 @@ void screen_effect_setup_noise(ScreenEffect *effect) {
 }
 
 void screen_effect_setup_noise_tev(void) {
-    gx_cache_set_cull_mode(2);
-    gx_cache_set_tex_coord_gen2(0, 1, 4, 30, 0, 125);
+    gx_cache_set_cull_mode(GX_CULL_BACK);
+    gx_cache_set_tex_coord_gen2(GX_TEXCOORD0, GX_TG_MTX2x4, GX_TG_TEX0, GX_TEXMTX0, 0, GX_PTIDENTITY);
     gx_cache_set_num_tex_gens(1);
     gx_cache_set_num_tev_stages(1);
     gx_cache_set_num_ind_stages(1);
     gx_cache_set_num_chans(0);
-    gx_cache_set_ind_tex_order(0, 0, 1);
-    gx_cache_set_tev_ind_warp(0, 0, 1, 0, 1);
-    gx_cache_set_tev_order(0, 0, 0, 255);
-    gx_cache_set_tev_op(0, 3);
+    gx_cache_set_ind_tex_order(GX_INDTEXSTAGE0, GX_TEXCOORD0, GX_TEXMAP1);
+    gx_cache_set_tev_ind_warp(GX_TEVSTAGE0, GX_INDTEXSTAGE0, 1, 0, GX_ITM_0);
+    gx_cache_set_tev_order(GX_TEVSTAGE0, GX_TEXCOORD0, GX_TEXMAP0, GX_COLOR_NULL);
+    gx_cache_set_tev_op(GX_TEVSTAGE0, GX_REPLACE);
 }
 
 void screen_effect_load_noise_mtx(void) {
@@ -1757,18 +1645,16 @@ void screen_effect_load_noise_mtx(void) {
     values[3] = 0.5f * first[1][0];
     values[4] = 0.5f * first[1][1];
     values[5] = 0.0f;
-    gx_cache_set_ind_tex_mtx(1, values, 1);
-    gx_cache_set_ind_tex_coord_scale(0, 0, 0);
+    gx_cache_set_ind_tex_mtx(GX_ITM_0, values, 1);
+    gx_cache_set_ind_tex_coord_scale(GX_INDTEXSTAGE0, GX_ITS_1, GX_ITS_1);
     mathutil_mtx_from_identity(second);
-    GXLoadTexMtxImm(second, 30, 1);
+    GXLoadTexMtxImm(second, GX_TEXMTX0, GX_MTX2x4);
 }
 
-extern u32 screen_effect_noise_type;
-char screen_effect_str_noise_update[] = "Error!:noise_update";
 void noise_update(ScreenEffect *work) {
     u16 shift;
     s32 i;
-    s32 n;
+    s32 texture_size;
     s32 y;
     s32 x;
     s32 offset;
@@ -1778,13 +1664,13 @@ void noise_update(ScreenEffect *work) {
     f32 depth = 30.0f;
 
     shift = 0;
-    for (i = 1, n = 2; i <= 10; i++, n <<= 1) {
-        if (n == 64) {
+    for (i = 1, texture_size = 2; i <= 10; i++, texture_size <<= 1) {
+        if (texture_size == 64) {
             shift = i;
         }
     }
     if (shift == 0) {
-        OSPanic((const char *)screen_effect_str_screen_effect_c, SCREEN_EFFECT_LINE(2847), screen_effect_str_noise_update);
+        OSPanic((const char *)screen_effect_str_screen_effect_c, SCREEN_EFFECT_LINE(2847), "Error!:noise_update");
     }
 
     for (y = 0; y < 64; y++) {
@@ -1809,75 +1695,75 @@ void noise_update(ScreenEffect *work) {
                 break;
             }
             case 3: {
-                s32 v = MIN(127.0f, ((work->frame * 2) % 64) * (0.2f * PPC_ABS(y % 16 - 8)));
+                s32 shift_x = MIN(127.0f, ((work->frame * 2) % 64) * (0.2f * PPC_ABS(y % 16 - 8)));
                 if (y % 32 < 16) {
-                    dx = v;
+                    dx = shift_x;
                     dy = 0;
                 } else {
-                    dx = -v;
+                    dx = -shift_x;
                     dy = 0;
                 }
                 break;
             }
             case 4: {
-                s8 t = CLAMP_LOW_FIRST((320.0f - x) / 4.0f, -128.0f, 127.0f);
-                dx = CLAMP_LOW_FIRST(t * (30 - work->frame) * (0.3 + 0.2f * PPC_ABS(y % 16 - 8)), -128.0, 127.0);
+                s8 strength = CLAMP_LOW_FIRST((320.0f - x) / 4.0f, -128.0f, 127.0f);
+                dx = CLAMP_LOW_FIRST(strength * (30 - work->frame) * (0.3 + 0.2f * PPC_ABS(y % 16 - 8)), -128.0, 127.0);
                 dy = 0;
                 break;
             }
             case 5: {
                 s16 size = screen_effect_noise_size[0] * 2;
-                s16 cx = size / 2 + size * (x / size);
-                s16 cy = size / 2 + size * (y / size);
-                s32 tx;
-                s32 ty;
-                if (cx - x < -128) tx = -128; else tx = MIN(127, cx - x);
-                dx = tx;
-                if (cy - y < -128) ty = -128; else ty = MIN(127, cy - y);
-                dy = ty;
+                s16 cell_x = size / 2 + size * (x / size);
+                s16 cell_y = size / 2 + size * (y / size);
+                s32 offset_x;
+                s32 offset_y;
+                if (cell_x - x < -128) offset_x = -128; else offset_x = MIN(127, cell_x - x);
+                dx = offset_x;
+                if (cell_y - y < -128) offset_y = -128; else offset_y = MIN(127, cell_y - y);
+                dy = offset_y;
                 break;
             }
             case 6: {
                 s16 size = screen_effect_noise_size[0];
-                s16 cx;
-                s16 cy;
+                s16 cell_x;
+                s16 cell_y;
                 if ((y / size) % 2 != 0) {
-                    cx = size / 2 + size * (x / size);
+                    cell_x = size / 2 + size * (x / size);
                 } else {
-                    cx = size * ((x - size / 2) / size);
+                    cell_x = size * ((x - size / 2) / size);
                 }
-                cy = size / 2 + size * (y / size);
-                dx = cx - x + rand15() % (size * 2) - size;
-                dy = cy - y + rand15() % (size * 2) - size;
+                cell_y = size / 2 + size * (y / size);
+                dx = cell_x - x + rand15() % (size * 2) - size;
+                dy = cell_y - y + rand15() % (size * 2) - size;
                 break;
             }
             case 7: {
                 s16 size = screen_effect_noise_size[0];
-                s32 jx = rand15() % (size / 2);
-                s32 jy = rand15() % (size / 2);
+                s32 jitter_x = rand15() % (size / 2);
+                s32 jitter_y = rand15() % (size / 2);
                 s32 quarter = size / 4;
-                s16 rx = x + jx - quarter;
-                s16 ry = y + jy - quarter;
-                s16 cx;
-                s16 cy;
-                if ((ry / size) % 2 != 0) {
-                    cx = size / 2 + size * (rx / size);
+                s16 moved_x = x + jitter_x - quarter;
+                s16 moved_y = y + jitter_y - quarter;
+                s16 cell_x;
+                s16 cell_y;
+                if ((moved_y / size) % 2 != 0) {
+                    cell_x = size / 2 + size * (moved_x / size);
                 } else {
-                    cx = size * ((rx - size / 2) / size);
+                    cell_x = size * ((moved_x - size / 2) / size);
                 }
-                cy = size / 2 + size * (ry / size);
-                dx = cx - rx;
-                dy = cy - ry;
+                cell_y = size / 2 + size * (moved_y / size);
+                dx = cell_x - moved_x;
+                dy = cell_y - moved_y;
                 break;
             }
             case 8: {
-                f32 k = -depth / 1024.0f;
-                f32 ka = k * (x - 32.0f);
-                f32 left_height = depth + ka * (x - 32.0f);
-                f32 kb = k * ((x + 1) - 32.0f);
-                f32 right_height = depth + kb * ((x + 1) - 32.0f);
-                s32 a = mathutil_atan(right_height - left_height);
-                dx = -left_height * mathutil_tan((s16)(a - (s32)mathutil_asin(1.46f * mathutil_sin(a))));
+                f32 curvature = -depth / 1024.0f;
+                f32 left_slope = curvature * (x - 32.0f);
+                f32 left_height = depth + left_slope * (x - 32.0f);
+                f32 right_slope = curvature * ((x + 1) - 32.0f);
+                f32 right_height = depth + right_slope * ((x + 1) - 32.0f);
+                s32 slope_angle = mathutil_atan(right_height - left_height);
+                dx = -left_height * mathutil_tan((s16)(slope_angle - (s32)mathutil_asin(1.46f * mathutil_sin(slope_angle))));
                 dy = 0;
                 break;
             }
@@ -1904,7 +1790,7 @@ void screen_effect_set_distort_tex(GXTexObj *obj) {
                     SCREEN_GX_ANISO_1);
 }
 
-void screen_effect_draw_depth_grid(const Vec3 *corners, const DepthGridRect *rect, const DepthGridCopyRect *copy_rect) {
+void screen_effect_draw_depth_grid(const Vec3 *corners, const ScreenCaptureRect *rect, const ScreenRect *copy_rect) {
     f32 s[4];
     f32 t[4];
     s32 j;
@@ -1940,7 +1826,7 @@ void screen_effect_draw_depth_grid(const Vec3 *corners, const DepthGridRect *rec
 
     for (i = 0; i < 4; i++) {
         if (!is_in_unit_range(s[i]) || !is_in_unit_range(t[i])) {
-            OSPanic((const char *)screen_effect_str_screen_effect_c, SCREEN_EFFECT_LINE(3108), (const char *)screen_effect_str_draw_quad_st_wrong);
+            OSPanic((const char *)screen_effect_str_screen_effect_c, SCREEN_EFFECT_LINE(3108), "Error!: draw_quad   (s,t) is wrong\n");
         }
     }
 
@@ -1954,7 +1840,7 @@ void screen_effect_draw_depth_grid(const Vec3 *corners, const DepthGridRect *rec
         }
     }
 
-    gxutil_set_vtx_desc_direct(0x2A00);
+    gxutil_set_vtx_desc_direct(GX_VA_BIT(GX_VA_POS) | GX_VA_BIT(GX_VA_CLR0) | GX_VA_BIT(GX_VA_TEX0));
     for (i = 0; i < 5; i++) {
         for (j = 0; j < 10; j++) {
             vx[0] = vx[3] = rect->offset_x + corners[0].x * (10 - j) / 10.0f + corners[1].x * j / 10.0f;
@@ -1969,7 +1855,7 @@ void screen_effect_draw_depth_grid(const Vec3 *corners, const DepthGridRect *rec
             top_right_alpha = screen_effect_depth_to_alpha(sGridDepth[i * 11 + (j + 1)]);
             bottom_right_alpha = screen_effect_depth_to_alpha(sGridDepth[(i + 1) * 11 + (j + 1)]);
             bottom_left_alpha = screen_effect_depth_to_alpha(sGridDepth[(i + 1) * 11 + j]);
-            GXBegin(0x80, 0, 4);
+            GXBegin(GX_QUADS, GX_VTXFMT0, 4);
             GXPosition3f32(vx[0], vy[0], 0.0f);
             GXColor4u8(0, 0, 0, top_left_alpha);
             GXTexCoord2f32(vs[0], vt[0]);
@@ -1997,7 +1883,7 @@ u8 screen_effect_depth_to_alpha(u32 depth) {
     s32 alpha;
 
     alpha = 0.1422991f * (s32)((depth - 0x1000000) + 2048);
-    return (alpha < 0 ? 0 : (alpha <= 255 ? alpha : 0xff));
+    return alpha < 0 ? 0 : (alpha <= 255 ? alpha : 0xff);
 }
 
 void screen_effect_draw_sphere_cull_front(void)
@@ -2011,7 +1897,7 @@ void screen_effect_draw_sphere_cull_front(void)
     scale.x = 20.0f;
     scale.y = 20.0f;
     scale.z = 20.0f;
-    gx_cache_set_cull_mode(1);
+    gx_cache_set_cull_mode(GX_CULL_FRONT);
     gxutil_load_pos_nrm_mtxA();
     mathutil_mtxA_from_mtxB();
     mathutil_mtxA_translate(&pos);
@@ -2030,7 +1916,7 @@ void screen_effect_draw_sphere_cull_back(void)
     scale.x = 20.0f;
     scale.y = 20.0f;
     scale.z = 20.0f;
-    gx_cache_set_cull_mode(2);
+    gx_cache_set_cull_mode(GX_CULL_BACK);
     mathutil_mtxA_from_mtxB();
     mathutil_mtxA_translate(&pos);
     mathutil_mtxA_scale(&scale);

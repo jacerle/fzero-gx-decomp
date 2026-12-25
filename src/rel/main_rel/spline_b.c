@@ -1,3 +1,5 @@
+#include "dolphin/gx/GXEnum.h"
+#include "game/inline_math.h"
 #include "game/mtx34.h"
 #include "minmax.h"
 #include "dolphin/gx/GXStruct.h"
@@ -25,47 +27,39 @@
 #include "dol/gx_state_cache.h"
 #include "rel/main_rel/background_api.h"
 
-
-
 void bg_fir_init_motes(BgFirWork *motes);
 void bg_fir_update_motes(BgFirWork *motes);
 void bg_fir_draw_motes(BgFirWork *obj);
-
 
 // bg_fir_load: empty in retail (single blr).
 void bg_fir_load(void) {
 }
 
-
 void bg_fir_init(void) {
-    BgFirWork *motes = (BgFirWork *)current_background.work;
+    BgFirWork *motes = current_background.work;
     background_init_common();
     bg_fir_init_motes(motes);
 }
 
-
 void bg_fir_start(void) {
 }
-
 
 // Update the common background, then the motes (one view only).
 void bg_fir_update(void) {
     BgFirWork *state;
 
-    state = (BgFirWork *)current_background.work;
+    state = current_background.work;
     background_update_common();
     if (state->active != 0) {
         bg_fir_update_motes(state);
     }
 }
 
-
 void bg_fir_exit(void) {
 }
 
-
 void bg_fir_draw(void) {
-    BgFirWork *obj = (BgFirWork *)current_background.work;
+    BgFirWork *obj = current_background.work;
 
     background_draw_common();
     if (obj->active != 0) {
@@ -73,21 +67,15 @@ void bg_fir_draw(void) {
     }
 }
 
-
 void bg_fir_noop(void) {
 }
-
-
-extern u32 game_rand_seed;
-
-
 
 void bg_fir_init_motes(BgFirWork *motes) {
     s32 i;
     Mote *node;
     MoteModel *model;
 
-    if ((u32)camera_get_view_count() < 2) {
+    if (camera_get_view_count() < 2) {
         motes->active = 1;
     } else {
         motes->active = 0;
@@ -101,37 +89,25 @@ void bg_fir_init_motes(BgFirWork *motes) {
     motes->texture2 = model->texture;
 
     for (i = 0; i < 36; i++, node++) {
-        node->pos.x = 6.0f * (rand15() / 32767.0f);
-        node->pos.y = 6.0f * (rand15() / 32767.0f);
-        node->pos.z = 6.0f * (rand15() / 32767.0f);
+        node->pos.x = 6.0f * RAND01();
+        node->pos.y = 6.0f * RAND01();
+        node->pos.z = 6.0f * RAND01();
         node->prev = node->pos;
         node->vel.x = 0.0f;
         node->vel.y = 0.0f;
         node->vel.z = 0.0f;
         node->alpha = 0.0f;
-        node->base_size = 0.019999999552965164f * ((rand15() / 32767.0f) + 1.0f);
+        node->base_size = 0.02f * (RAND01() + 1.0f);
         node->size = node->base_size;
-        node->life = (15.0f * (rand15() / 32767.0f));
+        node->life = 15.0f * RAND01();
     }
 }
 
-
 #include "game/vec3.h"
 
-extern u32 game_rand_seed;
 #include "mathutil_data.h"
 #include "game/scene_work.h"
 
-#define RND() ((f32)rand15() / 32767.0f)
-
-/* squared length of a vector */
-static inline f32 bg_fir_vec_sq_len(const Vec3 *v) {
-    f32 x = v->x;
-    f32 y = v->y;
-    f32 z = v->z;
-
-    return mathutil_sum_of_sq_3(x, y, z);
-}
 
 /* F-Zero AX (disc GFZJ8P Rev C, sys/main.dol, address 800fb598) has this function too. It showed that the order of the
  * first constants (0.1f, 36.0f, 0.5, 1.5f) is the function's own; the CLAMP below gives that order. */
@@ -154,7 +130,7 @@ void bg_fir_update_motes(BgFirWork *motes) {
     work->camera_speed = mathutil_sqrt(mathutil_vec_distance_sq(&cur_camera_pos, &prev_camera_pos));
     density = work->density;
     work->density = density + 0.1f * (1.0f - density);
-    active_count = (36.0f * work->density);
+    active_count = 36.0f * work->density;
     if (work->camera_speed > 0.5) {
         active_count = active_count * (1.0f / CLAMP_LOW_FIRST(work->camera_speed - 2.0f, 1.5f, 2.0f));
     }
@@ -162,28 +138,28 @@ void bg_fir_update_motes(BgFirWork *motes) {
     for (i = 36; i > 0; i--) {
         if (active_count > i && mote->life == 0) {
             zero = 0.0f;
-            mote->pos.x = 6.0f * RND();
-            mote->pos.y = 6.0f * RND();
-            mote->pos.z = 6.0f * RND();
+            mote->pos.x = 6.0f * RAND01();
+            mote->pos.y = 6.0f * RAND01();
+            mote->pos.z = 6.0f * RAND01();
             mote->prev = mote->pos;
-            mote->vel.x = zero + 0.4f * (RND() - 0.5f);
-            mote->vel.y = 0.1f + 0.2f * RND();
-            mote->vel.z = zero + 0.4f * (RND() - 0.5f);
+            mote->vel.x = zero + 0.4f * (RAND01() - 0.5f);
+            mote->vel.y = 0.1f + 0.2f * RAND01();
+            mote->vel.z = zero + 0.4f * (RAND01() - 0.5f);
             mote->alpha = zero;
-            mote->size = 0.02f * (1.0f + RND());
-            mote->base_size = 0.02f * (1.0f + RND());
+            mote->size = 0.02f * (1.0f + RAND01());
+            mote->base_size = 0.02f * (1.0f + RAND01());
             mote->size = mote->base_size;
-            mote->life = (30.0f + 180.0f * RND());
+            mote->life = 30.0f + 180.0f * RAND01();
         }
         if (mote->life > 0) {
-            speed = mathutil_sqrt(bg_fir_vec_sq_len(&mote->vel));
+            speed = mathutil_sqrt(vec3_len_sq(&mote->vel));
             size_flicker = 1.0f / (1.0f + 2.5f * speed);
-            mote->size = (1.0f - size_flicker * RND()) * mote->base_size;
-            rnd = RND();
+            mote->size = (1.0f - size_flicker * RAND01()) * mote->base_size;
+            rnd = RAND01();
             mote->vel.x = mote->vel.x + 0.025f * (speed * (rnd - 0.5f));
-            rnd = RND();
+            rnd = RAND01();
             mote->vel.y = mote->vel.y + 0.025f * (speed * (rnd - 0.5f));
-            rnd = RND();
+            rnd = RAND01();
             mote->vel.z += 0.025f * (speed * (rnd - 0.5f));
             zero = 0.0f;
             mote->vel.y += 0.0005f;
@@ -191,11 +167,11 @@ void bg_fir_update_motes(BgFirWork *motes) {
             mote->vel.y += 0.04f * (0.2f - mote->vel.y);
             mote->vel.z += 0.04f * (zero - mote->vel.z);
             mote->prev = mote->pos;
-            rnd = RND();
+            rnd = RAND01();
             mote->pos.x = mote->pos.x + (mote->vel.x + 0.05f * (rnd - 0.5f));
-            rnd = RND();
+            rnd = RAND01();
             mote->pos.y = mote->pos.y + (mote->vel.y + 0.05f * (rnd - 0.5f));
-            rnd = RND();
+            rnd = RAND01();
             mote->pos.z = mote->pos.z + (mote->vel.z + 0.05f * (rnd - 0.5f));
             while (mote->pos.x < 0.0f) mote->pos.x += 6.0f;
             while (mote->pos.x > 6.0f) mote->pos.x -= 6.0f;
@@ -218,20 +194,9 @@ void bg_fir_update_motes(BgFirWork *motes) {
     }
 }
 
-
-
 #ifndef GAME_MAIN_REL_CAMERA_TYPES_H
-#define GAME_MAIN_REL_CAMERA_TYPES_H
-
-
-
-
 
 #endif  // GAME_MAIN_REL_CAMERA_TYPES_H
-
-
-
-
 
 #ifdef __MWERKS__
 extern s16 mathutil_atan2(f32, f32);
@@ -243,8 +208,6 @@ extern void mathutil_mtxA_rotate_z(s16);
 #else
 extern void mathutil_mtxA_rotate_z(s32);
 #endif
-
-
 
 /* Eight dummy vertices that flush the previous draw state. */
 #define F65_DUMMY_QUADS()                                                   \
@@ -258,11 +221,6 @@ extern void mathutil_mtxA_rotate_z(s32);
 
 /* Byte view of the current colour: indexed access keeps &cur.g/&cur.b live. */
 #define CUR(i) (((u8 *)&cur)[i])
-
-
-
-
-
 
 /* fades from 1 by `rate` a frame once `speed` passes 1, down to `low` */
 static inline f32 bg_fir_calc_speed_fade(f32 speed, f32 rate, f32 low) {
@@ -299,35 +257,35 @@ void bg_fir_draw_motes(BgFirWork *obj) {
     effect = obj;
     scale = bg_fir_calc_speed_fade(effect->camera_speed, 0.049999997f, 0.8f);
 
-    gx_cache_load_tex_obj(effect->texture, 0);
-    gx_cache_set_blend_mode(1, 1, 1, 0);
-    gx_cache_set_z_mode(1, 3, 0);
+    gx_cache_load_tex_obj(effect->texture, GX_TEXMAP0);
+    gx_cache_set_blend_mode(GX_BM_BLEND, GX_BL_ONE, GX_BL_ONE, GX_LO_CLEAR);
+    gx_cache_set_z_mode(1, GX_LEQUAL, 0);
     gxutil_set_fog_enable(0);
-    gx_cache_set_cull_mode(0);
-    gx_cache_set_tev_direct(0);
-    gx_cache_set_tex_coord_gen2(0, 1, 4, 60, 0, 125);
-    gx_cache_set_tev_order(0, 0, 0, 255);
-    gx_cache_set_tev_kcolor_sel(0, 12);
-    gx_cache_set_tev_kalpha_sel(0, 28);
-    gx_cache_set_tev_color_in(0, 15, 8, 14, 15);
-    gx_cache_set_tev_color_op(0, 0, 0, 0, 1, 0);
-    gx_cache_set_tev_alpha_in(0, 7, 4, 6, 7);
-    gx_cache_set_tev_alpha_op(0, 0, 0, 0, 1, 0);
+    gx_cache_set_cull_mode(GX_CULL_NONE);
+    gx_cache_set_tev_direct(GX_TEVSTAGE0);
+    gx_cache_set_tex_coord_gen2(GX_TEXCOORD0, GX_TG_MTX2x4, GX_TG_TEX0, GX_IDENTITY, 0, GX_PTIDENTITY);
+    gx_cache_set_tev_order(GX_TEVSTAGE0, GX_TEXCOORD0, GX_TEXMAP0, GX_COLOR_NULL);
+    gx_cache_set_tev_kcolor_sel(GX_TEVSTAGE0, GX_TEV_KCSEL_K0);
+    gx_cache_set_tev_kalpha_sel(GX_TEVSTAGE0, GX_TEV_KASEL_K0_A);
+    gx_cache_set_tev_color_in(GX_TEVSTAGE0, GX_CC_ZERO, GX_CC_TEXC, GX_CC_KONST, GX_CC_ZERO);
+    gx_cache_set_tev_color_op(GX_TEVSTAGE0, GX_TEV_ADD, GX_TB_ZERO, GX_CS_SCALE_1, 1, GX_TEVPREV);
+    gx_cache_set_tev_alpha_in(GX_TEVSTAGE0, GX_CA_ZERO, GX_CA_TEXA, GX_CA_KONST, GX_CA_ZERO);
+    gx_cache_set_tev_alpha_op(GX_TEVSTAGE0, GX_TEV_ADD, GX_TB_ZERO, GX_CS_SCALE_1, 1, GX_TEVPREV);
     gx_cache_set_num_tev_stages(1);
     gx_cache_set_num_tex_gens(1);
     gx_cache_set_num_ind_stages(0);
     gx_cache_set_num_chans(0);
     gxutil_draw_noop();
-    gxutil_set_vtx_desc_direct(0x2200);
+    gxutil_set_vtx_desc_direct(GX_VA_BIT(GX_VA_POS) | GX_VA_BIT(GX_VA_TEX0));
     mathutil_mtxA_from_identity();
-    GXLoadPosMtxImm(av_system_mathutil_data->mtxA, 0);
+    GXLoadPosMtxImm(av_system_mathutil_data->mtxA, GX_PNMTX0);
 
     CUR(0) = 216;
     CUR(1) = 122;
     CUR(2) = 76;
     CUR(3) = 255;
-    gx_cache_set_tev_kcolor(0, cur);
-    GXBegin(0x90, 0, 8);
+    gx_cache_set_tev_kcolor(GX_KCOLOR0, cur);
+    GXBegin(GX_TRIANGLES, GX_VTXFMT0, 8);
     F65_DUMMY_QUADS();
 
     mathutil_mtxA_from_mtx(av_system_mathutil_data->mtxB);
@@ -435,7 +393,7 @@ void bg_fir_draw_motes(BgFirWork *obj) {
                         mathutil_mtxA_from_translate(&pos);
                         mathutil_mtxA_rotate_z(angle);
                         mathutil_mtxA_scale_xyz(len / width, 1.0f, 1.0f);
-                        mathutil_mtxA_rotate_z((s16)-angle);
+                        mathutil_mtxA_rotate_z(-angle);
                         mathutil_mtxA_translate_neg(&pos);
                         mathutil_mtxA_tf_point(&quad[0], &quad[0]);
                         mathutil_mtxA_tf_point(&quad[1], &quad[1]);
@@ -448,11 +406,11 @@ void bg_fir_draw_motes(BgFirWork *obj) {
                     if (CUR(0) != newColor.r || CUR(1) != newColor.g || CUR(2) != newColor.b) {
                         newColor.a = 255;
                         cur = newColor;
-                        gx_cache_set_tev_kcolor(0, cur);
-                        GXBegin(0x90, 0, 8);
+                        gx_cache_set_tev_kcolor(GX_KCOLOR0, cur);
+                        GXBegin(GX_TRIANGLES, GX_VTXFMT0, 8);
                         F65_DUMMY_QUADS();
                     }
-                    GXBegin(0x80, 0, 4);
+                    GXBegin(GX_QUADS, GX_VTXFMT0, 4);
                     GXPosition3f32(quad[0].x, quad[0].y, quad[0].z);
                     GXTexCoord2f32(0.0f, 0.0f);
                     GXPosition3f32(quad[1].x, quad[1].y, quad[1].z);
@@ -467,11 +425,9 @@ void bg_fir_draw_motes(BgFirWork *obj) {
     }
 }
 
-
 s32 bg_fir_register_model(s32 kind, AvModelEntry *entry) {
     return 1;
 }
-
 
 s32 bg_fir_register_entry(s32 kind, CourseObject *object) {
     return 1;

@@ -14,45 +14,54 @@
 
 FixCamera fix_camera_pose;
 
+/* the objects by name: indices into background_for_entry_rules (background.c) */
+enum {
+    FOR_ENTRY_FOR_SUN,
+    FOR_ENTRY_PATLAMP_A,
+    FOR_ENTRY_PATLAMP_B,
+    FOR_ENTRY_PATLAMP_C,
+    FOR_ENTRY_PATLAMP_D
+};
+
 s32 bg_for_register_entry(s32 type, CourseObject *data) {
     BgForWork *work = current_background.work;
 
     switch (type) {
-    case 0:
+    case FOR_ENTRY_FOR_SUN:
         work->flare.object = data;
         break;
-    case 1:
-        work->spots.lights[work->spots.count].flags |= 0x40000000;
-        work->spots.lights[work->spots.count].flags |= 0x10000000;
+    case FOR_ENTRY_PATLAMP_A:
+        work->spots.lights[work->spots.count].flags |= SPOT_ON_OBJECT;
+        work->spots.lights[work->spots.count].flags |= SPOT_BLUE;
         work->spots.lights[work->spots.count].object = data;
         work->spots.count++;
         if (work->spots.count >= 32) {
             OSPanic("bg_for.c", 0x21D, "SPOT LIGHT OVER!");
         }
         break;
-    case 2:
-        work->spots.lights[work->spots.count].flags |= 0x40000000;
-        work->spots.lights[work->spots.count].flags |= 0x20000000;
+    case FOR_ENTRY_PATLAMP_B:
+        work->spots.lights[work->spots.count].flags |= SPOT_ON_OBJECT;
+        work->spots.lights[work->spots.count].flags |= SPOT_RED;
         work->spots.lights[work->spots.count].object = data;
         work->spots.count++;
         if (work->spots.count >= 32) {
             OSPanic("bg_for.c", 0x224, "SPOT LIGHT OVER!");
         }
         break;
-    case 3:
-        work->spots.lights[work->spots.count].flags |= 0x40000000;
-        work->spots.lights[work->spots.count].flags |= 0x10000000;
-        work->spots.lights[work->spots.count].flags |= 0x08000000;
+    case FOR_ENTRY_PATLAMP_C:
+        work->spots.lights[work->spots.count].flags |= SPOT_ON_OBJECT;
+        work->spots.lights[work->spots.count].flags |= SPOT_BLUE;
+        work->spots.lights[work->spots.count].flags |= SPOT_NO_FADE;
         work->spots.lights[work->spots.count].object = data;
         work->spots.count++;
         if (work->spots.count >= 32) {
             OSPanic("bg_for.c", 0x22C, "SPOT LIGHT OVER!");
         }
         break;
-    case 4:
-        work->spots.lights[work->spots.count].flags |= 0x40000000;
-        work->spots.lights[work->spots.count].flags |= 0x20000000;
-        work->spots.lights[work->spots.count].flags |= 0x08000000;
+    case FOR_ENTRY_PATLAMP_D:
+        work->spots.lights[work->spots.count].flags |= SPOT_ON_OBJECT;
+        work->spots.lights[work->spots.count].flags |= SPOT_RED;
+        work->spots.lights[work->spots.count].flags |= SPOT_NO_FADE;
         work->spots.lights[work->spots.count].object = data;
         work->spots.count++;
         if (work->spots.count >= 32) {
@@ -79,7 +88,7 @@ void FixCameraExec(void *context) {
     camera->prevPos = camera->pos;
     mathutil_mtx_copy(camera->viewMtx, camera->prevViewMtx);
     set_perspective(camera->fovy, camera->aspect, camera->near, camera->far);
-    mathutil_mtxA_from_view_look_at_up( (&camera->pos), (&camera->up), (&camera->target));
+    mathutil_mtxA_from_view_look_at_up((&camera->pos), (&camera->up), (&camera->target));
     mathutil_mtxA_to_mtx(camera->viewMtx);
     mathutil_mtxA_to_mtxB();
     mathutil_mtxA_pop();

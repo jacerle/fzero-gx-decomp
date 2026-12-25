@@ -1,3 +1,8 @@
+#include "game/track_id.h"
+#include "game/sprite_flags.h"
+#include "game/image_id.h"
+#include "game/race_mode.h"
+#include "game/rand.h"
 #include "rel/main_rel/alloc_api.h"
 #include "rel/main_rel/rep_memcard_api.h"
 #include "rel/main_rel/game_b_api.h"
@@ -28,7 +33,7 @@
 
 
 #include "dol/boot_picture.h"
-extern u32 game_rand_seed;
+#include "rel/main_rel/sel_static_api.h"
 #include "game/game_main.h"
 extern void (*game_replay_event_reader)(void);
 #include "game/mode.h"
@@ -42,11 +47,9 @@ extern void (*game_replay_event_reader)(void);
 #include "rel/main_rel/sel_static_disp_api.h"
 #include "rel/main_rel/driver_api.h"
 
-extern u32 replay_read_bits(u8 *stream, u32 *pos, u32 bits);
 extern MachineRecord *game_get_machine_records_ptr(void);
-extern void sels_set_machine_records(MachineRecord *);
 extern void game_set_race_mode(u8);
-extern void game_init_race_state(RaceState *setup, u8 lap_count, u8 time_limit_laps, u8 course, u8 next_game_mode, u8 racers, u32 flags);
+extern void game_init_race_state(RaceState *setup, u8 lap_count, u8 time_limit_laps, u8 course_or_cup, u8 next_game_mode, u8 racers, u32 flags);
 #ifdef __MWERKS__
 extern void game_set_player_cars(int, u8 *, u8 *, u32 *);
 extern void game_set_player_entrants(int, void *);
@@ -54,7 +57,7 @@ extern void game_set_player_entrants(int, void *);
 extern void game_set_player_cars(u8, u8 *, u8 *, u32 *);
 extern void game_set_player_entrants(u8, void *);
 #endif
-extern void game_request_start(void (*)(RaceState *), u8);
+extern void game_request_start(void (*setup)(RaceState *), u8 hosted);
 extern void game_set_start_flags(s32);
 extern void game_clear_start_flags(s32);
 extern void game_get_race_state(RaceState *);
@@ -63,11 +66,6 @@ extern u32 game_run_frame(void);
 #include "rel/main_rel/enemy_ctrl_api.h"
 #include "rel/main_rel/replay_api.h"
 
-extern void bitmap_destroy_heap(s32 index);
-#ifdef __MWERKS__
-#else
-#define rep_memcard_exit() (rep_memcard_exit)()
-#endif
 
 void replay_mode_race_setup(RaceState *race);
 void replay_mode_main(void);
@@ -109,7 +107,7 @@ void replay_mode_read_replay(void) {
     u32 j;
     u8 cars[4];
     u8 colors[4];
-    MachineEntrant *e;
+    MachineEntrant *entrant;
     u8 *src;
     replay_mode_stream = boot_picture_image_ptr;
     replay_mode_bit_pos = 0;
@@ -151,13 +149,13 @@ void replay_mode_read_replay(void) {
 #endif
             } else {
                 replay_mode_entrants[idx].car = game_grid_slots[i].car;
-                e = &replay_mode_entrants[idx];
-                e->color = 1 << game_grid_slots[i].color;
-                e->balance = game_grid_slots[i].balance;
-                e->part_count = 0;
-                e->emblem_count = 0;
-                e->cleared_byte = 0;
-                e->cleared_lead_byte = 0;
+                entrant = &replay_mode_entrants[idx];
+                entrant->color = 1 << game_grid_slots[i].color;
+                entrant->balance = game_grid_slots[i].balance;
+                entrant->part_count = 0;
+                entrant->emblem_count = 0;
+                entrant->cleared_byte = 0;
+                entrant->cleared_lead_byte = 0;
                 mem_util_set(replay_mode_entrants[i].name, 0x41, 5);
             }
             n++;
@@ -177,17 +175,17 @@ void replay_mode_read_replay(void) {
     if (ver >= 5) {
         replay_state.total_frames = replay_read_bits(replay_mode_stream, &replay_mode_bit_pos, 20);
     }
-    game_set_race_mode(6);
-    game_init_race_state(0, lap_num, 1, course, 10, count, 0);
+    game_set_race_mode(RACE_MODE_NO_RECORD);
+    game_init_race_state(0, lap_num, 1, course, MD_TITLE, count, 0);
     game_set_player_cars(n, cars, colors, 0);
     game_set_player_entrants(n, replay_mode_entrants);
     game_request_start(replay_mode_race_setup, 1);
     if (flag != 0) {
-        game_set_start_flags(0x20000);
+        game_set_start_flags(RACE_FLAG_HANDICAP);
     } else {
-        game_clear_start_flags(0x20000);
+        game_clear_start_flags(RACE_FLAG_HANDICAP);
     }
-    game_set_start_flags(0x800000);
+    game_set_start_flags(RACE_FLAG_RECORDED);
 }
 /* fzgx:end replay_mode_read_replay */
 
@@ -346,11 +344,11 @@ static void replay_mode_draw_title(void) {
     FontDrawPacket packet;
 
     packet = sprite_default_packet;
-    packet.image = VERSION_SELECT(0x9604, 0x9604, 0x9602);
+    packet.image = BMP_REP_TOP_REPLAY;
     packet.x = 167.0f;
     packet.y = 38.0f;
     packet.z = 90.0f;
-    packet.flags = 10;
+    packet.flags = SPRITE_CENTER;
     SprToBuf(&packet);
 }
 
@@ -363,17 +361,17 @@ void replay_mode_menu_init(void) {
     } else {
         fade_set_color((GXColor){0x00, 0x00, 0x00, 0x00});
     }
-    fade_begin(1, 0x1E, replay_mode_event_manager);
+    fade_begin(SCREEN_FADE_IN, 0x1E, replay_mode_event_manager);
     system_cursor.countdown = 0x4B0;
     rep_memcard_init(replay_mode_event_manager);
     rep_memcard_set_next_state(0);
     scene_models_load(SCENE_MODELS_SEL);
     load_mode_bitmaps(mode_current);
     sound_scene_begin();
-    sound_bgm_play(sound_streams->bgm, 0x2E);
+    sound_bgm_play(sound_streams->bgm, TRACK_SELECTOR_YOBI);
     replay_mode_leave_timer = 0xF;
-    bitmap_create_heap(2);
-    bitmap_cache_open(2, 0);
+    bitmap_create_heap(IMAGE_GROUP_ADVAC);
+    bitmap_cache_open(IMAGE_GROUP_ADVAC, 0);
 }
 /* fzgx:end replay_mode_menu_init */
 
@@ -394,20 +392,20 @@ void replay_mode_menu_main(void) {
     SelS_DispSpriteBG();
     replay_mode_draw_title();
     sels_disp_message_bar(replay_mode_menu_messages[main_language]);
-    sels_disp_button_guide(VERSION_SELECT(0x28000000, 0x24000000, 0x28000000));
+    sels_disp_button_guide(GUIDE_RETURN | GUIDE_ENTER);
     event_set_manager(replay_mode_event_manager);
     event_exec();
     if (rep_memcard_is_busy() == 0) {
         if (rep_memcard_is_canceled() != 0) {
             fade_set_color((GXColor){0x00, 0x00, 0x00, 0x00});
-            fade_begin(0, 15, replay_mode_event_manager);
-            sound_fade_flags |= 0x24;
+            fade_begin(SCREEN_FADE_OUT, 15, replay_mode_event_manager);
+            sound_fade_flags |= SOUND_FADE_BGM_OUT | SOUND_FADE_EFFECTS_OUT;
             if (fade_is_active() == 0) {
                 mode_next = MD_SEL;
             }
         } else if (replay_mode_leave_timer == 15) {
             fade_set_color((GXColor){0x00, 0x00, 0x00, 0x00});
-            fade_begin(0, 15, replay_mode_event_manager);
+            fade_begin(SCREEN_FADE_OUT, 15, replay_mode_event_manager);
             replay_mode_leave_timer -= 1;
         } else if (replay_mode_leave_timer > 0) {
             replay_mode_leave_timer -= 1;
@@ -425,8 +423,8 @@ void replay_mode_menu_main(void) {
 
 /* fzgx:begin replay_mode_menu_exit */
 void replay_mode_menu_exit(void) {
-    bitmap_cache_close(2);
-    bitmap_destroy_heap(2);
+    bitmap_cache_close(IMAGE_GROUP_ADVAC);
+    bitmap_destroy_heap(IMAGE_GROUP_ADVAC);
     sound_scene_end();
     load_free_mode_bitmaps(mode_current);
     scene_models_free(SCENE_MODELS_SEL);

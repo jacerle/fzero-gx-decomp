@@ -1,3 +1,8 @@
+#include "game/cup.h"
+#include "game/result_mode.h"
+#include "game/sound_id.h"
+#include "game/race_state.h"
+#include "game/race_mode.h"
 #include "rel/main_rel/ranking_api.h"
 #include "rel/main_rel/spline_api.h"
 #include "rel/main_rel/sel_static_disp_b_api.h"
@@ -33,13 +38,6 @@ extern u32 game_result_input_frames;
 extern u16 game_view_end_timers[4];
 
 /* One mode of the standings and name entry display: called when it starts, on every frame, and when it ends. */
-typedef struct {
-    void (*init)(void);
-    void (*main)(void);
-    void (*exit)(void);
-    char *name;
-} DispMode;
-
 /* One page of the name entry's character grid: two-byte characters and their count. */
 typedef struct {
     char *chars;
@@ -120,7 +118,7 @@ char *sel_static_c_link_state_names[45] = {
 };
 
 /* The modes by number (result_mode). */
-DispMode result_modes[11] = {
+SubmodeStep result_modes[11] = {
     { result_time_init, result_time_main, result_time_exit, "time" },
     { result_gp_rank_init, result_gp_rank_main, result_gp_rank_exit, "gp_rank" },
     { result_gp_total_init, result_gp_total_main, result_gp_total_exit, "gp_total" },
@@ -312,7 +310,7 @@ static u8 *ascii_upper = NULL;
 static u8 *ascii_lower = NULL;
 #endif
 u8 result_list_scroll_fast = 0;
-u8 result_mode = 0;
+u8 result_mode = RESULT_MODE_TIME;
 s32 result_name_entry_pending = 0;
 u8 result_prev_mode = 0;
 u32 result_anim_start_frame = 0;
@@ -345,26 +343,26 @@ u8 name_entry_ascii_matches[130];
 
 #if VERSION == VERSION_USA
 /* Full-width form of a single-byte character, or NULL. */
-static char *to_wide(u8 c) {
+static char *to_wide(u8 code) {
     u32 i;
 
     for (i = 0; i < sizeof(ascii_upper); i++) {
-        if (c == ascii_upper[i]) {
+        if (code == ascii_upper[i]) {
             return &wide_upper[i * 2];
         }
     }
     for (i = 0; i < sizeof(ascii_lower); i++) {
-        if (c == ascii_lower[i]) {
+        if (code == ascii_lower[i]) {
             return &wide_lower[i * 2];
         }
     }
     for (i = 0; i < sizeof(ascii_symbols); i++) {
-        if (c == ascii_symbols[i]) {
+        if (code == ascii_symbols[i]) {
             return &wide_symbols[i * 2];
         }
     }
     for (i = 0; i < sizeof(ascii_digits); i++) {
-        if (c == ascii_digits[i]) {
+        if (code == ascii_digits[i]) {
             return &wide_digits[i * 2];
         }
     }
@@ -372,7 +370,7 @@ static char *to_wide(u8 c) {
 }
 #elif VERSION == VERSION_PAL
 /* Full-width form of a single-byte character in the current language, or NULL (PAL only). */
-char *result_get_wide_char(u8 *c) {
+char *result_get_wide_char(u8 *text) {
     s32 i;
     s32 upper_count;
     s32 lower_count;
@@ -422,22 +420,22 @@ char *result_get_wide_char(u8 *c) {
     }
 
     for (i = 0; i < upper_count; i++) {
-        if (*c == ascii_upper[i]) {
+        if (*text == ascii_upper[i]) {
             return &wide_upper[i * 2];
         }
     }
     for (i = 0; i < lower_count; i++) {
-        if (*c == ascii_lower[i]) {
+        if (*text == ascii_lower[i]) {
             return &wide_lower[i * 2];
         }
     }
-    for (i = 0; i < (s32)sizeof(ascii_symbols); i++) {
-        if (*c == ascii_symbols[i]) {
+    for (i = 0; i < sizeof(ascii_symbols); i++) {
+        if (*text == ascii_symbols[i]) {
             return &wide_symbols[i * 2];
         }
     }
-    for (i = 0; i < (s32)sizeof(ascii_digits); i++) {
-        if (*c == ascii_digits[i]) {
+    for (i = 0; i < sizeof(ascii_digits); i++) {
+        if (*text == ascii_digits[i]) {
             return &wide_digits[i * 2];
         }
     }
@@ -456,7 +454,7 @@ void result_init(void) {
 void GameResultCtrl(void *context) {
     s32 flag = 1;
 
-    if ((game_race_state.flags & 0x8) == 0 && (game_race_state.flags & 0x1000) != 0) {
+    if ((game_race_state.flags & RACE_FLAG_HIDE_RESULTS) == 0 && (game_race_state.flags & RACE_FLAG_SHOW_RESULTS) != 0) {
         if (game_result_input_delay_frames != 0) {
             flag = 0;
         } else {
@@ -483,7 +481,7 @@ void GameResultCtrl(void *context) {
 
         if (flag != 0) {
             result_modes[result_mode].main();
-            if (PAD_BIT(pad_buttons[0].pressed.buttons, 4)) {
+            if (PAD_BIT(pad_buttons[0].pressed.buttons, PAD_Z)) {
                 result_show_pilots ^= 1;
             }
         }
@@ -552,13 +550,13 @@ void result_time_init(void) {
     index = camera_get_current_view();
     result_get_rank(index);
     if (game_is_sound_enabled() != 0) {
-        if (game_race_state.mode == 2) {
+        if (game_race_state.mode == RACE_MODE_TIME_ATTACK) {
             value = result_get_rank(index);
             if (value + 1 > 30 ? 0 : value + 1 >= 1) {
                 sound_play_time_attack_place_se((u8)(value + 1));
             }
         } else {
-            sound_se_play(0xA9071F00);
+            sound_se_play(SE_CALL_TIME_UNRANKED);
         }
     }
 }
@@ -566,10 +564,9 @@ void result_time_init(void) {
 
 /* fzgx:begin result_time_main */
 /* Entries of the list on show. */
-#define LIST_COUNT() (result_mode == 4 ? game_race_state.player_count : game_race_state.racer_count)
+#define LIST_COUNT() (result_mode == RESULT_MODE_VS_TOTAL ? game_race_state.player_count : game_race_state.racer_count)
 
 /* One racer's record for the race, and for the series. */
-#define RACER(n) (&game_race_state.players[n])
 
 /* REVIEW NOTE: the five functions below are inferred. Their code stands written out, the same each time, wherever a
  * list is opened, and the file's constants come in the order that scroll_to_place, then jump_to_place, gives. */
@@ -588,12 +585,12 @@ static void scroll_to_place(s32 series) {
         pos = &result_list_total_scroll;
         target = &result_list_total_target;
         game_calc_standings();
-        result_list_total_target = RACER(car_get_own_player_index())->rank;
+        result_list_total_target = game_race_state.players[car_get_own_player_index()].rank;
         result_list_total_target -= result_page_rows / 2 - 1;
     } else {
         pos = &result_list_race_scroll;
         target = &result_list_race_target;
-        result_list_race_target = RACER(car_get_own_player_index())->race_places[game_race_state.race_index];
+        result_list_race_target = game_race_state.players[car_get_own_player_index()].race_places[game_race_state.race_index];
         result_list_race_target -= result_page_rows / 2 - 1;
     }
     if (*target < 0) {
@@ -601,7 +598,7 @@ static void scroll_to_place(s32 series) {
     } else if (*target >= LIST_COUNT() - result_page_rows) {
         *target = LIST_COUNT() - result_page_rows;
     }
-    *pos = (f32)LIST_COUNT() - (f32)result_page_rows;
+    *pos = LIST_COUNT() - (f32)result_page_rows;
 }
 
 /* Show the player's place at once. */
@@ -613,12 +610,12 @@ static void jump_to_place(s32 series) {
         pos = &result_list_total_scroll;
         target = &result_list_total_target;
         game_calc_standings();
-        result_list_total_target = RACER(car_get_own_player_index())->rank;
+        result_list_total_target = game_race_state.players[car_get_own_player_index()].rank;
         result_list_total_target -= result_page_rows / 2 - 1;
     } else {
         pos = &result_list_race_scroll;
         target = &result_list_race_target;
-        result_list_race_target = RACER(car_get_own_player_index())->race_places[game_race_state.race_index];
+        result_list_race_target = game_race_state.players[car_get_own_player_index()].race_places[game_race_state.race_index];
         result_list_race_target -= result_page_rows / 2 - 1;
     }
     if (*target < 0) {
@@ -653,29 +650,29 @@ void result_time_main(void) {
     if (game_exit_requested != 0) {
         return;
     }
-    if (!PAD_BIT(pad_buttons[0].pressed.buttons, 8)) {
+    if (!PAD_BIT(pad_buttons[0].pressed.buttons, PAD_A)) {
         return;
     }
-    if ((game_race_state.flags & 0x4000000) != 0) {
+    if ((game_race_state.flags & RACE_FLAG_PRACTICE) != 0) {
         if (game_race_state.racer_count >= 2) {
-            open_race_places(7);
+            open_race_places(RESULT_MODE_PRACTICE);
         } else {
-            result_mode = 8;
+            result_mode = RESULT_MODE_TO_MENU;
         }
     } else {
         switch (game_race_state.mode) {
-        case 1:
-            open_race_places(1);
+        case RACE_MODE_GRAND_PRIX:
+            open_race_places(RESULT_MODE_GP_RANK);
             break;
-        case 2:
-            result_mode = 6;
+        case RACE_MODE_TIME_ATTACK:
+            result_mode = RESULT_MODE_TM_INPUT;
             break;
-        case 0:
-        case 6:
-            open_race_places(3);
+        case RACE_MODE_VS_BATTLE:
+        case RACE_MODE_NO_RECORD:
+            open_race_places(RESULT_MODE_VS_RANK);
             break;
         default:
-            result_mode = 8;
+            result_mode = RESULT_MODE_TO_MENU;
             break;
         }
     }
@@ -709,17 +706,17 @@ void result_list_update_scroll(u8 count, s32 ease_scroll, u32 start_delay, u32 e
         target = &result_list_race_target;
     }
     if ((game_anim_frame_count - result_anim_start_frame) > end_frame) {
-        if (PAD_BIT(pad_buttons[0].repeat.buttons, 3) || PAD_BIT(pad_buttons[0].repeat.analog, 3)) {
+        if (PAD_BIT(pad_buttons[0].repeat.buttons, PAD_UP) || PAD_BIT(pad_buttons[0].repeat.analog, PAD_STICK_UP)) {
             n = *target;
             if (n > 0) {
                 *target = n - 1;
-                sound_se_play(0xA9010400U);
+                sound_se_play(SE_RESULT_NEXT);
             }
-        } else if (PAD_BIT(pad_buttons[0].repeat.buttons, 2) || PAD_BIT(pad_buttons[0].repeat.analog, 2)) {
+        } else if (PAD_BIT(pad_buttons[0].repeat.buttons, PAD_DOWN) || PAD_BIT(pad_buttons[0].repeat.analog, PAD_STICK_DOWN)) {
             n = *target;
             if (n < (result_list_count - result_page_rows)) {
                 *target = n + 1;
-                sound_se_play(0xA9010400U);
+                sound_se_play(SE_RESULT_NEXT);
             }
         }
     }
@@ -727,10 +724,10 @@ void result_list_update_scroll(u8 count, s32 ease_scroll, u32 start_delay, u32 e
     if (elapsed > start_delay) {
         if (elapsed >= result_list_scroll_end) {
             *pos += 0.2f * (*target - *pos);
-            *pos = CLAMP_LOW_FIRST(*pos, 0.0f, (f32)(result_list_count - result_page_rows));
+            *pos = CLAMP_LOW_FIRST(*pos, 0.0f, (result_list_count - result_page_rows));
             n = *target;
             x = *pos;
-            near = ((x > n + 0.1f) ? 0 : ((x < (n) - 0.1f) ? 0 : 1));
+            near = (x > n + 0.1f) ? 0 : ((x < (n) - 0.1f) ? 0 : 1);
             if (near != 0) {
                 *pos = (f32)n;
             }
@@ -762,17 +759,17 @@ void result_list_update_scroll(u8 count, s32 ease_scroll, u32 start_delay, u32 e
                 }
             }
             x = *pos;
-            *pos = CLAMP_LOW_FIRST(x, 0.0f, (f32)(result_list_count - result_page_rows));
+            *pos = CLAMP_LOW_FIRST(x, 0.0f, (result_list_count - result_page_rows));
             if ((s32)result_list_previous_scroll != (s32)*pos) {
-                sound_se_play(0xA9010500U);
+                sound_se_play(SE_RESULT_SCROLL);
             }
             result_list_previous_scroll = *pos;
             n = *target;
             x = *pos;
-            near = ((x > n + 0.1f) ? 0 : ((x < (n) - 0.1f) ? 0 : 1));
+            near = (x > n + 0.1f) ? 0 : ((x < (n) - 0.1f) ? 0 : 1);
             if (near != 0) {
                 *pos = (f32)n;
-                elapsed = (u32)result_list_scroll_end;
+                elapsed = result_list_scroll_end;
                 result_anim_start_frame = game_anim_frame_count - elapsed;
             }
         }
@@ -797,16 +794,16 @@ void result_gp_rank_init(void) {
 /* fzgx:begin result_gp_rank_main */
 void result_gp_rank_main(void) {
     result_list_update_scroll(LIST_COUNT(), 1, 30, 180, 1, 0);
-    if (PAD_BIT(pad_buttons[0].pressed.buttons, 8) && !PAD_BIT(pad_any_buttons.pressed.buttons, 12)) {
+    if (PAD_BIT(pad_buttons[0].pressed.buttons, PAD_A) && !PAD_BIT(pad_any_buttons.pressed.buttons, PAD_START)) {
         if (game_anim_frame_count - result_anim_start_frame >= 195) {
-            open_series_places(2);
-            sound_se_play(0xA9010400);
+            open_series_places(RESULT_MODE_GP_TOTAL);
+            sound_se_play(SE_RESULT_NEXT);
         } else {
             result_list_speed_up_scroll();
         }
-    } else if (PAD_BIT(pad_buttons[0].pressed.buttons, 9)) {
-        result_mode = 0;
-        sound_se_play(0xA9010400);
+    } else if (PAD_BIT(pad_buttons[0].pressed.buttons, PAD_B)) {
+        result_mode = RESULT_MODE_TIME;
+        sound_se_play(SE_RESULT_NEXT);
     }
 }
 /* fzgx:end result_gp_rank_main */
@@ -836,16 +833,16 @@ void result_gp_total_main(void) {
         return;
     }
     result_list_update_scroll(LIST_COUNT(), 1, 30, 180, 0, 1);
-    if (PAD_BIT(pad_buttons[0].pressed.buttons, 8) && !PAD_BIT(pad_any_buttons.pressed.buttons, 12)) {
+    if (PAD_BIT(pad_buttons[0].pressed.buttons, PAD_A) && !PAD_BIT(pad_any_buttons.pressed.buttons, PAD_START)) {
         if (game_anim_frame_count - result_anim_start_frame >= 195) {
-            result_mode = 8;
-            sound_se_play(0xA9010400);
+            result_mode = RESULT_MODE_TO_MENU;
+            sound_se_play(SE_RESULT_NEXT);
         } else {
             result_list_speed_up_scroll();
         }
-    } else if (PAD_BIT(pad_buttons[0].pressed.buttons, 9)) {
-        open_race_places(1);
-        sound_se_play(0xA9010400);
+    } else if (PAD_BIT(pad_buttons[0].pressed.buttons, PAD_B)) {
+        open_race_places(RESULT_MODE_GP_RANK);
+        sound_se_play(SE_RESULT_NEXT);
     }
 }
 /* fzgx:end result_gp_total_main */
@@ -860,23 +857,23 @@ void result_gp_total_exit(void) {
 
 void result_vs_rank_init(void) {
     s32 i;
-    RankEntry *e;
+    RankEntry *entry;
     GamePlayer *rec;
     s32 flag;
 
     /* copy the first 10 seats of the list at +0xE and fields of their records */
     for (i = 0; i < 10; i++) {
-        e = &ranking_sorted_entries.entries[i];
-        e->car = game_race_state.rank_order[i];
-        rec = &game_race_state.players[e->car];
-        e->total_time = rec->race_times[game_race_state.race_index];
-        e->best_lap_time = rec->best_lap_times[game_race_state.race_index];
-        e->max_speed = rec->max_speeds[game_race_state.race_index];
-        e->stock_car = rec->stock_car;
-        e->balance = rec->balance;
+        entry = &ranking_sorted_entries.entries[i];
+        entry->car = game_race_state.rank_order[i];
+        rec = &game_race_state.players[entry->car];
+        entry->total_time = rec->race_times[game_race_state.race_index];
+        entry->best_lap_time = rec->best_lap_times[game_race_state.race_index];
+        entry->max_speed = rec->max_speeds[game_race_state.race_index];
+        entry->stock_car = rec->stock_car;
+        entry->balance = rec->balance;
     }
     if (game_is_sound_enabled() != 0) {
-        sound_se_play(0xA9070000);
+        sound_se_play(SE_CALL_RESULT);
     }
     flag = result_list_race_shown;
     if (flag != 0) {
@@ -894,10 +891,10 @@ void result_vs_rank_main(void) {
         return;
     }
     result_list_update_scroll(LIST_COUNT(), 1, 30, 180, 1, 0);
-    if (PAD_BIT(pad_buttons[0].pressed.buttons, 8) && !PAD_BIT(pad_any_buttons.pressed.buttons, 12)) {
+    if (PAD_BIT(pad_buttons[0].pressed.buttons, PAD_A) && !PAD_BIT(pad_any_buttons.pressed.buttons, PAD_START)) {
         if (game_anim_frame_count - result_anim_start_frame >= 195) {
-            open_series_places(4);
-            sound_se_play(0xA9010400);
+            open_series_places(RESULT_MODE_VS_TOTAL);
+            sound_se_play(SE_RESULT_NEXT);
         } else {
             result_list_speed_up_scroll();
         }
@@ -929,16 +926,16 @@ void result_vs_total_main(void) {
         return;
     }
     result_list_update_scroll(LIST_COUNT(), 1, 30, 180, 0, 1);
-    if (PAD_BIT(pad_buttons[0].pressed.buttons, 8) && !PAD_BIT(pad_any_buttons.pressed.buttons, 12)) {
+    if (PAD_BIT(pad_buttons[0].pressed.buttons, PAD_A) && !PAD_BIT(pad_any_buttons.pressed.buttons, PAD_START)) {
         if (game_anim_frame_count - result_anim_start_frame >= 195) {
-            result_mode = 8;
-            sound_se_play(0xA9010400);
+            result_mode = RESULT_MODE_TO_MENU;
+            sound_se_play(SE_RESULT_NEXT);
         } else {
             result_list_speed_up_scroll();
         }
-    } else if (PAD_BIT(pad_buttons[0].pressed.buttons, 9)) {
-        open_race_places(3);
-        sound_se_play(0xA9010400);
+    } else if (PAD_BIT(pad_buttons[0].pressed.buttons, PAD_B)) {
+        open_race_places(RESULT_MODE_VS_RANK);
+        sound_se_play(SE_RESULT_NEXT);
     }
 }
 /* fzgx:end result_vs_total_main */
@@ -963,7 +960,7 @@ void result_ranking_init(void) {
 /* fzgx:begin result_ranking_update */
 void result_ranking_update(u8 *sel, s16 port) {
     result_ranking_update_input(port, sel, 1);
-    if ((pad_buttons[port].pressed.buttons >> 4) & 1) {
+    if ((pad_buttons[port].pressed.buttons >> PAD_Z) & 1) {
         result_show_pilots ^= 1;
     }
     result_list_update_scroll(10, 1, 30, 180, 0, 0);
@@ -1002,7 +999,7 @@ void result_tm_rank_init(void) {
     ranking_filter_and_sort(42, 0);
     result_anim_start_frame = game_anim_frame_count;
     if (mode_current == MD_GAME) {
-        sound_se_play(0xA9072000);
+        sound_se_play(SE_CALL_TIME_RANKING);
     }
     if (result_list_race_shown != 0) {
         result_anim_start_frame = game_anim_frame_count - 190;
@@ -1022,17 +1019,17 @@ void result_tm_rank_main(void) {
 
     if (game_exit_requested == 0) {
         first_pad = &pad_buttons[0];
-        if (((first_pad->pressed.buttons >> 8) & 1) != 0
-            && ((pad_any_buttons.pressed.buttons >> 12) & 1) == 0) {
+        if (((first_pad->pressed.buttons >> PAD_A) & 1) != 0
+            && ((pad_any_buttons.pressed.buttons >> PAD_START) & 1) == 0) {
             if (game_anim_frame_count - result_anim_start_frame >= 0xc3) {
-                result_mode = 8;
-                sound_se_play(0xa9010400);
+                result_mode = RESULT_MODE_TO_MENU;
+                sound_se_play(SE_RESULT_NEXT);
             } else {
                 result_list_speed_up_scroll();
             }
-        } else if (((first_pad->pressed.buttons >> 9) & 1) != 0) {
-            result_mode = 0;
-            sound_se_play(0xa9010400);
+        } else if (((first_pad->pressed.buttons >> PAD_B) & 1) != 0) {
+            result_mode = RESULT_MODE_TIME;
+            sound_se_play(SE_RESULT_NEXT);
         }
     }
 }
@@ -1040,7 +1037,7 @@ void result_tm_rank_main(void) {
 
 /* fzgx:begin result_tm_rank_exit */
 void result_tm_rank_exit(void) {
-    if (result_mode != 0) {
+    if (result_mode != RESULT_MODE_TIME) {
         result_name_entry_pending = 1;
     }
 }
@@ -1061,11 +1058,11 @@ void result_ranking_update_input(s16 port, u8 *sel, s32 allow_sort) {
     u32 sound;
     s32 next;
 
-    blocked = PAD_BIT(pad_buttons[port].held.buttons, 3) || PAD_BIT(pad_buttons[port].held.analog, 3) || PAD_BIT(pad_buttons[port].held.buttons, 2) || PAD_BIT(pad_buttons[port].held.analog, 2);
-    next = PAD_BIT(pad_buttons[port].pressed.buttons, 11);
-    left = (PAD_BIT(pad_buttons[port].repeat.buttons, 0) || PAD_BIT(pad_buttons[port].repeat.analog, 0)) && !blocked;
-    right = (PAD_BIT(pad_buttons[port].repeat.buttons, 1) || PAD_BIT(pad_buttons[port].repeat.analog, 1)) && !blocked;
-    change_sort = PAD_BIT(pad_buttons[port].pressed.buttons, 10);
+    blocked = PAD_BIT(pad_buttons[port].held.buttons, PAD_UP) || PAD_BIT(pad_buttons[port].held.analog, PAD_STICK_UP) || PAD_BIT(pad_buttons[port].held.buttons, PAD_DOWN) || PAD_BIT(pad_buttons[port].held.analog, PAD_STICK_DOWN);
+    next = PAD_BIT(pad_buttons[port].pressed.buttons, PAD_Y);
+    left = (PAD_BIT(pad_buttons[port].repeat.buttons, PAD_LEFT) || PAD_BIT(pad_buttons[port].repeat.analog, PAD_STICK_LEFT)) && !blocked;
+    right = (PAD_BIT(pad_buttons[port].repeat.buttons, PAD_RIGHT) || PAD_BIT(pad_buttons[port].repeat.analog, PAD_STICK_RIGHT)) && !blocked;
+    change_sort = PAD_BIT(pad_buttons[port].pressed.buttons, PAD_X);
 
     if (sel != NULL) {
         cup = 0;
@@ -1083,7 +1080,7 @@ void result_ranking_update_input(s16 port, u8 *sel, s32 allow_sort) {
         if (dir != 0) {
             for (index += dir; index >= 0 && index <= 5; index += dir) {
                 result = sels_get_cup_course(cup, index);
-                if (cup == 5 && ((index == 5 && !game_progress_is_course_owned(0)) || (index != 5 && !game_progress_is_course_owned(index + 1)))) {
+                if (cup == CUP_AX && ((index == 5 && !game_progress_is_course_owned(0)) || (index != 5 && !game_progress_is_course_owned(index + 1)))) {
                     result = -1;
                 }
                 if (result != -1) {
@@ -1100,7 +1097,7 @@ void result_ranking_update_input(s16 port, u8 *sel, s32 allow_sort) {
                 ranking_filter_and_sort(result_ranking_car, result_ranking_sort);
                 result_ranking_scroll_page = 0;
                 result_anim_start_frame = game_anim_frame_count;
-                sound_se_play(0xA9010000);
+                sound_se_play(SE_MENU_MOVE);
             }
         }
     }
@@ -1112,15 +1109,15 @@ void result_ranking_update_input(s16 port, u8 *sel, s32 allow_sort) {
             switch (result_ranking_sort) {
             case 0:
                 result_ranking_sort = 2;
-                sound = 0xA9121900;
+                sound = SE_CALL_SORT_2;
                 break;
             case 2:
                 result_ranking_sort = 1;
-                sound = 0xA9121A00;
+                sound = SE_CALL_SORT_1;
                 break;
             case 1:
                 result_ranking_sort = 0;
-                sound = 0xA9121800;
+                sound = SE_CALL_SORT_0;
                 break;
             }
             toggled = 1;
@@ -1269,7 +1266,7 @@ void result_tm_input_main(void) {
         result_update_name_entry();
         return;
     }
-    result_mode = 5;
+    result_mode = RESULT_MODE_TM_RANK;
     value = CLAMP_LOW_FIRST(ranking_get_new_record_index() - 2, 0, 10 - result_page_rows);
     result_list_race_target = value;
     if (result_list_race_shown != 0) {
@@ -1291,7 +1288,7 @@ void result_practice_init(void) {
     s32 state;
 
     if (game_is_sound_enabled() != 0) {
-        sound_se_play(0xa9070000);
+        sound_se_play(SE_CALL_RESULT);
     }
 
     state = result_list_race_shown;
@@ -1313,7 +1310,7 @@ void result_practice_main(void) {
         return;
     }
 
-    if (result_mode == 4) {
+    if (result_mode == RESULT_MODE_VS_TOTAL) {
         count = game_race_state.player_count;
     } else {
         count = game_race_state.racer_count;
@@ -1322,11 +1319,11 @@ void result_practice_main(void) {
     result_list_update_scroll(count, 1, 30, 180, 1, 0);
 
     pad = &pad_buttons[0];
-    if (((pad->pressed.buttons >> 8) & 1) != 0) {
-        if (((pad_any_buttons.pressed.buttons >> 12) & 1) == 0) {
+    if (((pad->pressed.buttons >> PAD_A) & 1) != 0) {
+        if (((pad_any_buttons.pressed.buttons >> PAD_START) & 1) == 0) {
             if (game_anim_frame_count - result_anim_start_frame >= 0xC3) {
-                result_mode = 8;
-                sound_se_play(0xA9010400);
+                result_mode = RESULT_MODE_TO_MENU;
+                sound_se_play(SE_RESULT_NEXT);
             } else {
                 result_list_speed_up_scroll();
             }
@@ -1334,12 +1331,12 @@ void result_practice_main(void) {
         }
     }
 
-    if (((pad->pressed.buttons >> 9) & 1) == 0) {
+    if (((pad->pressed.buttons >> PAD_B) & 1) == 0) {
         return;
     }
 
-    result_mode = 0;
-    sound_se_play(0xA9010400);
+    result_mode = RESULT_MODE_TIME;
+    sound_se_play(SE_RESULT_NEXT);
 }
 /* fzgx:end result_practice_main */
 
@@ -1350,7 +1347,7 @@ void result_practice_exit(void) {
 
 /* fzgx:begin result_to_menu_init */
 void result_to_menu_init(void) {
-    if (game_race_state.mode == 2) {
+    if (game_race_state.mode == RACE_MODE_TIME_ATTACK) {
         game_start_prize_message_in_game();
     }
     memcard_init_game_save();
@@ -1362,7 +1359,7 @@ void result_to_menu_main(void) {
     int state = game_prize_message.active;
 
     if (state != 0) {
-        s32 bit = (pad_buttons[0].pressed.buttons >> 8) & 1;
+        s32 bit = (pad_buttons[0].pressed.buttons >> PAD_A) & 1;
         if (game_prize_message.active != 0 && bit != 0) {
             if (game_prize_message.timer >= 0xf &&
                 game_prize_message.timer <= 0x78) {
@@ -1375,7 +1372,7 @@ void result_to_menu_main(void) {
         memcard_update_game_save() == 0 &&
         memcard_get_busy_slots() == 0) {
         game_open_result_menu();
-        result_mode = 0xa;
+        result_mode = RESULT_MODE_NONE;
     }
 }
 /* fzgx:end result_to_menu_main */
@@ -1408,8 +1405,8 @@ void result_list_speed_up_scroll(void) {
     }
 
     result_list_scroll_fast = 1;
-    if ((result_mode == 4 ? game_race_state.player_count : game_race_state.racer_count) > result_page_rows) {
-        sound_se_play(0xA9010400);
+    if ((result_mode == RESULT_MODE_VS_TOTAL ? game_race_state.player_count : game_race_state.racer_count) > result_page_rows) {
+        sound_se_play(SE_RESULT_NEXT);
     }
 }
 /* fzgx:end result_list_speed_up_scroll */
@@ -1422,12 +1419,12 @@ void result_update_name_entry(void) {
     u16 bits10;  /* pad_buttons[0].repeat.buttons */
     u32 buttons;
 
-    if (PAD_BIT(pad_buttons[0].pressed.buttons, 12)) {  /* retail reloads the buttons after this test */
+    if (PAD_BIT(pad_buttons[0].pressed.buttons, PAD_START)) {  /* retail reloads the buttons after this test */
         result_name_entry_char = result_name_entry_char_count - 1;
     }
     buttons = pad_buttons[0].pressed.buttons;
-    if ((buttons >> 8) & 1) {
-        sound_se_play_always(0xA9011100);
+    if ((buttons >> PAD_A) & 1) {
+        sound_se_play_always(SE_DIALOG_DECIDE);
         if (result_name_entry_char == result_name_entry_char_count - 1) {
             result_name_entry_active = 0;
             strncpy(&name_entry_name[result_name_entry_cursor * 2], blank, 2);
@@ -1454,8 +1451,8 @@ void result_update_name_entry(void) {
             result_name_entry_cursor = 8;
         }
         strncpy(&name_entry_name[result_name_entry_cursor * 2], result_name_entry_chars, 2);
-    } else if ((buttons >> 9) & 1) {
-        sound_se_play_always(0xA9011000);
+    } else if ((buttons >> PAD_B) & 1) {
+        sound_se_play_always(SE_DIALOG_CANCEL);
         if (result_name_entry_cursor > 0) {
             strncpy(&name_entry_name[result_name_entry_cursor * 2], blank, 2);
             result_name_entry_char = 0;
@@ -1466,17 +1463,17 @@ void result_update_name_entry(void) {
                 }
             }
         }
-    } else if (((bits10 = pad_buttons[0].repeat.buttons) & 1) || ((bits12 = pad_buttons[0].repeat.analog) & 1) || ((bits10 >> 1) & 1) ||
-               ((bits12 >> 1) & 1)) {
-        sound_se_play_always(0xA9011300);
-        if (PAD_BIT(pad_buttons[0].repeat.buttons, 0) || PAD_BIT(pad_buttons[0].repeat.analog, 0)) {
+    } else if (((bits10 = pad_buttons[0].repeat.buttons) & (1 << PAD_LEFT)) || ((bits12 = pad_buttons[0].repeat.analog) & (1 << PAD_STICK_LEFT)) || ((bits10 >> PAD_RIGHT) & 1) ||
+        ((bits12 >> PAD_STICK_RIGHT) & 1)) {
+        sound_se_play_always(SE_DIALOG_MOVE);
+        if (PAD_BIT(pad_buttons[0].repeat.buttons, PAD_LEFT) || PAD_BIT(pad_buttons[0].repeat.analog, PAD_STICK_LEFT)) {
             result_name_entry_char--;
-        } else if (PAD_BIT(pad_buttons[0].repeat.buttons, 1) || PAD_BIT(pad_buttons[0].repeat.analog, 1)) {
+        } else if (PAD_BIT(pad_buttons[0].repeat.buttons, PAD_RIGHT) || PAD_BIT(pad_buttons[0].repeat.analog, PAD_STICK_RIGHT)) {
             result_name_entry_char++;
         }
         result_name_entry_char = (result_name_entry_char + result_name_entry_char_count) % result_name_entry_char_count;
-    } else if ((buttons >> 10) & 1) {
-        sound_se_play_always(0xA9011300);
+    } else if ((buttons >> PAD_X) & 1) {
+        sound_se_play_always(SE_DIALOG_MOVE);
         result_name_entry_char = 0;
         result_name_entry_page++;
 #if VERSION == VERSION_USA
@@ -1695,8 +1692,8 @@ s32 name_entry_censor_name(u8 *name) {
             if (name_entry_japanese_matches[k] == 0) {
                 continue;
             }
-            buf[0] = (u8)ng_words_japanese[k][j * 2];
-            buf[1] = (u8)ng_words_japanese[k][j * 2 + 1];
+            buf[0] = ng_words_japanese[k][j * 2];
+            buf[1] = ng_words_japanese[k][j * 2 + 1];
             kana = (u8 *)strstr(hiragana, (char *)buf);
             if (kana == NULL) {
                 if (!(p[0] == (u8)ng_words_japanese[k][j * 2] && p[1] == (u8)ng_words_japanese[k][j * 2 + 1])) {

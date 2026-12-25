@@ -4,16 +4,15 @@
 #include "dolphin/dvd.h"
 #include "dol/av_model.h"
 #include "dol/av_model_archive.h"
+#include "dol/av.h"
 
 DVDFileInfo av_support_dvd_file;
 
 
-extern void av_load_init_tex_obj(AvTexture *layer, AvTextureFileEntry *tex, struct AvTextureList *textures);
-extern BOOL DVDOpen(const char *path, DVDFileInfo *file);
-extern BOOL DVDClose(DVDFileInfo *file);
+extern BOOL DVDOpen(const char *fileName, DVDFileInfo *fileInfo);
 
 void av_support_init_layer_texture(AvTexture *layer, struct AvTextureList *textures) {
-    if (layer->flags & 0x00200000) {
+    if (layer->flags & AV_TEX_EXTERNAL) {
         layer->object = NULL;
     } else if (textures == NULL) {
         layer->object = NULL;

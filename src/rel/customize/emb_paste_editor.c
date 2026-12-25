@@ -1,3 +1,9 @@
+#include "game/sound_id.h"
+#include "dolphin/gx/GXEnum.h"
+#include "game/sprite_flags.h"
+#include "game/main_rel/car_flags.h"
+#include "game/image_id.h"
+#include "game/flag_bit.h"
 #include "dol/av.h"
 #include "dol/gx_state_cache.h"
 #include "rel/main_rel/sprite_api.h"
@@ -47,22 +53,30 @@
 #include "game/language.h"
 #include "game/car_id.h"
 #include "minmax.h"
+#include "rel/main_rel/camera_api.h"
+#include "dolphin/gx/GXInternal.h"
+#include "rel/main_rel/objput_api.h"
 /* Emblem paste editor (retail file name "emb_paste_editor.c", __FILE__ of its allocations): pastes saved
  * emblems onto the selected machine's parts in the garage. */
 
-/* The message tables hold English, German, French, Spanish, Italian and Japanese; only the PAL release fills the
- * four European columns. */
-#if VERSION == VERSION_PAL
-#define EMB_PASTE_EURO(de, fr, es, it) de, fr, es, it
-#else
-#define EMB_PASTE_EURO(de, fr, es, it) "", "", "", ""
-#endif
+/* emb_paste_state.state: the bit selects the handler in emb_paste_state_funcs[], the first bit the first one */
+#define PASTE_LOAD               0x80000000
+#define PASTE_SELECT_PLACE       0x40000000
+#define PASTE_CONFIRM_REMOVE     0x20000000
+#define PASTE_SELECT_PART        0x10000000
+#define PASTE_SELECT_EMBLEM      0x8000000
+#define PASTE_CONFIRM_OVERWRITE  0x4000000
+#define PASTE_APPLY              0x2000000
+#define PASTE_PREVIEW            0x1000000
+#define PASTE_FINISH             0x800000
+#define PASTE_SAVE               0x400000
+
 
 
 /* emb_paste_state: the editor state (0x68 bytes). */
 typedef struct {
-    void *main_event_manager;
-    void *draw_event_manager;
+    TaskManager *main_event_manager;
+    TaskManager *draw_event_manager;
     u16 unused_half;
     s16 disp_event;
     u32 state;  /* state: one bit, cntlzw indexes emb_paste_state_funcs */
@@ -126,30 +140,14 @@ typedef struct {
 } PasteStateHandler;
 
 
-
-
 #include "game/mode.h"
 
 #include "game/game_main.h"
 
 
-extern s32 sprite_add_pixels(const FontDrawPacket *obj, u32 format, u16 width, u16 height, void *pixels);
-extern void sprite_draw_nine_slice_margins(void *, f32, f32, f32, f32, f32, f32);
-extern void sprite_draw_nine_slice(FontDrawPacket *packet, f32 width, f32 height, f32 a, f32 b);
-extern void car_draw(Car *car, s8 a, Car *b, s16 c, u8 d, f32 x);
-extern void car_draw_main_model(void *, s8, f32);
+extern void car_draw(Car *car, s8 lod, Car *joint_source, s16 is_animated, u8 color, f32 alpha);
 extern void C_MTXPerspective(void *, f32, f32, f32, f32);
-extern void camera_setup_view_mtx(CameraState *state);
-extern void objput_draw_model(void *);
-extern void light_load_spec(Vec3 *);
-extern void GXInitLightPos(GXLightObj *, f32, f32, f32);
-extern void GXInitLightDir(GXLightObj *, f32, f32, f32);
-extern void GXInitLightSpot(void *lt_obj, f32 cutoff, u32 spot_func);
-extern void GXInitLightColor(GXLightObj *lt_obj, GXColor color);
-extern void GXInitLightDistAttn(void *lt_obj, f32 ref_dist, f32 ref_br, u32 dist_func);
-extern void light_load_obj(GXLightObj *, int);
 #include "rel/main_rel/task_manager.h"
-extern void car_free_emblem_models(Car *);
 
 void emb_paste_draw_machine_emblems(void);
 void emb_paste_draw_parts_list(s16 language);
@@ -182,10 +180,16 @@ static MachineRecord *emb_paste_garage = NULL;
 static u32 emb_paste_unused_u32 = 0;  /* unused in the TU */
 static CarPart *emb_paste_part_models = NULL;
 static Car *emb_paste_car = NULL;
-static void *emb_paste_emblem_models = NULL;
+static CarEmblemModel (*emb_paste_emblem_models)[6] = NULL;
 static u8 emb_paste_save_started = 0;
 static u8 emb_paste_save_polled = 0;
-static u8 emb_paste_confirm_step = 0;
+/* emb_paste_confirm_step */
+#define PASTE_CONFIRM_NONE 0
+#define PASTE_CONFIRM_SAVE 1  /* save? */
+#define PASTE_CONFIRM_SAVE_AND_LEAVE 2  /* save and return? */
+#define PASTE_CONFIRM_DISCARD 3  /* discard the changes? */
+#define PASTE_CONFIRM_LEAVE 4  /* nothing changed: no question */
+static u8 emb_paste_confirm_step = PASTE_CONFIRM_NONE;
 static PasteState emb_paste_state;
 MachineRecord emb_paste_record __attribute__((aligned(32)));
 static PasteBank emb_paste_emblem_banks[3] __attribute__((aligned(32)));
@@ -211,20 +215,20 @@ static u8 emb_paste_unused_8328_bytes[0x2088];
 static char *emb_paste_remove_text[6] = {"Remove the Emblem.", "Abzeichen entfernen.", "Retirer l'embl\350me.", "Quitar el escudo.", "Rimuovi simbolo.", "\203G\203\223\203u\203\214\203\200\202\360\202\315\202\252\202\265\202\334\202\267"};
 #endif
 static s16 emb_paste_pending_submode = -1;
-static char *emb_paste_confirm_save_texts[6] = {VERSION_SELECT("Saving current changes.\n Is this OK? ", "Save current changes. OK?", "Saving current changes.\n Is this OK? "), EMB_PASTE_EURO("Aktuelle \304nderungen speichern?", "Voulez-vous sauvegarder les derniers changements?", "\277Deseas guardar los cambios?", "Vuoi salvare i cambiamenti attuali?"), "\214\273[\202\260\202\361]\215\335[\202\264\202\242]\202\314\225\317[\202\326\202\361]\215X[\202\261\202\244]\202\360\203Z\201[\203u\202\265\202\334\202\267\201B\n\202\346\202\353\202\265\202\242\202\305\202\267\202\251?"};
-static char *emb_paste_confirm_save_return_texts[6] = {VERSION_SELECT("Pasted objects have changed.\n Preparing to save and return to the Garage.\nIs this OK? ", "Pasted objects have changed.\nPreparing to save and return to the Garage.\nIs this OK?", "Pasted objects have changed.\n Preparing to save and return to the Garage.\nIs this OK? "), EMB_PASTE_EURO("Die angebrachten Objekte wurden\nver\344ndert. Soll gespeichert und zum Fuhrpark\nzur\374ckgekehrt werden?", "Les objets coll\351s ont \351t\351 modifi\351s.\nVoulez-vous sauvegarder et retourner au garage?\n", "Los objetos pegados han cambiado.\nSe guardar\341n los datos y volver\341s al garaje.\n\277Deseas continuar?", "I pezzi usati sono cambiati.\n Vuoi salvare e tornare al garage?"), "\223\\[\202\315]\202\350\225t[\202\302]\202\257\202\252\225\317[\202\326\202\361]\215X[\202\261\202\244]\202\263\202\352\202\304\202\242\202\334\202\267\201B\n\203Z\201[\203u\202\265\202\304\221O[\202\334\202\246]\202\314\211\346[\202\252]\226\312[\202\337\202\361]\202\311\226\337[\202\340\202\307]\202\350\202\334\202\267\201B\n\202\346\202\353\202\265\202\242\202\305\202\267\202\251?"};
-static char *emb_paste_confirm_discard_texts[6] = {VERSION_SELECT("Returning to the previous screen\n without saving current changes.\n Is this OK? ", "Return to previous screen\nwithout saving changes. OK?", "Returning to the previous screen\n without saving current changes.\n Is this OK? "), EMB_PASTE_EURO("Ohne Speichern zur\374ck zum\nvorherigen Bildschirm. Einverstanden?", "Voulez-vous retourner \340 l'\351cran\npr\351c\351dent sans sauvegarder les changements?", "\277Deseas volver a la \npantalla anterior sin guardar los cambios?", "Vuoi tornare allo schermo\nprecedente senza salvare?"), "\203Z\201[\203u\202\271\202\270\202\311\221O[\202\334\202\246]\202\314\211\346[\202\252]\226\312[\202\337\202\361]\202\311\226\337[\202\340\202\307]\202\350\202\334\202\267\201B\n\202\346\202\353\202\265\202\242\202\305\202\267\202\251?"};
-static char *emb_paste_body_parts_texts[6] = {"Body Parts", EMB_PASTE_EURO("Panzerung", "Carrosserie", "Carrocer\355a", "Scocca"), "\203{\203f\203B\203p\201[\203c"};
-static char *emb_paste_cockpit_parts_texts[6] = {"Cockpit Parts", EMB_PASTE_EURO("Cockpit", "Cockpit", "Cabina", "Abitacolo"), "\203R\203N\203r\203b\203g\203p\201[\203c"};
-static char *emb_paste_booster_parts_texts[6] = {VERSION_SELECT("Booster Parts", "Booster Parts", "Boost Parts"), EMB_PASTE_EURO("Turbo", "Booster", "Turbo", "Turbo"), "\203u\201[\203X\203^\201[\203p\201[\203c"};
-static char *emb_paste_stingray_body_texts[6] = {VERSION_SELECT("Fire Stingray Body", "Fire Stingray Body", "Fire Stingrey's Body"), EMB_PASTE_EURO("Panzerung Fire Stingray", "Carrosserie du Fire Stingray", "Carrocer\355a de la Fire Stingray", "Fire Stingray Scocca"), "\203t\203@\203C\203A\203X\203e\203B\203\223\203O\203\214\203C\202\314\203{\203f\203B"};
-static char *emb_paste_stingray_parts_texts[6] = {VERSION_SELECT("Fire Stingray Parts 1", "Fire Stingray Parts 1", "Fire Stingrey's Parts"), EMB_PASTE_EURO("Fire Stingray Teile 1", "El\351ments du Fire Stingray 1", "M\363dulos de la Fire Stingray 1", "Fire Stingray Pezzi 1"), VERSION_SELECT("\203t\203@\203C\203A\203X\203e\203B\203\223\203O\203\214\203C\202\314\203p\201[\203c", "\203t\203@\203C\203A\203X\203e\203B\203\223\203O\203\214\203C\202\314\203p\201[\203c\202P", "\203t\203@\203C\203A\203X\203e\203B\203\223\203O\203\214\203C\202\314\203p\201[\203c")};
-static char *emb_paste_phoenix_body_texts[6] = {VERSION_SELECT("Rainbow Phoenix Body", "Rainbow Phoenix Body", "Rainbow Phenix's Body"), EMB_PASTE_EURO("Panzerung Rainbow Phoenix", "Carrosserie du Rainbow Phoenix", "Carrocer\355a de la Rainbow Phoenix", "Rainbow Phoenix Scocca"), "\203\214\203C\203\223\203{\201[\203t\203F\203j\203b\203N\203X\202\314\203{\203f\203B"};
-static char *emb_paste_phoenix_parts_1_texts[6] = {VERSION_SELECT("Rainbow Phoenix Parts 1", "Rainbow Phoenix Parts 1", "Rainbow Phenix's Parts1"), EMB_PASTE_EURO("Rainbow Phoenix Teile 1", "El\351ments du Rainbow Phoenix 1", "M\363dulos de la Rainbow Phoenix 1", "Rainbow Phoenix Pezzi 1"), "\203\214\203C\203\223\203{\201[\203t\203F\203j\203b\203N\203X\202\314\203p\201[\203c\202P"};
-static char *emb_paste_phoenix_parts_2_texts[6] = {VERSION_SELECT("Rainbow Phoenix Parts 2", "Rainbow Phoenix Parts 2", "Rainbow Phenix's Parts2"), EMB_PASTE_EURO("Rainbow Phoenix Teile 2", "El\351ments du Rainbow Phoenix 2", "M\363dulos de la Rainbow Phoenix 2", "Rainbow Phoenix Pezzi 2"), "\203\214\203C\203\223\203{\201[\203t\203F\203j\203b\203N\203X\202\314\203p\201[\203c\202Q"};
+static char *emb_paste_confirm_save_texts[6] = {VERSION_SELECT("Saving current changes.\n Is this OK? ", "Save current changes. OK?", "Saving current changes.\n Is this OK? "), EUROPEAN_TEXT("Aktuelle \304nderungen speichern?", "Voulez-vous sauvegarder les derniers changements?", "\277Deseas guardar los cambios?", "Vuoi salvare i cambiamenti attuali?"), "\214\273[\202\260\202\361]\215\335[\202\264\202\242]\202\314\225\317[\202\326\202\361]\215X[\202\261\202\244]\202\360\203Z\201[\203u\202\265\202\334\202\267\201B\n\202\346\202\353\202\265\202\242\202\305\202\267\202\251?"};
+static char *emb_paste_confirm_save_return_texts[6] = {VERSION_SELECT("Pasted objects have changed.\n Preparing to save and return to the Garage.\nIs this OK? ", "Pasted objects have changed.\nPreparing to save and return to the Garage.\nIs this OK?", "Pasted objects have changed.\n Preparing to save and return to the Garage.\nIs this OK? "), EUROPEAN_TEXT("Die angebrachten Objekte wurden\nver\344ndert. Soll gespeichert und zum Fuhrpark\nzur\374ckgekehrt werden?", "Les objets coll\351s ont \351t\351 modifi\351s.\nVoulez-vous sauvegarder et retourner au garage?\n", "Los objetos pegados han cambiado.\nSe guardar\341n los datos y volver\341s al garaje.\n\277Deseas continuar?", "I pezzi usati sono cambiati.\n Vuoi salvare e tornare al garage?"), "\223\\[\202\315]\202\350\225t[\202\302]\202\257\202\252\225\317[\202\326\202\361]\215X[\202\261\202\244]\202\263\202\352\202\304\202\242\202\334\202\267\201B\n\203Z\201[\203u\202\265\202\304\221O[\202\334\202\246]\202\314\211\346[\202\252]\226\312[\202\337\202\361]\202\311\226\337[\202\340\202\307]\202\350\202\334\202\267\201B\n\202\346\202\353\202\265\202\242\202\305\202\267\202\251?"};
+static char *emb_paste_confirm_discard_texts[6] = {VERSION_SELECT("Returning to the previous screen\n without saving current changes.\n Is this OK? ", "Return to previous screen\nwithout saving changes. OK?", "Returning to the previous screen\n without saving current changes.\n Is this OK? "), EUROPEAN_TEXT("Ohne Speichern zur\374ck zum\nvorherigen Bildschirm. Einverstanden?", "Voulez-vous retourner \340 l'\351cran\npr\351c\351dent sans sauvegarder les changements?", "\277Deseas volver a la \npantalla anterior sin guardar los cambios?", "Vuoi tornare allo schermo\nprecedente senza salvare?"), "\203Z\201[\203u\202\271\202\270\202\311\221O[\202\334\202\246]\202\314\211\346[\202\252]\226\312[\202\337\202\361]\202\311\226\337[\202\340\202\307]\202\350\202\334\202\267\201B\n\202\346\202\353\202\265\202\242\202\305\202\267\202\251?"};
+static char *emb_paste_body_parts_texts[6] = {"Body Parts", EUROPEAN_TEXT("Panzerung", "Carrosserie", "Carrocer\355a", "Scocca"), "\203{\203f\203B\203p\201[\203c"};
+static char *emb_paste_cockpit_parts_texts[6] = {"Cockpit Parts", EUROPEAN_TEXT("Cockpit", "Cockpit", "Cabina", "Abitacolo"), "\203R\203N\203r\203b\203g\203p\201[\203c"};
+static char *emb_paste_booster_parts_texts[6] = {VERSION_SELECT("Booster Parts", "Booster Parts", "Boost Parts"), EUROPEAN_TEXT("Turbo", "Booster", "Turbo", "Turbo"), "\203u\201[\203X\203^\201[\203p\201[\203c"};
+static char *emb_paste_stingray_body_texts[6] = {VERSION_SELECT("Fire Stingray Body", "Fire Stingray Body", "Fire Stingrey's Body"), EUROPEAN_TEXT("Panzerung Fire Stingray", "Carrosserie du Fire Stingray", "Carrocer\355a de la Fire Stingray", "Fire Stingray Scocca"), "\203t\203@\203C\203A\203X\203e\203B\203\223\203O\203\214\203C\202\314\203{\203f\203B"};
+static char *emb_paste_stingray_parts_texts[6] = {VERSION_SELECT("Fire Stingray Parts 1", "Fire Stingray Parts 1", "Fire Stingrey's Parts"), EUROPEAN_TEXT("Fire Stingray Teile 1", "El\351ments du Fire Stingray 1", "M\363dulos de la Fire Stingray 1", "Fire Stingray Pezzi 1"), VERSION_SELECT("\203t\203@\203C\203A\203X\203e\203B\203\223\203O\203\214\203C\202\314\203p\201[\203c", "\203t\203@\203C\203A\203X\203e\203B\203\223\203O\203\214\203C\202\314\203p\201[\203c\202P", "\203t\203@\203C\203A\203X\203e\203B\203\223\203O\203\214\203C\202\314\203p\201[\203c")};
+static char *emb_paste_phoenix_body_texts[6] = {VERSION_SELECT("Rainbow Phoenix Body", "Rainbow Phoenix Body", "Rainbow Phenix's Body"), EUROPEAN_TEXT("Panzerung Rainbow Phoenix", "Carrosserie du Rainbow Phoenix", "Carrocer\355a de la Rainbow Phoenix", "Rainbow Phoenix Scocca"), "\203\214\203C\203\223\203{\201[\203t\203F\203j\203b\203N\203X\202\314\203{\203f\203B"};
+static char *emb_paste_phoenix_parts_1_texts[6] = {VERSION_SELECT("Rainbow Phoenix Parts 1", "Rainbow Phoenix Parts 1", "Rainbow Phenix's Parts1"), EUROPEAN_TEXT("Rainbow Phoenix Teile 1", "El\351ments du Rainbow Phoenix 1", "M\363dulos de la Rainbow Phoenix 1", "Rainbow Phoenix Pezzi 1"), "\203\214\203C\203\223\203{\201[\203t\203F\203j\203b\203N\203X\202\314\203p\201[\203c\202P"};
+static char *emb_paste_phoenix_parts_2_texts[6] = {VERSION_SELECT("Rainbow Phoenix Parts 2", "Rainbow Phoenix Parts 2", "Rainbow Phenix's Parts2"), EUROPEAN_TEXT("Rainbow Phoenix Teile 2", "El\351ments du Rainbow Phoenix 2", "M\363dulos de la Rainbow Phoenix 2", "Rainbow Phoenix Pezzi 2"), "\203\214\203C\203\223\203{\201[\203t\203F\203j\203b\203N\203X\202\314\203p\201[\203c\202Q"};
 static char *emb_paste_no_yes_texts[2][6] = {
-    {VERSION_SELECT("NO", "NO", "No"), EMB_PASTE_EURO("NEIN", "NON", "NO", "NO"), "\202\242\202\242\202\246"},
-    {VERSION_SELECT("YES", "YES", "Yes"), EMB_PASTE_EURO("JA", "OUI", "S\315", "S\315"), "\202\315\202\242"}
+    {VERSION_SELECT("NO", "NO", "No"), EUROPEAN_TEXT("NEIN", "NON", "NO", "NO"), "\202\242\202\242\202\246"},
+    {VERSION_SELECT("YES", "YES", "Yes"), EUROPEAN_TEXT("JA", "OUI", "S\315", "S\315"), "\202\315\202\242"}
 };
 static PasteBounds emb_paste_car_bounds[44] = {
     {0.5f, 0.4f, {-2.5f, -1.0f, -3.0f}, {2.5f, 2.0f, 3.5f}},
@@ -350,25 +354,25 @@ static PasteBounds emb_paste_part_bounds[75] = {
     {0.5f, 0.34f, {-1.9f, -1.0f, -1.7f}, {1.9f, 1.0f, 0.7f}}
 };
 static char *emb_paste_state_texts[10][6] = {
-    {"Loading Emblem...", EMB_PASTE_EURO("Abzeichen wird geladen...", "Chargement de l'embl\350me...", "Cargando escudo...", "Caricamento Simbolo in corso\205"), "\203G\203\223\203u\203\214\203\200\202\360\203\215\201[\203h\222\206\202\305\202\267\201B"},
-    {VERSION_SELECT("Select a Place to Register the Emblem. ", "Select a Place to Paste the Emblem.", "Choose a Place to Register the Emblem. "), EMB_PASTE_EURO("W\344hle die Stelle, an der das Abzeichen angebracht werden soll!", "S\351lectionnez le fichier o\371 enregistrer l'embl\350me.", "Elige un lugar para colocar el escudo.", "Seleziona dove applicare il simbolo."), "\203G\203\223\203u\203\214\203\200\202\360\223o\230^\202\267\202\351\217\352\217\212\202\360\221I\221\360\202\265\202\304\202\255\202\276\202\263\202\242\201B"},
-    {VERSION_SELECT("Remove Emblem?", "Remove Emblem?", ""), EMB_PASTE_EURO("Abzeichen entfernen?", "Enlever l'embl\350me?", "\277Quieres quitar el escudo?", "Rimuovi simbolo?"), "\203G\203\223\203u\203\214\203\200\202\360\202\315\202\252\202\265\202\334\202\267\202\251\201H"},
-    {VERSION_SELECT("Select Parts. ", "Select Parts", "Select parts. "), EMB_PASTE_EURO("W\344hle Teile!", "S\351lectionnez un \351l\351ment.", "Elige los m\363dulos.", "Seleziona pezzi."), "\203p\201[\203c\202\360\221I\221\360\202\265\202\304\202\255\202\276\202\263\202\242\201B"},
-    {VERSION_SELECT("Select an Emblem. ", "Select an Emblem.", "Choose an Emblem. "), EMB_PASTE_EURO("W\344hle Abzeichen!", "S\351lectionnez un embl\350me.", "Elige un escudo.", "Seleziona simbolo."), "\203G\203\223\203u\203\214\203\200\202\360\221I\221\360\202\265\202\304\202\255\202\276\202\263\202\242\201B"},
+    {"Loading Emblem...", EUROPEAN_TEXT("Abzeichen wird geladen...", "Chargement de l'embl\350me...", "Cargando escudo...", "Caricamento Simbolo in corso\205"), "\203G\203\223\203u\203\214\203\200\202\360\203\215\201[\203h\222\206\202\305\202\267\201B"},
+    {VERSION_SELECT("Select a Place to Register the Emblem. ", "Select a Place to Paste the Emblem.", "Choose a Place to Register the Emblem. "), EUROPEAN_TEXT("W\344hle die Stelle, an der das Abzeichen angebracht werden soll!", "S\351lectionnez le fichier o\371 enregistrer l'embl\350me.", "Elige un lugar para colocar el escudo.", "Seleziona dove applicare il simbolo."), "\203G\203\223\203u\203\214\203\200\202\360\223o\230^\202\267\202\351\217\352\217\212\202\360\221I\221\360\202\265\202\304\202\255\202\276\202\263\202\242\201B"},
+    {VERSION_SELECT("Remove Emblem?", "Remove Emblem?", ""), EUROPEAN_TEXT("Abzeichen entfernen?", "Enlever l'embl\350me?", "\277Quieres quitar el escudo?", "Rimuovi simbolo?"), "\203G\203\223\203u\203\214\203\200\202\360\202\315\202\252\202\265\202\334\202\267\202\251\201H"},
+    {VERSION_SELECT("Select Parts. ", "Select Parts", "Select parts. "), EUROPEAN_TEXT("W\344hle Teile!", "S\351lectionnez un \351l\351ment.", "Elige los m\363dulos.", "Seleziona pezzi."), "\203p\201[\203c\202\360\221I\221\360\202\265\202\304\202\255\202\276\202\263\202\242\201B"},
+    {VERSION_SELECT("Select an Emblem. ", "Select an Emblem.", "Choose an Emblem. "), EUROPEAN_TEXT("W\344hle Abzeichen!", "S\351lectionnez un embl\350me.", "Elige un escudo.", "Seleziona simbolo."), "\203G\203\223\203u\203\214\203\200\202\360\221I\221\360\202\265\202\304\202\255\202\276\202\263\202\242\201B"},
     {"", "", "", "", "", "\217\343\217\221\202\253\212m\224F\222\206\202\305\202\267\201B"},
-    {VERSION_SELECT("Apply Emblem. ", "Apply Emblem.", "Apply Emblem. "), EMB_PASTE_EURO("Abzeichen anbringen.", "Application de l'embl\350me.", "Colocar escudo.", "Applica simbolo."), "\203G\203\223\203u\203\214\203\200\202\360\223\\\202\350\225t\202\257\202\334\202\267\201B"},
+    {VERSION_SELECT("Apply Emblem. ", "Apply Emblem.", "Apply Emblem. "), EUROPEAN_TEXT("Abzeichen anbringen.", "Application de l'embl\350me.", "Colocar escudo.", "Applica simbolo."), "\203G\203\223\203u\203\214\203\200\202\360\223\\\202\350\225t\202\257\202\334\202\267\201B"},
     {"", "", "", "", "", ""},
-    {"Completing processing...", EMB_PASTE_EURO("Vorgang wird abgeschlossen...", "Processus en cours...", "Completando procesamiento...", "Completamento processo..."), "\217I\227\271\217\210\227\235\222\206\202\305\202\267\201B"},
-    {"Confirming save...", EMB_PASTE_EURO("Speichervorgang best\344tigt...", "Confirmation de la sauvegarde...", "Confirmando guardado...", "Conferma salvataggio..."), "\203Z\201[\203u\212m\224F\222\206\202\305\202\267\201B"}
+    {"Completing processing...", EUROPEAN_TEXT("Vorgang wird abgeschlossen...", "Processus en cours...", "Completando procesamiento...", "Completamento processo..."), "\217I\227\271\217\210\227\235\222\206\202\305\202\267\201B"},
+    {"Confirming save...", EUROPEAN_TEXT("Speichervorgang best\344tigt...", "Confirmation de la sauvegarde...", "Confirmando guardado...", "Conferma salvataggio..."), "\203Z\201[\203u\212m\224F\222\206\202\305\202\267\201B"}
 };
 static char *emb_paste_help_texts[7][6] = {
-    {"\203\255 Rotate Machine", EMB_PASTE_EURO("\203\255 Gleiterteil drehen", "\203\255 Faire pivoter la machine", "\203\255 Rotar nave", "\203\255 Ruota vettura"), "\203\255 \216\324[\202\255\202\351\202\334]\202\314\211\361[\202\251\202\242]\223][\202\304\202\361]"},
-    {VERSION_SELECT("\203\246 Move Camera", "\203\246 Move the Machine", "\203\246 Move Camera"), EMB_PASTE_EURO("\203\246 Gleiterteil bewegen", "\203\246 D\351placer la machine", "\203\246 Mover nave", "\203\246 Muovi vettura"), "\203\246 \203J\203\201\203\211\202\314\210\332[\202\242]\223\256[\202\307\202\244]"},
-    {"\203\241\203\257 Zoom", EMB_PASTE_EURO("\203\241\203\257 Zoom ", "\203\241\203\257 Zoom ", "\203\241\203\257 Zoom ", "\203\241\203\257 Zoom "), "\203\241\203\257 \203Y\201[\203\200"},
-    {"\203\244 Preview", EMB_PASTE_EURO("\203\244 Vorschau", "\203\244 Aper\347u", "\203\244 Vista previa", "\203\244 Anteprima"), "\203\244 \203v\203\214\203r\203\205\201["},
-    {"\203\262\203\264 Increase/Reduce Emblem Size", EMB_PASTE_EURO("\203\262\203\264 Abzeichen vergr\366\337ern/verkleinern", "\203\262\203\264 Augmenter/R\351duire la taille de l'embl\350me", "\203\262\203\264 Aumentar / reducir tama\361o del escudo", "\203\262\203\264 Aumenta/Riduci dimensioni simbolo"), "\203\262\203\264 \203G\203\223\203u\203\214\203\200\202\314\212g[\202\251\202\255]\221\345[\202\276\202\242]\201E\217k[\202\265\202\343\202\255 ]\217\254[ \202\265\202\345\202\244]"},
-    {"\203\237 Paste", EMB_PASTE_EURO("\203\237 Anbringen", "\203\237 Poser", "\203\237 Pegar", "\203\237 Applica"), "\203\237 \223\\[\202\315]\202\351"},
-    {VERSION_SELECT("\203\237 Peel off", "\203\237 Peel Off", "\203\237 Peel off"), EMB_PASTE_EURO("\203\237 Abziehen", "\203\237 Enlever", "\203\237 Quitar", "\203\237 Rimuovi"), "\203\237 \202\315\202\252\202\267"}
+    {"\203\255 Rotate Machine", EUROPEAN_TEXT("\203\255 Gleiterteil drehen", "\203\255 Faire pivoter la machine", "\203\255 Rotar nave", "\203\255 Ruota vettura"), "\203\255 \216\324[\202\255\202\351\202\334]\202\314\211\361[\202\251\202\242]\223][\202\304\202\361]"},
+    {VERSION_SELECT("\203\246 Move Camera", "\203\246 Move the Machine", "\203\246 Move Camera"), EUROPEAN_TEXT("\203\246 Gleiterteil bewegen", "\203\246 D\351placer la machine", "\203\246 Mover nave", "\203\246 Muovi vettura"), "\203\246 \203J\203\201\203\211\202\314\210\332[\202\242]\223\256[\202\307\202\244]"},
+    {"\203\241\203\257 Zoom", EUROPEAN_TEXT("\203\241\203\257 Zoom ", "\203\241\203\257 Zoom ", "\203\241\203\257 Zoom ", "\203\241\203\257 Zoom "), "\203\241\203\257 \203Y\201[\203\200"},
+    {"\203\244 Preview", EUROPEAN_TEXT("\203\244 Vorschau", "\203\244 Aper\347u", "\203\244 Vista previa", "\203\244 Anteprima"), "\203\244 \203v\203\214\203r\203\205\201["},
+    {"\203\262\203\264 Increase/Reduce Emblem Size", EUROPEAN_TEXT("\203\262\203\264 Abzeichen vergr\366\337ern/verkleinern", "\203\262\203\264 Augmenter/R\351duire la taille de l'embl\350me", "\203\262\203\264 Aumentar / reducir tama\361o del escudo", "\203\262\203\264 Aumenta/Riduci dimensioni simbolo"), "\203\262\203\264 \203G\203\223\203u\203\214\203\200\202\314\212g[\202\251\202\255]\221\345[\202\276\202\242]\201E\217k[\202\265\202\343\202\255 ]\217\254[ \202\265\202\345\202\244]"},
+    {"\203\237 Paste", EUROPEAN_TEXT("\203\237 Anbringen", "\203\237 Poser", "\203\237 Pegar", "\203\237 Applica"), "\203\237 \223\\[\202\315]\202\351"},
+    {VERSION_SELECT("\203\237 Peel off", "\203\237 Peel Off", "\203\237 Peel off"), EUROPEAN_TEXT("\203\237 Abziehen", "\203\237 Enlever", "\203\237 Quitar", "\203\237 Rimuovi"), "\203\237 \202\315\202\252\202\267"}
 };
 static PasteStateHandler emb_paste_state_funcs[10] = {
     {0, "", emb_paste_update_load},
@@ -402,65 +406,65 @@ void emb_paste_draw_machine_emblems(void) {
     }
     if (x + 169 >= 0) {
         pkt = sprite_default_packet;
-        pkt.image = 0x8924;
+        pkt.image = BMP_GAR_DATA_WAKU_E;
         pkt.x = x + 25;
         pkt.y = 68.0f;
         pkt.z = 20.0f;
-        pkt.flags = 5;
-        sprite_set_image_rect(&pkt, 0x8924, 0, 0, 144, 28);
+        pkt.flags = SPRITE_TOP_LEFT;
+        sprite_set_image_rect(&pkt, BMP_GAR_DATA_WAKU_E, 0, 0, 144, 28);
         SprToBuf(&pkt);
     }
     if (x + 313 >= 0) {
         pkt = sprite_default_packet;
-        pkt.image = 0x8924;
+        pkt.image = BMP_GAR_DATA_WAKU_E;
         pkt.x = x + 169;
         pkt.y = 68.0f;
         pkt.z = 20.0f;
-        pkt.flags = 5;
-        pkt.flags = 0x80005;
-        sprite_set_image_rect(&pkt, 0x8924, 0, 0, 144, 28);
+        pkt.flags = SPRITE_TOP_LEFT;
+        pkt.flags = SPRITE_FLIP_X | SPRITE_TOP_LEFT;
+        sprite_set_image_rect(&pkt, BMP_GAR_DATA_WAKU_E, 0, 0, 144, 28);
         SprToBuf(&pkt);
     }
     if (x + 169 >= 0) {
         pkt = sprite_default_packet;
-        pkt.image = 0x8924;
+        pkt.image = BMP_GAR_DATA_WAKU_E;
         pkt.x = x + 25;
         pkt.y = 96.0f;
         pkt.z = 20.0f;
-        pkt.flags = 5;
-        sprite_set_image_rect(&pkt, 0x8924, 0, 29, 144, 2);
+        pkt.flags = SPRITE_TOP_LEFT;
+        sprite_set_image_rect(&pkt, BMP_GAR_DATA_WAKU_E, 0, 29, 144, 2);
         pkt.scale_y = 1.36f;
         SprToBuf(&pkt);
     }
     if (x + 313 >= 0) {
         pkt = sprite_default_packet;
-        pkt.image = 0x8924;
+        pkt.image = BMP_GAR_DATA_WAKU_E;
         pkt.x = x + 169;
         pkt.y = 96.0f;
         pkt.z = 20.0f;
-        pkt.flags = 0x80005;
-        sprite_set_image_rect(&pkt, 0x8924, 0, 29, 144, 2);
+        pkt.flags = SPRITE_FLIP_X | SPRITE_TOP_LEFT;
+        sprite_set_image_rect(&pkt, BMP_GAR_DATA_WAKU_E, 0, 29, 144, 2);
         pkt.scale_y = 1.36f;
         SprToBuf(&pkt);
     }
     if (x + 169 >= 0) {
         pkt = sprite_default_packet;
-        pkt.image = 0x8924;
+        pkt.image = BMP_GAR_DATA_WAKU_E;
         pkt.x = x + 25;
         pkt.y = 161.0f;
         pkt.z = 20.0f;
-        pkt.flags = 5;
-        sprite_set_image_rect(&pkt, 0x8924, 0, 32, 144, 12);
+        pkt.flags = SPRITE_TOP_LEFT;
+        sprite_set_image_rect(&pkt, BMP_GAR_DATA_WAKU_E, 0, 32, 144, 12);
         SprToBuf(&pkt);
     }
     if (x + 313 >= 0) {
         pkt = sprite_default_packet;
-        pkt.image = 0x8924;
+        pkt.image = BMP_GAR_DATA_WAKU_E;
         pkt.x = x + 169;
         pkt.y = 161.0f;
         pkt.z = 20.0f;
-        pkt.flags = 0x80005;
-        sprite_set_image_rect(&pkt, 0x8924, 0, 32, 144, 12);
+        pkt.flags = SPRITE_FLIP_X | SPRITE_TOP_LEFT;
+        sprite_set_image_rect(&pkt, BMP_GAR_DATA_WAKU_E, 0, 32, 144, 12);
         SprToBuf(&pkt);
     }
     for (i = 0; i < 4; i++) {
@@ -469,7 +473,7 @@ void emb_paste_draw_machine_emblems(void) {
         else pkt.x = i * 69 + 66;
         pkt.y = 129.0f;
         pkt.z = 15.0f;
-        pkt.flags = 10;
+        pkt.flags = SPRITE_CENTER;
         if (screen_is_wide()) {
             if (i) pkt.scale_x = fade / 10.0f;
             else pkt.scale_x = fade / 10.0f;
@@ -479,10 +483,10 @@ void emb_paste_draw_machine_emblems(void) {
         pkt.scale_y = 1.015625f * fade / 10.0f;
         pkt.rotation_z = fade * 65535 / 10.0f;
         if (pkt.scale_x != 0.0f && pkt.scale_y != 0.0f) {
-            if (emb_paste_record.emblems[i].flags & 0x80000000) {
+            if (emb_paste_record.emblems[i].flags & EMBLEM_IN_USE) {
                 sprite_add_pixels(&pkt, 5, 64, 64, emb_paste_record.emblems[i].image);
             } else {
-                pkt.image = 0x8916;
+                pkt.image = BMP_GAR_NEW_DATA;
                 pkt.scale_x = fade / 10.0f;
                 pkt.scale_y = fade / 10.0f;
                 SprToBuf(&pkt);
@@ -492,47 +496,47 @@ void emb_paste_draw_machine_emblems(void) {
     left = emb_paste_state.emblem_index * 69 + 21;
     right = emb_paste_state.emblem_index * 69 + 77;
     pkt = sprite_default_packet;
-    pkt.image = 0x890B;
-    if (left + x + bitmap_get_image_width(0x890B) >= 0) {
+    pkt.image = BMP_GAR_SELECTOR;
+    if (left + x + bitmap_get_image_width(BMP_GAR_SELECTOR) >= 0) {
         pkt.x = left + x;
         pkt.y = 86.0f;
         pkt.z = 10.0f;
-        if (!(emb_paste_state.state & 0x40000000)) pkt.alpha = 0.5f;
-        pkt.flags = 5;
+        if (!(emb_paste_state.state & PASTE_SELECT_PLACE)) pkt.alpha = 0.5f;
+        pkt.flags = SPRITE_TOP_LEFT;
         SprToBuf(&pkt);
     }
-    if (right + x + bitmap_get_image_width(0x890B) >= 0) {
+    if (right + x + bitmap_get_image_width(BMP_GAR_SELECTOR) >= 0) {
         pkt.x = right + x;
         pkt.y = 86.0f;
         pkt.z = 10.0f;
-        if (!(emb_paste_state.state & 0x40000000)) pkt.alpha = 0.5f;
-        pkt.flags = 5;
-        pkt.flags |= 0x80000;
+        if (!(emb_paste_state.state & PASTE_SELECT_PLACE)) pkt.alpha = 0.5f;
+        pkt.flags = SPRITE_TOP_LEFT;
+        pkt.flags |= SPRITE_FLIP_X;
         SprToBuf(&pkt);
     }
-    if (left + x + bitmap_get_image_width(0x890B) >= 0) {
+    if (left + x + bitmap_get_image_width(BMP_GAR_SELECTOR) >= 0) {
         pkt.x = left + x;
         pkt.y = 139.0f;
         pkt.z = 10.0f;
-        if (!(emb_paste_state.state & 0x40000000)) pkt.alpha = 0.5f;
-        pkt.flags = 0x100005;
+        if (!(emb_paste_state.state & PASTE_SELECT_PLACE)) pkt.alpha = 0.5f;
+        pkt.flags = SPRITE_FLIP_Y | SPRITE_TOP_LEFT;
         SprToBuf(&pkt);
     }
-    if (right + x + bitmap_get_image_width(0x890B) >= 0) {
+    if (right + x + bitmap_get_image_width(BMP_GAR_SELECTOR) >= 0) {
         pkt.x = right + x;
         pkt.y = 139.0f;
         pkt.z = 10.0f;
-        if (!(emb_paste_state.state & 0x40000000)) pkt.alpha = 0.5f;
-        pkt.flags |= 0x80000;
+        if (!(emb_paste_state.state & PASTE_SELECT_PLACE)) pkt.alpha = 0.5f;
+        pkt.flags |= SPRITE_FLIP_X;
         SprToBuf(&pkt);
     }
-    if (x + 38 + bitmap_get_image_width(0x8914) >= 0) {
+    if (x + 38 + bitmap_get_image_width(BMP_GAR_EMB_DATA) >= 0) {
         pkt = sprite_default_packet;
-        pkt.image = 0x8914;
+        pkt.image = BMP_GAR_EMB_DATA;
         pkt.x = x + 38;
         pkt.y = 75.0f;
         pkt.z = 10.0f;
-        pkt.flags = 5;
+        pkt.flags = SPRITE_TOP_LEFT;
         SprToBuf(&pkt);
     }
 }
@@ -553,47 +557,46 @@ void emb_paste_draw_parts_list(s16 language) {
         x = 31.2f * CLAMP_LOW_FIRST(emb_paste_state.slide_timer - 5, 0, 10) - 312.0f;
     }
     pkt = sprite_default_packet;
-    pkt.image = 0x8918;
+    pkt.image = BMP_GAR_PARTS_SELECT;
     pkt.x = x + 38;
     pkt.y = 185.0f;
     pkt.z = 15.0f;
-    pkt.flags = 5;
+    pkt.flags = SPRITE_TOP_LEFT;
     SprToBuf(&pkt);
     pkt = sprite_default_packet;
-    pkt.image = 12;
+    pkt.image = BMP_COM_WAKU;
     pkt.x = x + 30;
     pkt.y = 180.0f;
     pkt.z = 20.0f;
-    pkt.flags = 5;
+    pkt.flags = SPRITE_TOP_LEFT;
     sprite_draw_nine_slice_margins(&pkt, 276.0f, 116.0f, 7.0f, 7.0f, 7.0f, 7.0f);
     pkt = sprite_default_packet;
-    pkt.image = 0x8921;
+    pkt.image = BMP_GAR_DATA_WAKU_2;
     pkt.x = x + 32;
     pkt.y = 205.0f;
     pkt.z = 15.0f;
-    sprite_set_image_rect(&pkt, 12, 7, 22, 2, 2);
+    sprite_set_image_rect(&pkt, BMP_COM_WAKU, 7, 22, 2, 2);
     pkt.scale_x = 11.4f;
-    pkt.flags = 5;
+    pkt.flags = SPRITE_TOP_LEFT;
     SprToBuf(&pkt);
     if (emb_paste_garage[emb_paste_state.garage_slot].entrant.part_count > 1) {
-        if ((emb_paste_record.emblems[emb_paste_state.emblem_index].flags & 0x80000000) || (emb_paste_state.state & 0x18000000)) {
+        if ((emb_paste_record.emblems[emb_paste_state.emblem_index].flags & EMBLEM_IN_USE) || (emb_paste_state.state & (PASTE_SELECT_EMBLEM | PASTE_SELECT_PART))) {
             pkt = sprite_default_packet;
-            pkt.image = 0x891E;
+            pkt.image = BMP_GAR_W;
             pkt.x = x + 32;
             pkt.y = emb_paste_state.part_index * 25 + 214;
             pkt.z = 15.0f;
             pkt.alpha = 0.5f;
-            /* MWCC intrinsic __rlwnm: no C form emits retail's rlwnm (measured; owner 2026-12-04). */
-            if (PPC_RLWNM(emb_paste_state.state, 4, 31, 31)) {
+            if (BIT_TEST_MSB(emb_paste_state.state, 3 /* PASTE_SELECT_PART */)) {
                 pkt.color.r = 40.0f + 40.0f * mathutil_sin((65536.0f * (game_frame_count % 60)) / 60.0f);
                 pkt.color.g = 80.0f + 80.0f * mathutil_sin((65536.0f * (game_frame_count % 60)) / 60.0f);
                 pkt.color.b = 80.0f + 80.0f * mathutil_sin((65536.0f * (game_frame_count % 60)) / 60.0f);
-                pkt.flags = 5;
+                pkt.flags = SPRITE_TOP_LEFT;
             } else {
                 pkt.color.r = 80;
                 pkt.color.g = 160;
                 pkt.color.b = 160;
-                pkt.flags = 5;
+                pkt.flags = SPRITE_TOP_LEFT;
             }
             sprite_draw_nine_slice(&pkt, 274.0f, 20.0f, 0.0f, 0.0f);
         }
@@ -602,9 +605,9 @@ void emb_paste_draw_parts_list(s16 language) {
     font_reset();
 #endif
     font_set_color((GXColor){255, 255, 0, 0});
-    font_set_align(0);
+    font_set_align(TEXT_LEFT);
     font_set_z(10.0f);
-    if (emb_paste_garage[emb_paste_state.garage_slot].entrant.car >= 41) {
+    if (emb_paste_garage[emb_paste_state.garage_slot].entrant.car >= CAR_GARAGE) {
 #if VERSION == VERSION_JPN
         font_set_pos(x + 40, 219.0f);
         font_set_scale(0.5f, 0.5f);
@@ -649,7 +652,7 @@ void emb_paste_draw_parts_list(s16 language) {
         if (main_language != LANGUAGE_JAPANESE) {
             dy = -2;
             font_set_space_scale(0.5f);
-            font_enable_flags(0x80000000);
+            font_enable_flags(FONT_PROPORTIONAL);
             font_set_scale(7.0f / 12.0f, 7.0f / 12.0f);
         } else {
             dy = 0;
@@ -676,7 +679,7 @@ void emb_paste_draw_parts_list(s16 language) {
         if (main_language != LANGUAGE_JAPANESE) {
             dy = -2;
             font_set_space_scale(0.5f);
-            font_enable_flags(0x80000000);
+            font_enable_flags(FONT_PROPORTIONAL);
             font_set_scale(7.0f / 12.0f, 7.0f / 12.0f);
         } else {
             dy = 0;
@@ -714,24 +717,24 @@ static void emb_paste_draw_confirm(PasteState *state3_2) {
     fade = state3_2->confirm_timer;
     if (fade > 0) {
         packet2 = sprite_default_packet;
-        packet2.image = 12;
+        packet2.image = BMP_COM_WAKU;
         packet2.x = 320.0f;
         packet2.y = 240.0f;
         packet2.z = 5.0f;
-        packet2.flags = 10;
-        sprite_draw_nine_slice_tiled(&packet2,7,7,(31.200000762939453f*clamp_fade(fade)),(6.099999904632568f*clamp_fade(fade)));
+        packet2.flags = SPRITE_CENTER;
+        sprite_draw_nine_slice_tiled(&packet2, 7, 7, (31.2f * clamp_fade(fade)), (6.1f * clamp_fade(fade)));
         if (state3_2->confirm_timer == 10) {
-            font_set_scale(0.800000011920929f,0.800000011920929f);
-            font_set_align(9);
-            font_set_pos(320.0f,228.0f);
-            font_printf("%s\n",emb_paste_get_state_text(main_language,0x20000000));
-            font_set_pos(320.0f,252.0f);
-            font_set_align(9);
-            font_set_z(0.10000000149011612f);
-            choice = (&emb_paste_state)->answer_yes;
+            font_set_scale(0.8f, 0.8f);
+            font_set_align(TEXT_CENTER | TEXT_MIDDLE);
+            font_set_pos(320.0f, 228.0f);
+            font_printf("%s\n", emb_paste_get_state_text(main_language, PASTE_CONFIRM_REMOVE));
+            font_set_pos(320.0f, 252.0f);
+            font_set_align(TEXT_CENTER | TEXT_MIDDLE);
+            font_set_z(0.1f);
+            choice = emb_paste_state.answer_yes;
             no_color = choice ? "/bcffffff/" : "/bcfff200/";
             yes_color = choice ? "/bcfff200/" : "/bcffffff/";
-            font_printf("%s%s%s    %s%s%s\n",yes_color,emb_paste_no_yes_texts[1][main_language],"/bcffffff/",no_color,emb_paste_no_yes_texts[0][main_language],"/bcffffff/");
+            font_printf("%s%s%s    %s%s%s\n", yes_color, emb_paste_no_yes_texts[1][main_language], "/bcffffff/", no_color, emb_paste_no_yes_texts[0][main_language], "/bcffffff/");
         }
     }
 }
@@ -754,99 +757,99 @@ void emb_paste_draw_emblem_bank(void) {
         fade = CLAMP_LOW_FIRST(emb_paste_state.slide_timer - 15, 0, 15);
     }
     pkt = sprite_default_packet;
-    pkt.image = 0x8925;
+    pkt.image = BMP_GAR_DATA_WAKU_E_2;
     pkt.x = x + 24.0f;
     pkt.y = 302.0f;
     pkt.z = 70.0f;
-    pkt.flags = 5;
-    sprite_set_image_rect(&pkt, 0x8925, 0, 0, 296, 28);
+    pkt.flags = SPRITE_TOP_LEFT;
+    sprite_set_image_rect(&pkt, BMP_GAR_DATA_WAKU_E_2, 0, 0, 296, 28);
     SprToBuf(&pkt);
     pkt.x = x + 320.0f;
-    pkt.flags |= 0x80000;
+    pkt.flags |= SPRITE_FLIP_X;
     SprToBuf(&pkt);
     pkt = sprite_default_packet;
-    pkt.image = 0x8925;
+    pkt.image = BMP_GAR_DATA_WAKU_E_2;
     pkt.x = x + 24.0f;
     pkt.y = 330.0f;
     pkt.z = 70.0f;
-    pkt.flags = 5;
-    sprite_set_image_rect(&pkt, 0x8925, 0, 28, 296, 8);
+    pkt.flags = SPRITE_TOP_LEFT;
+    sprite_set_image_rect(&pkt, BMP_GAR_DATA_WAKU_E_2, 0, 28, 296, 8);
     pkt.scale_y = 1.27f;
     SprToBuf(&pkt);
     pkt.x = x + 320.0f;
-    pkt.flags |= 0x80000;
+    pkt.flags |= SPRITE_FLIP_X;
     SprToBuf(&pkt);
     pkt = sprite_default_packet;
-    pkt.image = 0x8925;
+    pkt.image = BMP_GAR_DATA_WAKU_E_2;
     pkt.x = x + 24.0f;
     pkt.y = 390.0f;
     pkt.z = 70.0f;
-    pkt.flags = 5;
-    sprite_set_image_rect(&pkt, 0x8925, 0, 36, 296, 12);
+    pkt.flags = SPRITE_TOP_LEFT;
+    sprite_set_image_rect(&pkt, BMP_GAR_DATA_WAKU_E_2, 0, 36, 296, 12);
     SprToBuf(&pkt);
     pkt.x = x + 320.0f;
-    pkt.flags |= 0x80000;
+    pkt.flags |= SPRITE_FLIP_X;
     SprToBuf(&pkt);
     pkt = sprite_default_packet;
-    pkt.image = 0x8915;
+    pkt.image = BMP_GAR_EMB_SELECT;
     pkt.x = x + 38;
     pkt.y = 308.0f;
     pkt.z = 60.0f;
-    pkt.flags = 5;
+    pkt.flags = SPRITE_TOP_LEFT;
     SprToBuf(&pkt);
     pkt = sprite_default_packet;
-    pkt.image = 0x891C;
+    pkt.image = BMP_GAR_SLOT_A;
     pkt.x = x + 405;
     pkt.y = 308.0f;
     pkt.z = 60.0f;
     if (emb_paste_state.bank == 0) pkt.alpha = 1.0f;
     else pkt.alpha = 0.5f;
-    pkt.flags = 5;
+    pkt.flags = SPRITE_TOP_LEFT;
     SprToBuf(&pkt);
     pkt = sprite_default_packet;
-    pkt.image = 0x891D;
+    pkt.image = BMP_GAR_SLOT_B;
     pkt.x = x + 510;
     pkt.y = 308.0f;
     pkt.z = 60.0f;
     if (emb_paste_state.bank == 1) pkt.alpha = 1.0f;
     else pkt.alpha = 0.5f;
-    pkt.flags = 5;
+    pkt.flags = SPRITE_TOP_LEFT;
     SprToBuf(&pkt);
     pkt = sprite_default_packet;
-    pkt.image = 0x891B;
+    pkt.image = BMP_GAR_SAMPLE;
     pkt.x = x + 300;
     pkt.y = 308.0f;
     pkt.z = 60.0f;
     if (emb_paste_state.bank == 2) pkt.alpha = 1.0f;
     else pkt.alpha = 0.5f;
-    pkt.flags = 5;
+    pkt.flags = SPRITE_TOP_LEFT;
     SprToBuf(&pkt);
-    if (emb_paste_state.state & 0x8000000) {
+    if (emb_paste_state.state & PASTE_SELECT_EMBLEM) {
         pkt = sprite_default_packet;
-        pkt.image = 0x890B;
+        pkt.image = BMP_GAR_SELECTOR;
         pkt.x = emb_paste_state.bank_column * 62 + 31 + x;
         pkt.y = 320.0f;
         pkt.z = 60.0f;
-        pkt.flags = 5;
+        pkt.flags = SPRITE_TOP_LEFT;
         SprToBuf(&pkt);
         pkt.x = emb_paste_state.bank_column * 62 + 80 + x;
-        pkt.flags |= 0x80000;
+        pkt.flags |= SPRITE_FLIP_X;
         SprToBuf(&pkt);
         pkt.x = emb_paste_state.bank_column * 62 + 31 + x;
         pkt.y = 368.0f;
         pkt.z = 60.0f;
-        pkt.flags = 0x100005;
+        pkt.flags = SPRITE_FLIP_Y | SPRITE_TOP_LEFT;
         SprToBuf(&pkt);
         pkt.x = emb_paste_state.bank_column * 62 + 80 + x;
-        pkt.flags |= 0x80000;
+        pkt.flags |= SPRITE_FLIP_X;
         SprToBuf(&pkt);
     }
     pkt = sprite_default_packet;
-    pkt.image = 0x8901;
+    pkt.image = BMP_GAR_ARROW_B;
     pkt.x = x + 30;
     pkt.y = 360.0f;
     pkt.z = 30.0f;
-    pkt.flags = 10;
+    pkt.flags = SPRITE_CENTER;
     if (emb_paste_state.bank_scroll) {
         f32 swell = 0.4f * mathutil_sin(32768.0f * (emb_paste_state.left_arrow_timer / 10.0f));
 
@@ -863,7 +866,7 @@ void emb_paste_draw_emblem_bank(void) {
         pkt.scale_y = pkt.scale_x;
         pkt.alpha = 1.0f - swell;
         pkt.x = x + 610;
-        pkt.flags |= 0x80000;
+        pkt.flags |= SPRITE_FLIP_X;
         SprToBuf(&pkt);
         if (emb_paste_state.right_arrow_timer < 10) emb_paste_state.right_arrow_timer++;
     }
@@ -873,7 +876,7 @@ void emb_paste_draw_emblem_bank(void) {
         pkt.x = column * 62 + 72 + x;
         pkt.y = 360.0f;
         pkt.z = 30.0f;
-        pkt.flags = 10;
+        pkt.flags = SPRITE_CENTER;
         if (screen_is_wide()) {
             pkt.scale_x = 0.90625f * CLAMP_LOW_FIRST(fade - column, 0, 15) / CLAMP_LOW_FIRST(15 - column, 0, 15);
         } else {
@@ -882,7 +885,7 @@ void emb_paste_draw_emblem_bank(void) {
         pkt.scale_y = 0.9375f * CLAMP_LOW_FIRST(fade - column, 0, 15) / CLAMP_LOW_FIRST(15 - column, 0, 15);
         pkt.rotation_z = (fade - column) * 65535 / (f32)(15 - column);
         if (!emb_paste_emblem_banks[emb_paste_state.bank].images || !emb_paste_emblem_banks[emb_paste_state.bank].images[i] || !emb_paste_emblem_banks[emb_paste_state.bank].present[i]) {
-            pkt.image = 0x8917;
+            pkt.image = BMP_GAR_NO_DATA_2;
             SprToBuf(&pkt);
         } else {
             sprite_add_pixels(&pkt, 5, 64, 64, emb_paste_emblem_banks[emb_paste_state.bank].images[i]);
@@ -893,14 +896,14 @@ void emb_paste_draw_emblem_bank(void) {
 void emb_paste_draw_machine(PasteCam *cam) {
     Car work __attribute__((aligned(32)));
 
-    if (emb_paste_garage[emb_paste_state.garage_slot].entrant.car < 0x29) {
+    if (emb_paste_garage[emb_paste_state.garage_slot].entrant.car < CAR_GARAGE) {
         car_draw(emb_paste_car, 0, emb_paste_car, 0, 1, 1.0f);
         if (emb_paste_count_emblems(emb_paste_record.emblems) && emb_paste_state.part_index == 0) {
             car_draw_main_model(emb_paste_car, 0, 1.0f);
         }
     } else {
         mem_util_set(&work, 0, sizeof(Car));
-        work.flags |= 0x4000000;
+        work.flags |= CAR_FLAG_CUSTOM;
         work.parts = emb_paste_part_models;
         work.emblem_models = emb_paste_emblem_models;
         work.lod = CARLOD_HI;
@@ -909,16 +912,13 @@ void emb_paste_draw_machine(PasteCam *cam) {
     }
 }
 
-/* MWCC intrinsic __rlwnm: no C form emits retail's rlwnm (measured; owner 2026-12-04). */
-#define BIT(v,n) PPC_RLWNM(v,n,31,31)
-
 /* Draws the selected part of the machine. Inferred helper: AX (disc GFZJ8P Rev C, fzD.customize.rel 0x90018560) keeps
  * this as a function of its own, and sets the level of detail and its local in one chained assignment. */
 static inline void draw_part(void) {
     s8 lod;
 
     lod = emb_paste_car->lod = CARLOD_HI;
-    if (emb_paste_car->flags & 0x04000000) {
+    if (emb_paste_car->flags & CAR_FLAG_CUSTOM) {
         void *first = NULL;
         void *second = NULL;
         Vec3 origin = {0.0f, 0.0f, 0.0f};
@@ -946,9 +946,9 @@ void emblem_paste_disp(void *context) {
     S16Vec3 rot;
 
     C_MTXPerspective(&projection, 55.0f, get_aspect_ratio(), 0.1f, 90000.0f);
-    gx_cache_set_projection(projection, 0);
+    gx_cache_set_projection(projection, GX_PERSPECTIVE);
     emb_paste_setup_light();
-    if ((BIT(emb_paste_state.state, 7) && emb_paste_state.slide_timer <= -15) || (BIT(emb_paste_state.prev_state, 8) && BIT(emb_paste_state.state, 7))) {
+    if ((BIT_TEST_MSB(emb_paste_state.state, 6 /* PASTE_APPLY */) && emb_paste_state.slide_timer <= -15) || (BIT_TEST_MSB(emb_paste_state.prev_state, 7 /* PASTE_PREVIEW */) && BIT_TEST_MSB(emb_paste_state.state, 6 /* PASTE_APPLY */))) {
         emb_projection_setup_machine(&emb_paste_work_record, &emb_paste_projection_work);
         emb_paste_projection_work.draw = emb_projection_draw_part_at_origin;
     } else {
@@ -960,22 +960,22 @@ void emblem_paste_disp(void *context) {
         emb_paste_projection_work.draw = emb_projection_draw_part_placed;
     }
     SelS_DispPolygonBG(0);
-    if (!(emb_paste_state.state & 0x01000000)) {
+    if (!(emb_paste_state.state & PASTE_PREVIEW)) {
         SelS_DispSpriteBG();
-        if (emb_paste_state.state & 0x40000000) {
-            flags = VERSION_SELECT(0x28000000, 0x24000000, 0x28000000);
+        if (emb_paste_state.state & PASTE_SELECT_PLACE) {
+            flags = GUIDE_RETURN | GUIDE_ENTER;
             if (emb_paste_has_changes()) flags |= VERSION_SELECT(0x100000, 0x80000, 0x100000);
-            if (BIT(emb_paste_record.emblems[emb_paste_state.emblem_index].flags, 1)) flags |= VERSION_SELECT(0x20000, 0x10000, 0x20000);
+            if (BIT_TEST_MSB(emb_paste_record.emblems[emb_paste_state.emblem_index].flags, 0 /* EMBLEM_IN_USE */)) flags |= VERSION_SELECT(0x20000, 0x10000, 0x20000);
             sels_disp_button_guide(flags);
-        } else if (emb_paste_state.state & 0x02000000) {
-            sels_disp_button_guide(0x20000000);
-        } else if (emb_paste_state.state & 0x08000000) {
-            sels_disp_button_guide(VERSION_SELECT(0x28040000, 0x24020000, 0x28040000));
+        } else if (emb_paste_state.state & PASTE_APPLY) {
+            sels_disp_button_guide(GUIDE_RETURN);
+        } else if (emb_paste_state.state & PASTE_SELECT_EMBLEM) {
+            sels_disp_button_guide(GUIDE_RETURN | GUIDE_ENTER | GUIDE_SELECT_SLOT);
         } else {
-            sels_disp_button_guide(VERSION_SELECT(0x28000000, 0x24000000, 0x28000000));
+            sels_disp_button_guide(GUIDE_RETURN | GUIDE_ENTER);
         }
 #if VERSION == VERSION_PAL
-        if (emb_paste_state.state & 0x20000000) {
+        if (emb_paste_state.state & PASTE_CONFIRM_REMOVE) {
             sels_disp_message_bar_full(emb_paste_remove_text[main_language]);
         } else {
             sels_disp_message_bar_full(emb_paste_get_state_text(main_language, emb_paste_state.state));
@@ -984,29 +984,29 @@ void emblem_paste_disp(void *context) {
         sels_disp_message_bar_full(emb_paste_get_state_text(main_language, emb_paste_state.state));
 #endif
         packet1 = sprite_default_packet;
-        packet1.image = 0x890c;
-        packet1.flags = 5;
+        packet1.image = BMP_GAR_TOP;
+        packet1.flags = SPRITE_TOP_LEFT;
         packet1.x = 95.0f;
         packet1.y = 17.0f;
         packet1.z = 10.0f;
         SprToBuf(&packet1);
     }
-    if (emb_paste_state.slide_timer <= -15 || (emb_paste_state.state & 0x01000000) || (emb_paste_state.state & 0x02000000)) {
+    if (emb_paste_state.slide_timer <= -15 || (emb_paste_state.state & PASTE_PREVIEW) || (emb_paste_state.state & PASTE_APPLY)) {
         rot = (S16Vec3){0, 0, 0};
-        if (BIT(emb_paste_record.emblems[emb_paste_state.emblem_index].flags, 1)) rot.y = emb_paste_record.emblems[emb_paste_state.emblem_index].rot.y;
+        if (BIT_TEST_MSB(emb_paste_record.emblems[emb_paste_state.emblem_index].flags, 0 /* EMBLEM_IN_USE */)) rot.y = emb_paste_record.emblems[emb_paste_state.emblem_index].rot.y;
         camera_setup_view_mtx((void *)&emb_paste_camera);
         mathutil_mtxA_from_mtxB();
         mathutil_mtxA_rotate_x(emb_paste_state.machine_rot.x);
         mathutil_mtxA_rotate_y(emb_paste_state.machine_rot.y);
         gxutil_load_pos_nrm_mtxA();
         mathutil_mtxA_to_mtx(matrix);
-        if (BIT(emb_paste_state.state, 7)) {
-            if (emb_paste_state.slide_timer <= -15 || (emb_paste_state.prev_state & 0x01000000)) {
+        if (BIT_TEST_MSB(emb_paste_state.state, 6 /* PASTE_APPLY */)) {
+            if (emb_paste_state.slide_timer <= -15 || (emb_paste_state.prev_state & PASTE_PREVIEW)) {
                 draw_part();
                 mathutil_mtxA_from_mtx(matrix);
                 gxutil_load_pos_nrm_mtxA();
                 EmbProjectionDummyObjPutMain(&emb_paste_projection_work);
-                if (!BIT(emb_paste_record.emblems[emb_paste_state.emblem_index].flags, 1)) {
+                if (!BIT_TEST_MSB(emb_paste_record.emblems[emb_paste_state.emblem_index].flags, 0 /* EMBLEM_IN_USE */)) {
                     vec_set_xyz(&camera.view.eye, 0.0f, 0.0f, 5.0f);
                     vec_set_xyz(&camera.view.target, 0.0f, 0.0f, 0.0f);
                     camera.roll = 0;
@@ -1020,7 +1020,7 @@ void emblem_paste_disp(void *context) {
         } else {
             s32 tick = emb_paste_state.slide_timer - 15;
 
-            if (tick >= 0 && !(emb_paste_state.state & 0x02000000)) {
+            if (tick >= 0 && !(emb_paste_state.state & PASTE_APPLY)) {
                 customize_draw_emblem_paste_view(&emb_paste_record, &emb_paste_projection_work, (Vec3){0.0f, 5.0f, -15.0f}, (Vec3){0.0f, 2.5f, -15.0f}, rot, tick, 10.0f);
             } else {
                 emb_paste_draw_machine(&emb_paste_camera);
@@ -1033,21 +1033,19 @@ void emblem_paste_disp(void *context) {
         rot = (S16Vec3){0, 0, 0};
         mathutil_mtxA_from_mtx(matrix);
         gxutil_load_pos_nrm_mtxA();
-        if (BIT(emb_paste_record.emblems[emb_paste_state.emblem_index].flags, 1)) rot.y = emb_paste_record.emblems[emb_paste_state.emblem_index].rot.y;
+        if (BIT_TEST_MSB(emb_paste_record.emblems[emb_paste_state.emblem_index].flags, 0 /* EMBLEM_IN_USE */)) rot.y = emb_paste_record.emblems[emb_paste_state.emblem_index].rot.y;
         customize_draw_emblem_paste_view(&emb_paste_record, &emb_paste_projection_work, (Vec3){0.0f, 5.0f, -15.0f}, (Vec3){0.0f, 2.5f, -15.0f}, rot, emb_paste_state.slide_timer, 10.0f);
     }
-    if (!(emb_paste_state.state & 0x80000000)) {
+    if (!(emb_paste_state.state & PASTE_LOAD)) {
         emb_paste_draw_machine_emblems();
-        if (emb_paste_garage[emb_paste_state.garage_slot].flags & 0x40000000) emb_paste_draw_parts_list(main_language);
+        if (emb_paste_garage[emb_paste_state.garage_slot].flags & MACHINE_FROM_PARTS) emb_paste_draw_parts_list(main_language);
         else if (emb_paste_garage[emb_paste_state.garage_slot].car == CAR_FSTING || emb_paste_garage[emb_paste_state.garage_slot].car == CAR_RAINP) emb_paste_draw_parts_list(main_language);
         emb_paste_draw_emblem_bank();
         emb_paste_draw_help();
         emb_paste_draw_confirm(&emb_paste_state);
     }
 }
-#undef BIT
 
-#define COPY() (packet = sprite_default_packet)
 void emb_paste_draw_help(void) {
     s16 x;
     FontDrawPacket packet;
@@ -1055,55 +1053,55 @@ void emb_paste_draw_help(void) {
     s16 rotate_x, camera_x, zoom_x, preview_x, size_x, paste_x;
 #endif
     x = -(CLAMP_LOW_FIRST(emb_paste_state.slide_timer, -15, 0) * 62 + 930);
-    COPY();
-    packet.image = 0x8927;
+    packet = sprite_default_packet;
+    packet.image = BMP_GAR_DATA_WAKU_E_4;
     packet.x = x + 82;
     packet.y = 354.0f;
     packet.z = 30.0f;
-    packet.flags = 10;
+    packet.flags = SPRITE_CENTER;
     sprite_draw_nine_slice_tiled(&packet, 7, 0, 104, 104);
     if (emb_paste_state.bank < 3) {
-        COPY();
-        if (emb_paste_state.bank == 0) packet.image = 0x891c;
-        else if (emb_paste_state.bank == 1) packet.image = 0x891d;
-        else if (emb_paste_state.bank == 2) packet.image = 0x891b;
+        packet = sprite_default_packet;
+        if (emb_paste_state.bank == 0) packet.image = BMP_GAR_SLOT_A;
+        else if (emb_paste_state.bank == 1) packet.image = BMP_GAR_SLOT_B;
+        else if (emb_paste_state.bank == 2) packet.image = BMP_GAR_SAMPLE;
         packet.x = x + 38;
         packet.y = 310.0f;
         packet.z = 20.0f;
-        packet.flags = 5;
+        packet.flags = SPRITE_TOP_LEFT;
         SprToBuf(&packet);
     }
-    if (emb_paste_state.state & 0x03000000) {
-        COPY();
+    if (emb_paste_state.state & (PASTE_PREVIEW | PASTE_APPLY)) {
+        packet = sprite_default_packet;
         packet.x = x + 82;
         packet.y = 360.0f;
         packet.z = 20.0f;
-        packet.flags = 10;
+        packet.flags = SPRITE_CENTER;
         packet.scale_x = 0.90625f;
         packet.scale_y = 0.9375f;
         sprite_add_pixels(&packet, 5, 64, 64, emb_paste_work_record.emblems[emb_paste_state.emblem_index].image);
     }
-    COPY();
-    packet.image = 12;
+    packet = sprite_default_packet;
+    packet.image = BMP_COM_WAKU;
     packet.x = x + 375;
     packet.y = 365.0f;
     packet.z = 30.0f;
-    packet.flags = 10;
+    packet.flags = SPRITE_CENTER;
     sprite_draw_nine_slice_tiled(&packet, 7, 7, 468, 74);
-    COPY();
-    packet.image = 12;
+    packet = sprite_default_packet;
+    packet.image = BMP_COM_WAKU;
     packet.x = 143.0f + x;
     packet.y = 365.0f;
     packet.z = 20.0f;
-    sprite_set_image_rect(&packet, 12, 7, 22, 2, 2);
+    sprite_set_image_rect(&packet, BMP_COM_WAKU, 7, 22, 2, 2);
     packet.scale_x = 19.2999f;
-    packet.flags = 5;
+    packet.flags = SPRITE_TOP_LEFT;
     SprToBuf(&packet);
     if (main_language == LANGUAGE_JAPANESE) {
         font_set_furigana_markup(1);
         font_set_z(0.01f);
-        font_set_align(8);
-        font_enable_flags(0x80000000);
+        font_set_align(TEXT_LEFT | TEXT_MIDDLE);
+        font_enable_flags(FONT_PROPORTIONAL);
         font_set_space_scale(0.5f);
         font_set_scale(0.75f, 0.75f);
         font_set_pos(x + 178, 351.0f);
@@ -1119,7 +1117,7 @@ void emb_paste_draw_help(void) {
         font_print(emb_paste_help_texts[4][main_language]);
         font_set_pos(x + 481, 351.0f);
         font_set_scale(0.75f, 0.75f);
-        if (emb_paste_record.emblems[emb_paste_state.emblem_index].flags & 0x80000000)
+        if (emb_paste_record.emblems[emb_paste_state.emblem_index].flags & EMBLEM_IN_USE)
             font_print(emb_paste_help_texts[6][main_language]);
         else
             font_print(emb_paste_help_texts[5][main_language]);
@@ -1170,8 +1168,8 @@ void emb_paste_draw_help(void) {
         }
 #endif
         font_set_z(0.01f);
-        font_set_align(8);
-        font_enable_flags(0x80000000);
+        font_set_align(TEXT_LEFT | TEXT_MIDDLE);
+        font_enable_flags(FONT_PROPORTIONAL);
         font_set_space_scale(VERSION_SELECT(0.5f, 0.25f, 0.5f));
         font_set_scale(VERSION_SELECT(0.6f, 0.55f, 0.6f), VERSION_SELECT(0.6f, 0.55f, 0.6f));
         font_set_pos(VERSION_SELECT(x + 163, rotate_x + x, x + 163), 348.0f);
@@ -1185,13 +1183,12 @@ void emb_paste_draw_help(void) {
         font_set_pos(VERSION_SELECT(x + 150, size_x + x, x + 150), 384.0f);
         font_print(emb_paste_help_texts[4][main_language]);
         font_set_pos(VERSION_SELECT(x + 500, paste_x + x, x + 500), 348.0f);
-        if (emb_paste_record.emblems[emb_paste_state.emblem_index].flags & 0x80000000)
+        if (emb_paste_record.emblems[emb_paste_state.emblem_index].flags & EMBLEM_IN_USE)
             font_print(emb_paste_help_texts[6][main_language]);
         else
             font_print(emb_paste_help_texts[5][main_language]);
     }
 }
-#undef COPY
 
 void emb_paste_setup_light(void) {
     GXLightObj light;
@@ -1205,10 +1202,10 @@ void emb_paste_setup_light(void) {
     light_load_spec(&pos);
     GXInitLightPos(&light, pos.x, pos.y, pos.z);
     GXInitLightDir(&light, pos.x, pos.y, pos.z);
-    GXInitLightSpot(&light, 0.0f, 0);
+    GXInitLightSpot(&light, 0.0f, GX_SP_OFF);
     color = (GXColor){255, 255, 255, 255};
     GXInitLightColor(&light, color);
-    GXInitLightDistAttn(&light, 0.0f, 0.0f, 0);
+    GXInitLightDistAttn(&light, 0.0f, 0.0f, GX_DA_OFF);
     light_load_obj(&light, 1);
     light_set_mask(1);
     scale = 0.6f;
@@ -1221,7 +1218,7 @@ s16 emb_paste_count_emblems(MachineEmblem *entry) {
     i = 0;
 
     while (i < 4) {
-        if (entry->flags & (1u << 31)) {
+        if (entry->flags & EMBLEM_IN_USE) {
             count++;
         }
         entry++;
@@ -1229,7 +1226,6 @@ s16 emb_paste_count_emblems(MachineEmblem *entry) {
     }
     return count;
 }
-
 
 
 /* copies one card entry's 0x2000-byte block into a new allocation of its bank */
@@ -1241,7 +1237,7 @@ static void emb_paste_copy_entry(s32 row, u8 i) {
     emb_paste_emblem_banks[row].present[i] = 1;
 }
 
-/* card row `row`: on its first pass memcard_request_file_list(row, 16); once memcard_has_succeeded reports done, copies each
+/* card row `row`: on its first pass memcard_request_file_list(row, MEMCARD_LIST_EMBLEMS); once memcard_has_succeeded reports done, copies each
  * memcard_files entry's 0x2000-byte block into a new allocation and stores the clamped count; returns the
  * row's next state */
 static inline u8 copy_row(s32 row, u8 *state) {
@@ -1251,7 +1247,7 @@ static inline u8 copy_row(s32 row, u8 *state) {
 
     if (memcard_is_card_inserted(row) != 0) {
         if (*state == 0) {
-            memcard_request_file_list(row, 16);
+            memcard_request_file_list(row, MEMCARD_LIST_EMBLEMS);
             *state = 1;
             next = 1;
         } else if (memcard_has_succeeded() != 0 && *state == 1) {
@@ -1295,7 +1291,7 @@ void emb_paste_update_load(void) {
         } else {
             emb_paste_card_load_states[1] = 0;
             emb_paste_card_load_states[0] = 0;
-            emb_paste_state.state = 0x40000000;
+            emb_paste_state.state = PASTE_SELECT_PLACE;
             emb_paste_load_lists_started = 0;
             emb_paste_load_lists_freed = 0;
             emb_projection_enable_draw();
@@ -1309,7 +1305,7 @@ static inline s16 count_used(MachineRecord *record) {
     s16 count = 0;
 
     for (i = 0; i < 4; i++) {
-        if (record->emblems[i].flags & 0x80000000) {
+        if (record->emblems[i].flags & EMBLEM_IN_USE) {
             count++;
         }
     }
@@ -1322,89 +1318,89 @@ void emb_paste_update_select_place(void) {
 
     emb_paste_select_progress += 0.01f;
 
-    if (PAD_BIT(pad_buttons[emb_paste_state.port].pressed.buttons, 4)) {
+    if (PAD_BIT(pad_buttons[emb_paste_state.port].pressed.buttons, PAD_Z)) {
         emb_paste_state.prev_state = emb_paste_state.state;
-        emb_paste_state.state = 0x1000000;
+        emb_paste_state.state = PASTE_PREVIEW;
         emb_paste_camera_target = emb_paste_camera;
     }
 
-    if (PAD_BIT(pad_buttons[emb_paste_state.port].repeat.analog, 0) || PAD_BIT(pad_buttons[emb_paste_state.port].repeat.buttons, 0)) {
+    if (PAD_BIT(pad_buttons[emb_paste_state.port].repeat.analog, PAD_STICK_LEFT) || PAD_BIT(pad_buttons[emb_paste_state.port].repeat.buttons, PAD_LEFT)) {
         sel = emb_paste_state.emblem_index;
         emb_paste_state.emblem_index = CLAMP_LOW_FIRST(emb_paste_state.emblem_index - 1, 0, 3);
         if (sel != emb_paste_state.emblem_index) {
             emb_paste_select_progress = 0.01f;
-            sound_se_play(0xA9010000);
+            sound_se_play(SE_MENU_MOVE);
         }
     }
 
-    if (PAD_BIT(pad_buttons[emb_paste_state.port].repeat.analog, 1) || PAD_BIT(pad_buttons[emb_paste_state.port].repeat.buttons, 1)) {
+    if (PAD_BIT(pad_buttons[emb_paste_state.port].repeat.analog, PAD_STICK_RIGHT) || PAD_BIT(pad_buttons[emb_paste_state.port].repeat.buttons, PAD_RIGHT)) {
         sel = emb_paste_state.emblem_index;
         emb_paste_state.emblem_index = CLAMP_LOW_FIRST(emb_paste_state.emblem_index + 1, 0, 3);
         if (sel != emb_paste_state.emblem_index) {
             emb_paste_select_progress = 0.05f;
-            sound_se_play(0xA9010000);
+            sound_se_play(SE_MENU_MOVE);
         }
     }
 
     emb_paste_select_progress = CLAMP_LOW_FIRST(emb_paste_select_progress, 0.0f, 1.0f);
 
-    if (emb_paste_record.emblems[emb_paste_state.emblem_index].flags & 0x80000000) {
+    if (emb_paste_record.emblems[emb_paste_state.emblem_index].flags & EMBLEM_IN_USE) {
         emb_paste_state.part_index = emb_paste_record.emblems[emb_paste_state.emblem_index].part;
     }
 
-    if (PAD_BIT(pad_buttons[emb_paste_state.port].pressed.buttons, 8)) {
-        sound_se_play(0xA9010100);
+    if (PAD_BIT(pad_buttons[emb_paste_state.port].pressed.buttons, PAD_A)) {
+        sound_se_play(SE_MENU_DECIDE);
 #if VERSION != VERSION_JPN
         mem_util_set(&emb_paste_work_record, 0, 0x8180);
 #endif
         idx = emb_paste_state.emblem_index;
-        if (emb_paste_record.emblems[idx].flags & 0x80000000) {
+        if (emb_paste_record.emblems[idx].flags & EMBLEM_IN_USE) {
             mem_util_copy(&emb_paste_work_record.emblems[idx], &emb_paste_record.emblems[idx], sizeof(MachineEmblem));
-            emb_paste_state.state = 0x2000000;
+            emb_paste_state.state = PASTE_APPLY;
             emb_paste_state.prev_state = 0;
             emb_paste_copy_part_emblems(emb_paste_state.emblem_index, emb_paste_state.part_index, emb_paste_record.emblems, emb_paste_work_record.emblems);
             idx = emb_paste_state.emblem_index;
             emb_paste_emblem_view.view = emb_paste_work_record.emblems[idx].view;
             emb_paste_state.machine_rot = emb_paste_work_record.emblems[idx].rot;
         } else if (emb_paste_garage[emb_paste_state.garage_slot].entrant.part_count > 1) {
-            emb_paste_state.state = 0x10000000;
+            emb_paste_state.state = PASTE_SELECT_PART;
         } else {
-            emb_paste_state.state = 0x8000000;
+            emb_paste_state.state = PASTE_SELECT_EMBLEM;
             emb_paste_get_facing_mask_params(0, emb_paste_state.part_index, emb_paste_car->kind, &emb_paste_work_record.emblems[emb_paste_state.emblem_index].facing_mask_scale,
                        &emb_paste_work_record.emblems[emb_paste_state.emblem_index].facing_mask_offset);
         }
     }
 
-    if (PAD_BIT(pad_buttons[emb_paste_state.port].pressed.buttons, 11) && emb_paste_has_changes() != 0) {
-        sound_se_play(0xA9010200);
-        emb_paste_state.state = 0x400000;
+    if (PAD_BIT(pad_buttons[emb_paste_state.port].pressed.buttons, PAD_Y) && emb_paste_has_changes() != 0) {
+        sound_se_play(SE_MENU_CANCEL);
+        emb_paste_state.state = PASTE_SAVE;
         emb_paste_dialog_no_selected = 1;
-        emb_paste_confirm_step = 1;
+        emb_paste_confirm_step = PASTE_CONFIRM_SAVE;
     }
 
-    if (PAD_BIT(pad_buttons[emb_paste_state.port].pressed.buttons, 9)) {
-        sound_se_play(0xA9010200);
-        emb_paste_state.state = 0x400000;
+    if (PAD_BIT(pad_buttons[emb_paste_state.port].pressed.buttons, PAD_B)) {
+        sound_se_play(SE_MENU_CANCEL);
+        emb_paste_state.state = PASTE_SAVE;
         emb_paste_dialog_no_selected = 1;
         if (emb_paste_has_changes() != 0) {
-            emb_paste_confirm_step = 2;
+            emb_paste_confirm_step = PASTE_CONFIRM_SAVE_AND_LEAVE;
         } else {
-            emb_paste_confirm_step = 4;
+            emb_paste_confirm_step = PASTE_CONFIRM_LEAVE;
         }
     }
 
-    if (PAD_BIT(pad_buttons[emb_paste_state.port].pressed.buttons, 10)) {
-        if (emb_paste_record.emblems[emb_paste_state.emblem_index].flags & 0x80000000) {
-            if ((emb_paste_state.prev_state & 0x20000000) && (s32)emb_paste_state.answer_yes != 0) {
+    if (PAD_BIT(pad_buttons[emb_paste_state.port].pressed.buttons, PAD_X)) {
+        if (emb_paste_record.emblems[emb_paste_state.emblem_index].flags & EMBLEM_IN_USE) {
+            if ((emb_paste_state.prev_state & PASTE_CONFIRM_REMOVE) && (s32)emb_paste_state.answer_yes != 0) {
                 emb_paste_record.entrant.emblem_count = count_used(&emb_paste_record);
-                sound_se_play(0xA9010000);
+                sound_se_play(SE_MENU_MOVE);
                 mem_util_set(&emb_paste_record.emblems[emb_paste_state.emblem_index], 0, sizeof(MachineEmblem));
                 mem_util_set(&emb_paste_work_record.emblems[emb_paste_state.emblem_index], 0, sizeof(MachineEmblem));
                 emb_projection_init(&emb_paste_projection_work, 1);
                 emb_paste_state.changed[emb_paste_state.emblem_index] = 1;
             } else {
                 emb_paste_state.prev_state = emb_paste_state.state;
-                emb_paste_state.state = 0x20000000;
+                emb_paste_state.state = PASTE_CONFIRM_REMOVE;
             }
         }
         emb_paste_state.answer_yes = 0;
@@ -1412,28 +1408,27 @@ void emb_paste_update_select_place(void) {
 }
 
 void emb_paste_update_select_part(void) {
-    if (PAD_BIT(pad_buttons[emb_paste_state.port].pressed.buttons, 4)) {
+    if (PAD_BIT(pad_buttons[emb_paste_state.port].pressed.buttons, PAD_Z)) {
         emb_paste_state.prev_state = emb_paste_state.state;
-        emb_paste_state.state = 0x01000000;
+        emb_paste_state.state = PASTE_PREVIEW;
     }
     /* step part_index down or up, wrapping at emb_paste_record.entrant.part_count */
-    if (PAD_BIT(pad_buttons[emb_paste_state.port].repeat.buttons, 3) || PAD_BIT(pad_buttons[emb_paste_state.port].repeat.analog, 3)) {
+    if (PAD_BIT(pad_buttons[emb_paste_state.port].repeat.buttons, PAD_UP) || PAD_BIT(pad_buttons[emb_paste_state.port].repeat.analog, PAD_STICK_UP)) {
         emb_paste_state.part_index = (emb_paste_state.part_index - 1 + emb_paste_record.entrant.part_count) %
                                           emb_paste_record.entrant.part_count;
-        sound_se_play(0xA9010000);
+        sound_se_play(SE_MENU_MOVE);
     }
-    if (PAD_BIT(pad_buttons[emb_paste_state.port].repeat.buttons, 2) || PAD_BIT(pad_buttons[emb_paste_state.port].repeat.analog, 2)) {
+    if (PAD_BIT(pad_buttons[emb_paste_state.port].repeat.buttons, PAD_DOWN) || PAD_BIT(pad_buttons[emb_paste_state.port].repeat.analog, PAD_STICK_DOWN)) {
         emb_paste_state.part_index = (emb_paste_state.part_index + 1) % emb_paste_record.entrant.part_count;
-        sound_se_play(0xA9010000);
+        sound_se_play(SE_MENU_MOVE);
     }
     emb_paste_state.part_index = emb_paste_state.part_index > emb_paste_record.entrant.part_count - 1 ? 0
                                       : emb_paste_state.part_index < 0 ? emb_paste_record.entrant.part_count - 1
                                                                              : emb_paste_state.part_index;
-    if (PAD_BIT(pad_buttons[emb_paste_state.port].pressed.buttons, 8)) {
-        sound_se_play(0xA9010100);
-        emb_paste_state.state = 0x08000000;
-        /* MWCC intrinsic __rlwnm: no C form emits retail's rlwnm (measured; owner 2026-12-04). */
-        if (PPC_RLWNM(emb_paste_car->flags, 6, 31, 31)) {
+    if (PAD_BIT(pad_buttons[emb_paste_state.port].pressed.buttons, PAD_A)) {
+        sound_se_play(SE_MENU_DECIDE);
+        emb_paste_state.state = PASTE_SELECT_EMBLEM;
+        if (BIT_TEST_MSB(emb_paste_car->flags, 5)) {
             emb_paste_get_facing_mask_params(5, emb_paste_state.part_index,
                        emb_paste_garage[emb_paste_state.garage_slot].parts[emb_paste_state.part_index].id,
                        &emb_paste_work_record.emblems[emb_paste_state.emblem_index].facing_mask_scale,
@@ -1444,9 +1439,9 @@ void emb_paste_update_select_part(void) {
                        &emb_paste_work_record.emblems[emb_paste_state.emblem_index].facing_mask_offset);
         }
     }
-    if (PAD_BIT(pad_buttons[emb_paste_state.port].pressed.buttons, 9)) {
-        sound_se_play(0xA9010200);
-        emb_paste_state.state = 0x40000000;
+    if (PAD_BIT(pad_buttons[emb_paste_state.port].pressed.buttons, PAD_B)) {
+        sound_se_play(SE_MENU_CANCEL);
+        emb_paste_state.state = PASTE_SELECT_PLACE;
     }
 }
 
@@ -1456,85 +1451,86 @@ static inline void emb_paste_set_state(PasteState *q, u32 state) {
  emb_paste_state.answer_yes = 0;
 }
 void emb_paste_update_remove_confirm(void) {
- if (PAD_BIT(pad_buttons[emb_paste_state.port].repeat.analog, 0) || PAD_BIT(pad_buttons[emb_paste_state.port].repeat.buttons, 0)) {
-  if ((s32)emb_paste_state.answer_yes == 0) sound_se_play(0xA9010000);
-  emb_paste_state.answer_yes = 1;
- }
- if (PAD_BIT(pad_buttons[emb_paste_state.port].repeat.analog, 1) || PAD_BIT(pad_buttons[emb_paste_state.port].repeat.buttons, 1)) {
-  if ((s32)emb_paste_state.answer_yes == 1) sound_se_play(0xA9010000);
-  emb_paste_state.answer_yes = 0;
- }
- if (PAD_BIT(pad_buttons[emb_paste_state.port].pressed.buttons, 9) || (PAD_BIT(pad_buttons[emb_paste_state.port].pressed.buttons, 8) && (s32)emb_paste_state.answer_yes == 0)) {
-  if (PAD_BIT(pad_buttons[emb_paste_state.port].pressed.buttons, 8))
-   sound_se_play(0xA9010100);
-  else sound_se_play(0xA9010200);
-  emb_paste_state.answer_yes = 0;
-  emb_paste_state.state = 0x40000000;
- }
- if (PAD_BIT(pad_buttons[emb_paste_state.port].pressed.buttons, 8) && (s32)emb_paste_state.answer_yes != 0) {
-  sound_se_play(0xA9010100);
-  if (emb_paste_record.emblems[emb_paste_state.emblem_index].flags & 0x80000000) emb_paste_state.changed[emb_paste_state.emblem_index] = 1;
-  mem_util_set(&emb_paste_record.emblems[emb_paste_state.emblem_index], 0, sizeof(MachineEmblem));
-  mem_util_set(&emb_paste_work_record.emblems[emb_paste_state.emblem_index], 0, sizeof(MachineEmblem));
-  emb_paste_set_state(&emb_paste_state, 0x40000000);
- }
+    if (PAD_BIT(pad_buttons[emb_paste_state.port].repeat.analog, PAD_STICK_LEFT) ||
+        PAD_BIT(pad_buttons[emb_paste_state.port].repeat.buttons, PAD_LEFT)) {
+        if ((s32)emb_paste_state.answer_yes == 0)
+            sound_se_play(SE_MENU_MOVE);
+        emb_paste_state.answer_yes = 1;
+    }
+    if (PAD_BIT(pad_buttons[emb_paste_state.port].repeat.analog, PAD_STICK_RIGHT) ||
+        PAD_BIT(pad_buttons[emb_paste_state.port].repeat.buttons, PAD_RIGHT)) {
+        if ((s32)emb_paste_state.answer_yes == 1)
+            sound_se_play(SE_MENU_MOVE);
+        emb_paste_state.answer_yes = 0;
+    }
+    if (PAD_BIT(pad_buttons[emb_paste_state.port].pressed.buttons, PAD_B) ||
+        (PAD_BIT(pad_buttons[emb_paste_state.port].pressed.buttons, PAD_A) && (s32)emb_paste_state.answer_yes == 0)) {
+        if (PAD_BIT(pad_buttons[emb_paste_state.port].pressed.buttons, PAD_A))
+            sound_se_play(SE_MENU_DECIDE);
+        else
+            sound_se_play(SE_MENU_CANCEL);
+        emb_paste_state.answer_yes = 0;
+        emb_paste_state.state = PASTE_SELECT_PLACE;
+    }
+    if (PAD_BIT(pad_buttons[emb_paste_state.port].pressed.buttons, PAD_A) && (s32)emb_paste_state.answer_yes != 0) {
+        sound_se_play(SE_MENU_DECIDE);
+        if (emb_paste_record.emblems[emb_paste_state.emblem_index].flags & EMBLEM_IN_USE)
+            emb_paste_state.changed[emb_paste_state.emblem_index] = 1;
+        mem_util_set(&emb_paste_record.emblems[emb_paste_state.emblem_index], 0, sizeof(MachineEmblem));
+        mem_util_set(&emb_paste_work_record.emblems[emb_paste_state.emblem_index], 0, sizeof(MachineEmblem));
+        emb_paste_set_state(&emb_paste_state, PASTE_SELECT_PLACE);
+    }
 }
 
-#define PAD pad_buttons[emb_paste_state.port]
-#define BANK emb_paste_emblem_banks[emb_paste_state.bank]
-#define ENTRY emb_paste_work_record.emblems[emb_paste_state.emblem_index]
-#undef CLAMP
-#define CLAMP(x, lo, hi) (((x) < (lo)) ? (lo) : (((x) > (hi)) ? (hi) : (x)))
-
 void emb_paste_update_select_emblem(void) {
-    if (emb_paste_state.bank_column + emb_paste_state.bank_scroll + 1 > BANK.count) {
-        emb_paste_state.bank_scroll = CLAMP_LOW_FIRST(emb_paste_state.bank_scroll - 1, 0, BANK.count - 1);
+    if (emb_paste_state.bank_column + emb_paste_state.bank_scroll + 1 > emb_paste_emblem_banks[emb_paste_state.bank].count) {
+        emb_paste_state.bank_scroll = CLAMP_LOW_FIRST(emb_paste_state.bank_scroll - 1, 0, emb_paste_emblem_banks[emb_paste_state.bank].count - 1);
     }
-    if (PAD_BIT(PAD.pressed.buttons, 4)) {
+    if (PAD_BIT(pad_buttons[emb_paste_state.port].pressed.buttons, PAD_Z)) {
         emb_paste_state.prev_state = emb_paste_state.state;
-        emb_paste_state.state = 0x1000000;
+        emb_paste_state.state = PASTE_PREVIEW;
     }
-    if (PAD_BIT(PAD.repeat.buttons, 0) || PAD_BIT(PAD.repeat.analog, 0)) {
+    if (PAD_BIT(pad_buttons[emb_paste_state.port].repeat.buttons, PAD_LEFT) || PAD_BIT(pad_buttons[emb_paste_state.port].repeat.analog, PAD_STICK_LEFT)) {
         if (emb_paste_state.bank_column == 0) {
             if (emb_paste_state.bank_scroll != 0) {
                 emb_paste_state.right_arrow_timer = 10;
                 emb_paste_state.left_arrow_timer = 0;
                 emb_paste_state.bank_scroll--;
-                sound_se_play(0xA9010000);
+                sound_se_play(SE_MENU_MOVE);
             }
         } else {
             emb_paste_state.bank_column--;
-            sound_se_play(0xA9010000);
+            sound_se_play(SE_MENU_MOVE);
         }
     }
-    if (PAD_BIT(PAD.repeat.buttons, 1) || PAD_BIT(PAD.repeat.analog, 1)) {
+    if (PAD_BIT(pad_buttons[emb_paste_state.port].repeat.buttons, PAD_RIGHT) || PAD_BIT(pad_buttons[emb_paste_state.port].repeat.analog, PAD_STICK_RIGHT)) {
         if (emb_paste_state.bank_column > 7) {
-            if (emb_paste_state.bank_scroll + 9 < BANK.count) {
+            if (emb_paste_state.bank_scroll + 9 < emb_paste_emblem_banks[emb_paste_state.bank].count) {
                 emb_paste_state.left_arrow_timer = 10;
                 emb_paste_state.right_arrow_timer = 0;
                 emb_paste_state.bank_scroll++;
-                sound_se_play(0xA9010000);
+                sound_se_play(SE_MENU_MOVE);
             }
         } else {
             emb_paste_state.bank_column++;
-            sound_se_play(0xA9010000);
+            sound_se_play(SE_MENU_MOVE);
         }
     }
-    if (PAD_BIT(PAD.repeat.analog, 8)) {
+    if (PAD_BIT(pad_buttons[emb_paste_state.port].repeat.analog, PAD_TRIGGER_L)) {
         emb_paste_state.bank = (emb_paste_state.bank + 2) % 3;
-        sound_se_play(0xA9010000);
+        sound_se_play(SE_MENU_MOVE);
     }
-    if (PAD_BIT(PAD.repeat.analog, 9)) {
+    if (PAD_BIT(pad_buttons[emb_paste_state.port].repeat.analog, PAD_TRIGGER_R)) {
         emb_paste_state.bank = (emb_paste_state.bank + 1) % 3;
-        sound_se_play(0xA9010000);
+        sound_se_play(SE_MENU_MOVE);
     }
-    if (PAD_BIT(PAD.pressed.buttons, 8)) {
-        if (BANK.images != NULL) {
-            if (BANK.images[emb_paste_state.bank_scroll + emb_paste_state.bank_column] != NULL && BANK.present[emb_paste_state.bank_scroll + emb_paste_state.bank_column] != 0) {
-                sound_se_play(0xA9010100);
+    if (PAD_BIT(pad_buttons[emb_paste_state.port].pressed.buttons, PAD_A)) {
+        if (emb_paste_emblem_banks[emb_paste_state.bank].images != NULL) {
+            if (emb_paste_emblem_banks[emb_paste_state.bank].images[emb_paste_state.bank_scroll + emb_paste_state.bank_column] != NULL && emb_paste_emblem_banks[emb_paste_state.bank].present[emb_paste_state.bank_scroll + emb_paste_state.bank_column] != 0) {
+                sound_se_play(SE_MENU_DECIDE);
                 emb_paste_state.prev_state = 0;
-                emb_paste_state.state = 0x2000000;
-                ENTRY.flags |= 0x80000000;
+                emb_paste_state.state = PASTE_APPLY;
+                emb_paste_work_record.emblems[emb_paste_state.emblem_index].flags |= EMBLEM_IN_USE;
                 emb_paste_camera.view.eye.z = 5.0f;
                 emb_paste_camera.view.eye.x = 0.0f;
                 emb_paste_camera.view.eye.y = 0.0f;
@@ -1549,59 +1545,52 @@ void emb_paste_update_select_emblem(void) {
                 emb_paste_emblem_view.view.target.z = 0.0f;
                 emb_paste_state.machine_rot.x = 0x3FFF;
                 emb_paste_state.machine_rot.y = 0;
-                ENTRY.rot = emb_paste_state.machine_rot;
-                ENTRY.size_x = ENTRY.size_y = 0.35f;
-                ENTRY.view = emb_paste_camera.view;
-                ENTRY.part = emb_paste_state.part_index;
-                mem_util_copy(ENTRY.image, BANK.images[emb_paste_state.bank_scroll + emb_paste_state.bank_column], 0x2000);
+                emb_paste_work_record.emblems[emb_paste_state.emblem_index].rot = emb_paste_state.machine_rot;
+                emb_paste_work_record.emblems[emb_paste_state.emblem_index].size_x = emb_paste_work_record.emblems[emb_paste_state.emblem_index].size_y = 0.35f;
+                emb_paste_work_record.emblems[emb_paste_state.emblem_index].view = emb_paste_camera.view;
+                emb_paste_work_record.emblems[emb_paste_state.emblem_index].part = emb_paste_state.part_index;
+                mem_util_copy(emb_paste_work_record.emblems[emb_paste_state.emblem_index].image, emb_paste_emblem_banks[emb_paste_state.bank].images[emb_paste_state.bank_scroll + emb_paste_state.bank_column], 0x2000);
                 emb_paste_copy_part_emblems(emb_paste_state.emblem_index, emb_paste_state.part_index, emb_paste_record.emblems, emb_paste_work_record.emblems);
             }
         }
     }
-    if (PAD_BIT(PAD.pressed.buttons, 9)) {
-        sound_se_play(0xA9010200);
-        /* MWCC intrinsic __rlwnm: no C form emits retail's rlwnm (measured; owner 2026-12-04). */
-        if (!PPC_RLWNM(emb_paste_record.flags, 2, 31, 31)) {
-            emb_paste_state.state = 0x40000000;
+    if (PAD_BIT(pad_buttons[emb_paste_state.port].pressed.buttons, PAD_B)) {
+        sound_se_play(SE_MENU_CANCEL);
+        if (!BIT_TEST_MSB(emb_paste_record.flags, 1 /* MACHINE_FROM_PARTS */)) {
+            emb_paste_state.state = PASTE_SELECT_PLACE;
         } else {
-            emb_paste_state.state = 0x10000000;
+            emb_paste_state.state = PASTE_SELECT_PART;
         }
     }
 }
-#undef PAD
-#undef BANK
-#undef ENTRY
 
 void emb_paste_update_overwrite_confirm(void) {
-    if (PAD_BIT(pad_buttons[emb_paste_state.port].repeat.analog, 0)) {
+    if (PAD_BIT(pad_buttons[emb_paste_state.port].repeat.analog, PAD_STICK_LEFT)) {
         emb_paste_state.answer_yes = 1;
-        sound_se_play(0xA9010000);
+        sound_se_play(SE_MENU_MOVE);
     }
-    if (PAD_BIT(pad_buttons[emb_paste_state.port].repeat.analog, 1)) {
+    if (PAD_BIT(pad_buttons[emb_paste_state.port].repeat.analog, PAD_STICK_RIGHT)) {
         emb_paste_state.answer_yes = 0;
-        sound_se_play(0xA9010000);
+        sound_se_play(SE_MENU_MOVE);
     }
-    if (PAD_BIT(pad_buttons[emb_paste_state.port].pressed.buttons, 9) || (PAD_BIT(pad_buttons[emb_paste_state.port].pressed.buttons, 8) && (s32)emb_paste_state.answer_yes == 0)) {
-        if (PAD_BIT(pad_buttons[emb_paste_state.port].pressed.buttons, 8)) {
-            sound_se_play(0xA9010100);
+    if (PAD_BIT(pad_buttons[emb_paste_state.port].pressed.buttons, PAD_B) || (PAD_BIT(pad_buttons[emb_paste_state.port].pressed.buttons, PAD_A) && (s32)emb_paste_state.answer_yes == 0)) {
+        if (PAD_BIT(pad_buttons[emb_paste_state.port].pressed.buttons, PAD_A)) {
+            sound_se_play(SE_MENU_DECIDE);
         } else {
-            sound_se_play(0xA9010200);
+            sound_se_play(SE_MENU_CANCEL);
         }
         emb_paste_state.changed[emb_paste_state.emblem_index] = 0;
-    } else if (PAD_BIT(pad_buttons[emb_paste_state.port].pressed.buttons, 8) && (s32)emb_paste_state.answer_yes != 0) {
-        sound_se_play(0xA9010100);
+    } else if (PAD_BIT(pad_buttons[emb_paste_state.port].pressed.buttons, PAD_A) && (s32)emb_paste_state.answer_yes != 0) {
+        sound_se_play(SE_MENU_DECIDE);
     }
 }
 
-
-#undef CLAMP
-#define CLAMP(v, lo, hi) ((v) < (lo) ? (lo) : ((v) > (hi) ? (hi) : (v)))
 
 static inline void emb_paste_update_emblem_count(void) {
     s16 i;
     s16 n = 0;
     for (i = 0; i < 4; i++) {
-        if (emb_paste_record.emblems[i].flags & 0x80000000) {
+        if (emb_paste_record.emblems[i].flags & EMBLEM_IN_USE) {
             n++;
         }
     }
@@ -1619,10 +1608,9 @@ void emb_paste_update_apply(void) {
 
     cur = &emb_paste_record.emblems[emb_paste_state.emblem_index];
     work = &emb_paste_work_record.emblems[emb_paste_state.emblem_index];
-    /* MWCC intrinsic __rlwnm: no C form emits retail's rlwnm (measured; owner 2026-12-04). */
-    active = PPC_RLWNM(cur->flags, 1, 31, 31);
+    active = BIT_TEST_MSB(cur->flags, 0);
 
-    if (PPC_RLWNM(emb_paste_state.prev_state, 8, 31, 31) && emb_paste_blend < 1.0f) {
+    if (BIT_TEST_MSB(emb_paste_state.prev_state, 7 /* PASTE_PREVIEW */) && emb_paste_blend < 1.0f) {
         emb_paste_state.machine_rot.x = emb_paste_state.machine_rot.x + emb_paste_blend * (emb_paste_rot_target.x - emb_paste_state.machine_rot.x);
         emb_paste_state.machine_rot.y = emb_paste_state.machine_rot.y + emb_paste_blend * (emb_paste_rot_target.y - emb_paste_state.machine_rot.y);
         emb_paste_camera.view.eye.z = emb_paste_camera.view.eye.z + emb_paste_blend * (emb_paste_camera_target.view.eye.z - emb_paste_camera.view.eye.z);
@@ -1634,48 +1622,48 @@ void emb_paste_update_apply(void) {
         return;
     }
 
-    if ((pad_buttons[emb_paste_state.port].pressed.buttons >> 4) & 1) {
+    if ((pad_buttons[emb_paste_state.port].pressed.buttons >> PAD_Z) & 1) {
         emb_paste_blend = 0.0f;
         emb_paste_state.prev_state = emb_paste_state.state;
-        emb_paste_state.state = 0x1000000;
+        emb_paste_state.state = PASTE_PREVIEW;
         emb_paste_camera_target = emb_paste_camera;
         emb_paste_rot_target = emb_paste_state.machine_rot;
         return;
     }
 
     emb_paste_update_camera();
-    if ((pad_buttons[emb_paste_state.port].pressed.buttons >> 8) & 1) {
-        sound_se_play(0xA9010100);
+    if ((pad_buttons[emb_paste_state.port].pressed.buttons >> PAD_A) & 1) {
+        sound_se_play(SE_MENU_DECIDE);
         if (active) {
             mem_util_set(cur, 0, sizeof(MachineEmblem));
             emb_paste_update_emblem_count();
         } else {
-            cur->flags = 0x80000000;
+            cur->flags = EMBLEM_IN_USE;
             mem_util_copy(cur, work, sizeof(MachineEmblem));
             emb_paste_update_emblem_count();
         }
     }
 
-    if ((pad_buttons[emb_paste_state.port].pressed.buttons >> 9) & 1) {
+    if ((pad_buttons[emb_paste_state.port].pressed.buttons >> PAD_B) & 1) {
         MachineEmblem *saved = &emb_paste_garage[emb_paste_state.garage_slot].emblems[emb_paste_state.emblem_index];
-        sound_se_play(0xA9010200);
+        sound_se_play(SE_MENU_CANCEL);
         if (active) {
             mem_util_set(cur, 0, sizeof(MachineEmblem));
             emb_paste_state.changed[emb_paste_state.emblem_index] = 0;
             mem_util_copy(cur, work, sizeof(MachineEmblem));
-            cur->flags |= 0x80000000;
-            emb_paste_state.state = 0x40000000;
+            cur->flags |= EMBLEM_IN_USE;
+            emb_paste_state.state = PASTE_SELECT_PLACE;
             emb_paste_state.changed[emb_paste_state.emblem_index] = 1;
             emb_paste_update_emblem_count();
         } else {
             mem_util_set(work, 0, sizeof(MachineEmblem));
             mem_util_set(cur, 0, sizeof(MachineEmblem));
-            if (saved->flags & 0x80000000) {
+            if (saved->flags & EMBLEM_IN_USE) {
                 emb_paste_state.changed[emb_paste_state.emblem_index] = 1;
-                emb_paste_state.state = 0x40000000;
+                emb_paste_state.state = PASTE_SELECT_PLACE;
             } else {
                 emb_paste_state.changed[emb_paste_state.emblem_index] = 0;
-                emb_paste_state.state = 0x8000000;
+                emb_paste_state.state = PASTE_SELECT_EMBLEM;
             }
             camera_setup_view_mtx((void *)&emb_paste_emblem_view);
         }
@@ -1687,10 +1675,10 @@ void emb_paste_update_apply(void) {
         step = 0.0f;
         held = emb_paste_state.size_hold;
         dir = 0;
-        if (PAD_BIT(pad_buttons[emb_paste_state.port].held.buttons, 10)) {
+        if (PAD_BIT(pad_buttons[emb_paste_state.port].held.buttons, PAD_X)) {
             dir = 1;
         }
-        if (PAD_BIT(pad_buttons[emb_paste_state.port].held.buttons, 11)) {
+        if (PAD_BIT(pad_buttons[emb_paste_state.port].held.buttons, PAD_Y)) {
             dir = -1;
         }
         if (dir) {
@@ -1717,8 +1705,6 @@ void emb_paste_update_apply(void) {
     }
 }
 
-#define RECORD_SIZE sizeof(MachineRecord)
-
 
 void emb_paste_update_save(void) {
     s32 idx;
@@ -1730,68 +1716,68 @@ void emb_paste_update_save(void) {
     if (custom_memcard_is_busy() != 0) {
         return;
     }
-    if (emb_paste_confirm_step != 0) {
+    if (emb_paste_confirm_step != PASTE_CONFIRM_NONE) {
         idx = customize_state.controller;
-        if (emb_paste_confirm_step == 4) {
-            emb_paste_confirm_step = 0;
-            emb_paste_state.state |= 0x800000;
+        if (emb_paste_confirm_step == PASTE_CONFIRM_LEAVE) {
+            emb_paste_confirm_step = PASTE_CONFIRM_NONE;
+            emb_paste_state.state |= PASTE_FINISH;
             return;
         }
-        if ((pad_buttons[idx].repeat.buttons & 1) || (pad_buttons[idx].repeat.analog & 1)) {
+        if ((pad_buttons[idx].repeat.buttons & (1 << PAD_LEFT)) || (pad_buttons[idx].repeat.analog & (1 << PAD_STICK_LEFT))) {
             emb_paste_dialog_no_selected = 0;
-            sound_se_play(0xA9011300);
+            sound_se_play(SE_DIALOG_MOVE);
         }
-        if (((pad_buttons[idx].repeat.buttons >> 1) & 1) || ((pad_buttons[idx].repeat.analog >> 1) & 1)) {
+        if (((pad_buttons[idx].repeat.buttons >> PAD_RIGHT) & 1) || ((pad_buttons[idx].repeat.analog >> PAD_STICK_RIGHT) & 1)) {
             emb_paste_dialog_no_selected = 1;
-            sound_se_play(0xA9011300);
+            sound_se_play(SE_DIALOG_MOVE);
         }
         btn = &pad_buttons[idx].pressed.buttons;
-        if ((*btn >> 9) & 1) {
+        if ((*btn >> PAD_B) & 1) {
             emb_paste_dialog_no_selected = 1;
         }
         v = *btn;
         if (((v >> 8) & 1) || ((v >> 9) & 1)) {
-            if (emb_paste_confirm_step == 1) {
+            if (emb_paste_confirm_step == PASTE_CONFIRM_SAVE) {
                 if (emb_paste_dialog_no_selected == 0) {
-                    sound_se_play(0xA9010100);
-                    emb_paste_state_after_save = 0x40000000;
+                    sound_se_play(SE_MENU_DECIDE);
+                    emb_paste_state_after_save = PASTE_SELECT_PLACE;
                 } else {
-                    sound_se_play(0xA9010200);
-                    emb_paste_state.state = 0x40000000;
+                    sound_se_play(SE_MENU_CANCEL);
+                    emb_paste_state.state = PASTE_SELECT_PLACE;
                 }
-                emb_paste_confirm_step = 0;
-            } else if (emb_paste_confirm_step == 2) {
+                emb_paste_confirm_step = PASTE_CONFIRM_NONE;
+            } else if (emb_paste_confirm_step == PASTE_CONFIRM_SAVE_AND_LEAVE) {
                 if (emb_paste_dialog_no_selected == 0) {
-                    sound_se_play(0xA9010100);
-                    emb_paste_state_after_save = 0x800000;
-                    emb_paste_confirm_step = 0;
+                    sound_se_play(SE_MENU_DECIDE);
+                    emb_paste_state_after_save = PASTE_FINISH;
+                    emb_paste_confirm_step = PASTE_CONFIRM_NONE;
                 } else {
-                    sound_se_play(0xA9010200);
-                    emb_paste_confirm_step = 3;
+                    sound_se_play(SE_MENU_CANCEL);
+                    emb_paste_confirm_step = PASTE_CONFIRM_DISCARD;
                 }
-            } else if (emb_paste_confirm_step == 3) {
+            } else if (emb_paste_confirm_step == PASTE_CONFIRM_DISCARD) {
                 if (emb_paste_dialog_no_selected == 0) {
-                    sound_se_play(0xA9010100);
-                    emb_paste_state.state |= 0x800000;
+                    sound_se_play(SE_MENU_DECIDE);
+                    emb_paste_state.state |= PASTE_FINISH;
                 } else {
-                    sound_se_play(0xA9010200);
-                    emb_paste_state.state = 0x40000000;
+                    sound_se_play(SE_MENU_CANCEL);
+                    emb_paste_state.state = PASTE_SELECT_PLACE;
                 }
-                emb_paste_confirm_step = 0;
+                emb_paste_confirm_step = PASTE_CONFIRM_NONE;
             }
         } else {
             customize_draw_dialog_panel();
             customize_draw_dialog_yes_no(&emb_paste_dialog_no_selected);
-            if (emb_paste_confirm_step == 1) {
+            if (emb_paste_confirm_step == PASTE_CONFIRM_SAVE) {
                 customize_draw_dialog_text(0xDC, emb_paste_confirm_save_texts[main_language]);
-            } else if (emb_paste_confirm_step == 2) {
+            } else if (emb_paste_confirm_step == PASTE_CONFIRM_SAVE_AND_LEAVE) {
                 customize_draw_dialog_text(0xDC, emb_paste_confirm_save_return_texts[main_language]);
-            } else if (emb_paste_confirm_step == 3) {
+            } else if (emb_paste_confirm_step == PASTE_CONFIRM_DISCARD) {
                 customize_draw_dialog_text(0xDC, emb_paste_confirm_discard_texts[main_language]);
             }
         }
     } else if (emb_paste_save_started == 0) {
-        mem_util_copy(&emb_paste_work_record, &emb_paste_garage[emb_paste_state.garage_slot], RECORD_SIZE);
+        mem_util_copy(&emb_paste_work_record, &emb_paste_garage[emb_paste_state.garage_slot], sizeof(MachineRecord));
         count = count_used(&emb_paste_record);
         emb_paste_garage[emb_paste_state.garage_slot].entrant.emblem_count = count;
         emb_paste_record.entrant.emblem_count = count;
@@ -1804,7 +1790,7 @@ void emb_paste_update_save(void) {
         emb_paste_save_started = 1;
     } else if (emb_paste_save_polled != 0) {
         if (memcard_has_error() != 0) {
-            mem_util_copy(&emb_paste_garage[emb_paste_state.garage_slot], &emb_paste_work_record, RECORD_SIZE);
+            mem_util_copy(&emb_paste_garage[emb_paste_state.garage_slot], &emb_paste_work_record, sizeof(MachineRecord));
         } else {
             emb_paste_clear_changes();
         }
@@ -1812,7 +1798,7 @@ void emb_paste_update_save(void) {
         emb_paste_save_started = 0;
         emb_paste_save_polled = 0;
         if (emb_paste_state_after_save == 0x800000) {
-            emb_paste_state.state |= 0x800000;
+            emb_paste_state.state |= PASTE_FINISH;
         } else {
             emb_paste_state.state = emb_paste_state_after_save;
         }
@@ -1824,7 +1810,7 @@ void emb_paste_update_save(void) {
 
 void emb_paste_update_finish(void) {
     if (emb_paste_state.slide_timer == 0xf) {
-        fade_begin(0, 0xf, emb_paste_state.draw_event_manager);
+        fade_begin(SCREEN_FADE_OUT, 0xf, emb_paste_state.draw_event_manager);
     } else if (emb_paste_state.slide_timer == 0) {
         emb_projection_disable_draw();
         if (emb_paste_pending_submode != -1) {
@@ -1845,10 +1831,10 @@ void emb_paste_update_preview(void) {
     emb_paste_update_camera();
     /* pad_buttons is four 0x14-byte pad records; step over the button words (10 u16 per record). */
     p = &pad_buttons[0].pressed.buttons;
-    if (PAD_BIT(p[emb_paste_state.port * 10], 4) || PAD_BIT(p[emb_paste_state.port * 10], 9)) {
-        sound_se_play(0xa9010200);
+    if (PAD_BIT(p[emb_paste_state.port * 10], PAD_Z) || PAD_BIT(p[emb_paste_state.port * 10], PAD_B)) {
+        sound_se_play(SE_MENU_CANCEL);
         emb_paste_state.state = emb_paste_state.prev_state;
-        emb_paste_state.prev_state = 0x1000000;
+        emb_paste_state.prev_state = PASTE_PREVIEW;
     }
 }
 
@@ -1876,7 +1862,7 @@ void emb_paste_copy_part_emblems(s16 skip_index, s16 part, MachineEmblem *src, M
     for (i = 0; i < 4; i++) {
         if (skip_index != i) {
             if (src[i].part == part) {
-                if (src[i].flags & 0x80000000) {
+                if (src[i].flags & EMBLEM_IN_USE) {
                     mem_util_copy(&dst[i], &src[i], sizeof(MachineEmblem));
                 }
             } else {
@@ -1885,10 +1871,6 @@ void emb_paste_copy_part_emblems(s16 skip_index, s16 part, MachineEmblem *src, M
         }
     }
 }
-
-
-#undef CLAMP
-#define CLAMP(v, lo, hi) ((v) < (lo) ? (lo) : ((v) > (hi) ? (hi) : (v)))
 
 
 /* REVIEW NOTE: F-Zero AX (disc GFZJ8P Rev C, fzD.customize.rel 0x9001BFEC) does not call the vector setter in its version of
@@ -1947,10 +1929,9 @@ void emb_paste_update_camera(void) {
     }
     rate += 0.1f;
 
-    /* MWCC intrinsic __rlwnm: no C form emits retail's rlwnm (measured; owner 2026-12-04). */
-    if (PPC_RLWNM(emb_paste_state.state, 7, 31, 31)) {
+    if (BIT_TEST_MSB(emb_paste_state.state, 6 /* PASTE_APPLY */)) {
         emb_paste_camera.view.eye.z = CLAMP_LOW_FIRST(emb_paste_camera.view.eye.z + trigger * rate, 4.5f, 7.0f);
-    } else if (PPC_RLWNM(emb_paste_state.state, 8, 31, 31)) {
+    } else if (BIT_TEST_MSB(emb_paste_state.state, 7 /* PASTE_PREVIEW */)) {
         emb_paste_camera.view.eye.z = CLAMP_LOW_FIRST(emb_paste_camera.view.eye.z + trigger * rate, 4.5f, 10.0f);
     }
 
@@ -1993,7 +1974,7 @@ void emb_paste_update_camera(void) {
     vec_set_xyz(&emb_paste_emblem_view.view.eye, pos.x, pos.y, 5.0f);
 }
 
-void emb_paste_set_event_managers(void *main_event_manager, void *draw_event_manager) {
+void emb_paste_set_event_managers(TaskManager *main_event_manager, TaskManager *draw_event_manager) {
     emb_paste_state.draw_event_manager = draw_event_manager;
     emb_paste_state.main_event_manager = main_event_manager;
     emb_projection_init(&emb_paste_projection_work, 1);
@@ -2014,31 +1995,30 @@ char *emb_paste_get_state_text(s32 language, u32 state) {
     return emb_paste_state_texts[PPC_CNTLZW(state)][language];
 }
 
-#define CUR (emb_paste_garage[emb_paste_state.garage_slot])
 void emb_paste_init(void) {
     u8 buffer1[0x2000] __attribute__((aligned(32)));
     u8 buffer2[0x2000] __attribute__((aligned(32)));
     LoadHandle file1;
     LoadHandle file2;
     static char *emb_paste_sample_paths[6] = {"./emblem/sample.bin", "./emblem/sample.bin", "./emblem/sample.bin",
-                                       "./emblem/sample.bin", "./emblem/sample.bin", "./emblem/sample.bin"};
+        "./emblem/sample.bin", "./emblem/sample.bin", "./emblem/sample.bin"};
     static char *emb_paste_chara_paths[6] = {"./emblem/chara.bin", "./emblem/chara.bin", "./emblem/chara.bin",
-                                       "./emblem/chara.bin", "./emblem/chara.bin", "./emblem/chara.bin"};
+        "./emblem/chara.bin", "./emblem/chara.bin", "./emblem/chara.bin"};
     Vec3 pos = {0.0f, 0.0f, 5.0f};
     Vec3 target = {0.0f, 0.0f, 0.0f};
     Vec3 up = {0.0f, 1.0f, 0.0f};
     PartSelection parts;
-    
+
     s8 lod_mask;
     u8 i, j;
     s32 oldCount;
     s32 count;
     u32 size;
 
-    fade_begin(1, 15, emb_paste_state.draw_event_manager);
+    fade_begin(SCREEN_FADE_IN, 15, emb_paste_state.draw_event_manager);
     sound_bgm_play_new(sound_streams->bgm, 8);
-    mem_util_copy(&emb_paste_record, &CUR, sizeof(MachineRecord));
-    mem_util_copy(&emb_paste_work_record, &CUR, sizeof(MachineRecord));
+    mem_util_copy(&emb_paste_record, &emb_paste_garage[emb_paste_state.garage_slot], sizeof(MachineRecord));
+    mem_util_copy(&emb_paste_work_record, &emb_paste_garage[emb_paste_state.garage_slot], sizeof(MachineRecord));
     emb_paste_camera.view.eye = pos;
     emb_paste_emblem_view.view.target = target;
     emb_paste_camera.view.target = target;
@@ -2061,7 +2041,7 @@ void emb_paste_init(void) {
     emb_paste_state.disp_event = -1;
     emb_paste_state.bank_scroll = 0;
     emb_paste_state.cleared_word = 0;
-    emb_paste_state.state = 0x80000000;
+    emb_paste_state.state = PASTE_LOAD;
     emb_paste_state.right_arrow_timer = 10;
     emb_paste_state.left_arrow_timer = 10;
     emb_paste_state.bank = 2;
@@ -2079,45 +2059,43 @@ void emb_paste_init(void) {
     emb_paste_state.disp_event = event_set("emblem_paste_disp", emblem_paste_disp, 0, 6);
     emb_paste_car = alloc_from_heap(__OSCurrHeap, sizeof(Car), "emb_paste_editor.c", VERSION_SELECT(0xA3B, 0xA81, 0xA20));
     mem_util_set(emb_paste_car, 0, sizeof(Car));
-    if (!(CUR.flags & 0x40000000)) {
-        emb_paste_state.car_archive = car_load_from_archive(CUR.entrant.car, 0, 0, emb_paste_car);
-        lod_mask = 1;
-        if (CUR.car == CAR_FSTING) {
-            CUR.entrant.part_count = 2;
+    if (!(emb_paste_garage[emb_paste_state.garage_slot].flags & MACHINE_FROM_PARTS)) {
+        emb_paste_state.car_archive = car_load_from_archive(emb_paste_garage[emb_paste_state.garage_slot].entrant.car, 0, 0, emb_paste_car);
+        lod_mask = 1 << CARLOD_HI;
+        if (emb_paste_garage[emb_paste_state.garage_slot].car == CAR_FSTING) {
+            emb_paste_garage[emb_paste_state.garage_slot].entrant.part_count = 2;
             emb_paste_record.entrant.part_count = 2;
-        } else if (CUR.car == CAR_RAINP) {
-            CUR.entrant.part_count = 3;
+        } else if (emb_paste_garage[emb_paste_state.garage_slot].car == CAR_RAINP) {
+            emb_paste_garage[emb_paste_state.garage_slot].entrant.part_count = 3;
             emb_paste_record.entrant.part_count = 3;
         } else {
-            CUR.entrant.part_count = 1;
+            emb_paste_garage[emb_paste_state.garage_slot].entrant.part_count = 1;
             emb_paste_record.entrant.part_count = 1;
         }
         for (i = 0; i < 4; i++) {
-            emb_paste_get_facing_mask_params(0, (u8)CUR.emblems[i].part, CUR.car, &CUR.emblems[i].facing_mask_scale, &CUR.emblems[i].facing_mask_offset);
-            emb_paste_record.emblems[i].facing_mask_scale = CUR.emblems[i].facing_mask_scale;
-            emb_paste_record.emblems[i].facing_mask_offset = CUR.emblems[i].facing_mask_offset;
-            emb_paste_work_record.emblems[i].facing_mask_scale = CUR.emblems[i].facing_mask_scale;
-            emb_paste_work_record.emblems[i].facing_mask_offset = CUR.emblems[i].facing_mask_offset;
+            emb_paste_get_facing_mask_params(0, (u8)emb_paste_garage[emb_paste_state.garage_slot].emblems[i].part, emb_paste_garage[emb_paste_state.garage_slot].car, &emb_paste_garage[emb_paste_state.garage_slot].emblems[i].facing_mask_scale, &emb_paste_garage[emb_paste_state.garage_slot].emblems[i].facing_mask_offset);
+            emb_paste_record.emblems[i].facing_mask_scale = emb_paste_garage[emb_paste_state.garage_slot].emblems[i].facing_mask_scale;
+            emb_paste_record.emblems[i].facing_mask_offset = emb_paste_garage[emb_paste_state.garage_slot].emblems[i].facing_mask_offset;
+            emb_paste_work_record.emblems[i].facing_mask_scale = emb_paste_garage[emb_paste_state.garage_slot].emblems[i].facing_mask_scale;
+            emb_paste_work_record.emblems[i].facing_mask_offset = emb_paste_garage[emb_paste_state.garage_slot].emblems[i].facing_mask_offset;
         }
     } else {
         emb_paste_part_models = alloc_from_heap(__OSCurrHeap, sizeof(MachineParts), "emb_paste_editor.c", VERSION_SELECT(0xA5F, 0xAA5, 0xA44));
         mem_util_set(emb_paste_part_models, 0, sizeof(MachineParts));
         mem_util_set(&parts, 0, sizeof(parts));
-        {
-            for (j = 0; j < 3; j++) {
-                parts.indices[j] = CUR.parts[j].id;
-            }
-            parts.lod_mask = 1;
-            lod_mask = 1;
-            parts_load_cars(&parts, emb_paste_part_models, 1);
+        for (j = 0; j < 3; j++) {
+            parts.indices[j] = emb_paste_garage[emb_paste_state.garage_slot].parts[j].id;
         }
+        parts.lod_mask = 1 << CARLOD_HI;
+        lod_mask = 1 << CARLOD_HI;
+        parts_load_cars(&parts, emb_paste_part_models, 1);
         emb_paste_car->parts = emb_paste_part_models;
-        emb_paste_car->flags |= 0x04000000;
+        emb_paste_car->flags |= CAR_FLAG_CUSTOM;
         for (i = 0; i < 4; i++) {
-            emb_paste_get_facing_mask_params(5, (u8)CUR.emblems[i].part, CUR.parts[CUR.emblems[i].part].id, &CUR.emblems[i].facing_mask_scale, &CUR.emblems[i].facing_mask_offset);
+            emb_paste_get_facing_mask_params(5, (u8)emb_paste_garage[emb_paste_state.garage_slot].emblems[i].part, emb_paste_garage[emb_paste_state.garage_slot].parts[emb_paste_garage[emb_paste_state.garage_slot].emblems[i].part].id, &emb_paste_garage[emb_paste_state.garage_slot].emblems[i].facing_mask_scale, &emb_paste_garage[emb_paste_state.garage_slot].emblems[i].facing_mask_offset);
         }
     }
-    emb_paste_emblem_models = car_load_emblem_models(&CUR, lod_mask);
+    emb_paste_emblem_models = car_load_emblem_models(&emb_paste_garage[emb_paste_state.garage_slot], lod_mask);
     emb_paste_car->emblem_models = emb_paste_emblem_models;
     emb_paste_projection_work.count = 4;
     emb_paste_projection_work.car = emb_paste_car;
@@ -2125,7 +2103,7 @@ void emb_paste_init(void) {
     emb_paste_projection_work.render = emb_projection_draw_depth_part;
     emb_paste_projection_work.draw = emb_projection_draw_part_placed;
     emb_paste_projection_work.should_skip = 0;
-    emb_paste_projection_work.flags = 0x20000000;
+    emb_paste_projection_work.flags = PROJECTION_ALWAYS;
     for (i = 0; i < 2; i++) {
         emb_paste_emblem_banks[i].images = alloc_from_heap(__OSCurrHeap, 0x80 * sizeof(void *), "emb_paste_editor.c", VERSION_SELECT(0xA87, 0xACD, 0xA6C));
         emb_paste_emblem_banks[i].present = alloc_from_heap(__OSCurrHeap, 0x80, "emb_paste_editor.c", VERSION_SELECT(0xA88, 0xACE, 0xA6D));
@@ -2182,20 +2160,19 @@ void emb_paste_init(void) {
         }
         load_close(&file2);
     }
-    emb_paste_confirm_step = 0;
+    emb_paste_confirm_step = PASTE_CONFIRM_NONE;
 }
-#undef CUR
 
 void emb_paste_main(void) {
     emb_paste_state_funcs[PPC_CNTLZW(emb_paste_state.state)].update();
 
-    if (!(emb_paste_state.state & 0x80000000)) {
-        if (emb_paste_state.state & 0x2000000) {
+    if (!(emb_paste_state.state & PASTE_LOAD)) {
+        if (emb_paste_state.state & PASTE_APPLY) {
             s32 v = emb_paste_state.slide_timer - 1;
 
             emb_paste_state.slide_timer = CLAMP_LOW_FIRST(v, -15, 30);
-        } else if (emb_paste_state.state & 0x1000000) {
-            if (emb_paste_state.prev_state & 0x2000000) {
+        } else if (emb_paste_state.state & PASTE_PREVIEW) {
+            if (emb_paste_state.prev_state & PASTE_APPLY) {
                 s32 v = emb_paste_state.slide_timer + 1;
 
                 emb_paste_state.slide_timer = CLAMP_LOW_FIRST(v, -15, 0);
@@ -2204,21 +2181,21 @@ void emb_paste_main(void) {
 
                 emb_paste_state.slide_timer = CLAMP_LOW_FIRST(v, 0, 30);
             }
-        } else if (emb_paste_state.state & 0x400000) {
+        } else if (emb_paste_state.state & PASTE_SAVE) {
             s32 v = emb_paste_state.slide_timer - 1;
 
             emb_paste_state.slide_timer = CLAMP_LOW_FIRST(v, 0, 30);
-        } else if (!(emb_paste_state.state & 0x800000)) {
+        } else if (!(emb_paste_state.state & PASTE_FINISH)) {
             s32 v = emb_paste_state.slide_timer + 1;
 
             emb_paste_state.slide_timer = CLAMP_LOW_FIRST(v, -15, 30);
         }
 
-        if (emb_paste_state.state & 0x40000000) {
+        if (emb_paste_state.state & PASTE_SELECT_PLACE) {
             s32 v = emb_paste_state.confirm_timer - 1;
 
             emb_paste_state.confirm_timer = CLAMP_LOW_FIRST(v, 0, 10);
-        } else if (emb_paste_state.state & 0x20000000) {
+        } else if (emb_paste_state.state & PASTE_CONFIRM_REMOVE) {
             s32 v = emb_paste_state.confirm_timer + 1;
 
             emb_paste_state.confirm_timer = CLAMP_LOW_FIRST(v, 0, 10);
@@ -2242,7 +2219,7 @@ void emb_paste_exit(void) {
     emb_paste_camera.roll = 0;
     camera_setup_view_mtx((void *)&emb_paste_camera);
 
-    if (emb_paste_car->flags & 0x04000000) {
+    if (emb_paste_car->flags & CAR_FLAG_CUSTOM) {
         parts_free_cars(emb_paste_car->parts, 1);
         car_free_emblem_models(emb_paste_car);
         alloc_free_to_heap(__OSCurrHeap, emb_paste_car->parts, "emb_paste_editor.c", VERSION_SELECT(0xB46, 0xB8C, 0xB2B));
@@ -2292,7 +2269,7 @@ void emb_paste_get_part_bounds(Car *self, u8 index, Vec3 *lo, Vec3 *hi) {
     PasteBounds *bounds;
     u8 kind;
 
-    if (self->flags & 0x04000000) {
+    if (self->flags & CAR_FLAG_CUSTOM) {
         bounds = emb_paste_part_bounds;
         bounds += (u8)self->parts[index].index;
         *lo = bounds->lo;
@@ -2301,7 +2278,7 @@ void emb_paste_get_part_bounds(Car *self, u8 index, Vec3 *lo, Vec3 *hi) {
     }
 
     kind = self->kind;
-    if (kind == 4) {
+    if (kind == CAR_FSTING) {
         if (index != 0) {
             bounds = &emb_paste_car_bounds[43];
             *lo = bounds->lo;
@@ -2314,7 +2291,7 @@ void emb_paste_get_part_bounds(Car *self, u8 index, Vec3 *lo, Vec3 *hi) {
         return;
     }
 
-    if (kind == 0x28) {
+    if (kind == CAR_RAINP) {
         *lo = emb_paste_car_bounds[index + 40].lo;
         *hi = emb_paste_car_bounds[index + 40].hi;
         return;
@@ -2326,15 +2303,14 @@ void emb_paste_get_part_bounds(Car *self, u8 index, Vec3 *lo, Vec3 *hi) {
 }
 
 void emb_paste_get_facing_mask_params(u32 flags, u8 part, u8 id, f32 *scale, f32 *offset) {
-    /* MWCC intrinsic __rlwnm: no C form emits retail's rlwnm (measured; owner 2026-12-04). */
-    if (PPC_RLWNM(flags, 6, 31, 31)) {
+    if (BIT_TEST_MSB(flags, 5)) {
         *scale = emb_paste_part_bounds[id].facing_mask_scale;
         *offset = emb_paste_part_bounds[id].facing_mask_offset;
         return;
     }
     if (id == 4) {
         id = 43;
-    } else if (id == 40) {
+    } else if (id == CAR_RAINP) {
         id = part + 40;
     }
     *scale = emb_paste_car_bounds[id].facing_mask_scale;

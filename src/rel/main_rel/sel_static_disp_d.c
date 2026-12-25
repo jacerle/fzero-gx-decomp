@@ -1,3 +1,11 @@
+#include "game/car_id.h"
+#include "game/machine_kinds.h"
+#include "game/load_command.h"
+#include "game/main_rel/car_flags.h"
+#include "game/rand.h"
+#include "dol/av_model_archive.h"
+#include "dol/runtime.h"
+#include "rel/main_rel/sel_static_disp_d_api.h"
 #include "rel/main_rel/game_api.h"
 #include "rel/main_rel/bg_aur_b_api.h"
 #include "rel/main_rel/mdlload_api.h"
@@ -22,43 +30,23 @@
 #include "rel/main_rel/globals.h"
 #include "rel/main_rel/game.h"
 
-extern u32 game_rand_seed;
 #include "game/scene_models.h"
 extern u8 __lower_map[];
 #include "msl/stdlib.h"
 #include "rel/main_rel/archive.h"
 #include "rel/main_rel/car_api.h"
-extern void *bsearch(const void *key, const void *base, u32 count, u32 size, void *compare);
-extern void av_load_free_texture_list(void *list);
+extern void av_load_free_texture_list(struct AvTextureList *list);
 extern void av_load_free_model_archive(void *archive);
-#ifdef __MWERKS__
-#else
-#define game_get_machine_records_ptr() (game_get_machine_records_ptr)()
-#endif
-extern void objput_draw_model(void *value);
-
-/* Which of the three parts of a machine a part is; part numbers 0-24, 25-49 and 50-74. */
-enum { PART_BODY, PART_COCKPIT, PART_BOOSTER };
-#define PART_KINDS 3u /* unsigned: retail compares the kind unsigned in every loop over the three */
 
 #include "game/part_info.h"
 
 /* The last 20 machine names made, with the part code and language of each. */
-typedef struct {
-    s16 language;
-    u32 code;
-    char name[0x40];
-} NameCacheEntry;
 
-typedef struct {
-    s16 next;
-    NameCacheEntry entries[20];
-} NameCache;
 
 u32 parts_get_flags(s16 part);
 void parts_draw_body_common(CarPart *parts, void **cockpit, void **booster, s16 lod, int immediate, f32 alpha);
-void parts_draw_cockpit_common(CarPart *parts, void *origin, s16 lod, int immediate, f32 alpha);
-void parts_draw_booster_common(CarPart *parts, void *origin, s16 lod, int immediate, f32 alpha);
+void parts_draw_cockpit_common(CarPart *parts, Vec3 *origin, s16 lod, int immediate, f32 alpha);
+void parts_draw_booster_common(CarPart *parts, Vec3 *origin, s16 lod, int immediate, f32 alpha);
 int parts_compare_kind(const PartInfo *a, const PartInfo *b);
 int parts_compare_cost(const PartInfo *a, const PartInfo *b);
 int parts_compare_cost_desc(const PartInfo *a, const PartInfo *b);
@@ -348,7 +336,7 @@ void parts_load_car(PartSelection *selection, CarPart *parts) {
     s16 i;
     s16 part;
     u8 c;
-    void *model;
+    AvModelArchive *model;
     char gma[0x20];
     char fmi[0x20];
 
@@ -436,7 +424,7 @@ void parts_load_all(CarPart *parts, u32 lod_mask, int load_texture) {
 void parts_load_custom_car(MachineRecord *record, CarPart *parts, u32 lod_mask) {
     PartSelection selection;
 
-    if ((record->flags & (1u << 31)) == 0 || (record->flags & (1u << 30)) == 0) {
+    if ((record->flags & MACHINE_IN_USE) == 0 || (record->flags & MACHINE_FROM_PARTS) == 0) {
         return;
     }
     selection.lod_mask = lod_mask;
@@ -488,27 +476,27 @@ void parts_free_cars(CarPart *parts, s16 count) {
 /* fzgx:begin parts_get_cockpit_point */
 /* A part's record of the body: where the cockpit and the booster go.
  * REVIEW NOTE: inferred helper. The two functions below are the same but for the offset. */
-static inline void *parts_find_body_point(CarPart *parts, int offset) {
-    void *found = NULL;
+static inline Vec3 *parts_find_body_point(CarPart *parts, int joint) {
+    Vec3 *found = NULL;
     s16 i;
 
     for (i = 0; i < PART_KINDS; i++) {
         if (parts_get_kind(parts[i].index) == PART_BODY) {
-            found = (u8 *)&parts[i] + offset;
+            found = &parts[i].fmi.joints[joint].pos;
             break;
         }
     }
     return found;
 }
 
-void *parts_get_cockpit_point(CarPart *parts) {
-    return parts_find_body_point(parts, 0x23C);
+Vec3 *parts_get_cockpit_point(CarPart *parts) {
+    return parts_find_body_point(parts, 1);
 }
 /* fzgx:end parts_get_cockpit_point */
 
 /* fzgx:begin parts_get_booster_point */
-void *parts_get_booster_point(CarPart *parts) {
-    return parts_find_body_point(parts, 0x228);
+Vec3 *parts_get_booster_point(CarPart *parts) {
+    return parts_find_body_point(parts, 0);
 }
 /* fzgx:end parts_get_booster_point */
 
@@ -528,7 +516,7 @@ void parts_draw_body_immediate(CarPart *parts, void **cockpit, void **booster, s
 void parts_draw_body_common(CarPart *parts, void **cockpit, void **booster, s16 lod, int immediate, f32 alpha) {
     s16 i;
     int opaque;
-    void *model;
+    AvModel *model;
 
     opaque = alpha == 1.0f;
     if (!opaque) {
@@ -536,7 +524,7 @@ void parts_draw_body_common(CarPart *parts, void **cockpit, void **booster, s16 
     }
     for (i = 0; i < PART_KINDS; i++) {
         if (parts_get_kind(parts[i].index) == PART_BODY) {
-            model = *parts[i].lods[lod]->entries;
+            model = parts[i].lods[lod]->entries->model;
             if (model != NULL) {
                 gxutil_load_pos_nrm_mtxA();
                 parts_set_color_callback(PART_BODY, parts[i].index);
@@ -562,16 +550,16 @@ void parts_draw_cockpit(CarPart *parts, void *origin, s16 lod, f32 alpha) {
 /* fzgx:end parts_draw_cockpit */
 
 /* fzgx:begin parts_draw_cockpit_immediate */
-void parts_draw_cockpit_immediate(CarPart *parts, void *origin, s16 lod, f32 alpha) {
+void parts_draw_cockpit_immediate(CarPart *parts, Vec3 *origin, s16 lod, f32 alpha) {
     parts_draw_cockpit_common(parts, origin, lod, 1, alpha);
 }
 /* fzgx:end parts_draw_cockpit_immediate */
 
 /* fzgx:begin parts_draw_cockpit_common */
-void parts_draw_cockpit_common(CarPart *parts, void *origin, s16 lod, int immediate, f32 alpha) {
+void parts_draw_cockpit_common(CarPart *parts, Vec3 *origin, s16 lod, int immediate, f32 alpha) {
     s16 i;
     int opaque;
-    void *model;
+    AvModel *model;
 
     opaque = alpha == 1.0f;
     if (origin != NULL) {
@@ -580,7 +568,7 @@ void parts_draw_cockpit_common(CarPart *parts, void *origin, s16 lod, int immedi
         }
         for (i = 0; i < PART_KINDS; i++) {
             if (parts_get_kind(parts[i].index) == PART_COCKPIT) {
-                model = *parts[i].lods[lod]->entries;
+                model = parts[i].lods[lod]->entries->model;
                 if (model != NULL) {
                     mathutil_mtxA_translate(origin);
                     gxutil_load_pos_nrm_mtxA();
@@ -605,16 +593,16 @@ void parts_draw_booster(CarPart *parts, void *origin, s16 lod, f32 alpha) {
 /* fzgx:end parts_draw_booster */
 
 /* fzgx:begin parts_draw_booster_immediate */
-void parts_draw_booster_immediate(CarPart *parts, void *origin, s16 lod, f32 alpha) {
+void parts_draw_booster_immediate(CarPart *parts, Vec3 *origin, s16 lod, f32 alpha) {
     parts_draw_booster_common(parts, origin, lod, 1, alpha);
 }
 /* fzgx:end parts_draw_booster_immediate */
 
 /* fzgx:begin parts_draw_booster_common */
-void parts_draw_booster_common(CarPart *parts, void *origin, s16 lod, int immediate, f32 alpha) {
+void parts_draw_booster_common(CarPart *parts, Vec3 *origin, s16 lod, int immediate, f32 alpha) {
     s16 i;
     int opaque;
-    void *model;
+    AvModel *model;
 
     opaque = alpha == 1.0f;
     if (origin != NULL) {
@@ -623,7 +611,7 @@ void parts_draw_booster_common(CarPart *parts, void *origin, s16 lod, int immedi
         }
         for (i = 0; i < PART_KINDS; i++) {
             if (parts_get_kind(parts[i].index) == PART_BOOSTER) {
-                model = *parts[i].lods[lod]->entries;
+                model = parts[i].lods[lod]->entries->model;
                 if (model != NULL) {
                     mathutil_mtxA_translate(origin);
                     gxutil_load_pos_nrm_mtxA();
@@ -1019,25 +1007,18 @@ s16 parts_get_kind(s16 part) {
 /* fzgx:end parts_get_kind */
 
 /* fzgx:begin parts_copy_from_record */
-typedef struct {
-    u8 index_bytes[2];
-    s16 car;
-    u8 lod_mask_and_color[8];
-    u32 flags;
-    s16 parts[PART_KINDS];
-} PartsGameEntry;
 
-void parts_copy_from_record(PartsGameEntry *entry, MachineRecord *record) {
+void parts_copy_from_record(CarLoadEntry *entry, MachineRecord *record) {
     s16 i;
 
-    if (entry->car > 0x28) {
+    if (entry->car > CAR_RAINP) {
         for (i = 0; i < PART_KINDS; i++) {
-            entry->parts[i] = record->parts[i].id;
-            if (parts_get_index_in_kind(entry->parts[i], i) == -1) {
-                entry->parts[i] = parts_get_part_of_kind(i, 0);
+            entry->parts.indices[i] = record->parts[i].id;
+            if (parts_get_index_in_kind(entry->parts.indices[i], i) == -1) {
+                entry->parts.indices[i] = parts_get_part_of_kind(i, 0);
             }
         }
-        entry->flags |= 0x04000000;
+        entry->flags |= CAR_FLAG_CUSTOM;
     }
 }
 /* fzgx:end parts_copy_from_record */
@@ -1061,7 +1042,7 @@ void parts_queue_car_files(PartSelection *selection, u8 *unused) {
             names[part][j] = to_lower(c);
         }
         sprintf(tpl, "parts_%s.tpl", names[part]);
-        load_queue_file(tpl, 1);
+        load_queue_file(tpl, LOAD_CMD_FILE);
         for (k = 0; k < 4; k++) {
             if (selection->lod_mask & (1 << k)) {
                 if (k == 0) {
@@ -1069,11 +1050,11 @@ void parts_queue_car_files(PartSelection *selection, u8 *unused) {
                 } else {
                     sprintf(gma, "parts_%s_0%d.gma", names[part], k + 1);
                 }
-                load_queue_file(gma, 1);
+                load_queue_file(gma, LOAD_CMD_FILE);
             }
         }
         sprintf(fmi, "parts_%s.fmi", names[part]);
-        load_queue_file(fmi, 1);
+        load_queue_file(fmi, LOAD_CMD_FILE);
     }
 }
 /* fzgx:end parts_queue_car_files */
@@ -1085,16 +1066,16 @@ MachineParameterRecord *parts_get_parameters(s16 part) {
 
     switch (kind) {
     case PART_BODY:
-        base = (MachineParameterRecord *)0x23801F04; /* fzgx-allow: A2 table base literal matches retail */
+        base = CAR_DATA->bodies;
         break;
     case PART_COCKPIT:
-        base = (MachineParameterRecord *)0x23803098; /* fzgx-allow: A2 table base literal matches retail */
+        base = CAR_DATA->cockpits;
         break;
     case PART_BOOSTER:
-        base = (MachineParameterRecord *)0x2380422C; /* fzgx-allow: A2 table base literal matches retail */
+        base = CAR_DATA->boosters;
         break;
     default:
-        base = (MachineParameterRecord *)0x23801F04; /* fzgx-allow: A2 table base literal matches retail */
+        base = CAR_DATA->bodies;
         break;
     }
     return &base[parts_get_index_in_kind(part, kind)];
@@ -1119,9 +1100,9 @@ MachineParameterRecord *parts_calc_car_parameters(s16 body, s16 cockpit, s16 boo
     blend = out->weight;
     blend -= 1200.0f;
     if (blend > 0.0f) {
-        blend *= 0.00022222222469281405f;
+        blend *= 0.00022222222f;
     } else {
-        blend *= 0.0002142857265425846f;
+        blend *= 0.00021428573f;
     }
     blend += 1.0f;
     out->accel_power = x->accel_power + y->accel_power + z->accel_power;
@@ -1164,7 +1145,7 @@ void parts_calc_record_parameters(s16 index, MachineParameterRecord *out) {
 
 /* fzgx:begin parts_init_name_codes */
 /* Fill in the part codes of the named machines. */
-void parts_init_name_codes(u32 *out, s16 count) {
+void parts_init_name_codes(s32 *out, s16 count) {
     u32 codes[77] = {
         0x0434, 0x05C9, 0x06AC, 0x08C5, 0x0AED, 0x0C4A, 0x0CD2, 0x0DE4, 0x0F15, 0x10A1, 0x11F6, 0x1500, 0x18C9,
         0x1900, 0x1963, 0x1C01, 0x1C23, 0x1CA0, 0x1E75, 0x2277, 0x2544, 0x258B, 0x2611, 0x26C5, 0x2890, 0x28A0,
@@ -1259,7 +1240,7 @@ char *parts_get_car_name(s16 body, s16 cockpit, s16 booster, char *out, s16 lang
 
     code = (body << 10) | ((cockpit - 25) << 5) | (booster - 50);
     key = (s16)code;
-    found = bsearch(&key, parts_name_codes, 77, 4, parts_compare_name_code);
+    found = bsearch(&key, parts_name_codes, 77, 4, (BsearchCompareFunc)parts_compare_name_code);
     if (found == NULL) {
         index = -1;
     } else {
@@ -1277,17 +1258,17 @@ char *parts_get_car_name(s16 body, s16 cockpit, s16 booster, char *out, s16 lang
         }
         suffix = NULL;
         flags = parts_get_flags(booster);
-        if (flags & 8) {
+        if (flags & PART_NAME_BODY_SECOND) {
             parts_get_second_name(body, name0, language);
         } else {
             parts_get_name(body, name0, language);
         }
-        if (flags & 4) {
+        if (flags & PART_NAME_BOOSTER_SECOND) {
             parts_get_second_name(booster, name2, language);
         } else {
             parts_get_name(booster, name2, language);
         }
-        if (flags & 0x10) {
+        if (flags & PART_NAME_COCKPIT_SECOND) {
             parts_get_second_name(cockpit, name1, language);
         } else {
             parts_get_name(cockpit, name1, language);
@@ -1305,11 +1286,11 @@ char *parts_get_car_name(s16 body, s16 cockpit, s16 booster, char *out, s16 lang
         }
         first = body_words[0];
         second = cockpit_words[1];
-        if (flags & 1) {
+        if (flags & PART_NAME_COCKPIT_FIRST) {
             first = cockpit_words[0];
             second = body_words[1];
         }
-        if (flags & 2) {
+        if (flags & PART_NAME_THIRD_WORD) {
             suffix = parts_get_name_third_word(booster, name2, language);
         }
         sprintf(out, "%s %s%s", first, second, suffix);
@@ -1324,14 +1305,10 @@ char *parts_get_car_name(s16 body, s16 cockpit, s16 booster, char *out, s16 lang
 /* fzgx:end parts_get_car_name */
 
 /* fzgx:begin parts_load_car_emblems */
-typedef struct {
-    void *model;
-    void *texture;
-} PartEmblem;
 
 /* REVIEW NOTE: inferred helpers, this one and parts_free_emblems. Each call site passes one part's row and the code of the
  * row has registers and a name table of its own. */
-static void parts_load_emblems(PartEmblem *emblems, s16 part, s16 mask) {
+static void parts_load_emblems(CarEmblemModel *emblems, s16 part, s16 mask) {
     s16 i;
     s16 j;
     char *names[75] = PART_FILES;
@@ -1349,14 +1326,14 @@ static void parts_load_emblems(PartEmblem *emblems, s16 part, s16 mask) {
             } else {
                 sprintf(buffer, "parts_%s_emb.gma", names[part]);
             }
-            emblems[j].texture = NULL;
-            emblems[j].model = archive_load_gma(buffer, emblems[j].texture);
+            emblems[j].textures = NULL;
+            emblems[j].model = archive_load_gma(buffer, emblems[j].textures);
             car_init_common_textures(emblems[j].model);
         }
     }
 }
 
-PartEmblem (*parts_load_car_emblems(PartEmblem (*emblems)[6], s16 *parts, s16 mask))[6] {
+CarEmblemModel (*parts_load_car_emblems(CarEmblemModel (*emblems)[6], s16 *parts, s16 mask))[6] {
     s16 i;
 
     archive_change_dir("vehicle_parts/");
@@ -1369,7 +1346,7 @@ PartEmblem (*parts_load_car_emblems(PartEmblem (*emblems)[6], s16 *parts, s16 ma
 /* fzgx:end parts_load_car_emblems */
 
 /* fzgx:begin parts_free_car_emblems */
-static inline void parts_free_emblems(PartEmblem *emblems) {
+static inline void parts_free_emblems(CarEmblemModel *emblems) {
     s16 i;
 
     for (i = 0; i < 3; i++) {
@@ -1377,14 +1354,14 @@ static inline void parts_free_emblems(PartEmblem *emblems) {
             av_load_free_model_archive(emblems[i].model);
             emblems[i].model = NULL;
         }
-        if (emblems[i].texture != NULL) {
-            av_load_free_texture_list(emblems[i].texture);
-            emblems[i].texture = NULL;
+        if (emblems[i].textures != NULL) {
+            av_load_free_texture_list(emblems[i].textures);
+            emblems[i].textures = NULL;
         }
     }
 }
 
-void parts_free_car_emblems(PartEmblem (*emblems)[6]) {
+void parts_free_car_emblems(CarEmblemModel (*emblems)[6]) {
     s16 i;
 
     for (i = 0; i < 3; i++) {

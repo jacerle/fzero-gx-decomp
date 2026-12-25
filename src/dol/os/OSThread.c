@@ -9,6 +9,7 @@
 #include "ppc_intrinsics.h"
 #include <dolphin/types.h>
 #include "sdk_addresses.h"
+#include "dolphin/os/OSError.h"
 
 typedef volatile s32 vs32; /* fzgx-allow: S2 SDK state mutated by exception handlers */
 typedef void (*OSSwitchThreadCallback)(OSThread *from, OSThread *to);
@@ -35,8 +36,6 @@ static void DefaultSwitchThreadCallback(OSThread *from, OSThread *to) {
 static OSSwitchThreadCallback SwitchThreadCallback = DefaultSwitchThreadCallback;
 extern u8 _stack_addr[];
 extern u8 _stack_end[];
-extern OSErrorHandler __OSErrorTable[17];
-extern u32 __OSFpscrEnableBits;
 
 AT_EXTERN OSThread *__OSCurrentThread AT_ADDRESS(FZGX_ADDR___OSCurrentThread);
 AT_EXTERN OSThreadQueue __OSActiveThreadQueue AT_ADDRESS(FZGX_ADDR___OSActiveThreadQueue);
@@ -121,7 +120,7 @@ static inline void RescheduleInline(void) {
 }
 
 
-void __OSThreadInit() {
+void __OSThreadInit(void) {
     OSThread *thread = &DefaultThread;
     int prio;
     thread->state = OS_THREAD_STATE_RUNNING;
@@ -170,7 +169,7 @@ OSThread *OSGetCurrentThread(void) {
 }
 
 BOOL OSIsThreadTerminated(OSThread *thread) {
-    return thread->state == 8 || thread->state == 0 ? 1 : 0;
+    return thread->state == OS_THREAD_STATE_MORIBUND || thread->state == 0 ? 1 : 0;
 }
 
 s32 OSDisableScheduler(void) {
@@ -380,7 +379,7 @@ void __OSReschedule(void) {
 }
 
 BOOL OSCreateThread(OSThread *thread, OSThreadStartFunction func, void *param, void *stack,
-                 u32 stackSize, OSPriority priority, u16 attr) {
+    u32 stackSize, OSPriority priority, u16 attr) {
     BOOL enable;
     uintptr_t stackThing;
     int i;

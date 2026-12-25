@@ -3,10 +3,6 @@
 #include "types.h"
 
 
-/* --- dol/CARDOpen.c --- */
-extern DVDDiskID __CARDDiskNone;
-
-
 BOOL __CARDCompareFileName(CARDDir *ent, const char *fileName) {
     char *entName = (char *)ent->fileName;
     char entry_char;
@@ -55,11 +51,11 @@ s32 __CARDIsWritable(CARDControl *card, CARDDir *ent) {
         perm = ent->permission & __CARDPermMask;
         if ((perm & 0x20) &&
             (memcmp(ent->gameName, __CARDDiskNone.gameName, sizeof(ent->gameName)) == 0 &&
-             memcmp(ent->company, __CARDDiskNone.company, sizeof(ent->company)) == 0)) {
+                memcmp(ent->company, __CARDDiskNone.company, sizeof(ent->company)) == 0)) {
             return 0;
         } else if ((perm & 0x40) &&
-                   (memcmp(ent->gameName, __CARDDiskNone.gameName, sizeof(ent->gameName)) == 0 &&
-                    memcmp(ent->company, diskID->company, sizeof(ent->company)) == 0)) {
+            (memcmp(ent->gameName, __CARDDiskNone.gameName, sizeof(ent->gameName)) == 0 &&
+                memcmp(ent->company, diskID->company, sizeof(ent->company)) == 0)) {
             return 0;
         }
     }
@@ -143,7 +139,6 @@ s32 CARDClose(CARDFileInfo *fileInfo) {
     return __CARDPutControlBlock(card, 0);
 }
 
-/* --- dol/__CARDIsOpened.c --- */
 // __CARDIsOpened: returns a constant.
 int __CARDIsOpened(void) {
     return 0;

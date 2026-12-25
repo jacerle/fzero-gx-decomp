@@ -1,4 +1,5 @@
 /* GX helpers: fog, projection, vertex descriptors and matrix upload. */
+#include "dol/gxutil.h"
 #include "dol/av.h"
 #include "dol/mtx.h"
 #include "types.h"
@@ -35,15 +36,6 @@ typedef struct GxutilState {
     GXStateColor amb_color0;
 } GxutilState;
 
-typedef struct GxutilProjection {
-    f32 type;
-    f32 m00;
-    f32 offset_x;
-    f32 m11;
-    f32 offset_y;
-    f32 m22;
-    f32 m23;
-} GxutilProjection;
 
 GxutilState gxutil_state;
 GxutilVtxFmt gxutil_vtx_fmt_table[16];
@@ -70,18 +62,11 @@ u32 gxutil_vtx_attr_packed_sizes[21] __attribute__((aligned(4))) = {
 #define WAIT_GATHER_PIPE()
 #endif
 
-extern void gxutil_set_mat_color0(GXColor color);
-extern void gxutil_set_amb_color0(GXColor color);
 extern void GXSetFog(GXFogType type, f32 startz, f32 endz, f32 nearz, f32 farz, GXStateColor color);
 extern void GXSetProjectionv(const f32 *projection);
 extern void GXBeginDisplayList(void *list, u32 size);
 extern u32 GXEndDisplayList(void);
-#ifdef __MWERKS__
 extern void GXClearVtxDesc(void);
-#else
-extern void GXClearVtxDesc(void);
-#define GXClearVtxDesc() (GXClearVtxDesc)()
-#endif
 extern void GXSetVtxDesc(GXAttr attr, GXAttrType type);
 extern void GXSetVtxAttrFmt(u32 vtxfmt, u32 attr, u32 cnt, u32 type, u8 frac);
 
@@ -157,7 +142,7 @@ void gxutil_init(void) {
     gxutil_state.mat_color0 = black;
     gxutil_state.amb_color0 = black;
     gxutil_set_perspective(60.0f, (4.0f / 3.0f), 0.01f, 2000.0f);
-    gxutil_set_fog(4, 0.0f, 0.0f);
+    gxutil_set_fog(GX_FOG_PERSP_EXP, 0.0f, 0.0f);
     gxutil_set_fog_enable(0);
     gxutil_set_mat_color0(white);
     gxutil_set_amb_color0(white);
@@ -217,8 +202,9 @@ static inline void WriteBPReg(u32 value) {
 
 /* WARNING: compiler-diff device, not original code: the file is built with -opt nolifetimes (units.json) for this
  * function alone. Without it two register copies are missing (`mr r10, r0` after each field mask), in every compiler
- * from GC/1.3 to 2.7. No spelling of the field packing brings them back (12,000 forms: macros, helpers, unions,
- * __rlwimi, mixed signedness). It was not the library's setting: 5 of the 17 files in dol/av change under it. */
+ * from GC/1.3 to 2.7. No spelling of the field packing brings them back (52,000 forms: macros, helpers, unions,
+ * __rlwimi, mixed signedness, separate locals; docs/BACKLOG.md has the cause). It was not the library's setting: 5 of the 17 files in dol/av change under it.
+ * The C is plain: only the matching build has the option (docs/ASM_POLICY.md, 3b). */
 void gxutil_set_fog_color(GXStateColor color) {
     u32 reg;
 
@@ -392,6 +378,7 @@ void gxutil_set_vtx_desc_direct(u32 value) {
 void gxutil_draw_noop(void) {
 }
 
+/* Original assembly (this function and gxutil_load_pos_nrm_mtxA): paired-single copies to the FIFO, sync and mfspr. */
 #ifdef __MWERKS__
 asm void gxutil_load_pos_nrm_mtx(void *matrix, s32 id) {
     nofralloc
@@ -532,7 +519,7 @@ wait3:
     blr
 }
 #else
-void gxutil_load_pos_nrm_mtxA(void) { gxutil_load_pos_nrm_mtx((void *)LC_BASE, 0); }
+void gxutil_load_pos_nrm_mtxA(void) { gxutil_load_pos_nrm_mtx((void *)LC_BASE, GX_PNMTX0); }
 #endif
 
 void gxutil_set_mat_color0(GXColor color) {

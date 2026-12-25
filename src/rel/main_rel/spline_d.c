@@ -1,6 +1,10 @@
 /* main_rel spline_d.c (original name unknown): game_progress_init..game_progress_is_ending_movie_unlocked_raw.
    Owns .text 0xF7A20..0xFA6C0, .rodata 0x6E38..0x7480, .data 0x3E910..0x3EED0 and
    .bss 0x7F0A0..0x84428. */
+#include "game/cup.h"
+#include "game/machine_kinds.h"
+#include "game/flag_bit.h"
+#include "game/rand.h"
 #include "game/shop_item.h"
 #include "rel/main_rel/ghost_api.h"
 #include "rel/main_rel/sel_static_disp_d_api.h"
@@ -21,11 +25,14 @@
 #include "rel/main_rel/car_api.h"
 #include "game/language.h"
 #include "game/car_id.h"
+#include "rel/main_rel/game_api.h"
+
+/* master_class_flags, diamond_cup_flags */
+#define PROGRESS_UNLOCKED 0x1
+#define PROGRESS_NEW 0x2  /* the player has not been told yet */
 
 extern void game_progress_set_chapter_owned(u8, u8);
 extern s32 game_progress_is_chapter_owned(u8, u8);
-extern void game_progress_unscramble(u8 *, u8 *);
-extern void game_progress_scramble(GameProgress *, u8 *);
 extern void game_progress_set_car_owned(s16);
 extern s32 game_progress_is_car_owned(s16);
 extern void game_progress_add_car_to_shop(s16 value);
@@ -47,7 +54,6 @@ extern void game_progress_clear_shop_chapters(void);
 extern void game_progress_clear_new_chapters(void);
 extern void game_progress_clear_cleared_chapters(s32 value);
 extern u32 game_progress_is_ending_movie_unlocked_raw(s32 index);
-extern void game_get_race_state(RaceState *);
 
 typedef struct {
     u64 cleared_head;
@@ -109,20 +115,13 @@ static void game_progress_print_shop_state(GameProgress *save) {
 }
 #endif
 
-
-/* The German, French, Spanish and Italian columns are filled only in the PAL release. */
-#if VERSION == VERSION_PAL
-#define EURO(de, fr, es, it) de, fr, es, it
-#else
-#define EURO(de, fr, es, it) "", "", "", ""
-#endif
 /* Japan has the original English title of chapter 9. */
 #if VERSION == VERSION_JPN
 #define CHAPTER_9_TITLE "Chapter 9 The Last Match: Enter the Supreme Creators"
 #else
 #define CHAPTER_9_TITLE "Chapter 9 Finale: Enter the Creators"
 #endif
-extern void game_progress_set_default_cars_owned(void *);
+extern void game_progress_set_default_cars_owned(GameProgress *);
 extern void game_progress_add_default_cars_to_shop(void);
 extern void game_progress_set_default_parts_owned(void);
 extern void game_progress_add_default_parts_to_shop(void);
@@ -141,7 +140,7 @@ void game_progress_init(void) {
     s32 i;
 
     game_progress_init_cleared.cleared_head = 0;
-    av_copy_memset_lc((u8 *)&game_progress, 0, 0x5360);
+    av_copy_memset_lc(&game_progress, 0, 0x5360);
     game_progress_extra = &game_progress.extra;
     game_progress_set_default_cars_owned(&game_progress);
     game_progress_add_default_cars_to_shop();
@@ -167,11 +166,11 @@ void game_progress_init(void) {
     game_progress_init_subtitles();
 #endif
 }
-void game_progress_set_default_cars_owned(void *save) {
+void game_progress_set_default_cars_owned(GameProgress *save) {
     s16 i;
 
     for (i = 0; i < 0x29; i++) {
-        if (car_get_kind_flags(i) & (1u << 31)) {
+        if (car_get_kind_flags(i) & CAR_KIND_OWNED_FROM_START) {
             game_progress_set_car_owned(i);
         }
     }
@@ -225,7 +224,7 @@ void game_progress_add_non_ax_cars_to_shop(void) {
     s16 i;
 
     for (i = 0; i < 41; i++) {
-        if (!(car_get_kind_flags(i) & 0x10000000)) {
+        if (!(car_get_kind_flags(i) & CAR_KIND_AX)) {
             game_progress_add_car_to_shop(i);
         }
     }
@@ -234,21 +233,17 @@ void game_progress_add_ax_cars_to_shop(void) {
     s16 i;
 
     for (i = 0; i < 41; i++) {
-        if (car_get_kind_flags(i) & 0x10000000) {
+        if (car_get_kind_flags(i) & CAR_KIND_AX) {
             game_progress_add_car_to_shop(i);
         }
     }
 }
-enum {
-    SIGN_BIT = (u32)1 << 31
-};
-
 void game_progress_add_non_ax_parts_to_shop(void) {
     s16 i;
 
     for (i = 0; i < 75; i++) {
-        if (!(parts_get_flags(i) & SIGN_BIT) &&
-            !(parts_get_flags(i) & 0x10000000)) {
+        if (!(parts_get_flags(i) & PART_AX) &&
+            !(parts_get_flags(i) & PART_NOT_SOLD)) {
             game_progress_add_part_to_shop(i);
         }
     }
@@ -257,8 +252,8 @@ void game_progress_add_ax_parts_to_shop(void) {
     s16 i;
 
     for (i = 0; i < 75; i++) {
-        if (parts_get_flags(i) & ((u32)1 << 31)) {
-            if (!(parts_get_flags(i) & 0x10000000)) {
+        if (parts_get_flags(i) & PART_AX) {
+            if (!(parts_get_flags(i) & PART_NOT_SOLD)) {
                 game_progress_add_part_to_shop(i);
             }
         }
@@ -268,7 +263,7 @@ void game_progress_add_default_cars_to_shop(void) {
     s16 i;
 
     for (i = 0; i < 41; i++) {
-        if (car_get_kind_flags(i) & 0x20000000) {
+        if (car_get_kind_flags(i) & CAR_KIND_IN_SHOP_FROM_START) {
             game_progress_add_car_to_shop(i);
         }
     }
@@ -300,7 +295,7 @@ void game_progress_add_car_to_shop(s16 value) {
     p = &game_progress;
     mask = p->cars_owned | p->cars_in_shop;
     if (game_progress_has_bit(mask, bit) == 0) {
-        if ((car_get_kind_flags(value) & 0x20000000) == 0) {
+        if ((car_get_kind_flags(value) & CAR_KIND_IN_SHOP_FROM_START) == 0) {
             game_progress.cars_new |= bit;
         }
     }
@@ -313,7 +308,7 @@ void game_progress_set_default_parts_owned(void) {
     s16 i;
 
     for (i = 0; i < 75; i++) {
-        if (parts_get_flags(i) & 0x40000000) {
+        if (parts_get_flags(i) & PART_OWNED_FROM_START) {
             game_progress_set_part_owned(i);
         }
     }
@@ -344,10 +339,10 @@ s32 game_progress_is_part_owned(s32 value) {
 s32 game_progress_is_part_new(s32 value) {
     u64 mask;
     if ((s16)value > 63) {
-        mask = ((u64)1 << (s16)(value - 64));
+        mask = (u64)1 << (s16)(value - 64);
         return (game_progress.parts_new_64 & mask) ? 1 : 0;
     }
-    mask = ((u64)1 << (s16)value);
+    mask = (u64)1 << (s16)value;
     return (game_progress.parts_new_0 & mask) ? 1 : 0;
 }
 void game_progress_set_part_owned(s16 value) {
@@ -366,7 +361,7 @@ void game_progress_add_default_parts_to_shop(void) {
     s16 i;
 
     for (i = 0; i < 75; i++) {
-        if (parts_get_flags(i) & 0x20000000) {
+        if (parts_get_flags(i) & PART_IN_SHOP_FROM_START) {
             game_progress_add_part_to_shop(i);
         }
     }
@@ -403,7 +398,7 @@ void game_progress_add_part_to_shop(s16 part) {
         in_shop = game_progress_has_any_bit(game_progress.parts_in_shop_0 & mask);
     }
     if (in_shop == 0) {
-        if ((parts_get_flags(part) & 0x20000000) == 0) {
+        if ((parts_get_flags(part) & PART_IN_SHOP_FROM_START) == 0) {
             is_new = 1;
         }
     }
@@ -425,7 +420,6 @@ void game_progress_clear_new_parts(void) {
     game_progress.parts_new_64 = 0;
     game_progress.parts_new_0 = 0;
 }
-extern u32 game_rand_seed;
 
 static inline s32 game_progress_next_rand(void) {
     game_rand_seed = game_rand_seed * 0x676a4b6b + 0x33cb;
@@ -511,8 +505,7 @@ void game_progress_init_owned_courses(void) {
 }
 // Returns the selected bit from the rolling flag mask.
 s32 game_progress_is_course_owned(u8 value) {
-    /* MWCC intrinsic __rlwnm: no C form emits retail's rlwnm (measured; owner 2026-12-04). */
-    return PPC_RLWNM(game_progress.courses_owned, (value + 1) & 0x1f, 31, 31);
+    return BIT_TEST_MSB(game_progress.courses_owned, value);
 }
 void game_progress_clear_owned_courses(void) {
     game_progress.courses_owned = 0;
@@ -522,8 +515,7 @@ void game_progress_init_shop_courses(void) {
 }
 // Tests the spline flag selected by the low byte of the input.
 int game_progress_is_course_in_shop(u8 value) {
-    /* MWCC intrinsic __rlwnm: no C form emits retail's rlwnm (measured; owner 2026-12-04). */
-    return PPC_RLWNM(game_progress.courses_in_shop, ((value & 0xff) + 1) & 0x1f, 31, 31);
+    return BIT_TEST_MSB(game_progress.courses_in_shop, value & 0xff);
 }
 void game_progress_add_course_to_shop(u32 value) {
     game_progress.courses_in_shop |= 0x80000000u >> (value & 0xff);
@@ -544,7 +536,7 @@ void game_progress_set_course_new(u32 value) {
 void game_progress_clear_course_new(u32 course) {
     u32 courses;
     courses = game_progress.courses_owned;
-    game_progress.courses_owned = (courses & ~((u32)0x80000000 >> ((course & 0xFF) + 16)));
+    game_progress.courses_owned = courses & ~((u32)0x80000000 >> ((course & 0xFF) + 16));
 }
 void game_progress_init_music(void) {
     game_progress_clear_music();
@@ -573,7 +565,7 @@ void game_progress_init_new_music(void) {
 }
 void game_progress_add_music_to_shop(s32 value) {
     value *= 2;
-    game_progress.music_in_shop |= (((u32)1 << 31) >> (31 - value));
+    game_progress.music_in_shop |= ((u32)1 << 31) >> (31 - value);
 }
 void game_progress_remove_music_from_shop(s32 value) {
     value *= 2;
@@ -583,12 +575,11 @@ u8 game_progress_is_music_in_shop(s32 music) {
     u32 shift = 32 - (music * 2);
     u32 value = game_progress.music_in_shop;
     shift &= 31;
-    /* MWCC intrinsic __rlwnm: no C form emits retail's rlwnm (measured; owner 2026-12-04). */
     return PPC_RLWNM(value, shift, 31, 31);
 }
 void game_progress_set_music_new(s32 value) {
     value *= 2;
-    game_progress.music_in_shop |= (((u32)1 << 31) >> (31 - (value + 1)));
+    game_progress.music_in_shop |= ((u32)1 << 31) >> (31 - (value + 1));
 }
 void game_progress_clear_music_new(s32 value) {
     value *= 2;
@@ -599,8 +590,7 @@ void game_progress_clear_music_owned(s32 value) {
 }
 u8 game_progress_is_music_owned(s32 shift) {
     u32 val = game_progress.music_owned;
-    /* MWCC intrinsic __rlwnm: no C form emits retail's rlwnm (measured; owner 2026-12-04). */
-    return PPC_RLWNM(val, (32 - shift) & 0x1F, 31, 31);
+    return BIT_TEST(val, shift);
 }
 u32 game_progress_get_tickets(void) {
     u32 value = 99999;
@@ -668,63 +658,61 @@ void game_progress_get_item(s16 index, ShopItem *dst) {
 }
 char *game_progress_get_item_kind_name(s16 kind, s16 language, char *buffer) {
     const char *names[4][6] = {    
-        {"Story", EURO("Story", "Aventure", "Historia", "Storia"), "\203X\203g\201[\203\212\201["},
-        {"Course", EURO("Strecke", "Course", "Circuito", "Pista"), "\203R\201[\203X"},
-        {"Ghost", EURO("Geist", "Fant\364me", "Fantasma", "Fantasma"), "\203S\201[\203X\203g"},
-        {"Sound", EURO("Sound", "Son", "Sonido", "Musica"), "\203T\203E\203\223\203h"},
+        {"Story", EUROPEAN_TEXT("Story", "Aventure", "Historia", "Storia"), "\203X\203g\201[\203\212\201["},
+        {"Course", EUROPEAN_TEXT("Strecke", "Course", "Circuito", "Pista"), "\203R\201[\203X"},
+        {"Ghost", EUROPEAN_TEXT("Geist", "Fant\364me", "Fantasma", "Fantasma"), "\203S\201[\203X\203g"},
+        {"Sound", EUROPEAN_TEXT("Sound", "Son", "Sonido", "Musica"), "\203T\203E\203\223\203h"},
     };
 
     return strcpy(buffer, names[kind][language]);
 }
 
-
-
 char *game_progress_get_item_name(s16 index, s16 language, char *buffer) {
     const char *names[44][6] = {    
-        {"Prologue Black Shadow's Disgrace", EURO("Prolog Black Shadows Schande", "Prologue La disgr\342ce de Black Shadow", "Pr\363logo Black Shadow cae en desgracia", "Prologo La vergogna di Black Shadow"), "\203U\203X\203g\201[\203\212\201[\203I\203u\203L\203\203\203v\203e\203\223\203t\203@\203\213\203R\203\223 \203v\203\215\203\215\201[\203O"},
-        {"Chapter 1 Captain Falcon Trains", EURO("Kapitel 1 Captain Falcons Training", "Chapitre 1 L'entra\356nement de Captain Falcon", "Cap\355tulo 1 El Captain Falcon se entrena", "Capitolo 1 Captain Falcon si allena"), "\221\3461\230b \203L\203\203\203v\203e\203\223\203t\203@\203\213\203R\203\223\202\314\223\301\214P"},
-        {"Chapter 2 Goroh: The Vengeful Samurai", EURO("Kapitel 2 Goroh: Der rachs\374chtige Samurai", "Chapitre 2 Goroh: le samoura\357 vindicatif", "Cap\355tulo 2 Goroh: el samurai rencoroso", "Capitolo 2 Goroh: il samurai vendicativo"), "\221\3462\230b \225\234\217Q\202\314\203T\203\200\203\211\203C\203S\203\215\201["},
-        {"Chapter 3 High Stakes in Mute City", EURO("Kapitel 3 Hohe Ziele in Mute City", "Chapitre 3 Rien ne va plus \340 Mute City", "Cap\355tulo 3 Doble o nada en Mute City", "Capitolo 3 Posta alta a Mute City"), "\221\3463\230b \203~\203\205\201[\203g\203V\203e\203B\202\305\221\345\217\237\225\211!"},
-        {"Chapter 4 Challenge of the Bloody Chain", EURO("Kapitel 4 Herausforderung der Bloody Chain", "Chapitre 4 Le d\351fi de Bloody Chain", "Cap\355tulo 4 El desaf\355o de Bloody Chain", "Capitolo 4 La sfida dei Bloody Chain"), "\221\3464\230b \211F\222\210\226\\\221\226\221\260\202\314\222\247\220\355"},
-        {"Chapter 5 Save Jody!", EURO("Kapitel 5 Rette Jody!", "Chapitre 5 Sauvez Jody!", "Cap\355tulo 5 Falcon salva a Jody", "Capitolo 5 Salva Jody!"), "\221\3465\230b \203W\203\207\203f\203B\202\360\213~\202\246!"},
-        {"Chapter 6 Black Shadow's Trap", EURO("Kapitel 6 Black Shadows Falle", "Chapitre 6 Le pi\350ge de Black Shadow", "Cap\355tulo 6 La trampa de Black Shadow", "Capitolo 6 La trappola di Black Shadow"), "\221\3466\230b \203u\203\211\203b\203N\203V\203\203\203h\201[\202\314\343\251"},
-        {"Chapter 7 The F-ZERO Grand Prix", EURO("Kapitel 7 Der F-ZERO Grand Prix", "Chapitre 7 Le Grand Prix F-ZERO", "Cap\355tulo 7 El Grand Prix F-ZERO", "Capitolo 7 Il Gran Premio F-ZERO"), "\221\3467\230b F-ZERO\203O\203\211\203\223\203v\203\212"},
-        {"Chapter 8 Secrets of the Champion Belt", EURO("Kapitel 8 Die Geheimnisse des Siegerg\374rtels", "Chapitre 8 Le secret des ceintures", "Cap\355tulo 8 El secreto de los cinturones", "Capitolo 8 I segreti della cintura del campione"), "\221\3468\230b \203`\203\203\203\223\203s\203I\203\223\203x\203\213\203g\202\314\224\351\226\247"},
-        {CHAPTER_9_TITLE, EURO("Kapitel 9 Finale: Die Sch\366pfer warten auf dich", "Chapitre 9 Finale: l'arriv\351e des cr\351ateurs", "Cap\355tulo 9 Final: los Creadores", "Capitolo 9 Finale: arrivano i creatori"), "\221\3469\230b \221n\221\242\216\345\202\306\202\314\215\305\217I\214\210\220\355"},
-        {"AX Course %s", EURO("AX Strecke %s", "AX Course %s", "AX Circuito %s", "AX Pista %s"), "AX\203R\201[\203X %s"},
-        {"AX Course %s", EURO("AX Strecke %s", "AX Course %s", "AX Circuito %s", "AX Pista %s"), "AX\203R\201[\203X %s"},
-        {"AX Course %s", EURO("AX Strecke %s", "AX Course %s", "AX Circuito %s", "AX Pista %s"), "AX\203R\201[\203X %s"},
-        {"AX Course %s", EURO("AX Strecke %s", "AX Course %s", "AX Circuito %s", "AX Pista %s"), "AX\203R\201[\203X %s"},
-        {"AX Course %s", EURO("AX Strecke %s", "AX Course %s", "AX Circuito %s", "AX Pista %s"), "AX\203R\201[\203X %s"},
-        {"AX Course %s", EURO("AX Strecke %s", "AX Course %s", "AX Circuito %s", "AX Pista %s"), "AX\203R\201[\203X %s"},
-        {"Staff Ghost %s", EURO("Top-Geist %s", "Fant\364me des Cr\351ateurs %s", "Nave fantasma del equipo %s", "Staff Fantasma %s"), "\203X\203^\203b\203t\203S\201[\203X\203g %s"},
-        {"Staff Ghost %s", EURO("Top-Geist %s", "Fant\364me des Cr\351ateurs %s", "Nave fantasma del equipo %s", "Staff Fantasma %s"), "\203X\203^\203b\203t\203S\201[\203X\203g %s"},
-        {"Staff Ghost %s", EURO("Top-Geist %s", "Fant\364me des Cr\351ateurs %s", "Nave fantasma del equipo %s", "Staff Fantasma %s"), "\203X\203^\203b\203t\203S\201[\203X\203g %s"},
-        {"Staff Ghost %s", EURO("Top-Geist %s", "Fant\364me des Cr\351ateurs %s", "Nave fantasma del equipo %s", "Staff Fantasma %s"), "\203X\203^\203b\203t\203S\201[\203X\203g %s"},
-        {"Staff Ghost %s", EURO("Top-Geist %s", "Fant\364me des Cr\351ateurs %s", "Nave fantasma del equipo %s", "Staff Fantasma %s"), "\203X\203^\203b\203t\203S\201[\203X\203g %s"},
-        {"Staff Ghost %s", EURO("Top-Geist %s", "Fant\364me des Cr\351ateurs %s", "Nave fantasma del equipo %s", "Staff Fantasma %s"), "\203X\203^\203b\203t\203S\201[\203X\203g %s"},
-        {"Staff Ghost %s", EURO("Top-Geist %s", "Fant\364me des Cr\351ateurs %s", "Nave fantasma del equipo %s", "Staff Fantasma %s"), "\203X\203^\203b\203t\203S\201[\203X\203g %s"},
-        {"Staff Ghost %s", EURO("Top-Geist %s", "Fant\364me des Cr\351ateurs %s", "Nave fantasma del equipo %s", "Staff Fantasma %s"), "\203X\203^\203b\203t\203S\201[\203X\203g %s"},
-        {"Staff Ghost %s", EURO("Top-Geist %s", "Fant\364me des Cr\351ateurs %s", "Nave fantasma del equipo %s", "Staff Fantasma %s"), "\203X\203^\203b\203t\203S\201[\203X\203g %s"},
-        {"Staff Ghost %s", EURO("Top-Geist %s", "Fant\364me des Cr\351ateurs %s", "Nave fantasma del equipo %s", "Staff Fantasma %s"), "\203X\203^\203b\203t\203S\201[\203X\203g %s"},
-        {"Staff Ghost %s", EURO("Top-Geist %s", "Fant\364me des Cr\351ateurs %s", "Nave fantasma del equipo %s", "Staff Fantasma %s"), "\203X\203^\203b\203t\203S\201[\203X\203g %s"},
-        {"Staff Ghost %s", EURO("Top-Geist %s", "Fant\364me des Cr\351ateurs %s", "Nave fantasma del equipo %s", "Staff Fantasma %s"), "\203X\203^\203b\203t\203S\201[\203X\203g %s"},
-        {"Staff Ghost %s", EURO("Top-Geist %s", "Fant\364me des Cr\351ateurs %s", "Nave fantasma del equipo %s", "Staff Fantasma %s"), "\203X\203^\203b\203t\203S\201[\203X\203g %s"},
-        {"Staff Ghost %s", EURO("Top-Geist %s", "Fant\364me des Cr\351ateurs %s", "Nave fantasma del equipo %s", "Staff Fantasma %s"), "\203X\203^\203b\203t\203S\201[\203X\203g %s"},
-        {"Staff Ghost %s", EURO("Top-Geist %s", "Fant\364me des Cr\351ateurs %s", "Nave fantasma del equipo %s", "Staff Fantasma %s"), "\203X\203^\203b\203t\203S\201[\203X\203g %s"},
-        {"Staff Ghost %s", EURO("Top-Geist %s", "Fant\364me des Cr\351ateurs %s", "Nave fantasma del equipo %s", "Staff Fantasma %s"), "\203X\203^\203b\203t\203S\201[\203X\203g %s"},
-        {"Staff Ghost %s", EURO("Top-Geist %s", "Fant\364me des Cr\351ateurs %s", "Nave fantasma del equipo %s", "Staff Fantasma %s"), "\203X\203^\203b\203t\203S\201[\203X\203g %s"},
-        {"Staff Ghost %s", EURO("Top-Geist %s", "Fant\364me des Cr\351ateurs %s", "Nave fantasma del equipo %s", "Staff Fantasma %s"), "\203X\203^\203b\203t\203S\201[\203X\203g %s"},
-        {"Staff Ghost %s", EURO("Top-Geist %s", "Fant\364me des Cr\351ateurs %s", "Nave fantasma del equipo %s", "Staff Fantasma %s"), "\203X\203^\203b\203t\203S\201[\203X\203g %s"},
-        {"Staff Ghost %s", EURO("Top-Geist %s", "Fant\364me des Cr\351ateurs %s", "Nave fantasma del equipo %s", "Staff Fantasma %s"), "\203X\203^\203b\203t\203S\201[\203X\203g %s"},
-        {"Staff Ghost %s", EURO("Top-Geist %s", "Fant\364me des Cr\351ateurs %s", "Nave fantasma del equipo %s", "Staff Fantasma %s"), "\203X\203^\203b\203t\203S\201[\203X\203g %s"},
-        {"Staff Ghost %s", EURO("Top-Geist %s", "Fant\364me des Cr\351ateurs %s", "Nave fantasma del equipo %s", "Staff Fantasma %s"), "\203X\203^\203b\203t\203S\201[\203X\203g %s"},
-        {"Staff Ghost %s", EURO("Top-Geist %s", "Fant\364me des Cr\351ateurs %s", "Nave fantasma del equipo %s", "Staff Fantasma %s"), "\203X\203^\203b\203t\203S\201[\203X\203g %s"},
-        {"Staff Ghost %s", EURO("Top-Geist %s", "Fant\364me des Cr\351ateurs %s", "Nave fantasma del equipo %s", "Staff Fantasma %s"), "\203X\203^\203b\203t\203S\201[\203X\203g %s"},
-        {"Staff Ghost %s", EURO("Top-Geist %s", "Fant\364me des Cr\351ateurs %s", "Nave fantasma del equipo %s", "Staff Fantasma %s"), "\203X\203^\203b\203t\203S\201[\203X\203g %s"},
-        {"Staff Ghost %s", EURO("Top-Geist %s", "Fant\364me des Cr\351ateurs %s", "Nave fantasma del equipo %s", "Staff Fantasma %s"), "\203X\203^\203b\203t\203S\201[\203X\203g %s"},
-        {"Sounds of %s", EURO("%s Sound", "Musique de %s", "Sonidos de %s", "Suoni di %s"), "%s\202\314\203T\203E\203\223\203h"},
-        {"Sounds of %s", EURO("%s Sound", "Musique de %s", "Sonidos de %s", "Suoni di %s"), "%s\202\314\203T\203E\203\223\203h"},
+        {"Prologue Black Shadow's Disgrace", EUROPEAN_TEXT("Prolog Black Shadows Schande", "Prologue La disgr\342ce de Black Shadow", "Pr\363logo Black Shadow cae en desgracia", "Prologo La vergogna di Black Shadow"), "\203U\203X\203g\201[\203\212\201[\203I\203u\203L\203\203\203v\203e\203\223\203t\203@\203\213\203R\203\223 \203v\203\215\203\215\201[\203O"},
+        {"Chapter 1 Captain Falcon Trains", EUROPEAN_TEXT("Kapitel 1 Captain Falcons Training", "Chapitre 1 L'entra\356nement de Captain Falcon", "Cap\355tulo 1 El Captain Falcon se entrena", "Capitolo 1 Captain Falcon si allena"), "\221\3461\230b \203L\203\203\203v\203e\203\223\203t\203@\203\213\203R\203\223\202\314\223\301\214P"},
+        {"Chapter 2 Goroh: The Vengeful Samurai", EUROPEAN_TEXT("Kapitel 2 Goroh: Der rachs\374chtige Samurai", "Chapitre 2 Goroh: le samoura\357 vindicatif", "Cap\355tulo 2 Goroh: el samurai rencoroso", "Capitolo 2 Goroh: il samurai vendicativo"), "\221\3462\230b \225\234\217Q\202\314\203T\203\200\203\211\203C\203S\203\215\201["},
+        {"Chapter 3 High Stakes in Mute City", EUROPEAN_TEXT("Kapitel 3 Hohe Ziele in Mute City", "Chapitre 3 Rien ne va plus \340 Mute City", "Cap\355tulo 3 Doble o nada en Mute City", "Capitolo 3 Posta alta a Mute City"), "\221\3463\230b \203~\203\205\201[\203g\203V\203e\203B\202\305\221\345\217\237\225\211!"},
+        {"Chapter 4 Challenge of the Bloody Chain", EUROPEAN_TEXT("Kapitel 4 Herausforderung der Bloody Chain", "Chapitre 4 Le d\351fi de Bloody Chain", "Cap\355tulo 4 El desaf\355o de Bloody Chain", "Capitolo 4 La sfida dei Bloody Chain"), "\221\3464\230b \211F\222\210\226\\\221\226\221\260\202\314\222\247\220\355"},
+        {"Chapter 5 Save Jody!", EUROPEAN_TEXT("Kapitel 5 Rette Jody!", "Chapitre 5 Sauvez Jody!", "Cap\355tulo 5 Falcon salva a Jody", "Capitolo 5 Salva Jody!"), "\221\3465\230b \203W\203\207\203f\203B\202\360\213~\202\246!"},
+        {"Chapter 6 Black Shadow's Trap", EUROPEAN_TEXT("Kapitel 6 Black Shadows Falle", "Chapitre 6 Le pi\350ge de Black Shadow", "Cap\355tulo 6 La trampa de Black Shadow", "Capitolo 6 La trappola di Black Shadow"), "\221\3466\230b \203u\203\211\203b\203N\203V\203\203\203h\201[\202\314\343\251"},
+        {"Chapter 7 The F-ZERO Grand Prix", EUROPEAN_TEXT("Kapitel 7 Der F-ZERO Grand Prix", "Chapitre 7 Le Grand Prix F-ZERO", "Cap\355tulo 7 El Grand Prix F-ZERO", "Capitolo 7 Il Gran Premio F-ZERO"), "\221\3467\230b F-ZERO\203O\203\211\203\223\203v\203\212"},
+        {"Chapter 8 Secrets of the Champion Belt", EUROPEAN_TEXT("Kapitel 8 Die Geheimnisse des Siegerg\374rtels", "Chapitre 8 Le secret des ceintures", "Cap\355tulo 8 El secreto de los cinturones", "Capitolo 8 I segreti della cintura del campione"), "\221\3468\230b \203`\203\203\203\223\203s\203I\203\223\203x\203\213\203g\202\314\224\351\226\247"},
+        {CHAPTER_9_TITLE, EUROPEAN_TEXT("Kapitel 9 Finale: Die Sch\366pfer warten auf dich", "Chapitre 9 Finale: l'arriv\351e des cr\351ateurs", "Cap\355tulo 9 Final: los Creadores", "Capitolo 9 Finale: arrivano i creatori"), "\221\3469\230b \221n\221\242\216\345\202\306\202\314\215\305\217I\214\210\220\355"},
+        {"AX Course %s", EUROPEAN_TEXT("AX Strecke %s", "AX Course %s", "AX Circuito %s", "AX Pista %s"), "AX\203R\201[\203X %s"},
+        {"AX Course %s", EUROPEAN_TEXT("AX Strecke %s", "AX Course %s", "AX Circuito %s", "AX Pista %s"), "AX\203R\201[\203X %s"},
+        {"AX Course %s", EUROPEAN_TEXT("AX Strecke %s", "AX Course %s", "AX Circuito %s", "AX Pista %s"), "AX\203R\201[\203X %s"},
+        {"AX Course %s", EUROPEAN_TEXT("AX Strecke %s", "AX Course %s", "AX Circuito %s", "AX Pista %s"), "AX\203R\201[\203X %s"},
+        {"AX Course %s", EUROPEAN_TEXT("AX Strecke %s", "AX Course %s", "AX Circuito %s", "AX Pista %s"), "AX\203R\201[\203X %s"},
+        {"AX Course %s", EUROPEAN_TEXT("AX Strecke %s", "AX Course %s", "AX Circuito %s", "AX Pista %s"), "AX\203R\201[\203X %s"},
+        {"Staff Ghost %s", EUROPEAN_TEXT("Top-Geist %s", "Fant\364me des Cr\351ateurs %s", "Nave fantasma del equipo %s", "Staff Fantasma %s"), "\203X\203^\203b\203t\203S\201[\203X\203g %s"},
+        {"Staff Ghost %s", EUROPEAN_TEXT("Top-Geist %s", "Fant\364me des Cr\351ateurs %s", "Nave fantasma del equipo %s", "Staff Fantasma %s"), "\203X\203^\203b\203t\203S\201[\203X\203g %s"},
+        {"Staff Ghost %s", EUROPEAN_TEXT("Top-Geist %s", "Fant\364me des Cr\351ateurs %s", "Nave fantasma del equipo %s", "Staff Fantasma %s"), "\203X\203^\203b\203t\203S\201[\203X\203g %s"},
+        {"Staff Ghost %s", EUROPEAN_TEXT("Top-Geist %s", "Fant\364me des Cr\351ateurs %s", "Nave fantasma del equipo %s", "Staff Fantasma %s"), "\203X\203^\203b\203t\203S\201[\203X\203g %s"},
+        {"Staff Ghost %s", EUROPEAN_TEXT("Top-Geist %s", "Fant\364me des Cr\351ateurs %s", "Nave fantasma del equipo %s", "Staff Fantasma %s"), "\203X\203^\203b\203t\203S\201[\203X\203g %s"},
+        {"Staff Ghost %s", EUROPEAN_TEXT("Top-Geist %s", "Fant\364me des Cr\351ateurs %s", "Nave fantasma del equipo %s", "Staff Fantasma %s"), "\203X\203^\203b\203t\203S\201[\203X\203g %s"},
+        {"Staff Ghost %s", EUROPEAN_TEXT("Top-Geist %s", "Fant\364me des Cr\351ateurs %s", "Nave fantasma del equipo %s", "Staff Fantasma %s"), "\203X\203^\203b\203t\203S\201[\203X\203g %s"},
+        {"Staff Ghost %s", EUROPEAN_TEXT("Top-Geist %s", "Fant\364me des Cr\351ateurs %s", "Nave fantasma del equipo %s", "Staff Fantasma %s"), "\203X\203^\203b\203t\203S\201[\203X\203g %s"},
+        {"Staff Ghost %s", EUROPEAN_TEXT("Top-Geist %s", "Fant\364me des Cr\351ateurs %s", "Nave fantasma del equipo %s", "Staff Fantasma %s"), "\203X\203^\203b\203t\203S\201[\203X\203g %s"},
+        {"Staff Ghost %s", EUROPEAN_TEXT("Top-Geist %s", "Fant\364me des Cr\351ateurs %s", "Nave fantasma del equipo %s", "Staff Fantasma %s"), "\203X\203^\203b\203t\203S\201[\203X\203g %s"},
+        {"Staff Ghost %s", EUROPEAN_TEXT("Top-Geist %s", "Fant\364me des Cr\351ateurs %s", "Nave fantasma del equipo %s", "Staff Fantasma %s"), "\203X\203^\203b\203t\203S\201[\203X\203g %s"},
+        {"Staff Ghost %s", EUROPEAN_TEXT("Top-Geist %s", "Fant\364me des Cr\351ateurs %s", "Nave fantasma del equipo %s", "Staff Fantasma %s"), "\203X\203^\203b\203t\203S\201[\203X\203g %s"},
+        {"Staff Ghost %s", EUROPEAN_TEXT("Top-Geist %s", "Fant\364me des Cr\351ateurs %s", "Nave fantasma del equipo %s", "Staff Fantasma %s"), "\203X\203^\203b\203t\203S\201[\203X\203g %s"},
+        {"Staff Ghost %s", EUROPEAN_TEXT("Top-Geist %s", "Fant\364me des Cr\351ateurs %s", "Nave fantasma del equipo %s", "Staff Fantasma %s"), "\203X\203^\203b\203t\203S\201[\203X\203g %s"},
+        {"Staff Ghost %s", EUROPEAN_TEXT("Top-Geist %s", "Fant\364me des Cr\351ateurs %s", "Nave fantasma del equipo %s", "Staff Fantasma %s"), "\203X\203^\203b\203t\203S\201[\203X\203g %s"},
+        {"Staff Ghost %s", EUROPEAN_TEXT("Top-Geist %s", "Fant\364me des Cr\351ateurs %s", "Nave fantasma del equipo %s", "Staff Fantasma %s"), "\203X\203^\203b\203t\203S\201[\203X\203g %s"},
+        {"Staff Ghost %s", EUROPEAN_TEXT("Top-Geist %s", "Fant\364me des Cr\351ateurs %s", "Nave fantasma del equipo %s", "Staff Fantasma %s"), "\203X\203^\203b\203t\203S\201[\203X\203g %s"},
+        {"Staff Ghost %s", EUROPEAN_TEXT("Top-Geist %s", "Fant\364me des Cr\351ateurs %s", "Nave fantasma del equipo %s", "Staff Fantasma %s"), "\203X\203^\203b\203t\203S\201[\203X\203g %s"},
+        {"Staff Ghost %s", EUROPEAN_TEXT("Top-Geist %s", "Fant\364me des Cr\351ateurs %s", "Nave fantasma del equipo %s", "Staff Fantasma %s"), "\203X\203^\203b\203t\203S\201[\203X\203g %s"},
+        {"Staff Ghost %s", EUROPEAN_TEXT("Top-Geist %s", "Fant\364me des Cr\351ateurs %s", "Nave fantasma del equipo %s", "Staff Fantasma %s"), "\203X\203^\203b\203t\203S\201[\203X\203g %s"},
+        {"Staff Ghost %s", EUROPEAN_TEXT("Top-Geist %s", "Fant\364me des Cr\351ateurs %s", "Nave fantasma del equipo %s", "Staff Fantasma %s"), "\203X\203^\203b\203t\203S\201[\203X\203g %s"},
+        {"Staff Ghost %s", EUROPEAN_TEXT("Top-Geist %s", "Fant\364me des Cr\351ateurs %s", "Nave fantasma del equipo %s", "Staff Fantasma %s"), "\203X\203^\203b\203t\203S\201[\203X\203g %s"},
+        {"Staff Ghost %s", EUROPEAN_TEXT("Top-Geist %s", "Fant\364me des Cr\351ateurs %s", "Nave fantasma del equipo %s", "Staff Fantasma %s"), "\203X\203^\203b\203t\203S\201[\203X\203g %s"},
+        {"Staff Ghost %s", EUROPEAN_TEXT("Top-Geist %s", "Fant\364me des Cr\351ateurs %s", "Nave fantasma del equipo %s", "Staff Fantasma %s"), "\203X\203^\203b\203t\203S\201[\203X\203g %s"},
+        {"Staff Ghost %s", EUROPEAN_TEXT("Top-Geist %s", "Fant\364me des Cr\351ateurs %s", "Nave fantasma del equipo %s", "Staff Fantasma %s"), "\203X\203^\203b\203t\203S\201[\203X\203g %s"},
+        {"Staff Ghost %s", EUROPEAN_TEXT("Top-Geist %s", "Fant\364me des Cr\351ateurs %s", "Nave fantasma del equipo %s", "Staff Fantasma %s"), "\203X\203^\203b\203t\203S\201[\203X\203g %s"},
+        {"Sounds of %s", EUROPEAN_TEXT("%s Sound", "Musique de %s", "Sonidos de %s", "Suoni di %s"), "%s\202\314\203T\203E\203\223\203h"},
+        {"Sounds of %s", EUROPEAN_TEXT("%s Sound", "Musique de %s", "Sonidos de %s", "Suoni di %s"), "%s\202\314\203T\203E\203\223\203h"},
     };
     ShopItem item;
 
@@ -802,15 +790,13 @@ s32 game_progress_is_item_owned(s16 item) {
         ret = game_progress_is_chapter_owned(0, group_idx);
         break;
     case 1:
-        /* MWCC intrinsic __rlwnm: no C form emits retail's rlwnm (measured; owner 2026-12-04). */
-        ret = PPC_RLWNM(game_progress.courses_owned, ((u8)group_idx + 1) & 0x1F, 31, 31) != 0;
+        ret = BIT_TEST_MSB(game_progress.courses_owned, (u8)group_idx) != 0;
         break;
     case 2:
 ret = ghost_is_staff_ghost_owned(elem.ghost_course_id) ? 1 : 0;
         break;
     case 3:
-        /* MWCC intrinsic __rlwnm: no C form emits retail's rlwnm (measured; owner 2026-12-04). */
-        ret = (u8)PPC_RLWNM(game_progress.music_owned, (32 - group_idx) & 0x1F, 31, 31) != 0;
+        ret = (u8)BIT_TEST(game_progress.music_owned, group_idx) != 0;
         break;
     }
 
@@ -834,15 +820,13 @@ s32 game_progress_is_item_in_shop(s16 item) {
         ret = game_progress_is_chapter_in_shop(group_idx) ? 1 : 0;
         break;
     case 1:
-        /* MWCC intrinsic __rlwnm: no C form emits retail's rlwnm (measured; owner 2026-12-04). */
-        ret = PPC_RLWNM(game_progress.courses_in_shop, ((u8)group_idx + 1) & 0x1F, 31, 31) != 0;
+        ret = BIT_TEST_MSB(game_progress.courses_in_shop, (u8)group_idx) != 0;
         break;
     case 2:
         ret = ghost_is_staff_ghost_in_shop(elem.ghost_course_id) ? 1 : 0;
         break;
     case 3:
-        /* MWCC intrinsic __rlwnm: no C form emits retail's rlwnm (measured; owner 2026-12-04). */
-        ret = (u8)PPC_RLWNM(game_progress.music_in_shop, (32 - group_idx * 2) & 0x1F, 31, 31) != 0;
+        ret = (u8)BIT_TEST(game_progress.music_in_shop, group_idx * 2) != 0;
         break;
     }
 
@@ -886,15 +870,13 @@ s32 game_progress_is_item_new(s16 item) {
         ret = game_progress_is_chapter_new(group_idx) ? 1 : 0;
         break;
     case 1:
-        /* MWCC intrinsic __rlwnm: no C form emits retail's rlwnm (measured; owner 2026-12-04). */
         ret = (u8)PPC_RLWNM(game_progress.courses_owned, ((u8)group_idx + 0x11) & 0x1F, 31, 31) != 0;
         break;
     case 2:
         ret = !ghost_is_staff_ghost_new_cleared(elem.ghost_course_id);
         break;
     case 3:
-        /* MWCC intrinsic __rlwnm: no C form emits retail's rlwnm (measured; owner 2026-12-04). */
-        ret = (u8)PPC_RLWNM(game_progress.music_in_shop, (32 - (group_idx * 2 + 1)) & 0x1F, 31, 31) != 0;
+        ret = (u8)BIT_TEST(game_progress.music_in_shop, group_idx * 2 + 1) != 0;
         break;
     }
 
@@ -1028,10 +1010,10 @@ void game_progress_set_gp_race_finished(u8 car, u8 class_id, u8 cup, u8 race_ind
     s32 index;
 
 #if VERSION != VERSION_JPN
-    if (car >= 0x29) {
+    if (car >= CAR_GARAGE) {
         return;
     }
-    if (class_id >= 4) {
+    if (class_id >= CLASS_COUNT) {
         return;
     }
     if (cup >= 5) {
@@ -1046,35 +1028,35 @@ void game_progress_set_gp_race_finished(u8 car, u8 class_id, u8 cup, u8 race_ind
     game_progress.gp_races_finished[index / 8] |= 1 << (index % 8);
 }
 void game_progress_unlock_master_class(void) {
-    if ((game_progress_extra->master_class_flags & 1) == 0) {
-        game_progress_extra->master_class_flags |= 2;
+    if ((game_progress_extra->master_class_flags & PROGRESS_UNLOCKED) == 0) {
+        game_progress_extra->master_class_flags |= PROGRESS_NEW;
     }
-    game_progress_extra->master_class_flags |= 1;
+    game_progress_extra->master_class_flags |= PROGRESS_UNLOCKED;
 }
 u32 game_progress_is_master_class_unlocked(void) {
-    return game_progress_extra->master_class_flags & 1;
+    return game_progress_extra->master_class_flags & PROGRESS_UNLOCKED;
 }
 // Reads the second status byte and returns its bit-mask value.
 s32 game_progress_is_master_class_new(void) {
-    return game_progress_extra->master_class_flags & 2;
+    return game_progress_extra->master_class_flags & PROGRESS_NEW;
 }
 void game_progress_clear_master_class_new(void) {
-    game_progress_extra->master_class_flags &= ~2;
+    game_progress_extra->master_class_flags &= ~PROGRESS_NEW;
 }
 void game_progress_unlock_diamond_cup(void) {
-    if ((game_progress_extra->diamond_cup_flags & 1) == 0) {
-        game_progress_extra->diamond_cup_flags |= 2;
+    if ((game_progress_extra->diamond_cup_flags & PROGRESS_UNLOCKED) == 0) {
+        game_progress_extra->diamond_cup_flags |= PROGRESS_NEW;
     }
-    game_progress_extra->diamond_cup_flags |= 1;
+    game_progress_extra->diamond_cup_flags |= PROGRESS_UNLOCKED;
 }
 int game_progress_is_diamond_cup_unlocked(void) {
-    return game_progress_extra->diamond_cup_flags & 1;
+    return game_progress_extra->diamond_cup_flags & PROGRESS_UNLOCKED;
 }
 s32 game_progress_is_diamond_cup_new(void) {
-    return game_progress_extra->diamond_cup_flags & 2;
+    return game_progress_extra->diamond_cup_flags & PROGRESS_NEW;
 }
 void game_progress_clear_diamond_cup_new(void) {
-    game_progress_extra->diamond_cup_flags &= ~2;
+    game_progress_extra->diamond_cup_flags &= ~PROGRESS_NEW;
 }
 s32 game_progress_is_ax_cup_unlocked(s32 for_grand_prix) {
     if (for_grand_prix == 1) {
@@ -1082,8 +1064,7 @@ s32 game_progress_is_ax_cup_unlocked(s32 for_grand_prix) {
         s16 i;
 
         for (i = 1; i < 6; i++) {
-            /* MWCC intrinsic __rlwnm: no C form emits retail's rlwnm (measured; owner 2026-12-04). */
-            if (PPC_RLWNM(flags, ((((u8)i) + 1) & 0x1f), 31, 31) == 0) {
+            if (BIT_TEST_MSB(flags, (u8)i) == 0) {
                 return 0;
             }
         }
@@ -1093,8 +1074,7 @@ s32 game_progress_is_ax_cup_unlocked(s32 for_grand_prix) {
         s16 i;
 
         for (i = 0; i < 6; i++) {
-            /* MWCC intrinsic __rlwnm: no C form emits retail's rlwnm (measured; owner 2026-12-04). */
-            if (PPC_RLWNM(flags, ((((u8)i) + 1) & 0x1f), 31, 31) != 0) {
+            if (BIT_TEST_MSB(flags, (u8)i) != 0) {
                 return 1;
             }
         }
@@ -1113,7 +1093,7 @@ s32 game_progress_is_ending_movie_unlocked(u32 car) {
 #else
     u32 raw_unlocked;
     raw_unlocked = game_progress_is_ending_movie_unlocked_raw((s16)car);
-    return (((-raw_unlocked) | raw_unlocked) >> 31);
+    return ((-raw_unlocked) | raw_unlocked) >> 31;
 #endif
 }
 
@@ -1241,7 +1221,7 @@ void game_progress_set_view_preset(s32 value) {
 
     if (mode_current == MD_GAME) {
         game_get_race_state(&race);
-        if ((race.flags & 0x800) == 0) {
+        if ((race.flags & RACE_FLAG_IS_REPLAY) == 0) {
             game_progress_extra->view_preset = value;
         }
     } else {

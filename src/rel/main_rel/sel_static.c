@@ -1,3 +1,6 @@
+#include "game/shop_music.h"
+#include "game/sound_id.h"
+#include "game/flag_bit.h"
 #include "rel/main_rel/bg_lig_api.h"
 #include "rel/main_rel/game_api.h"
 #include "rel/main_rel/load_api.h"
@@ -34,6 +37,7 @@
 #include "rel/main_rel/screen_effect_api.h"
 #include "game/car_id.h"
 #include "game/chara_id.h"
+#include "dol/av.h"
 
 #define SELS_CUP_COURSES { \
         { -1, -1, -1, -1, -1, -1 }, \
@@ -50,11 +54,9 @@
     }
 
 
-
-
 extern s32 sels_update_machine_config_players(Rob *robs, Rob (*partners)[2], RaceSelect *data, PlayerWait *states, intptr_t force);
 #include "game/game_main.h"
-extern void sels_free_player_robs(Rob *objs, Rob (*subObjs)[2], u32 rob_lod_mask, void *owner, s32 *handles, s32 *subHandles, s32 tracked);
+extern void sels_free_player_robs(Rob *objs, Rob (*subObjs)[2], u32 rob_lod_mask, TaskManager *owner, s32 *handles, s32 (*subHandles)[2], s32 tracked);
 extern void sels_free_unused_car_textures(Car *entries);
 extern s16 sels_get_car_chara_id(s16 car);
 extern char sels_rob_arc_path[128];
@@ -76,16 +78,18 @@ extern void sels_save_screen_change_time(void);
 #include "game/scene_models.h"
 #include "game/sel_machine_config.h"
 #include "minmax.h"
-extern void av_load_free_texture_list(void *list);
 extern void sels_rob_arc_alloc(s32, u32, Rob *);
 extern void sels_load_partner_robs(s16 id, Rob *cars, u32 mask, u32 mask2, s32 tracked);
-extern u8 sels_decide_robs[32];
 extern u8 sels_is_rob_motion_over(void *wait, Rob *rob);
-extern int sels_start_rob_end_motion(PlayerWait *, void *);
+typedef struct DecideRobs {
+    Rob *first;
+    Rob *partner_robs;
+} DecideRobs;
+extern int sels_start_rob_end_motion(PlayerWait *, struct DecideRobs *);
 
 /* MWCC lays out these .bss objects in reverse definition order. */
 u8 sel_half_size_views[0x18];
-u16 sels_use_normal_car_map;
+s16 sels_use_normal_car_map;
 u8 sel_secret_course_music;
 u16 sel_own_entry_x;
 u16 sel_own_entry_y;
@@ -95,7 +99,7 @@ CarColorSets sels_car_color_sets;
 RaceSelect race_select;
 char sels_rob_arc_path[128];
 RobArchiveTable load_rob;
-u8 sels_decide_robs[32];
+DecideRobs sels_decide_robs[4];
 MachineRecord *sels_machine_records;
 u8 sels_music_0_on;
 u8 sels_music_1_on;
@@ -104,26 +108,25 @@ u8 sels_music_1_on;
 struct ProfileState profile_state;
 volatile u32 game_save_aram_cursors[8]; /* fzgx-allow: S2 handle slots written by queued callbacks (note in game.c) */
 
-#define LD (game_get_machine_records_ptr()[i].parts[k].colors[l])
 
 void sels_init_car_color_sets(void) {
     u32 tbl[4] = {0x000000FFU, 0x8020C0FFU, 0xC08020FFU, 0x2080C0FFU};
-    s16 g, r;
-    u32 b;
-    s16 a;
-    s16 i, k, l, j;
+    s16 green, red;
+    u32 blue;
+    s16 alpha;
+    s16 i, k, layer, j;
 
     i = 0;
     for (; i < 4; i++) {
         for (j = 0; j < 4; j++) {
             for (k = 0; k < 3; k++) {
-                for (l = 0; l < 1; l++) {
-                    a = LD & 0xFF;
-                    r = (u8)((tbl[j] >> 24) + (LD >> 24));
-                    g = (u8)(((tbl[j] >> 16) & 0xFF) + ((LD >> 16) & 0xFF));
-                    b = ((tbl[j] >> 8) & 0xFF) + ((LD >> 8) & 0xFF);
-                    *(&sels_car_color_sets.colors[i][j][k] + l) =
-                        a | ((r << 24) | (g << 16) | ((b << 8) & 0xFF00));
+                for (layer = 0; layer < 1; layer++) {
+                    alpha = (game_get_machine_records_ptr()[i].parts[k].colors[layer]) & 0xFF;
+                    red = (u8)((tbl[j] >> 24) + ((game_get_machine_records_ptr()[i].parts[k].colors[layer]) >> 24));
+                    green = (u8)(((tbl[j] >> 16) & 0xFF) + (((game_get_machine_records_ptr()[i].parts[k].colors[layer]) >> 16) & 0xFF));
+                    blue = ((tbl[j] >> 8) & 0xFF) + (((game_get_machine_records_ptr()[i].parts[k].colors[layer]) >> 8) & 0xFF);
+                    *(&sels_car_color_sets.colors[i][j][k] + layer) =
+                        alpha | ((red << 24) | (green << 16) | ((blue << 8) & 0xFF00));
                 }
             }
         }
@@ -132,42 +135,26 @@ void sels_init_car_color_sets(void) {
 /* fzgx:end sels_init_car_color_sets */
 
 /* fzgx:begin sels_init_machine_config */
-typedef struct {
-    s32 event_0;
-    s32 event_1;
-} PartnerEventPair;
-
-void sels_init_machine_config(SelMachineConfig *ctx, TaskManager *main_manager, TaskManager *draw_manager, s32 *rob_events, void *partner_events, s32 *disp_event) {
-    s32 *rob_event;
+void sels_init_machine_config(SelMachineConfig *ctx, TaskManager *main_manager, TaskManager *draw_manager, s32 *rob_events, s32 (*partner_events)[2], s32 *disp_event) {
+    s16 i;
     s16 view_num;
     u32 height;
-    void *partner_event;
-    s32 state_offset;
-    s16 i;
 
-    rob_event = rob_events;
-    partner_event = partner_events;
-    i = 0;
-    state_offset = 0;
-    while (i < 4) {
-        (*rob_event) = -1;
-        (*(s32 *)(partner_event)) = -1;
-        ((PartnerEventPair *)partner_event)->event_1 = -1;
-        sels_clear_player_state((PlayerWait *)((u8 *)ctx->player_states + state_offset));
-        rob_event = (s32 *)((u8 *)(rob_event) + 4);
-        partner_event = ((u8 *)(partner_event) + 8);
-        state_offset += sizeof(PlayerWait);
-        i += 1;
-            }
-    if (!(race_select.flags & 0x80000000)) {
+    for (i = 0; i < 4; i++) {
+        rob_events[i] = -1;
+        partner_events[i][0] = -1;
+        partner_events[i][1] = -1;
+        sels_clear_player_state(&ctx->player_states[i]);
+    }
+    if (!(race_select.flags & SELECT_NO_MODELS)) {
         view_num = 4;
-        if (race_select.flags & 0x20000000) {
+        if (race_select.flags & SELECT_ONE_VIEW) {
             view_num = 1;
-        } else if (race_select.flags & 0x40000) {
+        } else if (race_select.flags & SELECT_TWO_VIEWS) {
             view_num = 2;
         }
-        if (race_select.flags & 0x40000000) {
-            height = (480.0f / view_num);
+        if (race_select.flags & SELECT_AX) {
+            height = 480.0f / view_num;
             sels_init_views(ctx->car_views, view_num, (screen_get_fb_width() / view_num), height);
             sels_init_views(&ctx->car_views[1], 3, (screen_get_fb_width() >> 2U) & 0x3FFF, 0x78U);
         } else if (view_num == 4) {
@@ -198,15 +185,15 @@ void sels_init_machine_config(SelMachineConfig *ctx, TaskManager *main_manager, 
 /* fzgx:end sels_init_machine_config */
 
 /* fzgx:begin sels_update_machine_config */
-s32 sels_update_machine_config(SelMachineConfig *ctx, void *main_manager, void *draw_manager, void *rob_events,
-                 void *partner_events, void *disp_event, s32 ignore_loading) {
+s32 sels_update_machine_config(SelMachineConfig *ctx, TaskManager *main_manager, TaskManager *draw_manager, s32 *rob_events,
+    s32 (*partner_events)[2], s32 *disp_event, s32 ignore_loading) {
     return sels_update_machine_config_players(ctx->robs, ctx->partner_robs, &race_select,
-                ctx->player_states, ignore_loading);
+        ctx->player_states, ignore_loading);
 }
 /* fzgx:end sels_update_machine_config */
 
 /* fzgx:begin sels_exit_machine_config */
-void sels_exit_machine_config(SelMachineConfig *ctx, void *main_manager, void *draw_manager, s32 *rob_events, s32 *partner_events, s32 *disp_event) {
+void sels_exit_machine_config(SelMachineConfig *ctx, TaskManager *main_manager, TaskManager *draw_manager, s32 *rob_events, s32 (*partner_events)[2], s32 *disp_event) {
     SelMachineConfig *obj = ctx;
     s16 view_num;
 
@@ -215,16 +202,16 @@ void sels_exit_machine_config(SelMachineConfig *ctx, void *main_manager, void *d
         event_remove((*disp_event));
         (*disp_event) = -1;
     }
-    if (!(race_select.flags & 0x80000000)) {
+    if (!(race_select.flags & SELECT_NO_MODELS)) {
         view_num = 4;
         sels_free_player_robs(obj->robs, obj->partner_robs, obj->rob_lod_mask, main_manager, rob_events, partner_events, obj->use_rob_arc);
         sels_free_unused_car_textures(obj->cars);
-        if (race_select.flags & 0x20000000) {
+        if (race_select.flags & SELECT_ONE_VIEW) {
             view_num = 1;
-        } else if (race_select.flags & 0x40000) {
+        } else if (race_select.flags & SELECT_TWO_VIEWS) {
             view_num = 2;
         }
-        if (race_select.flags & 0x40000000) {
+        if (race_select.flags & SELECT_AX) {
             sels_free_views(obj->rob_views, 4);
         } else {
             sels_free_views(obj->rob_views, view_num);
@@ -236,15 +223,15 @@ void sels_exit_machine_config(SelMachineConfig *ctx, void *main_manager, void *d
 
 /* fzgx:begin sels_set_default_part_colors */
 void sels_set_default_part_colors(s16 player, s16 color_set) {
-    MachineRecord *p;
+    MachineRecord *record;
     s16 i;
     s16 j;
     u8 k;
-    p = game_get_machine_records_ptr() + player;
+    record = game_get_machine_records_ptr() + player;
     k = color_set % 4;
     for (i = 0; i < 3; i++) {
         for (j = 0; j < 1; j++) {
-            p->parts[i].colors[j] = parts_get_default_color(p->parts[i].id, k + j);
+            record->parts[i].colors[j] = parts_get_default_color(record->parts[i].id, k + j);
         }
     }
 }
@@ -254,16 +241,16 @@ void sels_set_default_part_colors(s16 player, s16 color_set) {
 
 void sels_set_part_color_set(s16 player, s16 color_set)
 {
-    MachineRecord *p;
+    MachineRecord *record;
     s16 i;
     s16 j;
     s16 k;
 
-    p = game_get_machine_records_ptr() + player;
+    record = game_get_machine_records_ptr() + player;
     k = color_set % 4;
     for (i = 0; i < 3; i++) {
         for (j = 0; j < 1; j++) {
-            p->parts[i].colors[j] = sels_car_color_sets.colors[player][k][i];
+            record->parts[i].colors[j] = sels_car_color_sets.colors[player][k][i];
         }
     }
 }
@@ -272,7 +259,6 @@ void sels_set_part_color_set(s16 player, s16 color_set)
 /* fzgx:begin sels_select_car_color */
 #include "game/pad.h"
 
-#define WRAP(v) ((v) > 3 ? 0 : ((v) < 0 ? 3 : (v)))
 
 void sels_select_car_color(s16 idx, RaceSelect *obj, PlayerWait *slots)
 {
@@ -285,26 +271,26 @@ void sels_select_car_color(s16 idx, RaceSelect *obj, PlayerWait *slots)
     s32 t;
     s32 n;
 
-    if (obj->flags & 0x02000000) {
+    if (obj->flags & SELECT_FOR_STORY) {
         return;
     }
     mask = 0;
 
-    if (race_select.flags & 0x40000000) {
+    if (race_select.flags & SELECT_AX) {
         for (i = 0; (t = i) <= 3; i++) {
             n = obj->players[idx].color_bit;
             if (n & (1 << t)) {
                 sel = i;
             }
         }
-        if (PAD_BIT(pad_buttons[idx].pressed.analog, 4)) {
+        if (PAD_BIT(pad_buttons[idx].pressed.analog, PAD_CSTICK_LEFT)) {
             t = sel + 1;
-            sel = WRAP(t);
-            sound_se_play(0xA9010000);
-        } else if (PAD_BIT(pad_buttons[idx].pressed.analog, 5)) {
+            sel = WRAP(t, 0, 3);
+            sound_se_play(SE_MENU_MOVE);
+        } else if (PAD_BIT(pad_buttons[idx].pressed.analog, PAD_CSTICK_RIGHT)) {
             t = sel - 1;
-            sel = WRAP(t);
-            sound_se_play(0xA9010000);
+            sel = WRAP(t, 0, 3);
+            sound_se_play(SE_MENU_MOVE);
         }
     } else {
         for (i = 0; (t = i) <= 3; i++) {
@@ -314,28 +300,28 @@ void sels_select_car_color(s16 idx, RaceSelect *obj, PlayerWait *slots)
             }
         }
         old = sel;
-        if (PAD_BIT(pad_buttons[idx].repeat.analog, 8)) {
+        if (PAD_BIT(pad_buttons[idx].repeat.analog, PAD_TRIGGER_L)) {
             t = sel + 1;
-            sel = WRAP(t);
+            sel = WRAP(t, 0, 3);
         }
-        if (PAD_BIT(pad_buttons[idx].repeat.analog, 9)) {
+        if (PAD_BIT(pad_buttons[idx].repeat.analog, PAD_TRIGGER_R)) {
             t = sel - 1;
-            sel = WRAP(t);
+            sel = WRAP(t, 0, 3);
         }
         if (sel != old) {
-            sound_se_play(0xA9010000);
+            sound_se_play(SE_MENU_MOVE);
         }
     }
 
-    if (race_select.flags & 0x00800000) {
+    if (race_select.flags & SELECT_UNIQUE_COLORS) {
         for (j = 0; (t = j) <= 3; j++) {
             for (k = 0; k < 4; k++) {
                 if (k != idx) {
-                    if (slots[k].state == 2 || slots[k].state == 1) {
+                    if (slots[k].state == PLAYER_READY || slots[k].state == PLAYER_DECIDING) {
                         if (obj->players[k].car == obj->players[idx].car) {
                             n = obj->players[k].color_bit;
                             if (n == (1 << t)) {
-                                mask |= (1 << t);
+                                mask |= 1 << t;
                             }
                         }
                     }
@@ -352,10 +338,10 @@ void sels_select_car_color(s16 idx, RaceSelect *obj, PlayerWait *slots)
         }
     }
 
-    if (obj->players[idx].car == 0x31) {
+    if (obj->players[idx].car == CAR_AX_PARTS) {
         sels_set_default_part_colors(car_get_own_player_index(), sel);
-    } else if (obj->players[idx].car > 0x28) {
-        if (obj->flags & 0x40000000) {
+    } else if (obj->players[idx].car > CAR_RAINP) {
+        if (obj->flags & SELECT_AX) {
             sels_set_part_color_set(car_get_own_player_index(), sel);
         } else {
             sels_set_part_color_set(idx, sel);
@@ -366,8 +352,7 @@ void sels_select_car_color(s16 idx, RaceSelect *obj, PlayerWait *slots)
 /* fzgx:end sels_select_car_color */
 
 /* fzgx:begin sels_update_machine_config_players */
-char sels_str_sel_wait[] = "SEL_WAIT";
-const char *sels_wait_motion_names[] = { sels_str_sel_wait, "SEL_WAIT_01", "SEL_WAIT_02" };
+const char *sels_wait_motion_names[] = { "SEL_WAIT", "SEL_WAIT_01", "SEL_WAIT_02" };
 
 const char *sel_static_link_state_names[] = {
     "NON",
@@ -434,15 +419,11 @@ char allocFull[] = "sels_rob_arc_alloc: load_rob is full.\n";
 char getIdNull[] = "sels_rob_arc_get_id: Pointer is NULL.\n";
 char freeNull[] = "sels_rob_arc_free: Pointer is NULL.\n";
 u32 sels_wait_motion_step[4] = { 0, 1, 2, 3 };
-char sels_str_sel_end[] = "SEL_END";
-char sels_str_sel_dec[] = "SEL_DEC";
-char sels_str_task_mini_stage_disp[] = "SelS_MiniStageDisp";
 
 #include "game/pad.h"
 
-
 s32 sels_update_machine_config_players(Rob *robs, Rob (*partners)[2], RaceSelect *data,
-                PlayerWait *states, intptr_t ignore_loading) {
+    PlayerWait *states, intptr_t ignore_loading) {
     s16 i;
     s16 id;
     s8 delta;
@@ -465,39 +446,39 @@ s32 sels_update_machine_config_players(Rob *robs, Rob (*partners)[2], RaceSelect
         if (id == -1) {
             continue;
         }
-        if (st->state == 0) {
-            if (PPC_RLWNM(data->player_bits, (i + 1) & 31, 31, 31) &&
-                PAD_BIT(pad_buttons[i].pressed.buttons, 9) &&
-                (!(race_select.flags & 0x40000000) || (race_select.flags & 0x4000))) {
+        if (st->state == PLAYER_CHOOSING) {
+            if (BIT_TEST_MSB(data->player_bits, i) &&
+                PAD_BIT(pad_buttons[i].pressed.buttons, PAD_B) &&
+                (!(race_select.flags & SELECT_AX) || (race_select.flags & SELECT_AX_CAN_GO_BACK))) {
                 if (mode_current == MD_SEL) {
-                    sound_se_play(0xA9010200);
+                    sound_se_play(SE_MENU_CANCEL);
                 }
                 return -1;
             }
             sels_set_player_rob_motion(i, id, rob, partner_rob, 1, sels_wait_motion_names, 3);
         } else {
             race_select.show_button_guide = 0;
-            if (PAD_BIT(pad_buttons[i].pressed.buttons, 9) &&
-                (!(race_select.flags & 0x40000000) || (race_select.flags & 0x4000))) {
+            if (PAD_BIT(pad_buttons[i].pressed.buttons, PAD_B) &&
+                (!(race_select.flags & SELECT_AX) || (race_select.flags & SELECT_AX_CAN_GO_BACK))) {
                 sels_set_player_rob_motion(i, id, rob, partner_rob, 0, sels_wait_motion_names, 3);
-                sels_clear_player_state((PlayerWait *)st);
-                sound_se_play(0xA9010200);
-                sels_set_player_decision(i, 8, 0);
-            } else if (st->state == 2) {
+                sels_clear_player_state(st);
+                sound_se_play(SE_MENU_CANCEL);
+                sels_set_player_decision(i, DECISION_MACHINE_BACK, 0);
+            } else if (st->state == PLAYER_READY) {
                 if (ignore_loading != 0 || load_is_busy() == 0) {
                     count++;
                 }
                 continue;
-            } else if (st->state == 1) {
-                if (!(race_select.flags & 0x80000000)) {
-                    if (PAD_BIT(pad_buttons[i].pressed.buttons, 8) &&
+            } else if (st->state == PLAYER_DECIDING) {
+                if (!(race_select.flags & SELECT_NO_MODELS)) {
+                    if (PAD_BIT(pad_buttons[i].pressed.buttons, PAD_A) &&
                         (ignore_loading != 0 || load_is_busy() == 0)) {
-                        st->state = 2;
+                        st->state = PLAYER_READY;
                     }
-                } else if (PAD_BIT(pad_buttons[i].pressed.buttons, 8)) {
-                    st->state = 2;
+                } else if (PAD_BIT(pad_buttons[i].pressed.buttons, PAD_A)) {
+                    st->state = PLAYER_READY;
                 }
-                if (st->state == 2) {
+                if (st->state == PLAYER_READY) {
                     count++;
                 }
                 continue;
@@ -511,33 +492,33 @@ s32 sels_update_machine_config_players(Rob *robs, Rob (*partners)[2], RaceSelect
             delta = (x < 0) ? -2 : 2;
         } else if (PPC_ABS(x) > 40) {
             delta = (x < 0) ? -1 : 1;
-        } else if (PAD_BIT(pad_buttons[i].repeat.analog, 0)) {
+        } else if (PAD_BIT(pad_buttons[i].repeat.analog, PAD_STICK_LEFT)) {
             delta = -1;
-        } else if (PAD_BIT(pad_buttons[i].repeat.analog, 1)) {
+        } else if (PAD_BIT(pad_buttons[i].repeat.analog, PAD_STICK_RIGHT)) {
             delta = 1;
         } else {
             delta = 0;
         }
         balance = data->balance[i] + delta;
         race_select.balance[i] = CLAMP_LOW_FIRST(balance, 0, 100);
-        if (PAD_BIT(pad_buttons[i].repeat.buttons, 0)) {
+        if (PAD_BIT(pad_buttons[i].repeat.buttons, PAD_LEFT)) {
             balance = race_select.balance[i] - 1;
             race_select.balance[i] = CLAMP_LOW_FIRST(balance, 0, 100);
         }
-        if (PAD_BIT(pad_buttons[i].repeat.buttons, 1)) {
+        if (PAD_BIT(pad_buttons[i].repeat.buttons, PAD_RIGHT)) {
             balance = race_select.balance[i] + 1;
             race_select.balance[i] = CLAMP_LOW_FIRST(balance, 0, 100);
         }
         sound_counter_tick(race_select.balance[i], i);
         sels_select_car_color(i, data, st);
-        if (PAD_BIT(pad_buttons[i].pressed.buttons, 8) || sels_is_time_over() != 0) {
-            if (st->state == 0) {
+        if (PAD_BIT(pad_buttons[i].pressed.buttons, PAD_A) || sels_is_time_over() != 0) {
+            if (st->state == PLAYER_CHOOSING) {
                 sels_set_time_limit(0);
-                st->state = 1;
+                st->state = PLAYER_DECIDING;
                 sels_start_rob_decide_motion(i, id, rob, partner_rob, st);
-                sels_set_player_decision(i, 7, 1);
+                sels_set_player_decision(i, DECISION_MACHINE, 1);
                 if (link_is_off() || !link_stub_zero_b()) {
-                    sound_se_play(0xA9010100);
+                    sound_se_play(SE_MENU_DECIDE);
                 }
             }
         }
@@ -556,7 +537,7 @@ void sels_init_views(RenderView *views, s16 count, u32 width, u32 height) {
     RenderView *view;
     s16 i;
 
-    if ((race_select.flags & 0x80000000) == 0) {
+    if ((race_select.flags & SELECT_NO_MODELS) == 0) {
         view = views;
         for (i = 0; i < count; view++, i++) {
             render_view_init(view, width, height);
@@ -649,17 +630,17 @@ void sels_load_car_models(Car *cars, s16 first_color, s16 lod) {
     }
 
     menu = &race_select;
-    if (menu->flags & 0x02000000) {
+    if (menu->flags & SELECT_FOR_STORY) {
         return;
     }
     for (i = 0; i < 41; i++) {
         found = -1;
-        if (menu->flags & 0x40000000) {
+        if (menu->flags & SELECT_AX) {
             if (menu->players[0].car == i) {
                 found = i;
             }
-            if (menu->players[0].car > 40 && (recs[car_get_own_player_index()].flags & 0x80000000) &&
-                !(recs[car_get_own_player_index()].flags & 0x40000000) && i == recs[car_get_own_player_index()].car) {
+            if (menu->players[0].car > CAR_RAINP && (recs[car_get_own_player_index()].flags & MACHINE_IN_USE) &&
+                !(recs[car_get_own_player_index()].flags & MACHINE_FROM_PARTS) && i == recs[car_get_own_player_index()].car) {
                 found = i;
             }
             for (j = 1; j < 4; j++) {
@@ -676,8 +657,8 @@ void sels_load_car_models(Car *cars, s16 first_color, s16 lod) {
                     found = i;
                     break;
                 }
-                if (id > 40 && (recs[j].flags & 0x80000000) &&
-                    !(recs[j].flags & 0x40000000) && i == recs[j].car) {
+                if (id > CAR_RAINP && (recs[j].flags & MACHINE_IN_USE) &&
+                    !(recs[j].flags & MACHINE_FROM_PARTS) && i == recs[j].car) {
                     found = i;
                     break;
                 }
@@ -705,15 +686,15 @@ void sels_load_custom_car_models(MachineParts *parts, MachineRecord *records, s3
     u32 mask;
     s16 i;
 
-    if ((race_select.flags & 0x02000000) != 0) {
+    if ((race_select.flags & SELECT_FOR_STORY) != 0) {
         return;
     }
     entry = records;
     obj = parts;
     mask = 1 << lod;
     for (i = 0; i < 4; i++) {
-        if (((entry->flags & ((u32)1 << 31)) != 0) &&
-            ((entry->flags & ((u32)1 << 30)) != 0)) {
+        if (((entry->flags & MACHINE_IN_USE) != 0) &&
+            ((entry->flags & MACHINE_FROM_PARTS) != 0)) {
             parts_load_custom_car(entry, *obj, mask);
         }
         entry++;
@@ -740,7 +721,7 @@ void sels_free_unused_car_textures(Car *entries) {
     s16 i;
 
     for (i = 0; i < 41; i++) {
-        if (entries[i].kind >= 0 && entries[i].kind <= 40) {
+        if (entries[i].kind >= 0 && entries[i].kind <= CAR_RAINP) {
             sels_free_unused_textures(&entries[i]);
         }
     }
@@ -795,7 +776,7 @@ s16 sels_get_stock_car(s16 car) {
     MachineRecord *table;
     s16 i;
 
-    if (car < 0x29) {
+    if (car < CAR_GARAGE) {
         return car;
     }
 
@@ -812,8 +793,8 @@ s16 sels_get_stock_car(s16 car) {
         }
     } else if (car >= 0x32 && car <= 0x35) {
         return table[car - 0x32].car;
-    } else if (car >= 0x36 && car <= 0x39) {
-        return table[car - 0x36].car;
+    } else if (car >= CAR_PLAYER_MADE && car <= 0x39) {
+        return table[car - CAR_PLAYER_MADE].car;
     } else {
         for (i = 0; i < 4; i++) {
             if (table[i].entrant.car == car) {
@@ -959,63 +940,42 @@ static inline void sels_set_partner_rob_events(s16 id, Rob *robs, s32 *handles, 
 }
 
 void sels_load_player_robs(Rob *robs, Rob (*partners)[2], u32 mask, TaskManager *manager,
-                 s32 *events, s32 (*childHandles)[2], s32 priority, u32 mask2,
-                 s32 tracked, const char **names, u32 count) {
-    s32 slotOffset;
-    Rob *rob;
-    s32 *event;
-    Rob (*partner_rob)[2];
-    s32 (*partner_event)[2];
-    u32 level;
+    s32 *events, s32 (*childHandles)[2], s32 priority, u32 mask2,
+    s32 tracked, const char **names, u32 count) {
     u32 player_lod_mask;
     s16 player;
     s16 id;
     s32 chara_id;
-    slotOffset = 0;
-    rob = robs;
-    event = events;
-    partner_rob = partners;
-    partner_event = childHandles;
-    level = priority;
 
-    player = 0;
-
-    while (player < 4) {
-        id = ((MachineMenuSlot *)((u8 *)&race_select + slotOffset))->car;
+    for (player = 0; player < 4; player++) {
+        id = race_select.players[player].car;
         player_lod_mask = mask;
         if (id != -1) {
             if (id == 33 && mask > 0x10000000) {
-                if (mode_current == MD_GAME || mask != 0x80000000) player_lod_mask >>= 1;
+                if (mode_current == MD_GAME || mask != ROB_LOD_MASK(0)) player_lod_mask >>= 1;
             }
-            if (id == 21 && player_lod_mask > 0x10000000) {
-                if (mode_current == MD_GAME || player_lod_mask != 0x80000000) player_lod_mask >>= 1;
+            if (id == 21 && player_lod_mask > ROB_LOD_MASK(3)) {
+                if (mode_current == MD_GAME || player_lod_mask != ROB_LOD_MASK(0)) player_lod_mask >>= 1;
             }
             chara_id = sels_get_car_chara_id(id);
             if (tracked) {
-                sels_rob_arc_alloc(chara_id, player_lod_mask, rob);
-                rob_load(rob, chara_id, player_lod_mask, mask2);
+                sels_rob_arc_alloc(chara_id, player_lod_mask, &robs[player]);
+                rob_load(&robs[player], chara_id, player_lod_mask, mask2);
             } else {
-                rob_load_without_arc((rob), chara_id, player_lod_mask, mask2);
+                rob_load_without_arc(&robs[player], chara_id, player_lod_mask, mask2);
             }
             event_set_manager(manager);
-            *event = event_set(robExec, RobExec, rob, level);
-            sels_load_partner_robs(id, *partner_rob, player_lod_mask, mask2, tracked);
-            sels_set_partner_rob_events(id, *partner_rob, *partner_event, level, manager);
-            sels_set_player_rob_motion(player, id, rob, *partner_rob, 0, names, 1);
+            events[player] = event_set(robExec, RobExec, &robs[player], priority);
+            sels_load_partner_robs(id, partners[player], player_lod_mask, mask2, tracked);
+            sels_set_partner_rob_events(id, partners[player], childHandles[player], priority, manager);
+            sels_set_player_rob_motion(player, id, &robs[player], partners[player], 0, names, 1);
         }
-
-        slotOffset += sizeof(MachineMenuSlot);
-        rob++;
-        event++;
-        partner_rob++;
-        partner_event++;
-        player++;
     }
 }
 /* fzgx:end sels_load_player_robs */
 
 /* fzgx:begin sels_free_player_robs */
-static inline s32 sels_rob_arc_get_id(void *key) {
+static inline s32 sels_rob_arc_get_id(Rob *key) {
     int i;
 
     if (key == NULL) {
@@ -1029,7 +989,7 @@ static inline s32 sels_rob_arc_get_id(void *key) {
     return -1;
 }
 
-static inline void sels_rob_arc_free(void *key) {
+static inline void sels_rob_arc_free(Rob *key) {
     int i;
 
     if (key == NULL) {
@@ -1055,7 +1015,7 @@ static inline void sels_free_rob(Rob *obj, s32 tracked) {
     }
 }
 
-static inline void sels_remove_rob_event(void *owner, s32 *handle) {
+static inline void sels_remove_rob_event(TaskManager *owner, s32 *handle) {
     if (*handle != -1) {
         event_set_manager(owner);
         event_remove(*handle);
@@ -1072,7 +1032,7 @@ static inline void sels_free_robs(Rob *objs, s16 n, s32 tracked) {
 }
 
 /* REVIEW NOTE: sels_remove_rob_events is inferred, the counterpart of sels_free_robs (retail inlines it). */
-static inline void sels_remove_rob_events(void *owner, s32 *handles, s16 n) {
+static inline void sels_remove_rob_events(TaskManager *owner, s32 *handles, s16 n) {
     s16 j;
 
     for (j = 0; j < n; j++) {
@@ -1080,7 +1040,7 @@ static inline void sels_remove_rob_events(void *owner, s32 *handles, s16 n) {
     }
 }
 
-void sels_free_player_robs(Rob *objs, Rob (*subObjs)[2], u32 rob_lod_mask, void *owner, s32 *handles, s32 *subHandles, s32 tracked) {
+void sels_free_player_robs(Rob *objs, Rob (*subObjs)[2], u32 rob_lod_mask, TaskManager *owner, s32 *handles, s32 (*subHandles)[2], s32 tracked) {
     s16 i;
     s16 id;
     s16 n;
@@ -1092,7 +1052,7 @@ void sels_free_player_robs(Rob *objs, Rob (*subObjs)[2], u32 rob_lod_mask, void 
             sels_free_rob(&objs[i], tracked);
 
             n = sels_get_partner_num(id);
-            sels_remove_rob_events(owner, &subHandles[i * 2], n);
+            sels_remove_rob_events(owner, subHandles[i], n);
 
             n = sels_get_partner_num(id);
             sels_free_robs(subObjs[i], n, tracked);
@@ -1113,7 +1073,7 @@ static inline u32 sels_pick_rob_motion(s16 slot, Rob *car, const char **names, u
         index = strtable_find(&car->slots[ROB_BODY].skeleton->motions->names, names[0]);
     } else {
         do {
-            if (mgr->flags & 0x40000000) {
+            if (mgr->flags & SELECT_AX) {
                 index = strtable_find(&car->slots[ROB_BODY].skeleton->motions->names, names[table3[sels_wait_motion_step[slot] % 3]]);
                 cnt = sels_wait_motion_step[slot] + 1;
                 sels_wait_motion_step[slot] = (cnt > 3) ? 0 : cnt;
@@ -1129,11 +1089,11 @@ static inline u32 sels_pick_rob_motion(s16 slot, Rob *car, const char **names, u
 void sels_set_player_rob_motion(s16 slot, s16 id, Rob *rob, Rob *others, s32 only_at_end, const char **names, u32 name_num) {
     RaceSelect *mgr;
     s16 i;
-    if (id == -1 || rob == ((void *)0) ) {
+    if (id == -1 || rob == NULL) {
         return;
     }
     mgr = &race_select;
-    if (mgr->flags & 0x80000000) {
+    if (mgr->flags & SELECT_NO_MODELS) {
         return;
     }
     if (only_at_end == 1) {
@@ -1143,10 +1103,10 @@ void sels_set_player_rob_motion(s16 slot, s16 id, Rob *rob, Rob *others, s32 onl
     }
     name_num = sels_pick_rob_motion(slot, rob, names, name_num, mgr);
     rob_set_motion(rob, &rob->slots[ROB_BODY], name_num);
-    rob->flags &= 0x7FFFFFFF;
+    rob->flags &= ~ROB_STOPPED;
     for (i = 0; i < sels_get_partner_num(id); i++) {
         rob_set_motion(&others[i], &others[i].slots[ROB_BODY], name_num);
-        others[i].flags &= 0x7FFFFFFF;
+        others[i].flags &= ~ROB_STOPPED;
     }
 }
 /* fzgx:end sels_set_player_rob_motion */
@@ -1154,7 +1114,7 @@ void sels_set_player_rob_motion(s16 slot, s16 id, Rob *rob, Rob *others, s32 onl
 /* fzgx:begin sels_is_rob_motion_over */
 // Reports whether the archive state is active, otherwise querying the supplied entry.
 u8 sels_is_rob_motion_over(void *wait, Rob *rob) {
-    if (race_select.flags & (1u << 31)) {
+    if (race_select.flags & SELECT_NO_MODELS) {
         return 1;
     }
     return rob_is_motion_at_end(&rob->slots[ROB_BODY]);
@@ -1165,27 +1125,26 @@ u8 sels_is_rob_motion_over(void *wait, Rob *rob) {
 
 
 /* a character and the ones that id with it */
-typedef struct DecideRobs { Rob *first; Rob *partner_robs; } DecideRobs;
 
-int sels_start_rob_end_motion(PlayerWait *wait, void *rob_pair) {
+int sels_start_rob_end_motion(PlayerWait *wait, struct DecideRobs *rob_pair) {
     DecideRobs *robs = rob_pair;
     s16 i;
     int motion;
     if ((race_select.flags & ~0x7FFFFFFF) == 0) {
-        wait->state = 2;
+        wait->state = PLAYER_READY;
         if (mode_current == MD_GAME) {
-            robs->first->flags |= 0x80000000;
+            robs->first->flags |= ROB_STOPPED;
             for (i=0; i<sels_get_partner_num(sels_get_chara_car(robs->first->character)); i++) {
-                robs->partner_robs[i].flags |= 0x80000000;
+                robs->partner_robs[i].flags |= ROB_STOPPED;
             }
         } else {
-            motion = strtable_find(&robs->first->slots[ROB_BODY].skeleton->motions->names, sels_str_sel_end);
+            motion = strtable_find(&robs->first->slots[ROB_BODY].skeleton->motions->names, "SEL_END");
             rob_set_motion(robs->first, &robs->first->slots[ROB_BODY], motion);
             for (i=0; i<sels_get_partner_num(sels_get_chara_car(robs->first->character)); i++) {
                 rob_set_motion(&robs->partner_robs[i], &robs->partner_robs[i].slots[ROB_BODY], motion);
             }
         }
-    } else wait->state = 2;
+    } else wait->state = PLAYER_READY;
     return 0;
 }
 /* fzgx:end sels_start_rob_end_motion */
@@ -1196,31 +1155,31 @@ void sels_start_rob_decide_motion(s16 player, s16 car, Rob *rob, Rob *partners, 
     s16 index;
     void *motion_name;
     s16 i;
-    void *p;
+    DecideRobs *p;
     Skeleton *skeleton;
     s32 flags;
 
-    motion_name = sels_str_sel_dec;
+    motion_name = "SEL_DEC";
 
     flags = race_select.flags;
 
-    if ((flags & 0x80000000) == 0) {
+    if ((flags & SELECT_NO_MODELS) == 0) {
         rob_set_motion_by_name(rob, &rob->slots[ROB_BODY], motion_name);
         index = car;
         skeleton = rob->slots[ROB_BODY].skeleton;
-        skeleton->motion.flags |= 1;
+        skeleton->motion.flags |= MOTION_ONCE;
         for (i = 0; i < sels_get_partner_num(index); i++) {
             Rob *scan = &partners[i];
 
             rob_set_motion_by_name(scan, &scan->slots[ROB_BODY], motion_name);
             skeleton = scan->slots[ROB_BODY].skeleton;
-            skeleton->motion.flags |= 1;
+            skeleton->motion.flags |= MOTION_ONCE;
         }
     }
 
-    p = sels_decide_robs + (player << 3);
-    ((DecideRobs *)p)->first = rob;
-    ((DecideRobs *)p)->partner_robs = partners;
+    p = &sels_decide_robs[player];
+    p->first = rob;
+    p->partner_robs = partners;
     wait->wait_test = (void *)sels_is_rob_motion_over;
     wait->wait_test_arg = (uintptr_t)rob;
     wait->wait_done = (void *)sels_start_rob_end_motion;
@@ -1268,7 +1227,7 @@ s16 sels_get_cup_course_num(s16 value) {
     count = 0;
     if (value == 5) {
         for (i = 0; i < 6; i++) {
-            if ((s32)game_progress_is_course_owned(i) != 0) {
+            if (game_progress_is_course_owned(i) != 0) {
                 count++;
             }
         }
@@ -1343,7 +1302,7 @@ void sels_clear_screen_times(void) {
 /* fzgx:begin sels_set_time_limit */
 
 void sels_set_time_limit(s32 value) {
-    if ((race_select.flags & 0x40000000) == 0) {
+    if ((race_select.flags & SELECT_AX) == 0) {
         return;
     }
 
@@ -1358,7 +1317,7 @@ void sels_set_time_limit(s32 value) {
 
 /* fzgx:begin sels_is_time_over */
 s32 sels_is_time_over(void) {
-    if ((race_select.flags & 0x40000000) == 0) {
+    if ((race_select.flags & SELECT_AX) == 0) {
         return 0;
     }
     return race_select.time_left == -1;
@@ -1369,7 +1328,7 @@ s32 sels_is_time_over(void) {
 s32 sels_get_time_left(void) {
     s32 value = race_select.time_left;
 
-    if ((race_select.flags & 0x40000000) == 0) {
+    if ((race_select.flags & SELECT_AX) == 0) {
         return -1;
     }
     if (value < 0) {
@@ -1380,10 +1339,10 @@ s32 sels_get_time_left(void) {
 /* fzgx:end sels_get_time_left */
 
 /* fzgx:begin sels_init_mini_stage */
-void sels_init_mini_stage(void *manager, s32 *result, u32 level, u8 *course) {
+void sels_init_mini_stage(TaskManager *manager, s32 *result, u32 level, u8 *course) {
     stage_load_select(*course);
     event_set_manager(manager);
-    *result = event_set(sels_str_task_mini_stage_disp, SelS_MiniStageDisp, course, level);
+    *result = event_set("SelS_MiniStageDisp", SelS_MiniStageDisp, course, level);
 }
 /* fzgx:end sels_init_mini_stage */
 
@@ -1393,7 +1352,7 @@ void sels_update_mini_stage(void) {
 /* fzgx:end sels_update_mini_stage */
 
 /* fzgx:begin sels_exit_mini_stage */
-void sels_exit_mini_stage(void *manager, s32 *task) {
+void sels_exit_mini_stage(TaskManager *manager, s32 *task) {
     if (*task != -1) {
         event_set_manager(manager);
         event_remove(*task);
@@ -1408,7 +1367,7 @@ void sels_exit_mini_stage(void *manager, s32 *task) {
 static inline u32 sels_is_z_pressed(RaceSelect *state) {
     GamePad *inputs = pad_buttons;
     u32 index = state->port;
-    return (inputs[index].pressed.buttons >> 4) & 1;
+    return (inputs[index].pressed.buttons >> PAD_Z) & 1;
 }
 
 void sels_update_course_music(s16 course) {
@@ -1417,26 +1376,26 @@ void sels_update_course_music(s16 course) {
     s32 lab_t0;
     course_id = (s16)course;
     background_indices = background_index_by_course;
-    if ((background_indices[course_id] == 1 || background_indices[course_id] == 17) && game_progress_is_music_owned(0)) {
+    if ((background_indices[course_id] == BACKGROUND_MUT || background_indices[course_id] == BACKGROUND_COM) && game_progress_is_music_owned(MUSIC_MUTE_CITY)) {
         if (sels_is_z_pressed(&race_select)) {
             if ((sels_music_0_on = (sels_music_0_on != 1))) {
-                lab_t0 = 0xA9010100;
+                lab_t0 = SE_MENU_DECIDE;
                 sound_se_play(lab_t0);
             } else {
-                lab_t0 = 0xA9010000;
+                lab_t0 = SE_MENU_MOVE;
                 sound_se_play(lab_t0);
             }
         }
     } else {
         sels_music_0_on = 0;
     }
-    if (background_indices[course_id] == 4 && game_progress_is_music_owned(1)) {
+    if (background_indices[course_id] == BACKGROUND_BIG && game_progress_is_music_owned(MUSIC_BIG_BLUE)) {
         if (sels_is_z_pressed(&race_select)) {
             if ((sels_music_1_on = (sels_music_1_on != 1))) {
-                lab_t0 = 0xA9010100;
+                lab_t0 = SE_MENU_DECIDE;
                 sound_se_play(lab_t0);
             } else {
-                lab_t0 = 0xA9010000;
+                lab_t0 = SE_MENU_MOVE;
                 sound_se_play(lab_t0);
             }
         }

@@ -51,6 +51,25 @@ typedef struct CourseWallFrame {
     f32 width;
 } CourseWallFrame;
 
+/* CourseTrackNode.flags; ColiProbe.m_search gathers them from the nodes of a road */
+#define ROAD_OUTSIDE 0x1  /* of a cylinder or capsule: the cars drive on the outside */
+#define ROAD_NO_COLLISION 0x2
+#define ROAD_LEFT_WALL 0x400
+#define ROAD_RIGHT_WALL 0x800
+#define ROAD_LEFT_WALL_FRAME 0x1000  /* wall_frame places the wall */
+#define ROAD_RIGHT_WALL_FRAME 0x2000
+#define ROAD_MARK_LAVA 0x20000  /* a strip on the road, like the next three */
+#define ROAD_MARK_DIRT 0x40000
+#define ROAD_MARK_ICE 0x80000
+#define ROAD_MARK_PIT 0x100000
+#define ROAD_MARKS 0x1E0000
+#define ROAD_MODULATED 0x200000  /* the shape of the road: this and the next four */
+#define ROAD_CAPSULE 0x400000
+#define ROAD_OPEN_CYLINDER 0x800000
+#define ROAD_CYLINDER 0x1000000
+#define ROAD_FLAT 0x2000000
+#define ROAD_BRANCH 0x4000000  /* one of several parallel roads */
+
 /* A node of the tree that describes the surface of a segment (0x50 bytes). */
 typedef struct CourseTrackNode {
     /* 0x00 */ u32 flags;
@@ -119,6 +138,15 @@ typedef struct CourseMesh {
     /* 0x20 */ CourseQuad *quads;
 } CourseMesh;
 
+/* CourseModelSet.flags */
+#define LODS_LAST_FADES 0x1  /* the last entry is no model: it fades out between the last two thresholds */
+#define LODS_BY_DISTANCE 0x2  /* the thresholds are distances, not sizes on the screen */
+#define LODS_SECOND_FADE 0x40  /* two more entries at the end hold the range of a second fade */
+#define LODS_SECOND_BY_DISTANCE 0x80  /* that range is a distance */
+#define LODS_GEOMETRY_ONLY 0x20  /* the materials are already set: for many copies in a row */
+#define LODS_BY_VIEW_COUNT 0x100  /* the thresholds are those of background_lod_table_1view and its neighbors */
+#define LODS_FADES (LODS_LAST_FADES | LODS_SECOND_FADE)
+
 typedef struct CourseModelSet {
     /* 0x00 */ u32 flags;
     /* 0x04 */ s32 count;
@@ -174,9 +202,30 @@ typedef struct CourseObjectSkeleton {
     /* 0x0C */ CourseMotionRange *ranges;
 } CourseObjectSkeleton;
 
+/* CourseObject.flags */
+#define OBJECT_LAPS 0xE0  /* drawn only in some laps: background.lap_mask */
+#define OBJECT_TOWARD_VIEW 0x400  /* drawn nearer than it is */
+#define OBJECT_SKINNED 0x1000  /* loads a skeleton and its motions */
+#define OBJECT_MOVES 0x20000  /* keeps its last transform for the collision */
+#define OBJECT_TRIGGERED 0x40000  /* starts when a machine enters a trigger area */
+#define OBJECT_VISIBLE 0x800000  /* in this frame */
+#define OBJECT_MINE_HIT 0x20000000  /* a mine that a machine touched in this frame */
+#define OBJECT_MINE_SPENT 0x40000000  /* has gone off: burns like lava, another model */
+#define OBJECT_SEMI_OPAQUE 0x80010  /* writes destination alpha 128 */
+#define OBJECT_NO_Z_WRITE 0x800
+#define OBJECT_UV_SCROLL 0x1E000  /* one bit per texture matrix */
+#define OBJECT_ALWAYS_IMMEDIATE 0x200000  /* not through the ordering table */
+#define OBJECT_IMMEDIATE_FIRST 0x400000  /* the opaque part now, the rest through the ordering table */
+#define OBJECT_ADD_COLOR 0x1000000
+#define OBJECT_LIGHTS 0xE000000  /* one bit per light callback */
+#define OBJECT_LIGHT(n) (0x2000000 << (n))  /* n: 0 to 2 */
+#define OBJECT_WOBBLES 0x100000  /* swings around its place */
+#define OBJECT_BILLBOARD 0x300  /* turns to the camera: the two bits are the mode */
+#define OBJECT_HIDDEN 0x80000000
+
 /* A placed object (0x40 bytes). */
 typedef struct CourseObject {
-    /* 0x00 */ u32 flags;
+    /* 0x00 */ u32 flags; /* OBJECT_*; the low bits choose the numbers of views */
     /* 0x04 */ u32 draw_area_mask;
     /* 0x08 */ CourseModelSet *models;
     /* 0x0C */ Vec3 pos;
@@ -269,6 +318,12 @@ typedef struct CourseCellState {
     /* 0x9C */ u32 kept_on_reset; /* kept when the cells are reset */
 } CourseCellState;
 
+/* CourseVolume.flags. The other bits below 0x10000 mean something else in every course, those above it start animations. */
+#define VOLUME_NO_MOTES 0x1000   /* no floating dust */
+#define VOLUME_DARK 0x2000       /* machines get darker, as in a tunnel */
+#define VOLUME_AREA_FOG 0x4000   /* the second fog of the course */
+#define VOLUME_ANIMATIONS 0xFFFF0000
+
 /* A box that sets flags for what is inside it. */
 typedef struct CourseVolume {
     /* 0x00 */ Vec3 pos;
@@ -279,6 +334,20 @@ typedef struct CourseVolume {
     /* 0x14 */ Vec3 size;
     /* 0x20 */ u32 flags;
 } CourseVolume;
+
+/* anim_flags of a course object and of its skeleton */
+#define ANIM_NO_REPEAT 0x1  /* stays at the last frame */
+#define ANIM_SHIFTED 0x80  /* starts later by current_background.anim_time_offset */
+#define ANIM_HIDDEN_NOVICE 0x100  /* not there on this difficulty of a story chapter */
+#define ANIM_HIDDEN_STANDARD 0x200
+#define ANIM_HIDDEN_EXPERT 0x400
+#define ANIM_HIDDEN_ANY 0xF00
+#define ANIM_CLOCK_SHIFT 14  /* the two highest bits choose the clock */
+
+/* CourseSpawn.flags */
+#define SPAWN_SMOKE 0x2        /* puffs of smoke (bg_for_spawn_smoke) */
+#define SPAWN_FLAG0 0x40000000 /* a physics object PHYS_TYPE_FLAG0 */
+#define SPAWN_ETANK 0x80000000 /* a physics object PHYS_TYPE_ETANK */
 
 /* A placed effect or physics object. */
 typedef struct CourseSpawn {
@@ -361,7 +430,7 @@ typedef struct CourseFile {
     /* 0x18 */ s32 cell_count;
     /* 0x1C */ CourseCell *cells;
     /* 0x20 */ void *relocated_ptr_20;
-    /* 0x24 */ void *min_y;
+    /* 0x24 */ f32 *min_y; /* below this and 900 units more, a machine has fallen off */
     /* 0x28 */ u8 pad_28[4];
     /* 0x2C */ void *relocated_ptr_2C;
     /* 0x30 */ u8 pad_30[0xC];

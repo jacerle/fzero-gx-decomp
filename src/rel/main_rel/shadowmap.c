@@ -1,3 +1,5 @@
+#include "dolphin/gx/GXEnum.h"
+#include "game/main_rel/car_flags.h"
 #include "dol/gx_state_cache.h"
 #include "dol/av.h"
 #include "dol/mtx.h"
@@ -28,6 +30,11 @@
 #include "rel/main_rel/objput_api.h"
 #include "rel/main_rel/camera_api.h"
 
+/* ShadowMap.flags */
+#define SHADOW_DRAWN_ONCE 0x1    /* the texture is drawn once, from above */
+#define SHADOW_DRAWN_ALWAYS 0x2  /* the texture is drawn every frame, along the slope of the ground; nothing sets this */
+#define SHADOW_PLACED 0x4  /* mtx is set */
+
 /* A shadow quad of the draw list (0x44 bytes). */
 typedef struct ShadowQuad {
     OrdTblNode node;
@@ -44,7 +51,7 @@ typedef struct ShadowQuad {
 #include "mathutil_data.h"
 
 extern void gxutil_set_projectionv(void *);
-extern void car_draw(void *, s8, void *, s16, u8, f32);
+extern void car_draw(Car *car, s8 lod, Car *joint_source, s16 is_animated, u8 color, f32 alpha);
 void shadowmap_draw_quad(OrdTblNode *node);
 
 static const GXColor shadowmap_amb_color = {0, 0, 0, 0};
@@ -56,7 +63,7 @@ void shadowmap_init(ShadowMap *maps, int count) {
 
     map = maps;
     for (i = 0; i < count; i++, map++) {
-        size = GXGetTexBufferSize(0x40, 0x40, 0, 0, 0);
+        size = GXGetTexBufferSize(0x40, 0x40, GX_TF_I4, 0, 0);
         map->flags = 0;
         map->state = 0;
         map->alpha = 0.0f;
@@ -64,8 +71,8 @@ void shadowmap_init(ShadowMap *maps, int count) {
         map->texBuf = alloc_from_heap(__OSCurrHeap, size, "shadowmap.c", 0x68);
         map->model = NULL;
         map->target = NULL;
-        GXInitTexObj(map->texObj, map->texBuf, 0x40, 0x40, 0, 0, 0, 0);
-        GXInitTexObjLOD(map->texObj, 1, 1, 0.0f, 0.0f, 0.0f, 0, 0, 0);
+        GXInitTexObj(map->texObj, map->texBuf, 0x40, 0x40, GX_TF_I4, GX_CLAMP, GX_CLAMP, 0);
+        GXInitTexObjLOD(map->texObj, GX_LINEAR, GX_LINEAR, 0.0f, 0.0f, 0.0f, 0, 0, GX_ANISO_1);
     }
 }
 
@@ -101,7 +108,7 @@ void shadowmap_render(ShadowMap *map) {
     f32 scale;
     s32 i;
     Vec3 *vec;
-    f32 ax, ay, az;
+    f32 abs_x, abs_y, abs_z;
     Mtx44 ortho;
     Mtx view;
     f32 viewport[6];
@@ -119,14 +126,14 @@ void shadowmap_render(ShadowMap *map) {
     target = map->target;
     flag = (map->flags >> 1) & 1;
 
-    if (!(flag != 0 || (flag == 0 && (map->state & 1) == 0))) {
+    if (!(flag != 0 || (flag == 0 && (map->state & SHADOW_DRAWN_ONCE) == 0))) {
         return;
     }
-    map->state &= ~3;
+    map->state &= ~(SHADOW_DRAWN_ONCE | SHADOW_DRAWN_ALWAYS);
     if (flag) {
-        map->state |= 2;
+        map->state |= SHADOW_DRAWN_ALWAYS;
     } else {
-        map->state |= 1;
+        map->state |= SHADOW_DRAWN_ONCE;
     }
 
     GXGetViewportv(viewport);
@@ -134,13 +141,13 @@ void shadowmap_render(ShadowMap *map) {
     GXGetProjectionv(proj);
 
     if (flag) {
-        ax = PPC_FABS(target->ground_normal.x);
-        ay = PPC_FABS(target->ground_normal.y);
-        az = PPC_FABS(target->ground_normal.z);
-        if (ax <= ay && ax <= az) {
+        abs_x = PPC_FABS(target->ground_normal.x);
+        abs_y = PPC_FABS(target->ground_normal.y);
+        abs_z = PPC_FABS(target->ground_normal.z);
+        if (abs_x <= abs_y && abs_x <= abs_z) {
             axisX = (Vec3){1.0f, 0.0f, 0.0f};
             vec = &axisX;
-        } else if (ay <= az && ay <= ax) {
+        } else if (abs_y <= abs_z && abs_y <= abs_x) {
             axisY = (Vec3){0.0f, 1.0f, 0.0f};
             vec = &axisY;
         } else {
@@ -162,11 +169,11 @@ void shadowmap_render(ShadowMap *map) {
     }
 
     C_MTXOrtho(ortho, 3.0f, -3.0f, -3.0f, 3.0f, 0.0f, 100.0f);
-    gx_cache_set_projection(ortho, 1);
+    gx_cache_set_projection(ortho, GX_ORTHOGRAPHIC);
     GXSetViewport(0.0f, 0.0f, 128.0f, 128.0f, 0.0f, 1.0f);
     gx_cache_set_scissor(0, 0, 128, 128);
     gx_cache_set_tex_copy_src(0, 0, 128, 128);
-    gx_cache_set_tex_copy_dst(64, 64, 0, 1);
+    gx_cache_set_tex_copy_dst(64, 64, GX_TF_I4, 1);
     gx_cache_set_copy_clear((GXColor){0, 0, 0, 0}, 0x00FFFFFF);
     GXCopyTex(map->texBuf, 1);
     render_apply_clear_color();
@@ -181,12 +188,12 @@ void shadowmap_render(ShadowMap *map) {
     gxutil_load_pos_nrm_mtxA();
     shadow_set_chan((GXColor){0x00, 0xFF, 0x00, 0xFF});
     gxutil_set_amb_color0(shadowmap_amb_color);
-    gx_cache_set_chan_ctrl(4, 0, 0, 0, 1, 2, 1);
-    gx_cache_set_tev_direct(0);
-    gx_cache_set_tev_order(0, 255, 255, 4);
-    gx_cache_set_tev_op(0, 4);
-    gx_cache_set_blend_mode(1, 1, 0, 0);
-    gx_cache_set_z_mode(1, 3, 1);
+    gx_cache_set_chan_ctrl(GX_COLOR0A0, 0, GX_SRC_REG, GX_SRC_REG, GX_LIGHT0, GX_DF_CLAMP, GX_AF_SPOT);
+    gx_cache_set_tev_direct(GX_TEVSTAGE0);
+    gx_cache_set_tev_order(GX_TEVSTAGE0, GX_TEXCOORD_NULL, GX_TEXMAP_NULL, GX_COLOR0A0);
+    gx_cache_set_tev_op(GX_TEVSTAGE0, GX_PASSCLR);
+    gx_cache_set_blend_mode(GX_BM_BLEND, GX_BL_ONE, GX_BL_ZERO, GX_LO_CLEAR);
+    gx_cache_set_z_mode(1, GX_LEQUAL, 1);
     av_disp_set_draw_callback(objput_keep_material);
 
     model = map->model;
@@ -213,42 +220,42 @@ static inline void shadowmap_negate_vec(Vec3 *src, Vec3 *dst) {
 /* locked-cache current matrix (translation column) */
 void shadowmap_update(ShadowMap *entry) {
     CarBody *target;
-    f32 (*m)[4];
+    f32 (*mtx)[4];
     f32 dist;
-    f32 ax;
-    f32 ay;
-    f32 az;
+    f32 abs_x;
+    f32 abs_y;
+    f32 abs_z;
     f32 alpha;
     Vec3 *axis;
-    Vec3 c;
-    Vec3 a;
-    Vec3 b;
-    Vec3 e;
-    Vec3 f;
-    Vec3 d;
+    Vec3 side;
+    Vec3 along;
+    Vec3 normal;
+    Vec3 down_side;
+    Vec3 down_along;
+    Vec3 down;
     Vec3 axis_x;
     Vec3 axis_y;
     Vec3 axis_z;
     target = entry->target;
-    entry->flags &= ~3;
-    if (target->flags & 0x8000) {
+    entry->flags &= ~(SHADOW_DRAWN_ONCE | SHADOW_DRAWN_ALWAYS);
+    if (target->flags & BODY_START_HOLD) {
         dist = 20.0f;
     } else {
         dist = target->ground_proximity;
     }
     mathutil_mtxA_from_mtx(target->mtx);
     if (dist <= 0.0f || !camera_is_sphere_visible(0, 6.0f)) {
-        entry->flags &= ~4;
+        entry->flags &= ~SHADOW_PLACED;
         return;
     }
-    entry->flags |= 1;
-    ax = PPC_FABS(target->ground_normal.x);
-    ay = PPC_FABS(target->ground_normal.y);
-    az = PPC_FABS(target->ground_normal.z);
-    if (ax <= ay && ax <= az) {
+    entry->flags |= SHADOW_DRAWN_ONCE;
+    abs_x = PPC_FABS(target->ground_normal.x);
+    abs_y = PPC_FABS(target->ground_normal.y);
+    abs_z = PPC_FABS(target->ground_normal.z);
+    if (abs_x <= abs_y && abs_x <= abs_z) {
         axis_x = (Vec3){1.0f, 0.0f, 0.0f};
         axis = &axis_x;
-    } else if (ay <= az && ay <= ax) {
+    } else if (abs_y <= abs_z && abs_y <= abs_x) {
         axis_y = (Vec3){0.0f, 1.0f, 0.0f};
         axis = &axis_y;
     } else {
@@ -256,47 +263,47 @@ void shadowmap_update(ShadowMap *entry) {
         axis = &axis_z;
     }
     if ((entry->flags >> 1) & 1) {
-        a = *axis;
-        b = target->ground_normal;
-        mathutil_vec_cross_prod(&a, &b, &c);
-        mathutil_vec_cross_prod(&b, &c, &a);
-        mathutil_vec_cross_prod(&c, &a, &b);
-        mathutil_vec_normalize_len(&c);
-        mathutil_vec_normalize_len(&a);
-        mathutil_vec_normalize_len(&b);
-        entry->mtx[0][0] = c.x;
-        entry->mtx[0][1] = a.x;
-        entry->mtx[0][2] = b.x;
+        along = *axis;
+        normal = target->ground_normal;
+        mathutil_vec_cross_prod(&along, &normal, &side);
+        mathutil_vec_cross_prod(&normal, &side, &along);
+        mathutil_vec_cross_prod(&side, &along, &normal);
+        mathutil_vec_normalize_len(&side);
+        mathutil_vec_normalize_len(&along);
+        mathutil_vec_normalize_len(&normal);
+        entry->mtx[0][0] = side.x;
+        entry->mtx[0][1] = along.x;
+        entry->mtx[0][2] = normal.x;
         entry->mtx[0][3] = target->ground_point.x;
-        entry->mtx[1][0] = c.y;
-        entry->mtx[1][1] = a.y;
-        entry->mtx[1][2] = b.y;
+        entry->mtx[1][0] = side.y;
+        entry->mtx[1][1] = along.y;
+        entry->mtx[1][2] = normal.y;
         entry->mtx[1][3] = target->ground_point.y;
-        entry->mtx[2][0] = c.z;
-        entry->mtx[2][1] = a.z;
-        entry->mtx[2][2] = b.z;
+        entry->mtx[2][0] = side.z;
+        entry->mtx[2][1] = along.z;
+        entry->mtx[2][2] = normal.z;
         entry->mtx[2][3] = target->ground_point.z;
     } else {
-        shadowmap_negate_vec(&target->ground_normal, &d);
-        mathutil_vec_cross_prod(axis, &d, &e);
-        mathutil_vec_normalize_len(&e);
-        mathutil_vec_cross_prod(&d, &e, &f);
-        mathutil_vec_normalize_len(&f);
+        shadowmap_negate_vec(&target->ground_normal, &down);
+        mathutil_vec_cross_prod(axis, &down, &down_side);
+        mathutil_vec_normalize_len(&down_side);
+        mathutil_vec_cross_prod(&down, &down_side, &down_along);
+        mathutil_vec_normalize_len(&down_along);
         {
             Vec3 trans = {0.0f, 0.0f, 0.0f};
-            m = av_system_mathutil_data->mtxA;
-            m[0][0] = e.x;
-            m[0][1] = f.x;
-            m[0][2] = d.x;
-            m[0][3] = trans.x;
-            m[1][0] = e.y;
-            m[1][1] = f.y;
-            m[1][2] = d.y;
-            m[1][3] = trans.y;
-            m[2][0] = e.z;
-            m[2][1] = f.z;
-            m[2][2] = d.z;
-            m[2][3] = trans.z;
+            mtx = av_system_mathutil_data->mtxA;
+            mtx[0][0] = down_side.x;
+            mtx[0][1] = down_along.x;
+            mtx[0][2] = down.x;
+            mtx[0][3] = trans.x;
+            mtx[1][0] = down_side.y;
+            mtx[1][1] = down_along.y;
+            mtx[1][2] = down.y;
+            mtx[1][3] = trans.y;
+            mtx[2][0] = down_side.z;
+            mtx[2][1] = down_along.z;
+            mtx[2][2] = down.z;
+            mtx[2][3] = trans.z;
         }
         mathutil_mtxA_push();
         mathutil_mtxA_rigid_invert();
@@ -309,14 +316,14 @@ void shadowmap_update(ShadowMap *entry) {
         mathutil_mtxA_to_mtx(entry->mtx);
     }
     alpha = 0.05f * dist;
-    entry->flags |= 4;
+    entry->flags |= SHADOW_PLACED;
     if (alpha < 0.0f) {
         alpha = 0.0f;
     } else if (alpha > 1.0f) {
         alpha = 1.0f;
     }
     entry->alpha = alpha;
-    if (target->flags & 0x8000) {
+    if (target->flags & BODY_START_HOLD) {
         entry->alpha = 1.0f;
     }
 }
@@ -325,31 +332,31 @@ void shadowmap_draw_quad(OrdTblNode *node) {
     ShadowQuad *quad = (ShadowQuad *)node;
     GXColor color;
 
-    gx_cache_load_tex_obj(quad->texObj, 0);
+    gx_cache_load_tex_obj(quad->texObj, GX_TEXMAP0);
     gxutil_draw_noop();
-    gxutil_set_vtx_desc_direct(0x2200);
+    gxutil_set_vtx_desc_direct(GX_VA_BIT(GX_VA_POS) | GX_VA_BIT(GX_VA_TEX0));
     gx_cache_set_num_chans(0);
     gx_cache_set_num_tex_gens(1);
     gx_cache_set_num_tev_stages(1);
     gx_cache_set_num_ind_stages(0);
-    gx_cache_set_tev_direct(0);
-    gx_cache_set_tex_coord_gen2(0, 1, 4, 0x3C, 0, 0x7D);
-    gx_cache_set_tev_order(0, 0, 0, 0xFF);
-    gx_cache_set_tev_swap_mode(0, 0, 0);
+    gx_cache_set_tev_direct(GX_TEVSTAGE0);
+    gx_cache_set_tex_coord_gen2(GX_TEXCOORD0, GX_TG_MTX2x4, GX_TG_TEX0, GX_IDENTITY, 0, GX_PTIDENTITY);
+    gx_cache_set_tev_order(GX_TEVSTAGE0, GX_TEXCOORD0, GX_TEXMAP0, GX_COLOR_NULL);
+    gx_cache_set_tev_swap_mode(GX_TEVSTAGE0, GX_TEV_SWAP0, GX_TEV_SWAP0);
     color = quad->color;
-    GXSetTevColor(1, color);
-    gx_cache_set_tev_color_in(0, 0xF, 0xF, 0xF, 2);
-    gx_cache_set_tev_color_op(0, 0, 0, 0, 1, 0);
-    gx_cache_set_tev_alpha_in(0, 7, 7, 7, 4);
-    gx_cache_set_tev_alpha_op(0, 0, 0, 0, 1, 0);
+    GXSetTevColor(GX_TEVREG0, color);
+    gx_cache_set_tev_color_in(GX_TEVSTAGE0, GX_CC_ZERO, GX_CC_ZERO, GX_CC_ZERO, GX_CC_C0);
+    gx_cache_set_tev_color_op(GX_TEVSTAGE0, GX_TEV_ADD, GX_TB_ZERO, GX_CS_SCALE_1, 1, GX_TEVPREV);
+    gx_cache_set_tev_alpha_in(GX_TEVSTAGE0, GX_CA_ZERO, GX_CA_ZERO, GX_CA_ZERO, GX_CA_TEXA);
+    gx_cache_set_tev_alpha_op(GX_TEVSTAGE0, GX_TEV_ADD, GX_TB_ZERO, GX_CS_SCALE_1, 1, GX_TEVPREV);
     gxutil_set_fog_enable(0);
-    gx_cache_set_cull_mode(2);
-    GXSetAlphaCompare(4, 0x4F, 0, 3, 0xFF);
-    gx_cache_set_blend_mode(1, 7, 6, 0);
+    gx_cache_set_cull_mode(GX_CULL_BACK);
+    GXSetAlphaCompare(GX_GREATER, 0x4F, GX_AOP_AND, GX_LEQUAL, 0xFF);
+    gx_cache_set_blend_mode(GX_BM_BLEND, GX_BL_INVDSTALPHA, GX_BL_DSTALPHA, GX_LO_CLEAR);
     gx_cache_set_z_mode(1, quad->z_func, 0);
     mathutil_mtxA_from_identity();
-    GXLoadPosMtxImm(av_system_mathutil_data->mtxA, 0);
-    GXBegin(0x80, 0, 4);
+    GXLoadPosMtxImm(av_system_mathutil_data->mtxA, GX_PNMTX0);
+    GXBegin(GX_QUADS, GX_VTXFMT0, 4);
 
     GXPosition3f32(quad->p0.x, quad->p0.y, quad->p0.z);
     GXTexCoord2f32(0.0f, 0.0f);
@@ -360,8 +367,8 @@ void shadowmap_draw_quad(OrdTblNode *node) {
     GXPosition3f32(quad->p3.x, quad->p3.y, quad->p3.z);
     GXTexCoord2f32(0.0f, 1.0f);
 
-    gx_cache_set_z_mode(1, 3, 1);
-    GXSetAlphaCompare(7, 0, 0, 7, 0);
+    gx_cache_set_z_mode(1, GX_LEQUAL, 1);
+    GXSetAlphaCompare(GX_ALWAYS, 0, GX_AOP_AND, GX_ALWAYS, 0);
 }
 
 /* The two FLAG_BIT tests: F-Zero AX (disc GFZJ8P Rev C, main.dol, address 800b4a00) tests the same two bits as
@@ -369,16 +376,16 @@ void shadowmap_draw_quad(OrdTblNode *node) {
  * the literal pool's base change registers. */
 void shadowmap_queue_quad(ShadowMap *src, GXColor *color) {
     u32 flags;
-    void *list;
+    OrdTblNode *list;
     ShadowQuad *quad;
     f32 size;
     f32 n;
 
-    if (!FLAG_BIT(src->flags, 2)) {
+    if (!FLAG_BIT(src->flags, 2 /* SHADOW_PLACED */)) {
         return;
     }
     flags = src->flags & src->state;
-    if (!(flags & 1) && !(flags & 2)) {
+    if (!(flags & SHADOW_DRAWN_ONCE) && !(flags & SHADOW_DRAWN_ALWAYS)) {
         return;
     }
     quad = ord_tbl_alloc_node(sizeof(ShadowQuad));

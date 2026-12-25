@@ -1,6 +1,7 @@
 #ifndef REL_MAIN_REL_GAME_API_H
 #define REL_MAIN_REL_GAME_API_H
 
+#include "game/main_rel/car_progress.h"
 #include "game/machine_record.h"
 #include "game/race_state.h"
 #include "rel/main_rel/task_types.h"
@@ -9,7 +10,7 @@
 void game_open_result_menu(void);
 void game_preload_car_archives(void);
 void game_init(void);
-void game_set_machine_record(u8 index, void *record);
+void game_set_machine_record(u8 index, MachineRecord *record);
 void game_clear_machine_records(void);
 void game_mode_main(void);
 void game_mode_draw(void);
@@ -85,6 +86,11 @@ void game_set_start_flags(s32 value);
 void game_clear_start_flags(u32 mask);
 void game_reset_standings(void);
 void game_start_prize_message_in_game(void);
+/* the first byte of game_get_mission_display_state_ptr(): the mission text over a paused story race */
+#define MISSION_TEXT_NONE 0
+#define MISSION_TEXT_OPEN 1
+#define MISSION_TEXT_SHOWN 2
+#define MISSION_TEXT_CLOSES 3
 u8 *game_get_mission_display_state_ptr(void);
 s32 game_get_rival_car_index(void);
 s32 game_is_menu_open(void);
@@ -95,5 +101,21 @@ MachineRecord *game_get_machine_records_ptr(void);
 void game_request_start(void (*setup)(RaceState *), u8 hosted);
 void game_set_exit_callback(void (*callback)(RaceState *gs));
 void game_start_prize_message(TaskManager *calc_manager, TaskManager *disp_manager);
+
+extern f32 game_goal_record_max_speeds[4];
+extern u8 game_goal_record_destroy_counts[4];
+CarProgress *game_get_goal_record(u8 index, f32 *max_speed, u8 *destroy_count);
+void game_get_race_state(RaceState *out);
+void game_request_start(void (*setup)(RaceState *), u8 hosted);
+
+void game_request_start(void (*setup)(RaceState *), u8 hosted);
+
+void game_request_start(void (*setup)(RaceState *), u8 hosted);
+
+void game_request_start(void (*setup)(RaceState *), u8 hosted);
+
+void game_request_start(void (*setup)(RaceState *), u8 hosted);
+
+void game_request_start(void (*setup)(RaceState *), u8 hosted);
 
 #endif

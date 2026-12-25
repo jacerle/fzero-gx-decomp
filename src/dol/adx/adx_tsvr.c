@@ -1,3 +1,5 @@
+#include "sofdec/adx_status.h"
+#include "sofdec/adx_lib.h"
 #include "sofdec/lsc.h"
 #include "types.h"
 #include "msl/string.h"
@@ -6,21 +8,10 @@
 #include "sofdec/sj.h"
 
 enum {
-    ADXT_STATUS_DECODING_HEADER = 1,
-    ADXT_STATUS_BUFFERING = 2,
-    ADXT_STATUS_PLAYING = 3,
-    ADXT_STATUS_DRAINING = 4,
-    ADXT_STATUS_END = 5,
-    ADXT_STATUS_ERROR = 6,
     ADXT_STREAM_TYPE_FILE = 0,
     ADXT_STREAM_TYPE_RANGE = 1,
     ADXT_STREAM_TYPE_MEMORY = 2,
     ADXT_STREAM_TYPE_SJ = 3,
-    ADXSJD_STATUS_HEADER_READY = 2,
-    ADXSJD_STATUS_INPUT_END = 3,
-    ADXSTM_STATUS_READING = 2,
-    ADXSTM_STATUS_END = 3,
-    ADXSTM_STATUS_ERROR = 4,
     ADXT_SECTOR_SIZE = 0x800,
     ADXT_MIN_PLAY_DATA = 0x40
 };
@@ -29,60 +20,7 @@ u32 adxt_hndl_work[4];
 extern s32 adxt_vsync_cnt;
 
 
-extern void ADXERR_CallErrFunc1(const char *);
-extern void ADXERR_CallErrFunc2(const char *, char *);
-extern void ADXT_Stop(ADXTHandle *);
-extern s32 ADXSJD_GetStat(void *);
-extern s32 ADXSJD_GetNumChan(void *);
-extern s32 ADXSJD_GetBlkSmpl(void *);
-extern s32 ADXSJD_GetSfreq(void *);
-extern s32 ADXSJD_GetNumLoop(void *);
-extern s32 ADXSJD_GetLpEndOfst(void *);
-extern s32 ADXSJD_GetLpEndPos(void *);
-extern s32 ADXSJD_GetLpStartOfst(void *);
-extern s32 ADXSJD_GetLpStartPos(void *);
-extern s32 ADXSJD_GetTotalNumSmpl(void *);
-extern s32 ADXSJD_GetOutBps(void *);
-extern s32 ADXSJD_GetFormat(void *);
-extern void *ADXSJD_GetSpsdInfo(void *);
-extern s32 ADXSJD_GetDefPan(void *, s32);
-extern s32 ADXSJD_GetDefOutVol(void *);
-extern void ADXSJD_RestoreSnapshot(void *);
-extern void ADXSJD_TakeSnapshot(AdxSjdHandle *handle);
-extern void ADXSJD_SetTrapNumSmpl(void *, s32);
-extern void ADXSJD_SetTrapDtLen(void *, s32);
-extern void ADXSJD_SetTrapCnt(void *, s32);
-extern void ADXSJD_EntryTrapFunc(void *, void (*)(void *), void *);
-extern void ADXSJD_SetDecPos(void *, s32);
-extern s32 ADXSJD_GetDecNumSmpl(AdxSjdHandle *handle);
-extern void ADXSJD_Stop(void *);
-extern void ADXSJD_Start(void *);
-extern void ADXSJD_ExecHndl(void *);
-extern void ADXSJD_TermSupply(void *);
-extern void ADXSJD_SetMaxDecSmpl(void *, s32);
-extern void ADXRNA_SetTransSw(AXRNAHandle *, s32);
-extern s32 ADXRNA_GetNumData(AXRNAHandle *);
-extern s32 ADXRNA_GetNumRoom(AXRNAHandle *);
-extern void ADXRNA_SetPlaySw(AXRNAHandle *, s32);
-extern void ADXRNA_SetBitPerSmpl(AXRNAHandle *, s32);
-extern void ADXRNA_SetSfreq(AXRNAHandle *, s32);
-extern void ADXRNA_SetNumChan(AXRNAHandle *, s32);
-extern void ADXRNA_SetTotalNumSmpl(AXRNAHandle *, s32);
-extern void ADXRNA_SetOutVol(AXRNAHandle *, s32);
-extern void ADXRNA_SetStmHdInfo(AXRNAHandle *, void *);
-extern void ADXRNA_SetOutPan(AXRNAHandle *, s32, s32);
-extern int ADXT_GetNumChan(ADXTHandle *adxt);
-extern int ADXT_GetStat(ADXTHandle *adxt);
-extern void adxt_start_stm(ADXTHandle *, const char *, void *, s32, s32);
-extern s32 ADXSTM_GetStat(void *);
-extern void ADXSTM_SetEos(void *, s32);
-extern void ADXSTM_EntryEosFunc(void *, void (*)(void *), void *);
-extern u32 ADXSTM_Seek(ADXStream *stream, u32 position);
-extern void ADXERR_ItoA2(s32, s32, char *, s32);
-extern void ADXT_GetTranspose(ADXTHandle *, s32 *, s32 *);
-extern void ADXT_SetTranspose(ADXTHandle *handle, int semitones, int cents);
-extern void ADXAMP_SetSfreq(void *, s32);
-extern void SJ_SplitChunk(const SJCK *, s32, SJCK *, SJCK *);
+extern void ADXSTM_EntryEosFunc(ADXStream *stream, ADXStreamEosCallback callback, ADXTHandle *object);
 
 void adxt_stat_decinfo(ADXTHandle *adxt);
 void adxt_nlp_trap_entry(void *object);
@@ -158,7 +96,7 @@ static inline void adxt_stat_decend(ADXTHandle *adxt, u32 *g) {
     g[0] = ADXRNA_GetNumData(adxt->rna);
     if (ADXRNA_GetNumData(adxt->rna) <= 0) {
         ADXRNA_SetPlaySw(adxt->rna, 0);
-        adxt->status = ADXT_STATUS_END;
+        adxt->status = ADXT_STATUS_PLAY_END;
     }
 }
 
@@ -179,7 +117,7 @@ void ADXT_ExecHndl(ADXTHandle *adxt) {
         }
 
         if (adxt->stream != NULL) {
-            if (ADXT_GetStat(adxt) != 0) {
+            if (ADXT_GetStat(adxt) != ADXT_STATUS_STOP) {
                 switch (adxt->stream_type) {
                 case ADXT_STREAM_TYPE_FILE:
                 case ADXT_STREAM_TYPE_RANGE:
@@ -202,7 +140,7 @@ void ADXT_ExecHndl(ADXTHandle *adxt) {
             }
         }
         if (adxt->linked_stream_controller != NULL) {
-            if (LSC_GetStat(adxt->linked_stream_controller) == 3) {
+            if (LSC_GetStat(adxt->linked_stream_controller) == LSC_STATUS_ERROR) {
                 adxt->error_code = -1;
                 adxt->status = ADXT_STATUS_ERROR;
             }
@@ -211,7 +149,7 @@ void ADXT_ExecHndl(ADXTHandle *adxt) {
 }
 
 void adxt_stat_decinfo(ADXTHandle *adxt) {
-    void *sjd;
+    AdxSjdHandle *sjd;
     s32 nch;
     s32 sfreq;
     s32 num_loops;
@@ -239,12 +177,12 @@ void adxt_stat_decinfo(ADXTHandle *adxt) {
                     adxt->pending_offset_sectors, adxt->pending_file_sectors);
         adxt->pending_stream_start = 0;
     }
-    if (ADXSJD_GetStat(sjd) != 2) {
+    if (ADXSJD_GetStat(sjd) != ADXSJD_STATUS_DECODING) {
         return;
     }
     nch = ADXSJD_GetNumChan(sjd);
     if (nch > adxt->maximum_channels) {
-        ADXERR_ItoA2(nch, adxt->maximum_channels, buf, 16);
+        ADXERR_ItoA2(nch, adxt->maximum_channels, (signed char *)buf, 16);
         ADXERR_CallErrFunc2("E9081001 adxt_stat_decinfo: can't play this number of channels", buf);
         ADXT_Stop(adxt);
         return;
@@ -311,7 +249,7 @@ void adxt_stat_decinfo(ADXTHandle *adxt) {
         ADXRNA_SetStmHdInfo(adxt->rna, spsd_info);
     }
     ADXRNA_SetTransSw(adxt->rna, 1);
-    adxt->status = 2;
+    adxt->status = ADXT_STATUS_BUFFERING;
 }
 
 void adxt_nlp_trap_entry(void *object) {
@@ -371,7 +309,7 @@ void adxt_nlp_trap_entry(void *object) {
     ADXSJD_Stop(decoder);
     ADXSJD_Start(decoder);
     ADXSJD_ExecHndl(decoder);
-    if (ADXSJD_GetStat(decoder) != 2) {
+    if (ADXSJD_GetStat(decoder) != ADXSJD_STATUS_DECODING) {
         handle->link_enabled = 0;
         return;
     }
@@ -481,7 +419,7 @@ void adxt_trap_entry(void *object) {
 
 void adxt_trap_entry_lps(void *object) {
     ADXTHandle *p = object;
-    void *obj;
+    AdxSjdHandle *obj;
     u32 loop_start_pos;
     u32 loop_start_offset;
     u32 loop_end_pos;

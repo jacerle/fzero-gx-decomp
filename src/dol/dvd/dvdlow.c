@@ -10,7 +10,6 @@
 #include "sdk_addresses.h"
 #include "dolphin/hw_regs.h"
 
-typedef void (*DVDLowCallback)(u32 intType);
 typedef struct DVDDiskID DVDDiskID;
 
 typedef struct DVDBuffer {
@@ -57,7 +56,7 @@ BOOL DVDLowSeek(u32 offset, DVDLowCallback callback);
 void AlarmHandler_dvdlow(OSAlarm *alarm, OSContext *context);
 void AlarmHandlerForTimeout(OSAlarm *alarm, OSContext *context);
 void __DVDLowSetWAType(u32 type, u32 seekLocation);
-DVDDiskID *DVDGetCurrentDiskID(void);
+extern DVDDiskID *DVDGetCurrentDiskID(void);
 void SeekTwiceBeforeRead(void *addr, u32 length, u32 offset, DVDLowCallback callback);
 
 static inline BOOL ProcessNextCommand(void) {
@@ -150,8 +149,7 @@ void __DVDInterruptHandler(__OSInterrupt interrupt, OSContext *context) {
         OSCancelAlarm(&AlarmForTimeout);
     }
     __DIRegs[0] = intr | mask;
-    if (ResetOccurred && (__OSGetSystemTime() - LastResetEnd) <
-                                      ((200) * (((u32)__OSBusClock / 4) / 1000))) {
+    if (ResetOccurred && (__OSGetSystemTime() - LastResetEnd) < ((200) * (((u32)__OSBusClock / 4) / 1000))) {
         reg = __DIRegs[1];
         mask = reg & 0x2;
         intr = (reg & 4) & (mask << 1);
@@ -239,7 +237,7 @@ void Read(void *addr, u32 length, u32 offset, DVDLowCallback callback) {
 }
 
 void __DVDLowSetWAType(u32 type, u32 seekLocation);
-DVDDiskID *DVDGetCurrentDiskID(void);
+extern DVDDiskID *DVDGetCurrentDiskID(void);
 void SeekTwiceBeforeRead(void *addr, u32 length, u32 offset, DVDLowCallback callback) {
     u32 newOffset = offset & ~0x7FFF;
     if (!newOffset) {
@@ -386,7 +384,7 @@ BOOL DVDLowAudioBufferConfig(BOOL enable, u32 size, DVDLowCallback callback) {
     return 1;
 }
 
-void DVDLowReset() {
+void DVDLowReset(void) {
     u32 reg;
     OSTime resetStart;
     __DIRegs[1] = 2;
@@ -406,7 +404,7 @@ s32 DVDLowBreak(void) {
     return 1;
 }
 
-DVDLowCallback DVDLowClearCallback() {
+DVDLowCallback DVDLowClearCallback(void) {
     DVDLowCallback old;
     __DIRegs[1] = 0;
 #if VERSION == VERSION_PAL
