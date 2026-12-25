@@ -1797,7 +1797,7 @@ void sel_disp_car_map(void) {
         sel_disp_car_cursors();
         sel_disp_car_map_view();
     }
-    if (sel_is_slot_a_garage_loaded || sel_garage_loaded_flags[0]) sels_disp_polygon_bg_reduced((void*)(s32)(1));
+    if (sel_is_slot_a_garage_loaded || sel_garage_loaded_flags[0]) sels_disp_polygon_bg_reduced((void *)1);
     else SelS_DispPolygonBG((void *)1);
 }
 #undef XS
