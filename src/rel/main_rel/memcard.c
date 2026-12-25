@@ -10750,7 +10750,7 @@ void memcard_start_file_save(MemcardFileMenu *menu, McFile *first, McFile *secon
         memcard_menu_buffer = alloc_zeroed_from_heap(__OSCurrHeap, 0x6000, "memcard.c", MC_LINE(0x3172));
     }
     buf = memcard_menu_buffer;
-    OSTicksToCalendarTime(OSGetTime(), (void *)&ct);
+    OSTicksToCalendarTime(OSGetTime(), &ct);
 
     switch (menu->file_type) {
     case MEMCARD_FILE_GHOST:
@@ -10864,7 +10864,7 @@ void memcard_start_file_copy(MemcardFileMenu *menu, McFile *first, McFile *secon
 
     size = second->size >= 0x6000 ? second->size : 0x6000;
     memcard_menu_buffer = buf = (alloc_zeroed_from_heap(__OSCurrHeap, size, "memcard.c", MC_LINE(0x320C)));
-    OSTicksToCalendarTime(OSGetTime(), (void *)&ct);
+    OSTicksToCalendarTime(OSGetTime(), &ct);
 
     if (second->type == MEMCARD_FILE_GHOST) {
         sprintf(date, "%02d/%02d/%02d %02d:%02d", ct.year % 100, ct.mon + 1, ct.mday, ct.hour, ct.min);
