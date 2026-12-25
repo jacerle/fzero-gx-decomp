@@ -66,11 +66,15 @@ isolated git worktrees.
   data or touching `main`.
 - **Never run `ninja` concurrently in worker worktrees:** workers verify only
   their own file with `tools/sdk_run.sh python3 tools/consolidate/tryfile.py`;
-  the coordinator runs `ninja` (`16 files OK`), `fzgx lint`, and `diff_fn.py`
-  serially on `main` after cherry-picking.
-- **Pre-flight candidate check:** before spawning a parallel R5 batch, run a
-  quick read-only grep/census so workers only get files with unblocked
-  candidates (and assign `include/rel/` when a header owns the signature).
+  the coordinator runs `tools/sdk_run.sh ninja && uv run tools/fzgx.py lint`
+  serially in one command on `main` after cherry-picking (adding `diff_fn.py`
+  when checking individual functions).
+- **Pre-flight candidate check (post-merge):** run any scout/census **after**
+  merging `upstream/main`, not concurrently with the merge. Prefer
+  deterministic consolidation tools (`tools/consolidate/extern_prune.py`,
+  `format_functions.py`, `string_literals.py`) over raw `(void*)` regex counts,
+  which have a high dry-run rate because most remaining casts are required by
+  MWCC signatures. Assign `include/rel/` when a header owns the signature.
 - **`tryfile.py` symbol/relocation-only diffs:** tightening `void*` to
   `const char*` or a typed callback can emit `code identical; sections differ:
   (symbols/relocations only)` across all 3 regions; skip those patterns instead
