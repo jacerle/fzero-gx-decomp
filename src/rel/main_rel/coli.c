@@ -4821,12 +4821,12 @@ s32 coli_find_sect_at_distance(f32 *out, f32 x, s32 start) {
 
 /* fzgx:begin coli_follow_sect_or_keep */
 s32 coli_follow_sect_or_keep(Vec3 *point, f32 *ratio, s32 index) {
-    int local;
+    s32 local;
 
     int status;
 
     local = 0;
-    status = coli_walk_to_sect(point, ratio, index, (void *)&local, 0);
+    status = coli_walk_to_sect(point, ratio, index, &local, 0);
     if (status < 0) {
         local = 0;
         *ratio = coli_get_sect_ratio(point, index, 0);
